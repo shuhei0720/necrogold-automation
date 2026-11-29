@@ -893,3 +893,8 @@ TEST126表示修正後の実機受領（2026-11-29、09:07画面）: 固定理�
 | ID | 修正日 | 事象/原因 | 対策/確認方法 | 再発数 |
 | --- | --- | --- | --- | --- |
 | FR-127-STORAGE-REFUSAL-DETAIL | 2026-11-29 | nativeのquota作成/予約の複数Failureを同一拒否へ縮約し、内部条件を返していなかった | 既存操作の実件数/実空きと固定guardを診断。Mac公開経路Red→native8/旧Spool14、実Py39179、独立レビュー、実IPA/五項目照合。容量/件数上限や入力条件は維持 | 詳細診断は実機未確認、起動拒否は継続。旧一般拒否との同原因通算は未確定 |
+
+
+固定公開確認（2026-11-29）: CODEf10cb48から文書4件だけの公式SOURCE `52953896a8370ba535f00fe1dd7d1b8691e721d7`、完全1308Git blob/全bytes/CRC/同nativeを照合。source.zip11,076,523B/SHA `0ee9a6967e21721520727587fd15cffd47797f595763d1cd4a6968d9dd827949`。固定release462019548/tag `test126-build2002` に元IPA18,543,432B/SHA615b76ebとsource/SHA表を保存した。3assetを匿名全GET200し、原本全bytes/size/GitHub digest、両ZIP CRC、lightweight tag→SOURCE一致を確認。public receipt SHA `cd22a3af7e9e730f85d4c4aa428dde4f6f1b8182107914d8e280dcd28df36ccd`。SHA表156B/SHA26927edc。
+
+publisher run46216314532/head1fafd13は配布だけの1job成功、他はskip。Native実CI46214218793/#2/app2002とは別で、再build0。初回publisher46215991841は新しい配布名が既存形式制約を満たさず、upload前の入力検証で停止した。未公開source/空draftの原本を保全し、READMEだけ標準形式test126-build2002へ直して再照合した。旧公開asset/tagは置換しない。実機の保存件数・拒否条件・起動改善は更新後の表示待ち。
