@@ -22,6 +22,7 @@ CORE_CASES = ('closed_wire','request_reader','persistence_return','owner_loss','
 CASES = CORE_CASES + ('resolver_close',)
 RESOLVER_RED_ASSERTION = 'FAIL runtime_handover128_resolver_authoritatively_closes_unaccepted_operation'
 LEGACY_RED_ASSERTION = 'FAIL runtime_handover128_legacy_async_actual_return_prevents_preview'
+LEGACY_SYNC_RED_ASSERTION = 'FAIL runtime_handover128_legacy_sync_dispatch_actual_return_prevents_late_main_race'
 
 
 def digest(path):
@@ -35,12 +36,13 @@ def main():
     parser.add_argument('--expect-resolver-red', action='store_true')
     parser.add_argument('--core-only', action='store_true')
     parser.add_argument('--expect-legacy-red', action='store_true')
+    parser.add_argument('--expect-legacy-sync-red', action='store_true')
     parser.add_argument('--include-legacy', action='store_true')
     parser.add_argument('--retired-bridge', type=Path)
     args = parser.parse_args()
-    if sum((args.expect_resolver_red,args.expect_legacy_red,args.core_only))>1:
+    if sum((args.expect_resolver_red,args.expect_legacy_red,args.expect_legacy_sync_red,args.core_only))>1:
         parser.error('Assertion Red and core-only are separate invocations')
-    if args.expect_legacy_red and args.include_legacy:
+    if (args.expect_legacy_red or args.expect_legacy_sync_red) and args.include_legacy:
         parser.error('Legacy Red stub and production legacy Green are separate')
     if not all(shutil.which(name) for name in ('swiftc', 'clang')):
         raise SystemExit('Actual Swift/Clang unavailable; no semantic assertion executed')
@@ -96,7 +98,8 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         swift_sources = [stage/'RPCTypes.swift', native/'NG2Ticket.swift', native/'NG2Raster.swift',
             native/'NG2CycleWire.swift', sources['NG2CycleSpool.swift'], sources['NG2CycleExport.swift'],
             HERE/'ngg2_runtime_fakes.swift', sources['NG2Runtime.swift'], stage/'main.swift']
-        extra_macros = (['-D','NG2_HANDOVER_LEGACY_CASES'] if args.include_legacy or args.expect_legacy_red else []) + (['-D','NG2_HANDOVER_LEGACY_RED'] if args.expect_legacy_red else [])
+        legacy_red = args.expect_legacy_red or args.expect_legacy_sync_red
+        extra_macros = (['-D','NG2_HANDOVER_LEGACY_CASES'] if args.include_legacy or legacy_red else []) + (['-D','NG2_HANDOVER_LEGACY_RED'] if legacy_red else [])
         command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', *extra_macros, '-Xcc', '-I'+str(native),
             '-Xcc', '-I'+str(HERE), '-import-objc-header', str(stage/'Bridge.h'),
             *map(str, swift_sources), *map(str, objects), '-o', str(stage/'fixture')]
@@ -107,15 +110,18 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         commands.append(command)
         for path in [*c_sources, *swift_sources, stage/'Bridge.h']:
             compiled[str(path)] = digest(path)
-        selected = ('legacy_async_return',) if args.expect_legacy_red else ('resolver_close',) if args.expect_resolver_red else CORE_CASES if args.core_only else CASES
-        if args.include_legacy: selected = (*selected,'legacy_async_return')
+        selected = ('legacy_sync_return',) if args.expect_legacy_sync_red else ('legacy_async_return',) if args.expect_legacy_red else ('resolver_close',) if args.expect_resolver_red else CORE_CASES if args.core_only else CASES
+        if args.include_legacy: selected = (*selected,'legacy_async_return','legacy_sync_return')
         for case in selected:
             result = subprocess.run([str(stage/'fixture'),case], text=True,capture_output=True,timeout=600)
             (output/(case+'.txt')).write_text(result.stdout+result.stderr)
             failures=[line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
             markers=[line for line in result.stdout.splitlines() if line.startswith('PASS ')]
             preconditions=[line for line in result.stdout.splitlines() if line.startswith('EVIDENCE RUNTIME128 resolver_') or line.startswith('EVIDENCE RUNTIME128 legacy_')]
-            if args.expect_legacy_red:
+            if args.expect_legacy_sync_red:
+                qualified=(result.returncode==1 and failures==[LEGACY_SYNC_RED_ASSERTION] and not markers
+                    and preconditions==['EVIDENCE RUNTIME128 legacy_sync_item_perform_inflight=true maintenance_passed_main_fence=true late_main_during_exclusion=true'])
+            elif args.expect_legacy_red:
                 qualified=(result.returncode==1 and failures==[LEGACY_RED_ASSERTION] and not markers
                     and preconditions==['EVIDENCE RUNTIME128 legacy_actual_dispatch_item_inflight=true preview_state=queued'])
             elif args.expect_resolver_red:
@@ -129,7 +135,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             if not qualified:raise SystemExit('Wrong TEST128 Runtime assertion outcome:\n'+result.stdout+result.stderr)
         bridge_receipt=None
         if args.retired_bridge:
-            if args.expect_resolver_red or args.expect_legacy_red or args.core_only:
+            if args.expect_resolver_red or legacy_red or args.core_only:
                 raise ValueError('Fresh-retired bridge belongs to final Green only')
             bridge_path=args.retired_bridge.resolve();bridge=json.loads(bridge_path.read_bytes())
             if set(bridge)!={'schema','root','physical_ids','consumed_next_ids','operation_id','inventory_sha256','bundle_index_sha256'} or bridge['schema']!='test128-retired-runtime-bridge-v1':
@@ -169,8 +175,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 physical_count=len(bridge['physical_ids']),consumed_next_count=len(bridge['consumed_next_ids']),
                 actual_fresh_processes=2,corruption_only_on_copy=True)
     receipt = dict(schema='test128-handover-runtime-v1',resolver_assertion_red=args.expect_resolver_red,
-        core_only=args.core_only,legacy_assertion_red=args.expect_legacy_red,legacy_green_selected=args.include_legacy,
-        legacy_red_adapter_scope='HOST-only signature supplies old untracked admission, excluded from Green' if args.expect_legacy_red else None,
+        core_only=args.core_only,legacy_assertion_red=args.expect_legacy_red,legacy_sync_assertion_red=args.expect_legacy_sync_red,
+        legacy_green_selected=args.include_legacy,
+        legacy_red_adapter_scope='HOST-only signature supplies old untracked admission, excluded from Green' if legacy_red else None,
         native_sha256={name:digest(path) for name,path in sources.items()},
         fixture_sha256=digest(fixture),helpers116_sha256=digest(helpers),procedural_helpers_sha256=digest(procedural),
         checker_sha256=digest(Path(__file__).resolve()),compiler=compiler,cases=rows,

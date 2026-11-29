@@ -367,6 +367,11 @@ final class NG2CycleSpool {
     static func handoverStatus(operationID: String, owner: String) throws -> [String: Any] {
         try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner).status()
     }
+    static func handoverResolve(operationID: String, owner: String, proof: [String: Any], deadline: UInt64,
+        cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner)
+            .resolve(proof, deadline: deadline, cancelled: cancelled, progress: progress)
+    }
     static func handoverInventory(operationID: String, owner: String, inventorySHA: String, offset: Int) throws -> [String: Any] {
         try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner).inventory(inventorySHA, offset: offset)
     }
@@ -403,6 +408,11 @@ final class NG2CycleSpool {
     }
     static func testHandoverStatus(rootURL: URL, operationID: String, owner: String) throws -> [String: Any] {
         try HandoverStore(root: rootURL, operation: operationID, owner: owner).status()
+    }
+    static func testHandoverResolve(rootURL: URL, operationID: String, owner: String, proof: [String: Any], deadline: UInt64,
+        cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try HandoverStore(root: rootURL, operation: operationID, owner: owner)
+            .resolve(proof, deadline: deadline, cancelled: cancelled, progress: progress)
     }
     static func testHandoverInventory(rootURL: URL, operationID: String, owner: String, inventorySHA: String, offset: Int) throws -> [String: Any] {
         try HandoverStore(root: rootURL, operation: operationID, owner: owner).inventory(inventorySHA, offset: offset)
@@ -557,7 +567,7 @@ final class NG2CycleSpool {
                 let state = value["state"] as? String, ["queued", "ready", "retiring", "completed", "blocked", "failed", "unavailable"].contains(state),
                 let phase = value["phase"] as? String, ["preview", "transfer", "verify", "commit", "reclaim", "done", "none"].contains(phase),
                 let reason = value["reason"] as? String, ["none", "busy", "owner_inactive", "unpublished", "changed", "expired",
-                    "quota", "integrity", "storage", "conflict", "not_found"].contains(reason) else { return false }
+                    "quota", "integrity", "storage", "conflict", "not_found", "not_accepted"].contains(reason) else { return false }
             for key in ["inventory_sha256", "bundle_index_sha256"] {
                 guard value[key] is NSNull || ((value[key] as? String).map { NG2CycleSpool.isHex($0, count: 64) } ?? false) else { return false }
             }
@@ -566,6 +576,14 @@ final class NG2CycleSpool {
                 "pending_count": 128, "bundle_bytes": UInt64(Int64.max), "volume_count": 262144, "expires_at_ns": UInt64(Int64.max)]
             for (key, limit) in limits {
                 guard value[key] is NSNull || integer(value[key], maximum: limit) != nil else { return false }
+            }
+            if reason == "not_accepted" {
+                guard state == "failed", phase == "none", value["expires_at_ns"] is NSNull,
+                      value["bundle_index_sha256"] is NSNull, value["bundle_bytes"] is NSNull, value["volume_count"] is NSNull,
+                      value["inventory_sha256"] is String, (integer(value["inventory_bytes"]) ?? 0) > 0,
+                      ["cycles_count", "recovery_count", "source_count", "file_count", "byte_count", "pending_count"]
+                        .allSatisfy({ integer(value[$0]) != nil }), numeric(value["pending_count"]) == 0,
+                      numeric(value["source_count"]) == (numeric(value["cycles_count"]) ?? 0) + (numeric(value["recovery_count"]) ?? 0) else { return false }
             }
             return true
         }
@@ -765,6 +783,7 @@ final class NG2CycleSpool {
                 guard container == "NGG2RetiredOps",
                       prior["owner_sha256"] as? String == value["owner_sha256"] as? String,
                       let old = prior["status"] as? [String: Any], old["state"] as? String != "completed",
+                      old["reason"] as? String != "not_accepted",
                       let fresh = value["status"] as? [String: Any] else { throw Failure.invalid("handover-receipt-conflict") }
                 if let hash = old["inventory_sha256"] as? String {
                     guard fresh["inventory_sha256"] as? String == hash else { throw Failure.invalid("handover-receipt-conflict") }
@@ -860,6 +879,14 @@ final class NG2CycleSpool {
                 guard receipt["owner_sha256"] as? String == ownerHash, let result = receipt["status"] as? [String: Any] else { return emptyStatus() }
                 guard Self.validStatus(result, operation: operation) else { throw Failure.invalid("handover-operation-receipt") }
                 if result["state"] as? String == "completed" { return result }
+                if result["reason"] as? String == "not_accepted" {
+                    guard Set(receipt.keys) == ["schema", "operation_id", "owner_sha256", "status", "proof"],
+                          receipt["schema"] as? String == "ngg2-handover-operation-v1", receipt["operation_id"] as? String == operation,
+                          let proof = receipt["proof"] as? [String: Any], proofValid(proof, status: result) else {
+                        throw Failure.invalid("handover-operation-receipt")
+                    }
+                    return result
+                }
                 remembered = result
             }
             guard let value = try state(), var result = value["status"] as? [String: Any] else { return remembered ?? emptyStatus() }
@@ -895,11 +922,80 @@ final class NG2CycleSpool {
             let shard = try Self.directory(top, String(operation.prefix(2)), create: true)!; defer { close(shard) }
             if let prior = try Self.object(shard, operation + ".json", maximum: 64 * 1024) {
                 guard prior["owner_sha256"] as? String == ownerHash else { throw Failure.invalid("handover-conflict") }
-                if let old = prior["status"] as? [String: Any], old["state"] as? String == "completed" {
+                if let old = prior["status"] as? [String: Any],
+                   old["state"] as? String == "completed" || old["reason"] as? String == "not_accepted" {
                     guard Self.equal(old, result) else { throw Failure.invalid("handover-conflict") }; return
                 }
             }
             try Self.atomic(value, at: shard, name: operation + ".json")
+        }
+        func cleanupClosed() throws {
+            guard let maintenance = try self.maintenance() else { return }; defer { close(maintenance) }
+            // An accepted transaction is never cancelled, including one for
+            // another operation. Deferred native-metadata cleanup is harmless.
+            if try Self.object(maintenance, "journal.json") != nil { return }
+            try removeScratch(operation)
+            if let active = try Self.object(maintenance, "active.json") {
+                guard Set(active.keys) == ["schema", "operation_id"], active["schema"] as? String == "ngg2-handover-active-v1",
+                      let id = active["operation_id"] as? String, NG2CycleSpool.isHex(id, count: 32) else {
+                    throw Failure.invalid("handover-active")
+                }
+                if id == operation {
+                    guard unlinkat(maintenance, "active.json", 0) == 0, fsync(maintenance) == 0 else {
+                        throw Failure.io("handover-closed-cleanup")
+                    }
+                }
+            }
+        }
+        func requireAcceptedProof(_ proof: [String: Any]) throws {
+            if let maintenance = try self.maintenance() {
+                defer { close(maintenance) }
+                if let journal = try Self.object(maintenance, "journal.json"), journal["operation_id"] as? String == operation {
+                    guard journal["owner_sha256"] as? String == ownerHash,
+                          let stored = journal["proof"] as? [String: Any], Self.equal(stored, proof) else {
+                        throw Failure.invalid("handover-conflict")
+                    }
+                    return
+                }
+            }
+            guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation),
+                  receipt["owner_sha256"] as? String == ownerHash,
+                  let stored = receipt["proof"] as? [String: Any], Self.equal(stored, proof) else {
+                throw Failure.invalid("handover-conflict")
+            }
+        }
+        func resolve(_ proof: [String: Any], deadline: UInt64, cancelled: () -> Bool,
+                     progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
+            let old = try status()
+            if ["retiring", "completed"].contains(old["state"] as? String ?? "") {
+                try requireAcceptedProof(proof); return old
+            }
+            if old["reason"] as? String == "not_accepted" {
+                guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation),
+                      let stored = receipt["proof"] as? [String: Any], Self.equal(stored, proof) else {
+                    throw Failure.invalid("handover-conflict")
+                }
+                try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: operation, value: receipt)
+                try cleanupClosed()
+                return old
+            }
+            try check(deadline, cancelled)
+            try Self.checkNoJournal(root: root)
+            guard proofValid(proof, status: old), let cycles = Self.numeric(old["cycles_count"]),
+                  let recovery = Self.numeric(old["recovery_count"]), Self.numeric(old["source_count"]) == cycles + recovery,
+                  Self.numeric(old["pending_count"]) == 0, (Self.numeric(old["inventory_bytes"]) ?? 0) > 0 else {
+                throw Failure.invalid("handover-conflict")
+            }
+            var closed = old
+            closed["state"] = "failed"; closed["phase"] = "none"; closed["reason"] = "not_accepted"
+            closed["expires_at_ns"] = NSNull()
+            for key in ["bundle_index_sha256", "bundle_bytes", "volume_count"] { closed[key] = NSNull() }
+            let receipt: [String: Any] = ["schema": "ngg2-handover-operation-v1", "operation_id": operation,
+                "owner_sha256": ownerHash, "status": closed, "proof": proof]
+            try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: operation, value: receipt)
+            try Self.point("handover_after_closed_receipt_sync")
+            try cleanupClosed()
+            progress?(closed); return closed
         }
         func removeScratch(_ operation: String, unapproved: Bool = false) throws {
             guard NG2CycleSpool.isHex(operation, count: 32), let maintenance = try maintenance() else { return }
@@ -937,12 +1033,13 @@ final class NG2CycleSpool {
                 let names = try Self.entries(directory, maximum: 520)
                 if let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: id),
                    let status = receipt["status"] as? [String: Any], Self.validStatus(status, operation: id),
-                   status["state"] as? String == "completed" {
+                   status["state"] as? String == "completed" || status["reason"] as? String == "not_accepted" {
                     guard receipt["schema"] as? String == "ngg2-handover-operation-v1", receipt["operation_id"] as? String == id,
                           let owner = receipt["owner_sha256"] as? String, NG2CycleSpool.isHex(owner, count: 64),
                           let proof = receipt["proof"] as? [String: Any], proofValid(proof, status: status) else {
                         throw Failure.invalid("handover-operation-receipt")
                     }
+                    try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: id, value: receipt)
                     try removeScratch(id); continue
                 }
                 guard names.isEmpty || names == ["state.json"] else { throw Failure.invalid("handover-orphan-scratch") }
@@ -983,7 +1080,20 @@ final class NG2CycleSpool {
         func claim(deadline: UInt64, expectedHash: String?) throws {
             try Self.checkNoJournal(root: root)
             let maintenance = try self.maintenance(create: true)!; defer { close(maintenance) }
-            let activeMetadata = try Self.object(maintenance, "active.json")
+            var activeMetadata = try Self.object(maintenance, "active.json")
+            if let id = activeMetadata?["operation_id"] as? String, NG2CycleSpool.isHex(id, count: 32),
+               let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: id),
+               let status = receipt["status"] as? [String: Any], status["reason"] as? String == "not_accepted" {
+                guard Self.validStatus(status, operation: id), receipt["schema"] as? String == "ngg2-handover-operation-v1",
+                      receipt["operation_id"] as? String == id,
+                      let owner = receipt["owner_sha256"] as? String,
+                      let proof = receipt["proof"] as? [String: Any], proofValid(proof, status: status) else {
+                    throw Failure.invalid("handover-operation-receipt")
+                }
+                try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: id, value: receipt)
+                try HandoverStore(root: root, operation: id, recoveredOwnerHash: owner).cleanupClosed()
+                activeMetadata = try Self.object(maintenance, "active.json")
+            }
             if let active = activeMetadata {
                 guard Set(active.keys) == ["schema", "operation_id"], active["schema"] as? String == "ngg2-handover-active-v1",
                       let id = active["operation_id"] as? String, NG2CycleSpool.isHex(id, count: 32) else {
@@ -1107,7 +1217,9 @@ final class NG2CycleSpool {
                     // that token (and a crash may precede any final seal).
                     // The closed, verified record chain and parent identity
                     // suffice for this negative reuse marker, never input.
+                    var verifiedReservations: Set<String> = []
                     for record in source.recordList where record.kind == "continuation_reservation" {
+                        verifiedReservations.insert(source.recordName(record.sequence, record.kind))
                         guard let parent = scan.identities[id],
                               let token = NG2CycleSpool.reservationValue(record.payload),
                               token.rootID == parent.root, token.index == parent.index + 1,
@@ -1122,6 +1234,12 @@ final class NG2CycleSpool {
                             guard consumed.count <= 256 else { throw Failure.limit("handover-identities") }
                             identities.append(["run_id": token.runID, "publication": NSNull()])
                         }
+                    }
+                    for name in try source.entryNames() where name.hasSuffix("-continuation_reservation.json") {
+                        // A later recovery publication may preserve a damaged
+                        // original chain. It cannot make an unreadable prior
+                        // consumed token safe to forget during reclamation.
+                        guard verifiedReservations.contains(name) else { throw Failure.invalid("handover-consumed-reservation") }
                     }
                     if let identity = scan.identities[id], let quota = source.campaignQuota, quotaRoots.insert(identity.root).inserted {
                         reservation += UInt64(quota.handoverReservationBytes())
@@ -1242,6 +1360,13 @@ final class NG2CycleSpool {
                    raw["owner_sha256"] as? String != ownerHash { return emptyStatus() }
             }
             let old = try status()
+            if old["reason"] as? String == "not_accepted" {
+                guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation) else {
+                    throw Failure.invalid("handover-operation-receipt")
+                }
+                try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: operation, value: receipt)
+                try cleanupClosed(); return old
+            }
             if ["completed", "retiring"].contains(old["state"] as? String ?? "") { return old }
             let previousState = try state()
             let previousHash = old["inventory_sha256"] as? String
@@ -1286,6 +1411,9 @@ final class NG2CycleSpool {
                     "expected_inventory_sha256": hash])
                 progress?(result); return result
             } catch {
+                #if NG2_RUNTIME_HOST_TEST
+                print("EVIDENCE HANDOVER128 preview_failure=\(error)")
+                #endif
                 var result = old["inventory_sha256"] is String ? old : emptyStatus()
                 result["state"] = "blocked"; result["phase"] = "preview"; result["reason"] = reason(error)
                 if case Issue.unpublished(let pending) = error { result["pending_count"] = pending }
@@ -1300,6 +1428,10 @@ final class NG2CycleSpool {
         }
         func ready(_ hash: String) throws -> ([String: Any], [String: Any]) {
             try Self.checkNoJournal(root: root)
+            if let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation),
+               let result = receipt["status"] as? [String: Any], result["reason"] as? String == "not_accepted" {
+                throw Failure.invalid("handover-conflict")
+            }
             guard NG2CycleSpool.isHex(hash, count: 64), let state = try state(),
                   let result = state["status"] as? [String: Any], result["state"] as? String == "ready",
                   result["inventory_sha256"] as? String == hash else { throw Failure.invalid("handover-conflict") }
@@ -1444,7 +1576,16 @@ final class NG2CycleSpool {
         func retire(_ proof: [String: Any], deadline: UInt64, cancelled: () -> Bool,
                     progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
             let old = try status()
-            if old["state"] as? String == "retiring" { return old }
+            if old["state"] as? String == "retiring" { try requireAcceptedProof(proof); return old }
+            if old["reason"] as? String == "not_accepted" {
+                guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation),
+                      let stored = receipt["proof"] as? [String: Any], Self.equal(stored, proof) else {
+                    throw Failure.invalid("handover-conflict")
+                }
+                try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: operation, value: receipt)
+                try cleanupClosed()
+                return old
+            }
             if old["state"] as? String == "completed" {
                 guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: operation),
                       let stored = receipt["proof"] as? [String: Any], Self.equal(stored, proof) else {

@@ -1,6 +1,6 @@
 # TEST128: 全原本の引渡しと保存枠の継続的な整理
 
-更新: 2026-11-29（日本時間）。基準CODE `2c6830aaf5c4d825784c7a96b14454681e84b6bf` / 実機build2002。実装前。256件への拡張案は利用者の「また満杯になる」という指摘で中止し、製品差分を戻した。未commit・未build・未配布。環境切断後の新workspaceは同CODEから復元し、中止案の私的WIP/ログは現在のfilesystemに存在すると扱わない。
+更新: 2026-11-29（日本時間）。基準CODE `2c6830aaf5c4d825784c7a96b14454681e84b6bf` / 実機build2002。全原本引渡し案を実装・検証中で、新IPAは未配布。256件への拡張案は利用者の「また満杯になる」という指摘で中止し、製品差分を戻した。環境切断後の新workspaceは同CODEから復元し、中止案の私的WIP/ログは現在のfilesystemに存在すると扱わない。
 
 ## 1. 概要
 
@@ -63,7 +63,7 @@ managed前処理がpendingを返した場合、通常引数へ戻して新規開
 
 ## 4. 影響範囲
 
-既存37native中Spool/Runtime/Exporter/RPC/**ActionHandlerの5変更・32保持**、新nativefileなし。実装レビューで、既存protected ActionHandlerのrunWithTimeoutは呼出元timeout後もglobal async workが続き、keep-awake timerもdispatch外で動くことを確認した。main FIFOだけでは実returnを保証できないため、G2 patchの限定seamでDispatchWorkItemの実completionを登録・追跡し、timerにはmaintenanceだけのguardを加える。元G1 patch/scriptと通常gameplayのF13挙動を変えない。正常main callbackはFIFOで終了確認する。保護資産のこの差分を計画なしに混ぜず、callsite結合の実装前assertion Redと実SDK compileを確認する。
+既存37native中Spool/Runtime/Exporter/RPC/**ActionHandlerの5変更・32保持**、新nativefileなし。実装レビューで、既存protected ActionHandlerのrunWithTimeoutは呼出元timeout後もglobal async workが続き、keep-awake timerもdispatch外で動くことを確認した。さらにgeneric dispatchがlease検査を通った後でmainへ遅れて投入する競合があり、native handleのreaderだけでは閉じない。G2 patchの限定seamで同期dispatch全体と非同期childのDispatchWorkItem実completionを登録・追跡し、timerにはmaintenanceだけのguardを加える。登録はmaintenance排他と同じlock下で判定しrevisionを進める。同期wrapperは既存ObjC例外のRPC変換を維持し、例外をlibdispatchへ漏らさない設計・実試験を必要とする。元G1 patch/scriptと通常gameplayのF13挙動を変えない。正常main callbackはFIFOで終了確認する。保護資産のこの差分を計画なしに混ぜず、callsite結合・実行中仕事の実装前assertion Redと実SDK compileを確認する。
 
 cap seal、限定helper/client/managed shellと試験・workflowを追加する。ゲームC/認識/Ring/R12/旧ledger/初回RS/入力authority・prefix・owner/取消/実drain/UNKNOWN無再送/slot16・156MiB・128各上限/全凍結期限を保持する。前256案の試験を本案の成功に流用しない。resident cancel/cached statusを新しい保存I/O障害で止めず、全対象profileのcapture Thread実returnを確認する。
 

@@ -261,6 +261,8 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertIn('check_perception_build.py --project --profile-version 3 upstream', build)
         self.assertIn('check_perception_build.py --compile-profile --profile-version 3 upstream', build)
         self.assertIn('verify_package.py upstream driver upstream/release/LoopCtrl.ipa', build)
+        self.assertIn('--include-legacy --retired-bridge', build)
+        self.assertIn('test128-handover-spool/runtime-retired-bridge.json', build)
         self.assertIn("if len(rows) != 9", build)
         self.assertNotIn('check_ngg2.py', source)
         self.assertNotIn('check_runtime', source)

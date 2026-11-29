@@ -6,6 +6,7 @@ reader prove its native-component inputs. Production host streaming is tested
 separately; this checker does not claim that native inspected host ZIPs.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -19,12 +20,12 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-CASES = ('full_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed',
+CASES = ('full_pair', 'production_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed',
          'wrong_owner', 'wrong_proof', 'unpublished', 'unsafe', 'quota', 'expired',
          'unsafe_hardlink', 'unsafe_entry', 'invalid_read', 'one_active',
          'expired_cleanup', 'expired_process_A', 'expired_process_B',
-         'progress_resume', 'historical_owner', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B',
-         'grave_A', 'grave_B', 'grave_C')
+         'progress_resume', 'historical_owner', 'unreadable_token', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B',
+         'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C')
 FAULTS = tuple('handover_'+name for name in (
     'after_intent_sync', 'after_tombstones_sync', 'after_authorization_sync',
     'after_cycles_rename', 'after_recovery_rename', 'before_unlink', 'after_unlink',
@@ -230,7 +231,94 @@ def verify_proof(catalog, host, proof_path):
         raise ValueError('fixture proof volume sum')
 
 
+def production_proof(catalog, host, proof_path, *, verify=False):
+    """Actual host implementation over bytes collected by actual native chunks.
+
+    The adapter is test-only. It reconstructs the fixed envelope from native
+    staged bytes; this makes no HTTP, MAC transport, or phone claim.
+    """
+    sys.path.insert(0, str(HERE.parents[1]))
+    from necroprobe import evidence_handover as handover
+    from necroprobe import native_cycle as cycle
+    catalog, host, proof_path = catalog.resolve(), host.resolve(), proof_path.resolve()
+    raw, header, rows = read_catalog(catalog)
+    current = json.loads((host/'native-ready.json').read_bytes())
+    envelope = dict(schema=cycle.IRREGULAR_PROTOCOL.schema, run_id=header['operation_id'],
+        profile=cycle.IRREGULAR_PROTOCOL.profile, mode='storage_handover', payload=current)
+    current = handover.read_status(envelope, header['operation_id'])
+    if current['inventory_sha256'] != hashlib.sha256(raw).hexdigest() or current['inventory_bytes'] != len(raw):
+        raise ValueError('production fixture native status/catalog binding')
+    directory = host/'production'
+    if not verify:
+        directory.mkdir(mode=0o700)
+        sync_ancestors(directory)
+        atomic(directory/'inventory.ndjson', raw)
+    handover.validate_catalog(directory/'inventory.ndjson', header['operation_id'], current)
+    files = {(row['source_id'], row['artifact_id']): row for row in rows}
+    calls = []
+
+    class NativeCollectedChunks:
+        def call(self, method, params):
+            if (method != cycle.IRREGULAR_PROTOCOL.query
+                    or set(params) != {'run_id', 'mode', 'action', 'inventory_sha256', 'source_id', 'artifact_id', 'offset'}
+                    or params['run_id'] != header['operation_id'] or params['mode'] != 'storage_handover'
+                    or params['action'] != 'chunk' or params['inventory_sha256'] != current['inventory_sha256']):
+                raise ValueError('production fixture adapter permits only bound native-collected chunks')
+            row = files[(params['source_id'], params['artifact_id'])]
+            offset = params['offset']
+            if type(offset) is not int or offset < 0 or offset % BLOCK or offset >= row['bytes']:
+                raise ValueError('production fixture native chunk offset')
+            source = host/'files'/row['relative']
+            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(descriptor, 'rb') as original:
+                if stat.S_IMODE(os.fstat(original.fileno()).st_mode) != row['mode']:
+                    raise ValueError('production fixture native original mode')
+                original.seek(offset)
+                chunk = original.read(min(BLOCK, row['bytes']-offset))
+            calls.append((params['source_id'], params['artifact_id'], offset))
+            payload = dict(schema='ngg2-storage-artifact-chunk-v1', operation_id=header['operation_id'],
+                inventory_sha256=current['inventory_sha256'], source_id=row['source_id'], artifact_id=row['artifact_id'],
+                offset=offset, total_bytes=row['bytes'], sha256=row['sha256'], data_base64=base64.b64encode(chunk).decode(),
+                next_offset=offset+len(chunk), eof=offset+len(chunk) == row['bytes'])
+            return dict(schema=cycle.IRREGULAR_PROTOCOL.schema, run_id=header['operation_id'],
+                profile=cycle.IRREGULAR_PROTOCOL.profile, mode='storage_handover', payload=payload)
+
+    if not verify:
+        handover.write_bundle(NativeCollectedChunks(), directory, current)
+    proof = handover.verify_bundle(directory, current)
+    # Independently reopen all production ZIPs and read every member to EOF,
+    # checking whole SHA, CRC, original mode, and exact native path set.
+    index = json.loads((directory/'bundle-index.json').read_bytes())
+    first = 0
+    for volume in index['volumes']:
+        group = rows[first:first+volume['member_count']]
+        verify_volume(directory/volume['name'], group)
+        first += len(group)
+    if first != len(rows):
+        raise ValueError('production fixture independent complete original set')
+    if verify:
+        if json.loads(proof_path.read_bytes()) != proof:
+            raise ValueError('production fixture proof changed')
+    else:
+        if not calls:
+            raise ValueError('production helper did not consume native-collected chunks')
+        atomic(proof_path, canonical(proof))
+        atomic(host/'production-evidence.json', canonical(dict(
+            schema='test128-production-host-coupling-v1', actual_native_chunks_precollected=True,
+            production_parser_writer_verifier=True, chunk_calls=len(calls),
+            native_catalog_sha256=hashlib.sha256(raw).hexdigest(), proof=proof,
+            host_module_sha256=sha(Path(handover.__file__)), http_phone_tested=False,
+            imported_repository_modules={str(Path(module.__file__).resolve().relative_to(HERE.parents[1])):
+                sha(Path(module.__file__).resolve()) for module in tuple(sys.modules.values())
+                if getattr(module, '__file__', None) and Path(module.__file__).resolve().is_file()
+                and HERE.parents[1] in Path(module.__file__).resolve().parents})))
+    print('PASS TEST128 production host parser/ZIP/CRC/SHA/mode/fsync -> exact native proof')
+
+
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] in ('--make-production-proof', '--verify-production-proof'):
+        production_proof(*(Path(value) for value in sys.argv[2:]), verify=sys.argv[1] == '--verify-production-proof')
+        return
     if len(sys.argv) == 5 and sys.argv[1] in ('--make-proof', '--verify-proof'):
         function = make_proof if sys.argv[1] == '--make-proof' else verify_proof
         function(*(Path(value) for value in sys.argv[2:]))
@@ -271,13 +359,22 @@ def main():
             crash = wanted == 87 and result.stdout.splitlines()[-1:] == ['CRASH TEST128 '+fault]
             qualified = result.returncode == wanted and not failures and (crash or (wanted == 0 and result.stdout.splitlines()[-1:] == [marker]))
             rows[label] = dict(returncode=result.returncode, failures=failures, qualified=qualified)
+            if case == 'production_pair' and qualified:
+                coupling = output/'production-host'
+                shutil.copytree(root/'host'/'production', coupling)
+                for name in ('native-ready.json', 'proof.json', 'production-evidence.json'):
+                    shutil.copyfile(root/'host'/name, coupling/name)
+                rows[label]['production_host'] = json.loads((coupling/'production-evidence.json').read_bytes())
+                rows[label]['custody_files_sha256'] = {str(path.relative_to(coupling)): sha(path)
+                    for path in sorted(coupling.rglob('*')) if path.is_file()}
             print(result.stdout, end='')
             if not qualified:
                 raise SystemExit('Wrong TEST128 native outcome:\n'+result.stdout+result.stderr)
         for case in CASES:
             root = grave if case.startswith('grave_') else (stage/'expired-process' if case.startswith('expired_process_') else
                 (stage/'unselected' if case.startswith('unselected_') else
-                 (stage/'unsealed' if case.startswith('unsealed_') else stage/case)))
+                 (stage/'unsealed' if case.startswith('unsealed_') else
+                  (stage/'resolver' if case.startswith('resolver_') else stage/case))))
             execute(case, root)
         for fault in FAULTS:
             root = stage/fault
@@ -293,6 +390,12 @@ def main():
         orphan = stage/'queued-before-active-cut'
         execute('orphan_A', orphan, 'handover_after_queued_state_sync_before_active', wanted=87)
         execute('orphan_B', orphan)
+        closed = stage/'closed-receipt-cut'
+        execute('resolver_cut_A', closed, 'handover_after_closed_receipt_sync', wanted=87)
+        execute('resolver_B', closed, 'handover_after_closed_receipt_sync')
+        unsynced = stage/'closed-receipt-unsynced'
+        execute('resolver_unsynced_A', unsynced, 'handover_after_receipt_rename_before_parent_sync')
+        execute('resolver_B', unsynced, 'handover_after_receipt_rename_before_parent_sync')
         for fault in DURABILITY_FAULTS:
             root = stage/fault
             execute('durability_A', root, fault)

@@ -698,6 +698,78 @@ class EvidenceHandoverLifecycle128Tests(HandoverAssertions, unittest.TestCase):
             self.assertIs(True, journal['retire_intent'])
             self.assertEqual('retire_unknown', journal['phase'])
 
+    def test_resume_prunes_only_safe_current_operation_partials_after_matching_ready(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'handover'; client = self.prepare(base); module = subject()
+            self.run_with_identity(client, base)
+            directory = base/OPERATION
+            module.save_atomic(directory/'inventory.ndjson', client.catalog)
+            module.write_bundle(client, directory, client.current)
+            original_volume = (directory/'volume-000000.zip').read_bytes()
+            original_index = (directory/'bundle-index.json').read_bytes()
+            removed = []
+            for name, size in (('volume-000001.zip.building-'+'1'*32, 64*MIB),
+                    ('volume-000002.zip.building-'+'2'*32, 64*MIB),
+                    ('inventory.building-'+'3'*32, 123),
+                    ('.bundle-index.json.tmp-'+'4'*32, 123),
+                    ('.journal.json.tmp-'+'5'*32, 123)):
+                path = directory/name
+                with path.open('wb') as target:
+                    target.truncate(size)
+                path.chmod(0o600); removed.append(path)
+            preserved = []
+            for name, mode in (('unknown-original.bin', 0o600),
+                    ('volume-000003.zip.building-'+'6'*32, 0o644),
+                    ('volume-000004.zip.building-'+'A'*32, 0o600)):
+                path = directory/name; path.write_bytes(b'keep'); path.chmod(mode); preserved.append(path)
+            outside = Path(temporary)/'outside'; outside.write_bytes(b'original'); outside.chmod(0o600)
+            link = directory/('volume-000005.zip.building-'+'7'*32); link.symlink_to(outside)
+            hardlink = directory/('volume-000006.zip.building-'+'8'*32); os.link(outside, hardlink)
+            oversize = directory/('volume-000007.zip.building-'+'9'*32)
+            with oversize.open('wb') as target:
+                target.truncate(module.MAX_VOLUME_BYTES+module.MAX_MEMBERS*4096+1)
+            oversize.chmod(0o600); preserved.append(oversize)
+            history = base/('f'*32); history.mkdir(mode=0o700)
+            historical_partial = history/removed[0].name
+            historical_partial.write_bytes(b'history'); historical_partial.chmod(0o600)
+            client.calls.clear(); syncs = []; original_sync = module._sync_directory
+            def synced(path):
+                if Path(path) == directory and all(not item.exists() for item in removed):
+                    syncs.append(True)
+                return original_sync(path)
+            with patch.object(module, '_sync_directory', side_effect=synced):
+                result = self.run_with_identity(client, base, reclaim=True)
+            self.assertEqual('completed', result['state'])
+            self.assertTrue(all(not path.exists() for path in removed), 'safe unfinished current-op copies must not accumulate')
+            self.assertTrue(syncs, 'partial removal must fsync the current operation directory')
+            self.assertTrue(all(path.exists() for path in preserved))
+            self.assertTrue(link.is_symlink()); self.assertTrue(hardlink.exists())
+            self.assertEqual(b'original', outside.read_bytes())
+            self.assertEqual(b'history', historical_partial.read_bytes())
+            self.assertEqual(original_volume, (directory/'volume-000000.zip').read_bytes())
+            self.assertEqual(original_index, (directory/'bundle-index.json').read_bytes())
+            self.assertEqual('preview', client.calls[0][1]['action'])
+            self.assertFalse(any(params['action'] == 'chunk' for _method, params in client.calls))
+
+    def test_unknown_or_changed_catalog_preserves_every_uncommitted_partial(self):
+        for unknown in (False, True):
+            with self.subTest(unknown=unknown), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)/'handover'; client = self.prepare(base); module = subject()
+                if unknown:
+                    client.uncertain_retire = True
+                    with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)), self.assertRaises(ProbeError):
+                        module.run(client, base, reclaim=True)
+                else:
+                    self.run_with_identity(client, base)
+                    module._journal(base/OPERATION, client.current, 'transfer', 0)
+                    client.refresh_changed = True
+                partial = base/OPERATION/('volume-000001.zip.building-'+'a'*32)
+                partial.write_bytes(b'preserve'); partial.chmod(0o600); client.calls.clear()
+                result = self.run_with_identity(client, base, reclaim=True)
+                self.assertEqual('completed' if unknown else 'changed', result['state'] if unknown else result['reason'])
+                self.assertEqual(b'preserve', partial.read_bytes())
+                self.assertEqual(['status'] if unknown else ['preview'], [params['action'] for _method, params in client.calls])
+
     def test_unpublished_and_restart_required_do_not_transfer_or_reset_input(self):
         for pending in (True, False):
             with self.subTest(pending=pending), tempfile.TemporaryDirectory() as temporary:

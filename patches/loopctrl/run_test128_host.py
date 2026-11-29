@@ -40,6 +40,8 @@ NEW_PATHS = frozenset({
     'patches/loopctrl/ngg2_handover128_fixture_helpers.swift',
     'patches/loopctrl/check_handover_spool128.py', 'patches/loopctrl/ngg2_handover128_spool_tests.swift',
     'patches/loopctrl/check_handover_runtime128.py', 'patches/loopctrl/ngg2_handover128_runtime_tests.swift',
+    'necroprobe/evidence_handover.py', 'test_126_managed.sh',
+    'tests/test_evidence_handover128.py', 'tests/test_managed_handover128.py',
 })
 CAPABILITY_METHODS = frozenset({
     'test_current_patch_adds_128_without_replacing_historical_118_through_127',
@@ -81,7 +83,7 @@ NATIVE_INPUT_PATHS = ('patches/loopctrl/ngg2/NG2CycleSpool.swift',
     'patches/loopctrl/ngg2_cycle_spool116_tests.swift', 'patches/loopctrl/ngg2_runtime_fakes.swift',
     'patches/loopctrl/ngg2_runtime_scene_fixtures.c', 'patches/loopctrl/ngg2_runtime_scene_fixtures.h',
     'patches/loopctrl/check_runtime_cycle094.py')
-PRODUCT_PATHS = prior.PRODUCT_PATHS
+PRODUCT_PATHS = prior.PRODUCT_PATHS + ('necroprobe/evidence_handover.py', 'test_126_managed.sh')
 PRESERVED_PATHS = tuple(name for name in prior.PRESERVED_PATHS
     if name not in ('patches/loopctrl/ngg2/NG2Runtime.swift', 'patches/loopctrl/ngg2/NG2CycleExport.swift')) + (
     'patches/loopctrl/ngg2_storage_admission127_tests.swift', 'patches/loopctrl/check_storage_admission127.py',
@@ -223,7 +225,7 @@ def source_identity(driver, sealed, upstream):
         if data != git(driver, 'show', REPOSITORY_BASELINE+':'+name):
             raise ValueError('TEST128 preserved source changed: '+name)
         preserved[name] = sha(data)
-    fixtures = set(NATIVE_INPUT_PATHS) | {p for p in NEW_PATHS if p.endswith(('.py', '.swift', '.yml'))}
+    fixtures = set(NATIVE_INPUT_PATHS) | {p for p in NEW_PATHS if p not in PRODUCT_PATHS and p.endswith(('.py', '.swift', '.yml'))}
     return dict(schema='test128-production-source-binding-v1', driver_commit=code,
         native_baseline=NATIVE_BASELINE, repository_baseline=REPOSITORY_BASELINE,
         native_manifest_sha256=sha(raw), changed_native_sources=sorted(changed), native_added=sorted(added),

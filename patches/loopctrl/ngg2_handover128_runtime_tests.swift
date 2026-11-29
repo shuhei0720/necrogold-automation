@@ -189,6 +189,10 @@ func r128Retire(_ ready: [String: JSONValue]) throws -> [String: JSONValue] {
         return result["state"] == .string("completed")
     }
     r128Check(try r128CustodyProof("verify") == proof, "actual_full_zip_survives_native_retirement")
+    let accepted = r128Payload(r128Call("status", extras: ["proof": .object(proof)]), r128Operation)
+    r128Check(accepted["state"] == .string("completed")
+        && accepted["bundle_index_sha256"] == proof["bundle_index_sha256"],
+        "resolver_never_closes_or_cancels_accepted_custody")
     return result
 }
 
@@ -294,6 +298,39 @@ case "noncampaign_capture_return":
     }
     _ = r128Ready(); r128NoAuthority()
 #if NG2_HANDOVER_LEGACY_CASES
+case "legacy_sync_return":
+    let entered = DispatchSemaphore(value: 0), releaseToMain = DispatchSemaphore(value: 0)
+    let mainRan = DispatchSemaphore(value: 0), itemReturned = DispatchSemaphore(value: 0)
+    let maintenanceEntered = DispatchSemaphore(value: 0), releaseMaintenance = DispatchSemaphore(value: 0)
+    let gate = NSLock(); var lateMainDuringExclusion = false
+    NG2RuntimeHandoverTestHooks.beforeStorageWork = {
+        maintenanceEntered.signal(); _ = releaseMaintenance.wait(timeout: .now() + 15)
+    }
+    let item = DispatchWorkItem {
+        entered.signal(); _ = releaseToMain.wait(timeout: .now() + 15)
+        DispatchQueue.main.sync {
+            gate.lock(); lateMainDuringExclusion = r128Runtime.hasLease; gate.unlock()
+            mainRan.signal()
+        }
+    }
+    r128Check(r128Runtime.registerLegacyStorageWork(item), "legacy_sync_registered_before_perform")
+    DispatchQueue.global().async { item.perform(); itemReturned.signal() }
+    r128Check(r128Signaled(entered), "legacy_sync_actual_perform_parked_before_main_enqueue")
+    let answer = r128Payload(r128Call("preview"), r128Operation)
+    if answer["state"] == .string("queued") {
+        r128Check(r128Signaled(maintenanceEntered), "maintenance_passed_old_main_fifo_before_late_enqueue")
+        releaseToMain.signal(); r128Check(r128Signaled(mainRan), "admitted_sync_dispatch_enqueues_main_after_fifo")
+        gate.lock(); let overlap = lateMainDuringExclusion; gate.unlock()
+        r128NoAuthority()
+        print("EVIDENCE RUNTIME128 legacy_sync_item_perform_inflight=true maintenance_passed_main_fence=true late_main_during_exclusion=" + String(overlap))
+    }
+    r128Check(answer["state"] == .string("blocked") && answer["reason"] == .string("busy"),
+        "legacy_sync_dispatch_actual_return_prevents_late_main_race")
+    NG2RuntimeHandoverTestHooks.beforeStorageWork = nil
+    releaseToMain.signal(); releaseMaintenance.signal()
+    r128Check(r128Signaled(mainRan) && r128Signaled(itemReturned), "legacy_sync_dispatch_and_main_really_returned")
+    r128Check(item.wait(timeout: .now()) == .success, "legacy_sync_dispatch_item_is_complete")
+    _ = r128Ready(); r128NoAuthority()
 case "legacy_async_return":
     let entered = DispatchSemaphore(value: 0), releaseBody = DispatchSemaphore(value: 0)
     let tail = DispatchSemaphore(value: 0), releaseTail = DispatchSemaphore(value: 0)
@@ -396,10 +433,32 @@ case "resolver_close":
         && terminal["inventory_sha256"] == ready["inventory_sha256"]
         && terminal["bundle_index_sha256"] == .null && terminal["bundle_bytes"] == .null && terminal["volume_count"] == .null,
         "durable_close_is_not_a_custody_acceptance")
-    r128Check(r128Payload(r128Call("retire", extras: ["proof": .object(proof)]), r128Operation)["reason"] == .string("not_accepted"),
-        "late_old_retire_is_permanently_rejected")
-    r128Check(r128Payload(r128Call("preview"), r128Operation)["reason"] == .string("not_accepted"),
-        "closed_operation_preview_cannot_reopen")
+    var lateRetire = r128Payload(r128Call("retire", extras: ["proof": .object(proof)]), r128Operation)
+    r128Wait("late_old_retire_is_permanently_rejected") {
+        if lateRetire["reason"] != .string("not_accepted") { lateRetire = r128Payload(r128Call("status"), r128Operation) }
+        return lateRetire["reason"] == .string("not_accepted")
+    }
+    var latePreview = r128Payload(r128Call("preview"), r128Operation)
+    r128Wait("closed_operation_preview_cannot_reopen") {
+        if latePreview["reason"] != .string("not_accepted") { latePreview = r128Payload(r128Call("status"), r128Operation) }
+        return latePreview["reason"] == .string("not_accepted")
+    }
+    // The preview retry deliberately removed the in-memory proof shortcut.
+    // Reconciliation must not turn a native proof conflict into old success.
+    var wrongProof = proof
+    wrongProof["bundle_index_sha256"] = .string(String(repeating: "f", count: 64))
+    if wrongProof["bundle_index_sha256"] == proof["bundle_index_sha256"] {
+        wrongProof["bundle_index_sha256"] = .string(String(repeating: "0", count: 64))
+    }
+    var conflict = r128Payload(r128Call("status", extras: ["proof": .object(wrongProof)]), r128Operation)
+    r128Wait("mismatching_closed_proof_gets_definitive_result") {
+        if ["queued", "retiring"].contains(conflict["state"]?.stringValue ?? "") {
+            conflict = r128Payload(r128Call("status"), r128Operation)
+        }
+        return !["queued", "retiring"].contains(conflict["state"]?.stringValue ?? "")
+    }
+    r128Check(conflict["state"] == .string("blocked") && conflict["reason"] == .string("conflict"),
+        "reconciliation_preserves_mismatching_closed_proof_conflict")
     r128Check(try r128Snapshot(r128Root) == before && r128CustodyProof("verify") == proof,
         "closed_operation_keeps_all_raw_and_verified_host_volumes")
     r128NoAuthority()
@@ -460,6 +519,21 @@ case "retired_profiles", "retired_corruption":
                 "manifest_sha256": payload["manifest_sha256"]!, "archive_sha256": payload["archive_sha256"]!])
             r128Check(receipt.1 == nil && receipt.0?["payload"]?.objectValue == payload,
                 "fresh_retired_original_publication_tuple_remains_idempotent")
+        }
+    }
+    if r128Case == "retired_profiles" {
+        // A fresh process must distinguish a consumed UUID from an eligible
+        // fresh one; rejecting every start would not prove correct retirement.
+        let fresh = h128ID(6_000_001)
+        r128Check(!ids.contains(fresh), "fresh_control_identity_is_not_consumed")
+        let base: [String: JSONValue] = ["run_id": .string(fresh), "_necro_owner": .string("fixture-owner")]
+        var start = base; start["profile"] = .string("normal-1-1-v1")
+        r128Check(r128Runtime.handle(method: "necro_native_start", params: start).1 == nil,
+            "fresh_process_still_admits_eligible_new_identity")
+        r128Check(r128Runtime.handle(method: "necro_native_cancel", params: base).1 == nil,
+            "fresh_control_cancelled_before_main_bootstrap")
+        r128Wait("fresh_control_actual_workers_drained") {
+            r128Runtime.handle(method: "necro_native_status", params: base).0?["report"]?.objectValue?["workers_drained"] == .bool(true)
         }
     }
     r128NoAuthority()

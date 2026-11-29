@@ -32,9 +32,9 @@ func s128Status(_ value: [String: Any], operationID: String = s128Operation) {
         h128Require(value[key] is NSNull || (s128Int(value[key]) ?? -1) >= 0, "handover128_status_number_or_null_" + key)
     }
 }
-func s128Witness(_ root: URL) throws -> [String: String] {
+func s128Witness(_ root: URL, kinds: [String] = ["NGG2Cycles", "NGG2RecoveryExports"]) throws -> [String: String] {
     var result: [String: String] = [:]
-    for kind in ["NGG2Cycles", "NGG2RecoveryExports"] {
+    for kind in kinds {
         let directory = root.appendingPathComponent(kind)
         guard FileManager.default.fileExists(atPath: directory.path) else { continue }
         let entries = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)!
@@ -94,7 +94,9 @@ func s128Write(_ path: URL, data: Data, mode: Int = 0o600) throws {
 func s128ProofProcess(_ action: String, _ root: URL = s128Root) throws {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: s128Python)
-    process.arguments = [s128Checker, action, root.appendingPathComponent("host/catalog.ndjson").path,
+    let selected = s128Case == "production_pair"
+        ? (action == "--make-proof" ? "--make-production-proof" : "--verify-production-proof") : action
+    process.arguments = [s128Checker, selected, root.appendingPathComponent("host/catalog.ndjson").path,
         root.appendingPathComponent("host").path, root.appendingPathComponent("host/proof.json").path]
     let capture = Pipe(); process.standardOutput = capture; process.standardError = capture
     try process.run(); process.waitUntilExit()
@@ -205,6 +207,11 @@ func s128Download(_ ready: [String: Any], root: URL = s128Root,
             "handover128_full_original_file_sha_after_chunk_transfer")
     }
     h128Require(try h128Originals(root) == expected, "handover128_transfer_is_readonly")
+    if s128Case == "production_pair" {
+        var status = ready; status["restart_required"] = false
+        try s128Write(root.appendingPathComponent("host/native-ready.json"),
+            data: JSONSerialization.data(withJSONObject: status, options: [.sortedKeys, .withoutEscapingSlashes]))
+    }
     try s128ProofProcess("--make-proof", root)
     return try s128Proof(root)
 }
@@ -212,6 +219,22 @@ func s128Retire(_ proof: [String: Any], root: URL = s128Root, owner: String = s1
     let result = try NG2CycleSpool.testHandoverRetire(rootURL: root, operationID: s128Operation, owner: owner,
         proof: proof, deadline: s128Deadline(), cancelled: { false }, progress: { s128Status($0) })
     s128Status(result); return result
+}
+func s128Resolve(_ proof: [String: Any], owner: String = s128Owner) throws -> [String: Any] {
+    let result = try NG2CycleSpool.testHandoverResolve(rootURL: s128Root, operationID: s128Operation, owner: owner,
+        proof: proof, deadline: s128Deadline(), cancelled: { false }, progress: { s128Status($0) })
+    s128Status(result); return result
+}
+func s128Closed(_ value: [String: Any], proof: [String: Any]) {
+    h128Require(value["state"] as? String == "failed" && value["phase"] as? String == "none"
+        && value["reason"] as? String == "not_accepted" && value["expires_at_ns"] is NSNull,
+        "handover128_resolver_durable_terminal_closed_shape")
+    for key in ["inventory_sha256", "source_count", "file_count", "byte_count"] {
+        h128Require(NSDictionary(dictionary: ["v": value[key]!]).isEqual(to: ["v": proof[key]!]),
+            "handover128_resolver_preserves_original_binding_" + key)
+    }
+    h128Require(["bundle_index_sha256", "bundle_bytes", "volume_count"].allSatisfy { value[$0] is NSNull },
+        "handover128_resolver_does_not_claim_custody_accepted")
 }
 func s128SaveIDs(_ fixture: HandoverFixture128) throws {
     let data = try JSONSerialization.data(withJSONObject: ["physical": fixture.physicalIDs, "missing": fixture.missingSuccessorIDs], options: [.sortedKeys])
@@ -235,7 +258,33 @@ func s128Graves() throws {
     h128Require(try h128Originals(s128Root).isEmpty, "handover128_fresh_reservation_does_not_recreate_retired_source")
 }
 
-if s128Case == "orphan_B" {
+if s128Case == "resolver_B" {
+    try s128ProofProcess("--verify-proof")
+    let proof = try s128Proof()
+    let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: s128Root.appendingPathComponent("test-resolver.json"))) as! [String: String]
+    var repaired = false
+    NG2CycleSpoolTestHooks.beforeBoundary = { name in
+        if name == "handover_existing_receipt_file_sync" { repaired = true }; return true
+    }
+    let metadataBeforeStatus = try s128Witness(s128Root, kinds: ["NGG2Handover", "NGG2RetiredOps"])
+    s128Closed(try s128Current(), proof: proof)
+    let metadataAfterStatus = try s128Witness(s128Root, kinds: ["NGG2Handover", "NGG2RetiredOps"])
+    h128Require(!repaired && metadataAfterStatus == metadataBeforeStatus,
+        "handover128_closed_plain_status_is_readonly_for_all_native_metadata")
+    s128Closed(try s128Preview(), proof: proof)
+    if s128Args.last == "handover_after_receipt_rename_before_parent_sync" {
+        h128Require(repaired, "handover128_exclusive_preview_repairs_actual_fsync_before_closed_metadata_cleanup")
+    }
+    s128Closed(try s128Retire(proof), proof: proof)
+    s128Closed(try s128Resolve(proof), proof: proof)
+    var other = proof; other["bundle_index_sha256"] = String(repeating: "f", count: 64)
+    s128Throws({ _ = try s128Resolve(other) }, "handover128_closed_resolver_different_proof_cannot_overwrite")
+    h128Require(try s128Witness(s128Root) == saved, "handover128_closed_fresh_process_keeps_every_original")
+    let next = try NG2CycleSpool.testHandoverPreview(rootURL: s128Root, operationID: h128ID(990100),
+        owner: s128Owner, deadline: s128Deadline(), cancelled: { false }, progress: nil)
+    h128Require(next["state"] as? String == "ready", "handover128_closed_native_metadata_cleanup_allows_next_explicit_operation")
+    s128Closed(try s128Current(), proof: proof)
+} else if s128Case == "orphan_B" {
     let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: s128Root.appendingPathComponent("test-expiry.json"))) as! [String: Any]
     s128Clock = 1_000_000_000
     NG2CycleSpoolTestHooks.handoverClock = { s128Clock! }
@@ -314,6 +363,10 @@ if s128Case == "orphan_B" {
             _ = try quota.reserveNext(runID: h128ID(777777), index: 0, predecessorID: nil)
         }, "handover128_pending_journal_blocks_all_new_direct_reservation")
     }
+    if s128Case == "fault_B" {
+        h128Require(try s128Resolve(s128Proof())["state"] as? String == "retiring",
+            "handover128_resolver_never_cancels_durable_accepted_journal")
+    }
     try NG2CycleSpool.testReconcileHandover(rootURL: s128Root)
     if s128Case == "durability_B" {
         let expected = s128Args.last == "handover_after_retired_mkdir_before_parent_sync"
@@ -330,7 +383,7 @@ if s128Case == "orphan_B" {
     h128Require(retry["state"] as? String == "completed" && retry["bundle_index_sha256"] as? String == status["bundle_index_sha256"] as? String,
         "handover128_retire_retry_same_proof_is_idempotent")
 } else {
-    let complex = ["full_pair", "grave_A", "fault_A", "durability_A", "unselected_A", "unsealed_A"].contains(s128Case)
+    let complex = ["full_pair", "production_pair", "grave_A", "fault_A", "durability_A", "unselected_A", "unsealed_A", "unreadable_token"].contains(s128Case)
     let fixture = try h128Fixture(root: s128Root, count: s128Case == "full128" ? 128 : 1,
         missingSuccessor: complex, unmatchedLedger: complex, partialRecovery: complex,
         unselectedReservation: s128Case == "unselected_A", unsealedReservation: s128Case == "unsealed_A")
@@ -342,7 +395,24 @@ if s128Case == "orphan_B" {
             _ = try quota.reserveNext(runID: h128ID(887777), index: 0, predecessorID: nil)
         }, "handover128_original_physical128_bound_still_refuses_before_handover")
     }
-    if s128Case == "historical_owner" {
+    if s128Case == "unreadable_token" {
+        let directory = s128Root.appendingPathComponent("NGG2Cycles").appendingPathComponent(fixture.physicalIDs[0])
+        let token = try FileManager.default.contentsOfDirectory(atPath: directory.path).first { $0.hasSuffix("-continuation_reservation.json") }!
+        try Data("damaged prior consumed reservation".utf8).write(to: directory.appendingPathComponent(token))
+        let source = try NG2CycleSpool.testRecover(rootURL: s128Root, runID: fixture.physicalIDs[0], owner: s128Owner)
+        let ledger = try source.createRecoveryExport(owner: s128Owner, forceFresh: true)
+        let export = ledger.recoveryExportID!
+        let manifest = try ledger.commitExportManifest(exportID: export,
+            bytes: JSONSerialization.data(withJSONObject: ["export_id": export], options: [.sortedKeys]))
+        _ = try source.commitRecoveredPublication(owner: s128Owner, exportID: export,
+            manifestSHA256: manifest.sha256, archiveSHA256: String(repeating: "d", count: 64))
+        h128Require(try NG2CycleSpool.testUnpublishedRunIDs(rootURL: s128Root).isEmpty,
+            "handover128_damaged_chain_has_legitimate_current_recovery_publication")
+        let preserved = try h128Originals(s128Root), status = try s128Preview()
+        h128Require(status["state"] as? String == "failed" && status["reason"] as? String == "integrity",
+            "handover128_unreadable_consumed_reservation_is_not_silently_forgotten")
+        h128Require(try h128Originals(s128Root) == preserved, "handover128_unverifiable_consumed_uuid_preserves_every_original")
+    } else if s128Case == "historical_owner" {
         let newOwner = "new-authenticated-token-owner"
         h128Require(newOwner != fixture.owner, "handover128_auth_owner_differs_from_historical_owner")
         let ready = try s128Preview(owner: newOwner)
@@ -486,6 +556,9 @@ if s128Case == "orphan_B" {
             "handover128_resume_progress_and_refresh_preserve_all_originals")
     } else {
         let ready = try s128Preview()
+        if ready["state"] as? String != "ready" {
+            print("EVIDENCE HANDOVER128 preview_status=" + String(data: try JSONSerialization.data(withJSONObject: ready, options: [.sortedKeys]), encoding: .utf8)!)
+        }
         h128Require(ready["state"] as? String == "ready", "handover128_preview_ready_for_published_pair")
         h128Require(try s128Witness(s128Root) == witness, "handover128_preview_preserves_original_inodes_modes_and_ctimes")
         h128Require(try s128ScratchBytes(s128Root) <= 129*1024*1024, "handover128_single_catalog_current_scratch_is_bounded")
@@ -524,7 +597,37 @@ if s128Case == "orphan_B" {
             h128Require(try h128Originals(s128Root) == original, "handover128_foreign_owner_cannot_modify_originals")
         } else {
             let proof = try s128Download(ready, expected: original)
-            if ["changed", "mode_changed", "ctime_changed"].contains(s128Case) {
+            if ["resolver_A", "resolver_cut_A", "resolver_unsynced_A"].contains(s128Case) {
+                try s128Write(s128Root.appendingPathComponent("test-resolver.json"),
+                    data: JSONSerialization.data(withJSONObject: witness, options: [.sortedKeys]))
+                s128Throws({ _ = try s128Resolve(proof, owner: "different-authenticated-owner") },
+                    "handover128_foreign_owner_cannot_close_an_unaccepted_operation")
+                h128Require(try s128Current()["state"] as? String == "ready", "handover128_plain_status_does_not_close_operation")
+                if s128Case == "resolver_cut_A" {
+                    let selected = s128Args[4]
+                    NG2CycleSpoolTestHooks.beforeBoundary = { name in
+                        if name == selected {
+                            FileHandle.standardOutput.write(Data(("CRASH TEST128 " + name + "\n").utf8)); _exit(87)
+                        }
+                        return true
+                    }
+                } else if s128Case == "resolver_unsynced_A" {
+                    let selected = s128Args[4]
+                    var hit = false, refused = false
+                    NG2CycleSpoolTestHooks.beforeBoundary = { name in
+                        if name == selected { hit = true; return false }; return true
+                    }
+                    do { _ = try s128Resolve(proof) } catch { refused = true }
+                    h128Require(hit && refused, "handover128_unsynced_closed_receipt_does_not_report_success")
+                    h128Require(try s128Witness(s128Root) == witness, "handover128_unsynced_closed_receipt_never_deletes_raw")
+                    print("PASS TEST128 Spool " + s128Case); exit(0)
+                }
+                s128Closed(try s128Resolve(proof), proof: proof)
+                h128Require(s128Case != "resolver_cut_A", "handover128_closed_receipt_crash_boundary_reached")
+                s128Closed(try s128Preview(), proof: proof)
+                s128Closed(try s128Retire(proof), proof: proof)
+                h128Require(try h128Originals(s128Root) == original, "handover128_closing_unaccepted_operation_never_deletes_originals")
+            } else if ["changed", "mode_changed", "ctime_changed"].contains(s128Case) {
                 if s128Case == "changed" {
                     let source = try NG2CycleSpool.testRecover(rootURL: s128Root, runID: fixture.physicalIDs[0], owner: s128Owner)
                     _ = try source.createRecoveryExport(owner: s128Owner, forceFresh: true)

@@ -1,6 +1,6 @@
 # TEST128 原本引渡し・保存整理のレビュー
 
-更新: 2026-11-29（日本時間）。CODE2c6830a / build2002が現行。新製品・actualRed・IPAは未作成。256件案は利用者指摘で撤回し未配布。
+更新: 2026-11-29（日本時間）。実機はCODE2c6830a / build2002が現行。新コードは実装・検証中で、新IPAは未配布。256件案は利用者指摘で撤回し未配布。
 
 初回freshレビュー: design=P0なし/P1未完catalog無制限1件、coverage=P0なし/P1 seen128とfresh-process墓標試験2件、safety=P0 host全ancestor/index耐久化1件/P1隔離後content再検査1件。製品編集・試験は行っていない。環境切断時の記録を本文から復元し、失われた私的ファイルが現在存在するとは扱わない。
 
@@ -12,4 +12,12 @@
 
 actualMac Red完了: CI46275500657/job141385714540、CODE7de637e5a7b2d03a8137b4f3e3d5714be3a1639c、標準macos-26。baseline2002のRuntime/Spool/Exporter実bytesをコンパイルし、strict公開128source/1152file/380,301,312B・旧128予約拒否・全bytes/mode/inode保持・capture/touch/input0を先に確認。旧APIのpreview -32602が、指定 `FAIL handover128_preview_has_readonly_ready_catalog` ただ1件で失敗した。実Swift/Clang成功を含む意味Redで、compile障害ではない。
 
-元artifact15315649409、101,453B、SHA `88f58ae21858778d40f36ab7f49bc094323ec0545585a7f2274847e436393690` を取得し、GitHub digest/size・ZIP CRC・fixture/checker現在SHAと一致確認。JSON evidence SHA `b7f244f59a93fea63be29c5509a2e456cb3acd91f4929bab2a041d10170ccd45`。原本はGit外 `analysis-evidence/test128-handover/red-actual/`。旧原本を消す処理や新previewの成功・転送・整理・iPhone動作はまだ実行していない。
+元artifact15315649409、101,453B、SHA `88f58ae21858778d40f36ab7f49bc094323ec0545585a7f2274847e436393690` を取得し、GitHub digest/size・ZIP CRC・凍結fixture/checker SHAと一致確認。JSON evidence SHA `b7f244f59a93fea63be29c5509a2e456cb3acd91f4929bab2a041d10170ccd45`。原本はGit外 `analysis-evidence/test128-handover/red-actual/`。この初期Red自体は新preview・転送・整理・iPhone動作の成功を証明しない。
+
+実装レビューのRuntime P1三件はresident取消の保存I/O依存、実行中legacy callbackの実return不足、非campaign captureのThread終了不足。第一・第三を修正し、第二はprotected ActionHandler一fileの追加差分を計画へ明示した。同期dispatch全体・timeout後の非同期childを実completionまで追跡する設計を別途レビューしている。main FIFOだけで全旧RPCのdrainが済んだとは扱わない。
+
+追加の実Mac意味Red: CI46280225724/job141400491159、CODEb350662cbb8b5907babf6b397b421ba5721037c7。未認可operationのauthoritative close欠如と、parkした実DispatchWorkItem中のpreview受付を、それぞれ指定assertion一件で失敗させた。両caseはSwiftコンパイル成功・前提marker・returncode1・単一failureを確認済み。legacy caseの旧未追跡registry互換stubはHOST限定で明記し、製品の新registryが動いたとは称さない。元artifact15318255461、706,073B、SHA `1032a5492d0a27a0f3c12236bef5d99e5e3ca265f14bfd5b2afd0794ada17dee` のdigest/size/CRCと、コンパイルされた三製品SwiftのGit CODE bytes一致を確認した。私的receipt SHA `24875913b1d53d1a9e1acf6542a69de9323113cc5162e32e3bea4055659c12b3`。これを確認してresolver製品実装を開始した。
+
+同runのpublic preview修正版は通過したが、Spool全pairの最初のready期待が失敗し、その後のRuntime coreは未実行。全体Greenとは扱わず、次の実Mac診断で内部拒否理由を確認する。先行run46279409228のfixture `.isEmpty()` コンパイル失敗もRed/Greenに数えない。
+
+hostは実CPython3.9.25で既存179件、新helper45＋managed shell9＝54件が成功した。新54件receipt SHA `2e72105149dc28d4df8887725a8a7c25bc0be3c59408af865bd1f43aa4589c11`。追加の独立読取レビューで四source SHA一致とP0/P1なしを確認した。控えの全member検査・祖先fsync・UNKNOWNの同proof status限定・現在opの既知未完成fileだけの整理を含む。host成功をnative整理成功や実機受入へ流用しない。

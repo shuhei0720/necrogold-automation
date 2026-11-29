@@ -686,6 +686,68 @@ def _custody_witness(directory, proof):
         raise ProbeError('handover_custody_changed') from None
 
 
+def _partial_limit(name):
+    if re.fullmatch(r'inventory\.building-[0-9a-f]{32}', name):
+        return MAX_CATALOG
+    match = re.fullmatch(r'volume-([0-9]{6})\.zip\.building-[0-9a-f]{32}', name)
+    if match is not None and int(match.group(1)) < MAX_FILES:
+        return MAX_VOLUME_BYTES+MAX_MEMBERS*4096
+    if re.fullmatch(r'\.bundle-index\.json\.tmp-[0-9a-f]{32}', name):
+        return 2*MIB
+    if re.fullmatch(r'\.journal\.json\.tmp-[0-9a-f]{32}', name):
+        return 64*1024
+    return None
+
+
+def _prune_partials(directory, current, *, cancelled, clock):
+    # The fresh native READY proves the original bytes still exist. Cleanup is
+    # limited to uncommitted scratch in this one verified private operation;
+    # UNKNOWN intent and every completed file remain outside this path.
+    operation = current['operation_id']; journal = _load_journal(directory, operation)
+    require(directory.name == operation and cycle.identifier(operation) and current['state'] == 'ready'
+        and journal['retire_intent'] is False and journal['inventory_sha256'] == current['inventory_sha256'],
+        'handover_journal_invalid')
+    folder = os.open(str(directory), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    deadline = clock()+300_000_000_000; removed = False
+    fields = ('st_dev', 'st_ino', 'st_mode', 'st_uid', 'st_nlink', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+    def identity(value):
+        return tuple(getattr(value, key) for key in fields)
+    try:
+        opened = os.fstat(folder); located = directory.lstat()
+        require((opened.st_dev, opened.st_ino) == (located.st_dev, located.st_ino)
+            and stat.S_ISDIR(opened.st_mode) and opened.st_uid == os.getuid()
+            and stat.S_IMODE(opened.st_mode) == 0o700, 'handover_private_directory_invalid')
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                _check(cancelled, clock, deadline)
+                maximum = _partial_limit(entry.name)
+                if maximum is None:
+                    continue
+                try:
+                    value = os.stat(entry.name, dir_fd=folder, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if not (stat.S_ISREG(value.st_mode) and value.st_uid == os.getuid() and value.st_nlink == 1
+                        and stat.S_IMODE(value.st_mode) == 0o600 and 0 <= value.st_size <= maximum):
+                    continue
+                descriptor = os.open(entry.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=folder)
+                try:
+                    if identity(os.fstat(descriptor)) != identity(value):
+                        continue
+                    if identity(os.stat(entry.name, dir_fd=folder, follow_symlinks=False)) != identity(value):
+                        continue
+                    os.unlink(entry.name, dir_fd=folder); removed = True
+                finally:
+                    os.close(descriptor)
+                _check(cancelled, clock, deadline)
+    finally:
+        try:
+            if removed:
+                _fsync(folder)
+        finally:
+            os.close(folder)
+
+
 def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.monotonic_ns,
         sleep=time.sleep, notice=lambda text: None):
     require(type(reclaim) is bool, 'handover_mode_invalid')
@@ -734,6 +796,7 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
             return current
         if journal['inventory_sha256'] is not None:
             require(journal['inventory_sha256'] == current['inventory_sha256'], 'handover_catalog_changed')
+            _prune_partials(directory, current, cancelled=cancelled, clock=clock)
         _journal(directory, current, 'transfer', journal['volume_count'])
         downloaded = _download_catalog(client, directory, current, cancelled=cancelled, clock=clock)
         if downloaded is not None:

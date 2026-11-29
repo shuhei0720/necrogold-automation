@@ -657,7 +657,7 @@ final class NG2Runtime {
     private var handoverWork: NG2HandoverWork?
     private var handoverRecoveryBlocked = false
     private var handoverExporters: [NG2WeakCycleExporter] = []
-    private var handoverLastFailure: (owner: String, id: String, payload: [String: JSONValue])?
+    private var handoverLastFailure: (owner: String, id: String, payload: [String: JSONValue], proof: [String: JSONValue]?)?
     // A started input without a trustworthy ACK freezes all later UI for this
     // runner process. Worker drain does not certify the game input outcome.
     private var poisoned = false
@@ -760,7 +760,7 @@ final class NG2Runtime {
               value["operation_id"]?.stringValue == id,
               ["queued", "ready", "retiring", "completed", "blocked", "failed", "unavailable"].contains(value["state"]?.stringValue ?? ""),
               ["preview", "transfer", "verify", "commit", "reclaim", "done", "none"].contains(value["phase"]?.stringValue ?? ""),
-              ["none", "busy", "owner_inactive", "unpublished", "changed", "expired", "quota", "integrity", "storage", "conflict", "not_found"].contains(value["reason"]?.stringValue ?? "") else {
+              ["none", "busy", "owner_inactive", "unpublished", "changed", "expired", "quota", "integrity", "storage", "conflict", "not_found", "not_accepted"].contains(value["reason"]?.stringValue ?? "") else {
             throw NG2HandoverRuntimeFailure.invalidStatus
         }
         for key in ["inventory_sha256", "bundle_index_sha256"] {
@@ -777,12 +777,19 @@ final class NG2Runtime {
                 throw NG2HandoverRuntimeFailure.invalidStatus
             }
         }
-        if ["ready", "completed"].contains(value["state"]?.stringValue ?? "") {
+        if ["ready", "completed"].contains(value["state"]?.stringValue ?? "") || value["reason"] == .string("not_accepted") {
             guard case .int(let cycles)? = value["cycles_count"], case .int(let recovery)? = value["recovery_count"],
                   case .int(let sources)? = value["source_count"], sources == cycles + recovery,
                   case .int(_)? = value["file_count"], case .int(_)? = value["byte_count"],
                   case .int(let bytes)? = value["inventory_bytes"], bytes > 0,
                   value["inventory_sha256"] != .null, value["pending_count"] == .int(0) else {
+                throw NG2HandoverRuntimeFailure.invalidStatus
+            }
+        }
+        if value["reason"] == .string("not_accepted") {
+            guard value["state"] == .string("failed"), value["phase"] == .string("none"),
+                  value["expires_at_ns"] == .null, value["bundle_index_sha256"] == .null,
+                  value["bundle_bytes"] == .null, value["volume_count"] == .null else {
                 throw NG2HandoverRuntimeFailure.invalidStatus
             }
         }
@@ -881,12 +888,13 @@ final class NG2Runtime {
               AuthManager.shared.clientName(forTokenId: owner) != nil, !RemoteSession.shared.paused else {
             return failure("Invalid or inactive handover request.", -32602)
         }
+        let resolving = action == "status" && params["proof"] != nil
         let extra: Set<String> = action == "inventory" ? ["inventory_sha256", "offset"]
             : action == "chunk" ? ["inventory_sha256", "source_id", "artifact_id", "offset"]
-            : action == "retire" ? ["proof"] : []
+            : action == "retire" || resolving ? ["proof"] : []
         guard Set(params.keys) == base.union(extra) else { return failure("Unknown handover request parameter.", -32602) }
-        let proof = action == "retire" ? handoverProof(params["proof"]) : nil
-        if action == "retire" && proof == nil { return failure("Invalid handover proof.", -32602) }
+        let proof = action == "retire" || resolving ? handoverProof(params["proof"]) : nil
+        if (action == "retire" || resolving) && proof == nil { return failure("Invalid handover proof.", -32602) }
         if action == "inventory" || action == "chunk" {
             guard let inventory = params["inventory_sha256"]?.stringValue, isSHA256(inventory),
                   case .int(let offset)? = params["offset"], offset >= 0, offset % 65536 == 0 else {
@@ -904,7 +912,7 @@ final class NG2Runtime {
                 guard active.owner == owner, active.id == id else {
                     return handoverEmptyStatus(id: id, state: "unavailable", phase: "none", reason: "not_found")
                 }
-                if action == "retire", active.action == "retire", active.proof != proof {
+                if action == "retire" || resolving, ["retire", "resolve"].contains(active.action), active.proof != proof {
                     return handoverEmptyStatus(id: id, state: "blocked", phase: "verify", reason: "conflict")
                 }
                 if action != "status", action != active.action, active.action != "retire" {
@@ -913,14 +921,21 @@ final class NG2Runtime {
                 }
                 return active.payload
             }
-            if action == "status", let failed = handoverLastFailure, failed.owner == owner, failed.id == id { return failed.payload }
+            if action == "status", let failed = handoverLastFailure, failed.owner == owner, failed.id == id {
+                if !resolving { return failed.payload }
+                if failed.payload["reason"] == .string("not_accepted") || failed.payload["state"] == .string("completed"),
+                   let oldProof = failed.proof {
+                    return oldProof == proof ? failed.payload
+                        : handoverEmptyStatus(id: id, state: "blocked", phase: "verify", reason: "conflict")
+                }
+            }
             return nil
         }
         if let cached {
             if action == "inventory" || action == "chunk" { return failure("Native handover storage is busy.", -32094) }
             return (handoverEnvelope(id: id, status: cached), nil)
         }
-        if action == "status" {
+        if action == "status" && !resolving {
             guard beginStorageRequest(allowRecoveryBlocked: true) else { return failure("Native handover storage is busy.", -32094) }
             defer { endStorageRequest() }
             do { return (handoverEnvelope(id: id, status: try handoverStoredStatus(owner: owner, id: id)), nil) }
@@ -937,9 +952,11 @@ final class NG2Runtime {
             }
         }
         let deadline = min(Self.now(), UInt64(Int64.max) - 300_000_000_000) + 300_000_000_000
+        let verifying = action == "retire" || resolving
         let initial = handoverEmptyStatus(id: id, state: action == "retire" ? "retiring" : "queued",
-            phase: action == "retire" ? "verify" : "preview", reason: "none", deadline: deadline)
-        let work = NG2HandoverWork(id: id, owner: owner, action: action, deadline: deadline, payload: readStatus ?? initial, proof: proof)
+            phase: verifying ? "verify" : "preview", reason: "none", deadline: deadline)
+        let work = NG2HandoverWork(id: id, owner: owner, action: resolving ? "resolve" : action,
+            deadline: deadline, payload: readStatus ?? initial, proof: proof)
         var exporters: [NG2CycleExport]?
         if let snapshot = handoverAdmission(), handoverWorkersDrained(snapshot) {
             exporters = lock.ng2Locked {
@@ -950,7 +967,7 @@ final class NG2Runtime {
         }
         guard let exporters else {
             return (handoverEnvelope(id: id, status: handoverEmptyStatus(id: id, state: "blocked",
-                phase: action == "retire" ? "verify" : "preview", reason: "busy")), nil)
+                phase: verifying ? "verify" : "preview", reason: "busy")), nil)
         }
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeHandoverTestHooks.afterExclusiveAdmission?()
@@ -1015,7 +1032,8 @@ final class NG2Runtime {
             return handoverWork === work && handoverAdmissionUnchangedLocked(snapshot)
         }
         guard stillOwned else {
-            let blocked = handoverEmptyStatus(id: work.id, state: "blocked", phase: "preview", reason: "busy")
+            let blocked = handoverEmptyStatus(id: work.id, state: "blocked",
+                phase: work.action == "preview" ? "preview" : "verify", reason: "busy")
             persistenceQueue.async { self.finishStorageHandover(work, result: blocked, unresolved: false) }
             return
         }
@@ -1030,14 +1048,15 @@ final class NG2Runtime {
         if cancelled() {
             let reason = Self.now() >= work.deadline ? "expired" : "owner_inactive"
             let result = handoverEmptyStatus(id: work.id, state: "blocked",
-                phase: work.action == "retire" ? "verify" : "preview", reason: reason)
+                phase: work.action == "preview" ? "preview" : "verify", reason: reason)
             persistenceQueue.async { self.finishStorageHandover(work, result: result, unresolved: false) }
             #if NG2_RUNTIME_HOST_TEST
             NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn?()
             #endif
             return
         }
-        var result = handoverEmptyStatus(id: work.id, state: "failed", phase: work.action == "retire" ? "verify" : "preview", reason: "storage")
+        var result = handoverEmptyStatus(id: work.id, state: "failed", phase: work.action == "preview" ? "preview" : "verify", reason: "storage")
+        var obtainedResult = false
         var unresolved = false
         do {
             let raw: [String: Any]
@@ -1046,6 +1065,9 @@ final class NG2Runtime {
                 if work.action == "preview" {
                     raw = try NG2CycleSpool.testHandoverPreview(rootURL: root, operationID: work.id, owner: work.owner,
                         deadline: work.deadline, cancelled: cancelled, progress: progress)
+                } else if work.action == "resolve" {
+                    raw = try NG2CycleSpool.testHandoverResolve(rootURL: root, operationID: work.id, owner: work.owner,
+                        proof: try NG2CycleWire.object(work.proof!), deadline: work.deadline, cancelled: cancelled, progress: progress)
                 } else {
                     raw = try NG2CycleSpool.testHandoverRetire(rootURL: root, operationID: work.id, owner: work.owner,
                         proof: try NG2CycleWire.object(work.proof!), deadline: work.deadline, cancelled: cancelled, progress: progress)
@@ -1055,14 +1077,21 @@ final class NG2Runtime {
             raw = try productionHandover(work, cancelled: cancelled, progress: progress)
             #endif
             result = try handoverStatusValue(raw, id: work.id)
+            obtainedResult = true
         } catch { }
-        if work.action == "retire" {
+        if work.action == "retire" || work.action == "resolve" {
             do {
                 // A lost result after durable authorization cannot abandon a
                 // half-retired pair. Reconciliation restores storage only.
                 try reconcileStorageHandover()
                 let durable = try handoverStoredStatus(owner: work.owner, id: work.id)
-                if durable["state"]?.stringValue == "completed" { result = durable }
+                // Only a matching accepted custody can resolve a lost result.
+                // A rejected proof or failed close must keep its own failure;
+                // plain status does not establish that caller's authorization.
+                let mayResolveAccepted = !obtainedResult || ["retiring", "completed"].contains(result["state"]?.stringValue ?? "")
+                let proofKeys = ["inventory_sha256", "bundle_index_sha256", "bundle_bytes", "volume_count", "source_count", "file_count", "byte_count"]
+                if durable["state"]?.stringValue == "completed", mayResolveAccepted,
+                   let proof = work.proof, proofKeys.allSatisfy({ durable[$0] == proof[$0] }) { result = durable }
                 else if durable["state"]?.stringValue == "retiring" { unresolved = true }
             } catch { unresolved = true }
         }
@@ -1078,13 +1107,17 @@ final class NG2Runtime {
             return try NG2CycleSpool.handoverPreview(operationID: work.id, owner: work.owner,
                 deadline: work.deadline, cancelled: cancelled, progress: progress)
         }
+        if work.action == "resolve" {
+            return try NG2CycleSpool.handoverResolve(operationID: work.id, owner: work.owner,
+                proof: try NG2CycleWire.object(work.proof!), deadline: work.deadline, cancelled: cancelled, progress: progress)
+        }
         return try NG2CycleSpool.handoverRetire(operationID: work.id, owner: work.owner,
             proof: try NG2CycleWire.object(work.proof!), deadline: work.deadline, cancelled: cancelled, progress: progress)
     }
     private func finishStorageHandover(_ work: NG2HandoverWork, result: [String: JSONValue], unresolved: Bool) {
         lock.ng2Locked {
             guard handoverWork === work else { return }
-            if work.action == "retire", result["state"]?.stringValue == "completed" || unresolved {
+            if ["retire", "resolve"].contains(work.action), result["state"]?.stringValue == "completed" || unresolved {
                 // Every old run/callback is drained. File descriptors and URL
                 // caches must not survive the pair's one-way retirement.
                 if current?.cycle != nil { current = nil }
@@ -1092,8 +1125,8 @@ final class NG2Runtime {
                 unpublishedCycles.removeAll(); handoverExporters.removeAll()
             }
             if unresolved { handoverRecoveryBlocked = true; cycleScanState = "failed" }
-            if ["failed", "blocked"].contains(result["state"]?.stringValue ?? "") {
-                handoverLastFailure = (work.owner, work.id, result)
+            if ["failed", "blocked", "completed"].contains(result["state"]?.stringValue ?? "") {
+                handoverLastFailure = (work.owner, work.id, result, work.proof)
             }
             // seen/history/poisoned retain their original input safety meaning.
             handoverWork = nil

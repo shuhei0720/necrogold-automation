@@ -72,6 +72,7 @@ jobs:
           path: upstream
           persist-credentials: false
       - name: Apply exact baseline seal then overlay only three current Swift files
+        id: stage
         shell: bash
         run: |
           set -euo pipefail
@@ -127,31 +128,30 @@ jobs:
               current_metadata_seal_validated=False,ios_compile_executed=False,ipa_built=False,device_test='not_run')
           (output/'diagnostic-source.json').write_text(json.dumps(receipt,indent=2)+'\n')
           PYDIAGNOSTIC
-      - name: Qualify the missing authoritative resolver assertion before resolver implementation
+      - name: Qualify synchronous legacy dispatch before protected seam implementation
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/resolver-red" --expect-resolver-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/resolver-red-command.txt"
-      - name: Qualify actual legacy work return admission before protected seam implementation
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/legacy-red" --expect-legacy-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/legacy-red-command.txt"
+          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/legacy-sync-red" --expect-legacy-sync-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/legacy-sync-red-command.txt"
       - name: Compile and run the corrected public handover preview
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_storage_handover128_green.py upstream "$RUNNER_TEMP/test128-native-check/public" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/public-command.txt"
       - name: Compile and run current actual filesystem handover cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test128-native-check/spool" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/spool-command.txt"
       - name: Compile and run current targeted Runtime boundary cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/runtime" --core-only 2>&1 | tee "$RUNNER_TEMP/test128-native-check/runtime-command.txt"
+          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/runtime" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/runtime-command.txt"
       - name: Inventory actual diagnostic source and compiler evidence without acceptance claims
         if: always()
         shell: bash
@@ -183,8 +183,7 @@ jobs:
             ${{ runner.temp }}/test128-native-check/public/
             ${{ runner.temp }}/test128-native-check/spool/
             ${{ runner.temp }}/test128-native-check/runtime/
-            ${{ runner.temp }}/test128-native-check/resolver-red/
-            ${{ runner.temp }}/test128-native-check/legacy-red/
+            ${{ runner.temp }}/test128-native-check/legacy-sync-red/
           if-no-files-found: error
           retention-days: 30
 
@@ -380,7 +379,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
+          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
       - name: Install build tools
         run: |
           brew install xcodegen
