@@ -3406,7 +3406,7 @@ cd /mnt/necro_test126fix && sh test_126.sh --until-target
 
 2026-11-29。[変更と検証](../reviews/test127-storage-admission.md)。本体の保存予約の複数失敗を識別する版。ゲームの変更/起動拒否原因の解消とは未確認。CODEf10cb48、CI46214218793/#2/app2002、host12/実Py39179/native8＋旧Spool14/IPA/全source・compiler・全9MachOの5項目照合済み。固定公開と公式SOURCEの確認は公開後に追記。
 
-[新IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-storage-build2002/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-storage-build2002/source.zip)。両方を更新する。本体はbuild2002へSideStoreで更新し、LoopCtrlを完全終了→開き直してStart Server。通常VPNを使用する。source.zipを展開してtest_126.shを含むフォルダをmountで選ぶ。iSH原本/pairingとLoopCtrlの記録は保持する。
+[新IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build2002/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build2002/source.zip)。両方を更新する。本体はbuild2002へSideStoreで更新し、LoopCtrlを完全終了→開き直してStart Server。通常VPNを使用する。source.zipを展開してtest_126.shを含むフォルダをmountで選ぶ。iSH原本/pairingとLoopCtrlの記録は保持する。
 
 ```sh
 mkdir -p /mnt/necro_test126storage
