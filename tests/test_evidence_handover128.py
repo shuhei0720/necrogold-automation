@@ -514,6 +514,42 @@ class EvidenceHandoverVolumes128Tests(HandoverAssertions, unittest.TestCase):
             self.assertIn('2048/2048 KiB', progress[-1])
             self.assertTrue(all(OPERATION not in line and PRIVATE not in line for line in messages))
 
+    def test_final_zip_digest_keeps_the_same_frozen_volume_verification_deadline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory, current, client = self.prepare(Path(temporary))
+            self.succeeds('write_bundle', client, directory, current)
+            module = subject(); clock = HostClock(); path = directory/'volume-000000.zip'
+            group = next(module._groups(directory/'inventory.ndjson'))
+            original = module._open_file; opens = [0]
+            class SlowRead:
+                def __init__(self, source):
+                    self.source = source
+                def __getattr__(self, name):
+                    return getattr(self.source, name)
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    return self.source.__exit__(*args)
+                def read(self, size=-1):
+                    raw = self.source.read(size)
+                    if raw:
+                        clock.sleep(301)
+                    return raw
+            def slow_digest_read(target, maximum):
+                source = original(target, maximum)
+                if target == path:
+                    opens[0] += 1
+                    if opens[0] == 2:
+                        return SlowRead(source)
+                return source
+            code = None
+            with patch.object(module, '_open_file', side_effect=slow_digest_read):
+                try:
+                    module._verify_volume(path, group, clock=clock)
+                except ProbeError as error:
+                    code = error.code
+            self.assertEqual('handover_deadline', code)
+
 
 class LifecycleClient(ArtifactClient):
     def __init__(self, raw_catalog, current, files, base):
@@ -602,6 +638,66 @@ class EvidenceHandoverLifecycle128Tests(HandoverAssertions, unittest.TestCase):
             self.assertTrue((base/OPERATION/'bundle-index.json').exists())
             self.assertEqual(b'abc', client.files[0][2])
 
+    def test_host_custody_change_during_final_native_refresh_never_sends_retire(self):
+        cases = [(stage, name) for stage in ('native_refresh', 'verified_journal')
+            for name in ('volume-000000.zip', 'inventory.ndjson', 'bundle-index.json')]
+        for stage, basename in cases:
+            with self.subTest(stage=stage, basename=basename), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)/'handover'; raw, current, files = catalog_fixture()
+                def mutate():
+                    target = base/OPERATION/basename
+                    target.write_bytes(target.read_bytes()+b'changed')
+                class ChangedCustody(LifecycleClient):
+                    def call(self, method, params):
+                        if params['action'] == 'retire':
+                            self.retire_count += 1; self.proof = dict(params['proof'])
+                            return SimpleNamespace(result=envelope(self.completed()))
+                        reply = super().call(method, params)
+                        if stage == 'native_refresh' and params['action'] == 'preview' and self.preview_count == 2:
+                            mutate()
+                        return reply
+                client = ChangedCustody(raw, current, files, base); code = None; verified = [0]
+                original = subject()._journal
+                def journal_then_mutate(*args, **kwargs):
+                    result = original(*args, **kwargs)
+                    if args[2] == 'verified':
+                        verified[0] += 1
+                        if stage == 'verified_journal' and verified[0] == 2:
+                            mutate()
+                    return result
+                with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)), \
+                        patch.object(subject(), '_journal', side_effect=journal_then_mutate):
+                    try:
+                        subject().run(client, base, reclaim=True)
+                    except ProbeError as error:
+                        code = error.code
+                self.assertEqual('handover_custody_changed', code)
+                self.assertEqual(0, client.retire_count)
+                journal = json.loads((base/OPERATION/'journal.json').read_bytes())
+                self.assertIs(False, journal['retire_intent'])
+
+    def test_stop_during_durable_retire_intent_never_dispatches_the_request(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'handover'; client = self.prepare(base); stopped = [False]
+            module = subject(); original = module._journal
+            def journal_then_stop(*args, **kwargs):
+                result = original(*args, **kwargs)
+                if args[2] == 'retire_unknown':
+                    stopped[0] = True
+                return result
+            code = None
+            with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)), \
+                    patch.object(module, '_journal', side_effect=journal_then_stop):
+                try:
+                    module.run(client, base, reclaim=True, cancelled=lambda: stopped[0])
+                except ProbeError as error:
+                    code = error.code
+            self.assertEqual('handover_cancelled', code)
+            self.assertEqual(0, client.retire_count)
+            journal = json.loads((base/OPERATION/'journal.json').read_bytes())
+            self.assertIs(True, journal['retire_intent'])
+            self.assertEqual('retire_unknown', journal['phase'])
+
     def test_unpublished_and_restart_required_do_not_transfer_or_reset_input(self):
         for pending in (True, False):
             with self.subTest(pending=pending), tempfile.TemporaryDirectory() as temporary:
@@ -631,6 +727,29 @@ class EvidenceHandoverLifecycle128Tests(HandoverAssertions, unittest.TestCase):
             self.assertEqual(0, client.proof['bundle_bytes'])
             self.assertEqual(['preview', 'inventory', 'preview', 'retire'],
                 [params['action'] for _method, params in client.calls])
+
+    def test_empty_retire_without_completed_receipt_retains_unknown_intent_and_never_succeeds(self):
+        for changes in ({}, dict(state='blocked', phase='preview', reason='unpublished', pending_count=1),
+                dict(state='failed', phase='none', reason='quota')):
+            with self.subTest(changes=changes), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)/'handover'; raw, current, files = catalog_fixture(())
+                class UnconfirmedRetire(LifecycleClient):
+                    def call(self, method, params):
+                        if params['action'] == 'retire':
+                            self.calls.append((method, dict(params))); self.retire_count += 1
+                            return SimpleNamespace(result=envelope(dict(self.current, **changes)))
+                        return super().call(method, params)
+                client = UnconfirmedRetire(raw, current, files, base); code = None
+                with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)):
+                    try:
+                        subject().run(client, base, reclaim=True)
+                    except ProbeError as error:
+                        code = error.code
+                self.assertEqual('handover_retire_unconfirmed', code)
+                self.assertEqual(1, client.retire_count)
+                journal = json.loads((base/OPERATION/'journal.json').read_bytes())
+                self.assertIs(True, journal['retire_intent'])
+                self.assertEqual('retire_unknown', journal['phase'])
 
     def test_completed_marker_without_its_durable_intent_is_rejected_before_rotation(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -687,6 +806,26 @@ class EvidenceHandoverLifecycle128Tests(HandoverAssertions, unittest.TestCase):
                 subject().run(client, base, reclaim=True)
             self.assertEqual([], client.calls)
             self.assertEqual(1, client.retire_count)
+
+    def test_unknown_resolution_restart_required_keeps_intent_and_stops_without_game(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'handover'; client = self.prepare(base); client.uncertain_retire = True
+            with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)), self.assertRaises(ProbeError):
+                subject().run(client, base, reclaim=True)
+            original = client.call
+            def restart_reply(method, params):
+                if params['action'] == 'status':
+                    client.calls.append((method, dict(params)))
+                    return SimpleNamespace(result=envelope(dict(client.current, restart_required=True)))
+                return original(method, params)
+            client.calls.clear()
+            with patch.object(client, 'call', side_effect=restart_reply):
+                result = self.run_with_identity(client, base, reclaim=True)
+            self.assertTrue(result['restart_required'])
+            self.assertEqual(['status'], [params['action'] for _method, params in client.calls])
+            journal = json.loads((base/OPERATION/'journal.json').read_bytes())
+            self.assertIs(True, journal['retire_intent'])
+            self.assertEqual('retire_unknown', journal['phase'])
 
     def test_never_received_retire_is_atomically_closed_then_stops_until_next_explicit_invocation(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -753,7 +892,8 @@ class EvidenceHandoverEntry128Tests(unittest.TestCase):
         cases = ((status(state='completed', phase='done', expires_at_ns=None,
             bundle_index_sha256='b'*64, bundle_bytes=123, volume_count=1), 0, '整理しました'),
             (status(state='blocked', phase='preview', reason='unpublished', pending_count=1), 3, '未回収'),
-            (status(restart_required=True), 4, '完全終了'))
+            (status(restart_required=True), 4, '完全終了'),
+            (status(source_count=0, cycles_count=0, file_count=0, byte_count=0), 2, '未完了'))
         for value, expected, label in cases:
             with self.subTest(expected=expected):
                 code, text, options = self.invoke(value, args=('--handover-and-reclaim', '--python-crypto'))

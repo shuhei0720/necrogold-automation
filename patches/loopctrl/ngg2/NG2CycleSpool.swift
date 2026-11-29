@@ -819,7 +819,10 @@ final class NG2CycleSpool {
                 var info = stat()
                 guard fstatat(scratch, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
                       NG2CycleSpool.regular(info), info.st_uid == getuid(), info.st_nlink == 1,
-                      info.st_mode & 0o077 == 0, info.st_size >= 0 else { throw Failure.invalid("handover-scratch-file") }
+                      info.st_mode & 0o077 == 0, info.st_size >= 0,
+                      info.st_size <= Self.maximumScratch, used <= Self.maximumScratch - Int(info.st_size) else {
+                    throw Failure.invalid("handover-scratch-file")
+                }
                 used += Int(info.st_size)
             }
             guard additional >= 0, used <= Self.maximumScratch - additional else { throw Failure.limit("handover-scratch") }
@@ -921,14 +924,75 @@ final class NG2CycleSpool {
                 throw Failure.io("handover-scratch-cleanup")
             }
         }
+        func sweepUnreferencedQueued(_ maintenance: Int32, active: String?) throws {
+            guard let top = try Self.directory(maintenance, "scratch") else { return }; defer { close(top) }
+            // Under the exclusive lease each crash can leave at most the
+            // current active directory and one pre-active queued directory.
+            // There is no scan of historical receipts or original evidence.
+            for id in try Self.entries(top, maximum: 2) where id != active {
+                guard NG2CycleSpool.isHex(id, count: 32), let directory = try Self.directory(top, id) else {
+                    throw Failure.invalid("handover-scratch-entry")
+                }
+                defer { close(directory) }
+                let names = try Self.entries(directory, maximum: 520)
+                if let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: id),
+                   let status = receipt["status"] as? [String: Any], Self.validStatus(status, operation: id),
+                   status["state"] as? String == "completed" {
+                    guard receipt["schema"] as? String == "ngg2-handover-operation-v1", receipt["operation_id"] as? String == id,
+                          let owner = receipt["owner_sha256"] as? String, NG2CycleSpool.isHex(owner, count: 64),
+                          let proof = receipt["proof"] as? [String: Any], proofValid(proof, status: status) else {
+                        throw Failure.invalid("handover-operation-receipt")
+                    }
+                    try removeScratch(id); continue
+                }
+                guard names.isEmpty || names == ["state.json"] else { throw Failure.invalid("handover-orphan-scratch") }
+                if !names.isEmpty {
+                    guard let state = try Self.object(directory, "state.json"),
+                          Set(state.keys) == ["operation_id", "owner_sha256", "clock_id", "status", "reservation_bytes",
+                            "inventory_highwater", "file_ordinal", "file_offset", "expected_inventory_sha256"],
+                          state["operation_id"] as? String == id,
+                          let owner = state["owner_sha256"] as? String, NG2CycleSpool.isHex(owner, count: 64),
+                          let clock = state["clock_id"] as? String, UUID(uuidString: clock) != nil,
+                          Self.numeric(state["reservation_bytes"]) == 0, Self.numeric(state["inventory_highwater"]) == 0,
+                          Self.numeric(state["file_ordinal"]) == 0, Self.numeric(state["file_offset"]) == 0,
+                          state["expected_inventory_sha256"] is NSNull || ((state["expected_inventory_sha256"] as? String)
+                            .map { NG2CycleSpool.isHex($0, count: 64) } ?? false),
+                          let status = state["status"] as? [String: Any], Self.validStatus(status, operation: id),
+                          status["state"] as? String == "queued", status["phase"] as? String == "preview",
+                          status["inventory_sha256"] is NSNull,
+                          ["inventory_bytes", "cycles_count", "recovery_count", "source_count", "file_count", "byte_count",
+                           "pending_count", "bundle_index_sha256", "bundle_bytes", "volume_count"].allSatisfy({ status[$0] is NSNull }) else {
+                        throw Failure.invalid("handover-orphan-scratch")
+                    }
+                    if let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: id) {
+                        guard receipt["owner_sha256"] as? String == owner,
+                              let old = receipt["status"] as? [String: Any], Self.validStatus(old, operation: id) else {
+                            throw Failure.invalid("handover-operation-receipt")
+                        }
+                    } else {
+                        var expired = status; expired["state"] = "blocked"; expired["reason"] = "expired"; expired["expires_at_ns"] = NSNull()
+                        if let expected = state["expected_inventory_sha256"] as? String { expired["inventory_sha256"] = expected }
+                        try Self.saveLookup(root: root, container: "NGG2RetiredOps", id: id,
+                            value: ["schema": "ngg2-handover-operation-v1", "operation_id": id,
+                                "owner_sha256": owner, "status": expired])
+                    }
+                }
+                try removeScratch(id)
+            }
+        }
         func claim(deadline: UInt64, expectedHash: String?) throws {
             try Self.checkNoJournal(root: root)
             let maintenance = try self.maintenance(create: true)!; defer { close(maintenance) }
-            if let active = try Self.object(maintenance, "active.json") {
+            let activeMetadata = try Self.object(maintenance, "active.json")
+            if let active = activeMetadata {
                 guard Set(active.keys) == ["schema", "operation_id"], active["schema"] as? String == "ngg2-handover-active-v1",
-                      let previous = active["operation_id"] as? String, NG2CycleSpool.isHex(previous, count: 32) else {
+                      let id = active["operation_id"] as? String, NG2CycleSpool.isHex(id, count: 32) else {
                     throw Failure.invalid("handover-active")
                 }
+            }
+            try sweepUnreferencedQueued(maintenance, active: activeMetadata?["operation_id"] as? String)
+            if let active = activeMetadata {
+                let previous = active["operation_id"] as! String
                 if previous != operation {
                     func expiredReceiptExists() throws -> Bool {
                         guard let receipt = try Self.lookup(root: root, container: "NGG2RetiredOps", id: previous),
@@ -979,6 +1043,7 @@ final class NG2CycleSpool {
                 try saveState(["operation_id": operation, "owner_sha256": ownerHash, "clock_id": Self.clockID,
                     "status": queued, "reservation_bytes": 0, "inventory_highwater": 0, "file_ordinal": 0,
                     "file_offset": 0, "expected_inventory_sha256": expectedHash as Any? ?? NSNull()])
+                try Self.point("handover_after_queued_state_sync_before_active")
             }
             try Self.atomic(["schema": "ngg2-handover-active-v1", "operation_id": operation], at: maintenance, name: "active.json")
             try Self.point("handover_after_active_claim_sync")

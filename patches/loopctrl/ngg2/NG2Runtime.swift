@@ -609,6 +609,12 @@ private final class NG2HandoverWork {
     }
 }
 private enum NG2HandoverRuntimeFailure: Error { case invalidStatus }
+private struct NG2HandoverAdmission {
+    let revision: UInt64
+    let runs: [NG2Run]
+    let roots: [NG2ContinuousCampaign]
+    let exporters: [NG2CycleExport]
+}
 
 /// One bounded native run. Controller C state is used only on controlQueue, except begin()
 /// on main while controlQueue synchronously waits for that exact call.
@@ -647,6 +653,7 @@ final class NG2Runtime {
     private var historyOrder: [String] = []
     private var streamCaptures = 0
     private var storageRequestReaders = 0
+    private var storageRequestRevision: UInt64 = 0
     private var handoverWork: NG2HandoverWork?
     private var handoverRecoveryBlocked = false
     private var handoverExporters: [NG2WeakCycleExporter] = []
@@ -679,28 +686,27 @@ final class NG2Runtime {
     private func beginStorageRequest(allowRecoveryBlocked: Bool = false) -> Bool {
         lock.ng2Locked {
             guard handoverWork == nil, allowRecoveryBlocked || !handoverRecoveryBlocked else { return false }
-            storageRequestReaders += 1; return true
+            storageRequestReaders += 1; storageRequestRevision &+= 1; return true
         }
     }
-    private func endStorageRequest() { lock.ng2Locked { storageRequestReaders -= 1 } }
+    private func endStorageRequest() { lock.ng2Locked { storageRequestReaders -= 1; storageRequestRevision &+= 1 } }
     // Cancellation and cached status never wait on disk corruption or a slow
     // lookup. The same short RPC barrier still protects maintenance admission.
     private func hasResidentMetadata(method: String, owner: String, id: String, params: [String: JSONValue]) -> Bool {
-        lock.ng2Locked {
-            let generic = method == "necro_native_cancel" || method == "necro_native_status"
-            if generic {
-                if let current, current.id == id, current.owner == owner { return true }
-                if let root = campaigns[id], root.owner == owner { return true }
-                if let saved = history[id], saved.owner == owner, saved.response != nil { return true }
-            }
-            if (method == "necro_native_cycle" || method == "necro_native_irregular"), params["mode"]?.stringValue == "status" {
-                if let current, current.id == id, current.owner == owner, current.cycle != nil {
-                    return current.lock.ng2Locked { current.cycle?.spool != nil || !current.terminal || current.lease }
-                }
-                return recoveredCycles[id]?.owner == owner
-            }
-            return false
+        let snapshot = lock.ng2Locked { (current, campaigns[id], history[id], recoveredCycles[id]) }
+        let generic = method == "necro_native_cancel" || method == "necro_native_status"
+        if generic {
+            if let current = snapshot.0, current.id == id, current.owner == owner { return true }
+            if let root = snapshot.1, root.owner == owner { return true }
+            if let saved = snapshot.2, saved.owner == owner, saved.response != nil { return true }
         }
+        if (method == "necro_native_cycle" || method == "necro_native_irregular"), params["mode"]?.stringValue == "status" {
+            if let current = snapshot.0, current.id == id, current.owner == owner, current.cycle != nil {
+                return current.lock.ng2Locked { current.cycle?.spool != nil || !current.terminal || current.lease }
+            }
+            return snapshot.3?.owner == owner
+        }
+        return false
     }
 
     private func retiredEvidence(_ id: String) throws -> [String: Any]? {
@@ -807,14 +813,24 @@ final class NG2Runtime {
         return try handoverStatusValue(raw, id: id)
     }
 
-    // The metadata gate is held. Inspect short gates only, never I/O or a queue.
-    // Logical UNKNOWN/poisoned is deliberately not confused with a live worker.
-    private func handoverWorkersDrainedLocked() -> Bool {
-        guard cycleScanState == "ready", cycleRecoveryPending.isEmpty,
-              streamCaptures == 0, NG2CaptureBridge.pendingRequests == 0 else { return false }
-        var runs = Array(recoveredCycles.values)
-        if let current { runs.append(current) }
-        for root in campaigns.values {
+    // Snapshot only under the metadata gate. A live main synth can hold its
+    // run gate, so inspecting it must never obstruct resident cancellation.
+    private func handoverAdmission(work: NG2HandoverWork? = nil) -> NG2HandoverAdmission? {
+        lock.ng2Locked {
+            guard (work == nil ? handoverWork == nil : handoverWork === work),
+                  !handoverRecoveryBlocked, storageRequestReaders == 0,
+                  cycleScanState == "ready", cycleRecoveryPending.isEmpty,
+                  streamCaptures == 0, NG2CaptureBridge.pendingRequests == 0 else { return nil }
+            handoverExporters.removeAll(where: { $0.value == nil })
+            var runs = Array(recoveredCycles.values)
+            if let current { runs.append(current) }
+            return NG2HandoverAdmission(revision: storageRequestRevision, runs: runs,
+                roots: Array(campaigns.values), exporters: handoverExporters.compactMap { $0.value })
+        }
+    }
+    private func handoverWorkersDrained(_ snapshot: NG2HandoverAdmission) -> Bool {
+        var runs = snapshot.runs
+        for root in snapshot.roots {
             let state = root.gate.ng2Locked { (root.lease, root.pendingIO, root.active) }
             guard !state.0, !state.1 else { return false }
             if let active = state.2 { runs.append(active) }
@@ -830,8 +846,15 @@ final class NG2Runtime {
             }
             guard drained else { return false }
         }
-        handoverExporters.removeAll(where: { $0.value == nil })
-        return !handoverExporters.contains(where: { $0.value?.busy ?? false })
+        return !snapshot.exporters.contains(where: { $0.busy })
+    }
+    // Once all old cores/threads/roots are terminal and drained, their worker
+    // state cannot regain authority. Any new request changes this revision;
+    // final admission therefore never repeats a potentially blocking run lock.
+    private func handoverAdmissionUnchangedLocked(_ snapshot: NG2HandoverAdmission) -> Bool {
+        storageRequestRevision == snapshot.revision && storageRequestReaders == 0 && !handoverRecoveryBlocked
+            && cycleScanState == "ready" && cycleRecoveryPending.isEmpty && streamCaptures == 0
+            && NG2CaptureBridge.pendingRequests == 0
     }
     private func handoverProof(_ value: JSONValue?) -> [String: JSONValue]? {
         guard let proof = value?.objectValue,
@@ -917,11 +940,13 @@ final class NG2Runtime {
         let initial = handoverEmptyStatus(id: id, state: action == "retire" ? "retiring" : "queued",
             phase: action == "retire" ? "verify" : "preview", reason: "none", deadline: deadline)
         let work = NG2HandoverWork(id: id, owner: owner, action: action, deadline: deadline, payload: readStatus ?? initial, proof: proof)
-        let exporters: [NG2CycleExport]? = lock.ng2Locked {
-            guard handoverWork == nil, !handoverRecoveryBlocked, storageRequestReaders == 0,
-                  handoverWorkersDrainedLocked() else { return nil }
-            handoverWork = work; handoverLastFailure = nil
-            return handoverExporters.compactMap { $0.value }
+        var exporters: [NG2CycleExport]?
+        if let snapshot = handoverAdmission(), handoverWorkersDrained(snapshot) {
+            exporters = lock.ng2Locked {
+                guard handoverWork == nil, handoverAdmissionUnchangedLocked(snapshot) else { return nil }
+                handoverWork = work; handoverLastFailure = nil
+                return snapshot.exporters
+            }
         }
         guard let exporters else {
             return (handoverEnvelope(id: id, status: handoverEmptyStatus(id: id, state: "blocked",
@@ -983,7 +1008,12 @@ final class NG2Runtime {
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeHandoverTestHooks.beforeStorageWork?()
         #endif
-        let stillOwned = lock.ng2Locked { handoverWork === work && storageRequestReaders == 0 && handoverWorkersDrainedLocked() }
+        let snapshot = handoverAdmission(work: work)
+        let drained = snapshot.map { handoverWorkersDrained($0) } ?? false
+        let stillOwned = drained && lock.ng2Locked {
+            guard let snapshot else { return false }
+            return handoverWork === work && handoverAdmissionUnchangedLocked(snapshot)
+        }
         guard stillOwned else {
             let blocked = handoverEmptyStatus(id: work.id, state: "blocked", phase: "preview", reason: "busy")
             persistenceQueue.async { self.finishStorageHandover(work, result: blocked, unresolved: false) }

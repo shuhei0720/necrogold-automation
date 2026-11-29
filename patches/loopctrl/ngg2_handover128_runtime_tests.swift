@@ -39,7 +39,7 @@ extension NG2Runtime {
 #endif
 func r128NoAuthority() {
     r128Check(NG2Fake.requests == 0 && NG2Fake.countTouches() == 0 && NG2Fake.countActivations() == 0
-        && NG2Fake.paths().isEmpty(), "zero_capture_activation_touch_or_gesture")
+        && NG2Fake.paths().isEmpty, "zero_capture_activation_touch_or_gesture")
 }
 func r128Snapshot(_ root: URL) throws -> [String: String] {
     var result: [String: String] = [:]
@@ -233,6 +233,26 @@ case "persistence_return":
     NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn = nil; release.signal()
     r128Wait("writer_tail_return_releases_exclusion") { r128Payload(r128Call("status"), r128Operation)["state"] == .string("ready") }
     r128Check(!r128Runtime.hasLease, "no_exclusion_after_actual_return"); r128NoAuthority()
+case "resident_cancel_io":
+    let id = h128ID(2_000_004), base: [String: JSONValue] = ["run_id": .string(h128ID(2_000_004)), "_necro_owner": .string("fixture-owner")]
+    var start = base; start["profile"] = .string("normal-1-1-v1")
+    r128Check(r128Runtime.handle(method: "necro_native_start", params: start).1 == nil, "resident_run_admitted_before_disk_fault")
+    let shard = r128Root.appendingPathComponent("NGG2Retired").appendingPathComponent(String(id.prefix(2)))
+    try h128Directory(shard)
+    let marker = shard.appendingPathComponent(id + ".json")
+    try Data("corrupt marker for the already resident identity".utf8).write(to: marker)
+    try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: marker.path)
+    var rejectedLookup = false
+    do { _ = try NG2CycleSpool.testRetiredIdentity(rootURL: r128Root, id: id) } catch { rejectedLookup = true }
+    r128Check(rejectedLookup, "actual_persistent_lookup_failure_established")
+    r128Check(r128Runtime.handle(method: "necro_native_cancel", params: base).1 == nil,
+        "resident_cancel_does_not_wait_for_failed_persistent_lookup")
+    r128Wait("resident_cached_status_survives_disk_fault") {
+        r128Runtime.handle(method: "necro_native_status", params: base).0?["report"]?.objectValue?["workers_drained"] == .bool(true)
+    }
+    r128Check(r128Runtime.handle(method: "necro_native_start", params: start).1?.code == -32094,
+        "fresh_start_still_fails_closed_on_corrupt_identity")
+    r128NoAuthority()
 case "main_return":
     let gate = NSLock(), rpcReturned = DispatchSemaphore(value: 0), nonMainDrained = DispatchSemaphore(value: 0)
     var mainActive = false, mainFinished = false, observedLiveMain = false
@@ -293,7 +313,7 @@ case "legacy_async_return":
     r128Check(item.wait(timeout: .now()) == .timedOut
         && r128Payload(r128Call("preview"), r128Operation)["reason"] == .string("busy"),
         "legacy_dispatch_completion_is_stronger_than_body_done")
-    releaseTail.signal(); r128Check(r128Signaled(DispatchSemaphore(value: 1)), "legacy_wait_helper")
+    releaseTail.signal()
     r128Wait("legacy_dispatch_item_actual_completion") { item.wait(timeout: .now()) == .success }
     _ = r128Ready(); r128NoAuthority()
 #endif

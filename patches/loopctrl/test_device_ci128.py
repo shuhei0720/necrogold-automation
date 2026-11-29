@@ -175,16 +175,16 @@ def job_source(source, name):
 class StorageHandoverSelection128Tests(unittest.TestCase):
     def inventory(self):
         host = host_runner()
-        expected = {'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlUITests/NG2Runtime.swift',
+        expected = {'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlUITests/ActionHandler.swift', 'LoopCtrlUITests/NG2Runtime.swift',
             'LoopCtrlUITests/NG2CycleSpool.swift', 'LoopCtrlUITests/NG2CycleExport.swift'}
-        names = sorted(expected) + ['retained-'+str(n) for n in range(33)]
+        names = sorted(expected) + ['retained-'+str(n) for n in range(32)]
         before = {name: 'before-'+name for name in names}
         current = dict(before)
         for name in expected:
             current[name] = 'after-'+name
         return host, expected, before, current
 
-    def test_native_inventory_accepts_exactly_runtime_spool_exporter_rpc_among37(self):
+    def test_native_inventory_accepts_exactly_actionhandler_runtime_spool_exporter_rpc_among37(self):
         host, expected, before, current = self.inventory()
         self.assertEqual(expected, set(host.EXPECTED_NATIVE_CHANGES))
         changed, added = host.native_inventory(before, current)
@@ -264,6 +264,33 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertIn("if len(rows) != 9", build)
         self.assertNotIn('check_ngg2.py', source)
         self.assertNotIn('check_runtime', source)
+
+
+class LegacyStorageCoupling128Tests(unittest.TestCase):
+    def sources(self):
+        import subprocess
+        baseline = subprocess.check_output(['git', 'show',
+            '2c6830aaf5c4d825784c7a96b14454681e84b6bf:patches/loopctrl/ngg2.patch'], cwd=HERE)
+        return (HERE/'ngg2.patch').read_bytes(), (HERE/'ngg2/NG2Runtime.swift').read_bytes(), baseline
+
+    def test_protected_timeout_and_timer_are_bound_to_actual_work_return(self):
+        host = host_runner()
+        inspect = getattr(host, 'legacy_storage_coupling', lambda *_: {})
+        self.assertEqual({'timeout_work_registered_before_dispatch': True,
+            'existing_body_preserved': True, 'maintenance_only_timer_guard': True}, inspect(*self.sources()))
+
+    def test_missing_registration_timer_guard_or_extra_protected_work_is_rejected(self):
+        host = host_runner()
+        current, runtime, baseline = self.sources()
+        mutations = (
+            current.replace(b'NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork)', b'true'),
+            current.replace(b'NG2Runtime.shared.storageMaintenanceBlocksLegacy', b'false'),
+            current.replace(b'+        let nativeStorageWork = DispatchWorkItem {',
+                b'+        let nativeStorageWork = DispatchWorkItem {\n+            work()'),
+        )
+        for mutated in mutations:
+            with self.subTest(kind='protected coupling'), self.assertRaises(ValueError):
+                host.legacy_storage_coupling(mutated, runtime, baseline)
 
 
 if __name__ == '__main__':

@@ -235,7 +235,36 @@ func s128Graves() throws {
     h128Require(try h128Originals(s128Root).isEmpty, "handover128_fresh_reservation_does_not_recreate_retired_source")
 }
 
-if s128Case == "cleanup_B" {
+if s128Case == "orphan_B" {
+    let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: s128Root.appendingPathComponent("test-expiry.json"))) as! [String: Any]
+    s128Clock = 1_000_000_000
+    NG2CycleSpoolTestHooks.handoverClock = { s128Clock! }
+    var ready = try NG2CycleSpool.testHandoverPreview(rootURL: s128Root, operationID: h128ID(990001),
+        owner: s128Owner, deadline: s128Deadline(), cancelled: { false }, progress: nil)
+    h128Require(ready["state"] as? String == "ready", "handover128_queued_before_active_crash_next_explicit_operation_progresses")
+    let scratch = s128Root.appendingPathComponent("NGG2Handover/scratch")
+    let selected = "handover_after_queued_state_sync_before_active"
+    for iteration in 2...4 {
+        s128Clock! += 301_000_000_000
+        var hit = false
+        NG2CycleSpoolTestHooks.beforeBoundary = { name in
+            if name == selected { hit = true; return false }; return true
+        }
+        _ = try NG2CycleSpool.testHandoverPreview(rootURL: s128Root, operationID: h128ID(990000+iteration),
+            owner: s128Owner, deadline: s128Deadline(), cancelled: { false }, progress: nil)
+        h128Require(hit, "handover128_repeated_queued_only_failure_cut_reached")
+        h128Require(try FileManager.default.contentsOfDirectory(atPath: scratch.path).count == 1,
+            "handover128_repeated_queued_only_orphans_do_not_accumulate")
+    }
+    NG2CycleSpoolTestHooks.beforeBoundary = nil
+    ready = try NG2CycleSpool.testHandoverPreview(rootURL: s128Root, operationID: h128ID(990010),
+        owner: s128Owner, deadline: s128Deadline(), cancelled: { false }, progress: nil)
+    let remaining = try FileManager.default.contentsOfDirectory(atPath: scratch.path).count
+    h128Require(ready["state"] as? String == "ready" && remaining == 1,
+        "handover128_orphan_sweep_leaves_one_active_catalog_after_repeated_failures")
+    h128Require(try s128Witness(s128Root) == saved["witness"] as? [String: String],
+        "handover128_orphan_sweep_preserves_all_original_bytes_modes_inodes_and_ctimes")
+} else if s128Case == "cleanup_B" {
     let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: s128Root.appendingPathComponent("test-expiry.json"))) as! [String: Any]
     let old = try s128Current()
     h128Require(old["reason"] as? String == "expired" && old["inventory_sha256"] as? String == saved["inventory_sha256"] as? String,
@@ -320,7 +349,7 @@ if s128Case == "cleanup_B" {
         h128Require(ready["state"] as? String == "ready" && s128Int(ready["pending_count"]) == 0,
             "handover128_strict_publication_does_not_require_current_token_owner_equal_historical_owner")
         h128Require(try s128Witness(s128Root) == witness, "handover128_rotated_owner_positive_is_readonly")
-    } else if s128Case == "claim_A" {
+    } else if s128Case == "claim_A" || s128Case == "orphan_A" {
         try s128Write(s128Root.appendingPathComponent("test-expiry.json"), data: JSONSerialization.data(withJSONObject: [
             "inventory_sha256": NSNull(), "witness": witness], options: [.sortedKeys]))
         let selected = s128Args[4]

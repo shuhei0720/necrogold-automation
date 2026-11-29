@@ -132,6 +132,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/resolver-red" --expect-resolver-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/resolver-red-command.txt"
+      - name: Qualify actual legacy work return admission before protected seam implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/legacy-red" --expect-legacy-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/legacy-red-command.txt"
       - name: Compile and run the corrected public handover preview
         shell: bash
         run: |
@@ -179,6 +184,7 @@ jobs:
             ${{ runner.temp }}/test128-native-check/spool/
             ${{ runner.temp }}/test128-native-check/runtime/
             ${{ runner.temp }}/test128-native-check/resolver-red/
+            ${{ runner.temp }}/test128-native-check/legacy-red/
           if-no-files-found: error
           retention-days: 30
 

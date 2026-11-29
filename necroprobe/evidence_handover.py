@@ -35,7 +35,7 @@ STATUS_KEYS = frozenset(('schema', 'operation_id', 'state', 'phase', 'reason', '
     'inventory_bytes', 'cycles_count', 'recovery_count', 'source_count', 'file_count', 'byte_count',
     'pending_count', 'bundle_index_sha256', 'bundle_bytes', 'volume_count', 'restart_required', 'expires_at_ns'))
 REASONS = frozenset(('none', 'busy', 'owner_inactive', 'unpublished', 'changed', 'expired',
-    'quota', 'integrity', 'storage', 'conflict', 'not_found'))
+    'quota', 'integrity', 'storage', 'conflict', 'not_found', 'not_accepted'))
 JOURNAL_KEYS = frozenset(('schema', 'operation_id', 'inventory_sha256', 'phase', 'volume_count',
     'retire_intent', 'proof', 'last_error'))
 
@@ -82,6 +82,8 @@ class HandoverClient(cycle.CycleClient):
         action = params.get('action')
         extras = {'preview': set(), 'status': set(), 'inventory': {'inventory_sha256', 'offset'},
             'chunk': {'inventory_sha256', 'source_id', 'artifact_id', 'offset'}, 'retire': {'proof'}}
+        if action == 'status' and 'proof' in params:
+            extras['status'] = {'proof'}
         require(type(action) is str and action in extras
             and set(params) == {'run_id', 'mode', 'action'} | extras[action], code)
         if action in ('inventory', 'chunk'):
@@ -90,7 +92,7 @@ class HandoverClient(cycle.CycleClient):
         if action == 'chunk':
             require(all(cycle.digest(params[key]) for key in ('source_id', 'artifact_id'))
                 and params['offset'] <= MAX_FILE, code)
-        if action == 'retire':
+        if action == 'retire' or action == 'status' and 'proof' in params:
             require(_proof(params['proof']), code)
 
 
@@ -131,6 +133,10 @@ def read_status(value, operation):
                 'volume_count', 'source_count', 'file_count', 'byte_count')})), code)
     if p['state'] == 'unavailable':
         require(p['phase'] == 'none' and p['reason'] == 'not_found', code)
+    if p['reason'] == 'not_accepted':
+        require(p['state'] == 'failed' and p['phase'] == 'none' and p['expires_at_ns'] is None
+            and all(p[key] is not None for key in catalog) and p['inventory_bytes'] > 0
+            and p['pending_count'] == 0 and all(p[key] is None for key in bundle), code)
     return dict(p)
 
 
@@ -383,16 +389,22 @@ class _ByteProgress:
             self.last = now
 
 
-def _file_digest(path, *, sync=False):
+def _file_digest(path, *, sync=False, cancelled, clock, deadline, notice):
     size = 0; hasher = hashlib.sha256()
+    reporter = _ByteProgress(notice, clock, '控え確定')
     with _open_file(path, MAX_VOLUME_BYTES+MAX_MEMBERS*4096) as source:
+        total = os.fstat(source.fileno()).st_size
         while True:
+            _check(cancelled, clock, deadline)
             raw = source.read(CHUNK)
+            _check(cancelled, clock, deadline)
             if not raw:
                 break
             size += len(raw); hasher.update(raw)
+            reporter.emit(size, total)
         if sync:
             _fsync(source.fileno())
+        _check(cancelled, clock, deadline)
     return size, hasher.hexdigest()
 
 
@@ -422,7 +434,7 @@ def _verify_volume(path, group, *, cancelled=lambda: False, clock=time.monotonic
                 verified += size
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
         raise ProbeError('handover_bundle_invalid') from None
-    return _file_digest(path, sync=True)
+    return _file_digest(path, sync=True, cancelled=cancelled, clock=clock, deadline=deadline, notice=notice)
 
 
 def _journal(directory, current, phase, count, proof=None, intent=False, error=None):
@@ -535,7 +547,7 @@ def _load_journal(directory, operation):
     value = json_object(_read(directory/'journal.json', 64*1024), 64*1024)
     require(set(value) == JOURNAL_KEYS and value['schema'] == 'necroprobe-handover-journal-v1'
         and value['operation_id'] == operation and value['phase'] in
-        ('preview', 'transfer', 'verified', 'retire_unknown', 'completed', 'blocked', 'failed')
+        ('preview', 'transfer', 'verified', 'retire_unknown', 'completed', 'closed', 'blocked', 'failed')
         and type(value['retire_intent']) is bool and integer(value['volume_count'], MAX_FILES)
         and (value['inventory_sha256'] is None or cycle.digest(value['inventory_sha256']))
         and (value['last_error'] is None or type(value['last_error']) is str
@@ -544,11 +556,13 @@ def _load_journal(directory, operation):
     if value['proof'] is not None:
         require(value['inventory_sha256'] == value['proof']['inventory_sha256']
             and value['volume_count'] == value['proof']['volume_count'], 'handover_journal_invalid')
-    if value['phase'] in ('completed', 'retire_unknown'):
+    if value['phase'] in ('completed', 'closed', 'retire_unknown'):
         require(value['retire_intent'] is True and value['proof'] is not None, 'handover_journal_invalid')
+    if value['phase'] == 'closed':
+        require(value['last_error'] == 'not_accepted', 'handover_journal_invalid')
     if value['retire_intent']:
         require(value['proof'] is not None and value['inventory_sha256'] == value['proof']['inventory_sha256']
-            and value['phase'] in ('retire_unknown', 'completed'), 'handover_journal_invalid')
+            and value['phase'] in ('retire_unknown', 'completed', 'closed'), 'handover_journal_invalid')
     return value
 
 
@@ -557,7 +571,7 @@ def _request(client, operation, action, **extra):
         dict(run_id=operation, mode=MODE, action=action, **extra))
 
 
-def _poll(client, operation, value, *, cancelled, clock, sleep, notice=lambda text: None):
+def _poll(client, operation, value, *, cancelled, clock, sleep, notice=lambda text: None, proof=None):
     deadline = clock()+300_000_000_000
     current = read_status(value, operation)
     began = clock(); last_notice = began-5_000_000_000; last_phase = None
@@ -573,7 +587,8 @@ def _poll(client, operation, value, *, cancelled, clock, sleep, notice=lambda te
         _check(cancelled, clock, deadline)
         sleep(.25)
         _check(cancelled, clock, deadline)
-        current = read_status(_request(client, operation, 'status'), operation)
+        extra = {} if proof is None else dict(proof=proof)
+        current = read_status(_request(client, operation, 'status', **extra), operation)
         _check(cancelled, clock, deadline)
     return current
 
@@ -629,6 +644,48 @@ def _new_operation(base):
     return operation, directory, _load_journal(directory, operation)
 
 
+def _resume_custody(directory, operation, journal, *, cancelled, clock, notice):
+    # Recover the original binding from the exact saved catalog, independently
+    # of any new server reply. Every unfinished volume must pass again before
+    # a proof-bearing UNKNOWN resolver request can leave this host.
+    header = next(_catalog_rows(directory/'inventory.ndjson'), (None, {}))[1]
+    keys = ('cycles_count', 'recovery_count', 'source_count', 'file_count', 'byte_count')
+    require(all(key in header for key in keys), 'handover_bundle_invalid')
+    with _open_file(directory/'inventory.ndjson', MAX_CATALOG) as source:
+        length = os.fstat(source.fileno()).st_size
+    current = dict(operation_id=operation, inventory_sha256=journal['inventory_sha256'],
+        inventory_bytes=length, pending_count=0, **{key: header[key] for key in keys})
+    proof = verify_bundle(directory, current, cancelled=cancelled, clock=clock, notice=notice)
+    require(proof == journal['proof'], 'handover_receipt_changed')
+    return current, proof
+
+
+def _custody_witness(directory, proof):
+    # Full CRC/SHA verification happens before the potentially long native
+    # revalidation. These short identity checks bind that verified custody
+    # across the wait without spending the renewed TTL on another full read.
+    def attributes(path, maximum):
+        with _open_file(path, maximum) as source:
+            opened = os.fstat(source.fileno()); located = path.lstat()
+            fields = ('st_dev', 'st_ino', 'st_mode', 'st_uid', 'st_nlink', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+            value = tuple(getattr(opened, key) for key in fields)
+            require(value == tuple(getattr(located, key) for key in fields), 'handover_custody_changed')
+            return value
+    try:
+        require(not directory.is_symlink() and stat.S_ISDIR(directory.lstat().st_mode), 'handover_custody_changed')
+        raw = _read(directory/'bundle-index.json', 2*MIB)
+        require(digest(raw) == proof['bundle_index_sha256'], 'handover_custody_changed')
+        index = json_object(raw, 2*MIB)
+        require(type(index.get('volumes')) is list and len(index['volumes']) == proof['volume_count'],
+            'handover_custody_changed')
+        return (attributes(directory/'inventory.ndjson', MAX_CATALOG),
+            attributes(directory/'bundle-index.json', 2*MIB), tuple(attributes(
+                directory/('volume-'+format(number, '06d')+'.zip'), MAX_VOLUME_BYTES+MAX_MEMBERS*4096)
+                for number in range(proof['volume_count'])))
+    except (ProbeError, OSError, ValueError):
+        raise ProbeError('handover_custody_changed') from None
+
+
 def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.monotonic_ns,
         sleep=time.sleep, notice=lambda text: None):
     require(type(reclaim) is bool, 'handover_mode_invalid')
@@ -643,20 +700,30 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
                 and cycle.identifier(selected['operation_id']), 'handover_journal_invalid')
             operation = selected['operation_id']; directory = ensure_directory(base/operation, private_root=base)
             journal = _load_journal(directory, operation)
-            if journal['phase'] == 'completed':
+            if journal['phase'] in ('completed', 'closed'):
                 operation, directory, journal = _new_operation(base)
         else:
             operation, directory, journal = _new_operation(base)
         require(not cancelled(), 'handover_cancelled')
         if journal['retire_intent']:
-            current = _poll(client, operation, _request(client, operation, 'status'),
-                cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
+            original, proof = _resume_custody(directory, operation, journal,
+                cancelled=cancelled, clock=clock, notice=notice)
+            current = _poll(client, operation, _request(client, operation, 'status', proof=proof),
+                cancelled=cancelled, clock=clock, sleep=sleep, notice=notice, proof=proof)
+            if current['restart_required']:
+                return current
+            require(all(current[key] == original[key] for key in ('inventory_sha256', 'inventory_bytes',
+                'cycles_count', 'recovery_count', 'source_count', 'file_count', 'byte_count', 'pending_count')),
+                'handover_receipt_changed')
             if current['state'] == 'completed':
-                proof = verify_bundle(directory, current, cancelled=cancelled, clock=clock)
-                require(proof == journal['proof'] and all(current[key] == proof[key] for key in
+                require(all(current[key] == proof[key] for key in
                     ('inventory_sha256', 'bundle_index_sha256', 'bundle_bytes', 'volume_count', 'source_count', 'file_count', 'byte_count')),
                     'handover_receipt_changed')
                 _journal(directory, current, 'completed', proof['volume_count'], proof, True)
+            elif current['reason'] == 'not_accepted':
+                _journal(directory, current, 'closed', proof['volume_count'], proof, True, 'not_accepted')
+            else:
+                raise ProbeError('handover_retire_unconfirmed')
             return current
         current = _poll(client, operation, _request(client, operation, 'preview'),
             cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
@@ -671,9 +738,12 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
         downloaded = _download_catalog(client, directory, current, cancelled=cancelled, clock=clock)
         if downloaded is not None:
             activity = downloaded
-        write_bundle(client, directory, current, cancelled=cancelled, clock=clock, sleep=sleep,
+        index = write_bundle(client, directory, current, cancelled=cancelled, clock=clock, sleep=sleep,
             notice=notice, last_progress=activity)
+        custody = _custody_witness(directory, dict(bundle_index_sha256=digest(cycle.canonical(index)),
+            volume_count=len(index['volumes'])))
         proof = verify_bundle(directory, current, cancelled=cancelled, clock=clock, notice=notice)
+        require(_custody_witness(directory, proof) == custody, 'handover_custody_changed')
         _journal(directory, current, 'verified', proof['volume_count'], proof)
         # Long host verification does not renew native TTL. A read-only full
         # revalidation of this same operation is explicit and cannot replace
@@ -684,8 +754,10 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
             return fresh
         require(all(fresh[key] == current[key] for key in ('inventory_sha256', 'inventory_bytes',
             'cycles_count', 'recovery_count', 'source_count', 'file_count', 'byte_count')), 'handover_catalog_changed')
+        require(_custody_witness(directory, proof) == custody, 'handover_custody_changed')
         require(not cancelled(), 'handover_cancelled')
         _journal(directory, current, 'retire_unknown', proof['volume_count'], proof, True)
+        require(not cancelled(), 'handover_cancelled')
         # A timeout, malformed response, or disconnect after this durable point
         # leaves the same operation status-only on every later invocation.
         completed = _poll(client, operation, _request(client, operation, 'retire', proof=proof),
@@ -694,6 +766,8 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
             require(all(completed[key] == proof[key] for key in ('inventory_sha256', 'bundle_index_sha256',
                 'bundle_bytes', 'volume_count', 'source_count', 'file_count', 'byte_count')), 'handover_receipt_changed')
             _journal(directory, completed, 'completed', proof['volume_count'], proof, True)
+        elif not completed['restart_required']:
+            raise ProbeError('handover_retire_unconfirmed')
         return completed
 
 
@@ -727,6 +801,10 @@ def main(argv=None):
         if current['reason'] == 'unpublished':
             print('未回収の原本があります。先に通常の回収を行います。')
             return 3
+        if current['reason'] == 'not_accepted':
+            print('整理要求は未受理と確認しました。控えを保持します。')
+            print('通常試験は開始しません。次回の管理付きコマンドで再確認します。')
+            return 2
         if current['state'] == 'completed':
             print('全原本の控えを照合し、重複分を整理しました。')
             return 0
@@ -734,7 +812,10 @@ def main(argv=None):
             print('原本: '+str(current['source_count'])+'件 / '+str(current['byte_count'])+' bytes')
             if not args.handover_and_reclaim:
                 print('確認だけで終了しました。原本は変更していません。')
-            return 0 if not args.handover_and_reclaim or current['source_count'] == 0 else 2
+            if args.handover_and_reclaim:
+                print('整理は未完了です。同じ要求の結果を次回確認します。')
+                return 2
+            return 0
         print('整理は未完了: '+current['reason'])
         return 2
     except (ProbeError, OSError, ValueError, zipfile.BadZipFile) as error:
@@ -746,6 +827,8 @@ def main(argv=None):
             return 4
         print('原本と控えを保持しています。')
         print('引渡し未完了: '+code)
+        if code == 'handover_retire_unconfirmed':
+            print('次回も同じ整理要求の結果だけを確認します。')
         return 130 if stopped[0] else 2
     finally:
         for sig, handler in previous.items():

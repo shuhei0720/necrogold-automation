@@ -1,5 +1,6 @@
 """TEST128 full-original handover: source-bound narrow host checks."""
 import argparse
+from collections import Counter
 import importlib
 import importlib.util
 import io
@@ -21,7 +22,7 @@ NATIVE_BASELINE = '2c6830aaf5c4d825784c7a96b14454681e84b6bf'
 REPOSITORY_BASELINE = NATIVE_BASELINE
 SCOPE_FINALIZED = False
 PENDING_SCOPE_ITEMS = ('native_case_inventory', 'client_method_inventory', 'repository_path_inventory')
-EXPECTED_NATIVE_CHANGES = frozenset({'LoopCtrlKit/RPCMethod.swift',
+EXPECTED_NATIVE_CHANGES = frozenset({'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlUITests/ActionHandler.swift',
     'LoopCtrlUITests/NG2Runtime.swift', 'LoopCtrlUITests/NG2CycleSpool.swift', 'LoopCtrlUITests/NG2CycleExport.swift'})
 EXPECTED_NATIVE_ADDITIONS = frozenset()
 EXPECTED_REPOSITORY_CHANGES = frozenset({
@@ -49,14 +50,18 @@ CAPABILITY_METHODS = frozenset({
     'test_128_cannot_bypass_the_existing_127_package_binding',
 })
 SELECTOR_METHODS = frozenset({
-    'test_native_inventory_accepts_exactly_runtime_spool_exporter_rpc_among37',
+    'test_native_inventory_accepts_exactly_actionhandler_runtime_spool_exporter_rpc_among37',
     'test_native_inventory_rejects_missing_added_or_unrelated_sources',
     'test_pending_author_scope_fails_closed',
     'test_python39_selects_exact_retained179_and_frozen_handover_cases',
     'test_128_receipts_cannot_overwrite_127_or_each_other',
     'test_workflow_red_has_no_build_and_green_has_standard_profile_and_number',
 })
-EXPECTED_SELECTED_METHOD_COUNT = 12
+COUPLING_METHODS = frozenset({
+    'test_protected_timeout_and_timer_are_bound_to_actual_work_return',
+    'test_missing_registration_timer_guard_or_extra_protected_work_is_rejected',
+})
+EXPECTED_SELECTED_METHOD_COUNT = 14
 STORAGE_CASES = prior.STORAGE_CASES
 SPOOL_CASES = prior.SPOOL_CASES
 PUBLIC_HANDOVER_CASES = ('preview128',)
@@ -94,10 +99,64 @@ def reject_fixture_overrides():
         raise ValueError('TEST128 fixture overrides are forbidden')
 
 
+def legacy_storage_coupling(current_patch, runtime_source, baseline_patch):
+    """Bound the protected seam without removing any previous work body."""
+    def component(raw):
+        start = b'--- a/LoopCtrlUITests/ActionHandler.swift\n'
+        if raw.count(start) != 1:
+            raise ValueError('TEST128 protected ActionHandler patch target differs')
+        body = raw.split(start, 1)[1].split(b'\n--- a/', 1)[0]
+        added, removed, projected = [], [], []
+        for line in body.decode().splitlines():
+            if line.startswith(('+++ ', '--- ', '@@')):
+                continue
+            if line.startswith(('+', '-', ' ')):
+                text = line[1:].split('//', 1)[0].strip()
+                if text:
+                    if line[0] == '+': added.append(text)
+                    if line[0] == '-': removed.append(text)
+                    if line[0] != '-': projected.append(text)
+        return Counter(added), Counter(removed), '\n'.join(projected)
+    before_added, before_removed, _ = component(baseline_patch)
+    added, removed, code = component(current_patch)
+    new_lines = Counter((
+        'let nativeStorageWork = DispatchWorkItem {',
+        'guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork) else { return false }',
+        'DispatchQueue.global(qos: .userInitiated).async(execute: nativeStorageWork)',
+        'if NG2Runtime.shared.storageMaintenanceBlocksLegacy {',
+        'keepAwakeSkippedLocked += 1', 'return', '}',
+    ))
+    old_async = 'DispatchQueue.global(qos: .userInitiated).async {'
+    if added != before_added+new_lines or removed != before_removed+Counter((old_async,)):
+        raise ValueError('TEST128 protected seam is missing or changes unrelated existing work')
+    required = (
+        'let nativeStorageWork = DispatchWorkItem {',
+        'guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork) else { return false }',
+        'DispatchQueue.global(qos: .userInitiated).async(execute: nativeStorageWork)',
+        'if sem.wait(timeout: .now() + seconds) == .success { return true }',
+    )
+    positions = [code.find(text) for text in required]
+    if any(code.count(text) != 1 for text in required) or positions != sorted(positions):
+        raise ValueError('TEST128 timed work must register before dispatch and before the original wait')
+    timer_guard = 'if NG2Runtime.shared.storageMaintenanceBlocksLegacy {'
+    lock_guard = 'if LockStateMonitor.shared().isLocked {'
+    if code.count(timer_guard) != 1 or code.count(lock_guard) != 1 or code.index(timer_guard) >= code.index(lock_guard):
+        raise ValueError('TEST128 timer maintenance guard must precede its original key path')
+    runtime = runtime_source.decode()
+    gate = re.search(r'var storageMaintenanceBlocksLegacy:\s*Bool\s*\{(.*?)\n    \}', runtime, re.S)
+    if (not gate or not all(name in gate.group(1) for name in ('handoverWork', 'handoverRecoveryBlocked'))
+            or any(name in gate.group(1) for name in ('hasLease', 'poisoned', 'current'))
+            or 'func registerLegacyStorageWork(_ item: DispatchWorkItem) -> Bool' not in runtime
+            or 'wait(timeout: .now())' not in runtime):
+        raise ValueError('TEST128 registry must observe actual work return and preserve normal keep-awake')
+    return dict(timeout_work_registered_before_dispatch=True,existing_body_preserved=True,
+        maintenance_only_timer_guard=True)
+
+
 def ensure_scope():
     if not SCOPE_FINALIZED or PENDING_SCOPE_ITEMS:
         raise ValueError('TEST128 author inventories are pending; no tests may execute')
-    if EXPECTED_SELECTED_METHOD_COUNT != len(CAPABILITY_METHODS)+len(SELECTOR_METHODS) or not all((
+    if EXPECTED_SELECTED_METHOD_COUNT != len(CAPABILITY_METHODS)+len(SELECTOR_METHODS)+len(COUPLING_METHODS) or not all((
             EXPECTED_NATIVE_CHANGES, EXPECTED_REPOSITORY_CHANGES, NEW_PATHS, STORAGE_CASES, SPOOL_CASES,
             PUBLIC_HANDOVER_CASES, HANDOVER_SPOOL_CASES, HANDOVER_SPOOL_FAULTS, HANDOVER_RUNTIME_CASES)):
         raise ValueError('TEST128 source/method inventory is incomplete')
@@ -108,7 +167,7 @@ def native_inventory(old, current):
     added = set(current)-set(old)
     if (len(old) != 37 or len(current) != 37 or set(old) != set(current)
             or changed != set(EXPECTED_NATIVE_CHANGES) or added):
-        raise ValueError('TEST128 requires exactly four changed and 33 retained native sources')
+        raise ValueError('TEST128 requires exactly five changed and 32 retained native sources')
     return changed, added
 
 
@@ -119,6 +178,9 @@ def source_identity(driver, sealed, upstream):
         raise ValueError('TEST128 checkout differs from requested CODE')
     path = 'patches/loopctrl/ngg2-manifest.json'
     raw = pinned_bytes(driver, path, code); manifest = json.loads(raw)
+    coupling = legacy_storage_coupling(pinned_bytes(driver,'patches/loopctrl/ngg2.patch',code),
+        pinned_bytes(driver,'patches/loopctrl/ngg2/NG2Runtime.swift',code),
+        git(driver,'show',REPOSITORY_BASELINE+':patches/loopctrl/ngg2.patch'))
     old = manifest_sources(json.loads(git(driver, 'show', NATIVE_BASELINE+':'+path)))
     current = sealed['native_source_sha256']; changed, added = native_inventory(old, current)
     if (manifest_sources(manifest) != current
@@ -168,6 +230,7 @@ def source_identity(driver, sealed, upstream):
         preserved_native_source_sha256={n:v for n,v in current.items() if n not in changed},
         fixture_source_sha256={p:sha(pinned_bytes(driver,p,code)) for p in sorted(fixtures)},
         product_sha256={p:sha(pinned_bytes(driver,p,code)) for p in PRODUCT_PATHS},
+        protected_legacy_storage_coupling=coupling,
         fixture_compile_source_binding=compile_binding, preserved_source_sha256=preserved,
         changed_repository_paths=sorted(existing), new_repository_paths=sorted(new),
         mac_case_groups=[dict(checker='check_cycle_spool126.py',cases=list(SPOOL_CASES)),
@@ -210,14 +273,15 @@ def main():
         not_run=['gameplay C suites','full Runtime/fault/world collections','iPhone acceptance'])
     (output/'test128-source-identity.json').write_text(json.dumps(binding,indent=2)+'\n')
     if args.source_only:return
-    module=importlib.import_module('test_device_ci127')
-    run_scope('test128-capability',method_cases(module.StorageAdmissionCapability127Tests,CAPABILITY_METHODS,exact=True),output,evidence)
-    run_scope('test128-selector',method_cases(module.StorageAdmissionSelection127Tests,SELECTOR_METHODS,exact=True),output,evidence)
+    module=importlib.import_module('test_device_ci128')
+    run_scope('test128-capability',method_cases(module.StorageHandoverCapability128Tests,CAPABILITY_METHODS,exact=True),output,evidence)
+    run_scope('test128-selector',method_cases(module.StorageHandoverSelection128Tests,SELECTOR_METHODS,exact=True),output,evidence)
+    run_scope('test128-protected-coupling',method_cases(module.LegacyStorageCoupling128Tests,COUPLING_METHODS,exact=True),output,evidence)
     if verifier.inspect_native_sources(upstream,driver)!=sealed or source_identity(driver,sealed,upstream)!=binding:
         raise ValueError('TEST128 tests changed sealed source')
     evidence['sealed_sources_unchanged_after_tests']=True
     (output/'test128-host-scope.json').write_text(json.dumps(evidence,indent=2)+'\n')
-    print('PASS TEST128 source-bound storage diagnostic checks; device acceptance is separate')
+    print('PASS TEST128 source-bound full-original handover checks; device acceptance is separate')
 
 
 if __name__ == '__main__':main()

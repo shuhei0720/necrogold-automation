@@ -290,6 +290,9 @@ def main():
         claim = stage/'active-claim-cut'
         execute('claim_A', claim, 'handover_after_active_claim_sync', wanted=87)
         execute('cleanup_B', claim, 'handover_after_active_claim_sync')
+        orphan = stage/'queued-before-active-cut'
+        execute('orphan_A', orphan, 'handover_after_queued_state_sync_before_active', wanted=87)
+        execute('orphan_B', orphan)
         for fault in DURABILITY_FAULTS:
             root = stage/fault
             execute('durability_A', root, fault)
