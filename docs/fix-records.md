@@ -884,3 +884,12 @@ TEST126固定公開確認（2026-11-28）: CODE75d3282から文書4件だけの�
 
 
 TEST126表示修正後の実機受領（2026-11-29、09:07画面）: 固定理由 `cycle_start_storage_unavailable` の説明表示を確認。FR-126-START-REFUSAL-DETAILの理由保持はこの1件で実機確認できたが、起動拒否そのものは継続。具体的なquota失敗は未確定で容量/namespace上限等を確認中。旧汎用拒否2回と同原因か不明。新実装/試験/IPAは作らず[受領解析](reviews/test126-start-admission.md#2026-11-29-0907画面-保存予約の拒否を確認)へ記録した。
+
+
+## TEST126: 保存予約の内部条件を識別（2026-11-29）
+
+[計画](plans/test127-storage-admission.md)・[検証](reviews/test127-storage-admission.md)。実機available_now5820MiBに対し初回予約156MiB、nativeの実件数/実際の失敗条件は未取得。以前の拒否全てが同原因とは断定しない。
+
+| ID | 修正日 | 事象/原因 | 対策/確認方法 | 再発数 |
+| --- | --- | --- | --- | --- |
+| FR-127-STORAGE-REFUSAL-DETAIL | 2026-11-29 | nativeのquota作成/予約の複数Failureを同一拒否へ縮約し、内部条件を返していなかった | 既存操作の実件数/実空きと固定guardを診断。Mac公開経路Red→native8/旧Spool14、実Py39179、独立レビュー、実IPA/五項目照合。容量/件数上限や入力条件は維持 | 詳細診断は実機未確認、起動拒否は継続。旧一般拒否との同原因通算は未確定 |

@@ -3400,3 +3400,18 @@ cd /mnt/necro_test126fix && sh test_126.sh --until-target
 ```
 
 拒否なら「停止理由」と「開始できない理由」が見える画面を送る。同じエラーの再実行を繰り返さず、その条件を確認する。開始できたら触らず、初回RS→候補/通路→開扉→全3商品確認→対象外の実RS/次周回を確認。終了後、表示されたruntime/test-126-*.zipとtest-126-campaign-*.zipを全て返す。回収済みrunを追加回収目的で再実行しない。
+
+
+## TEST-126 保存予約の詳細診断 / build2002
+
+2026-11-29。[変更と検証](../reviews/test127-storage-admission.md)。本体の保存予約の複数失敗を識別する版。ゲームの変更/起動拒否原因の解消とは未確認。CODEf10cb48、CI46214218793/#2/app2002、host12/実Py39179/native8＋旧Spool14/IPA/全source・compiler・全9MachOの5項目照合済み。固定公開と公式SOURCEの確認は公開後に追記。
+
+[新IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-storage-build2002/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-storage-build2002/source.zip)。両方を更新する。本体はbuild2002へSideStoreで更新し、LoopCtrlを完全終了→開き直してStart Server。通常VPNを使用する。source.zipを展開してtest_126.shを含むフォルダをmountで選ぶ。iSH原本/pairingとLoopCtrlの記録は保持する。
+
+```sh
+mkdir -p /mnt/necro_test126storage
+mount -t ios . /mnt/necro_test126storage
+cd /mnt/necro_test126storage && sh test_126.sh --until-target
+```
+
+拒否なら新たな「保存予約の詳細」「保存件数」と停止理由が見える画面を送る。未到達の数値は未計測と表示し、予約後に測った別の値で補完しない。ゲームが始まった場合は通常1-1ポーズから初回RS→候補/通路→開扉→全3商品→対象外の実RS/次周回を確認。終了後の全test-126 run/campaign ZIPを返す。回収済みrunの追加再実行は行わない。

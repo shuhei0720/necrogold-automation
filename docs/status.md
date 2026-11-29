@@ -1,5 +1,7 @@
 # 最新状態
 
-更新: 2026-11-29（日本時間）。表示修正後の実機で保存予約拒否1回を確認。設定画面は約10.66GB空き/LoopCtrl5.43GB。native実空き/保存件数は未計測で具体条件は未特定。旧汎用拒否2回と同原因か不明。[計画](plans/test126-start-admission.md)・[検証](reviews/test126-start-admission.md)。CODE3bfc15e、新15＋関連149の実CPython3.9試験合格、独立レビュー指摘なし。[source修正1](https://github.com/shuhei0720/necrogold-automation/releases/tag/test126-admission-fix1)公開・匿名取得確認済み。SOURCE8ec2985。
+更新: 2026-11-29（日本時間）。TEST126保存予約の詳細診断を追加。[計画](plans/test127-storage-admission.md)・[検証](reviews/test127-storage-admission.md)。実機available_now5820MiBだが保存予約拒否。件数/内部guardは未計測で原因修正の完了とは扱わない。
 
-native37/ゲーム制御・初回RS・125起動待機・元期限/owner/UNKNOWN無再送は不変。[build1001](https://github.com/shuhei0720/necrogold-automation/releases/tag/test126-build1001)を継続使用。過去CI46129888763/五項目照合2f8f2acaは同一nativeの過去証拠であり新client試験とは分ける。Jetsam2098MiBとscanメモリ修正は[前記録](reviews/test126.md)。実機の起動/メモリpeak/商品到達/実RS/速度は未受入。原本とpairingは保全する。
+CODEf10cb48、実CI46214218793/#2/appbuild2002。host12/実Py39179/実Mac8＋旧Spool14/実IPA成功。元3artifact・1307CODE blob/実compiler/profile3/全9MachOの5項目照合PASS（29e3c157）。native37は3変更34保持、ゲームC/元予算・初回RS/UNKNOWN無再送/保存原本を維持。新IPA/完全sourceの固定公開確認が次工程。
+
+旧[build1001](https://github.com/shuhei0720/necrogold-automation/releases/tag/test126-build1001)のメモリ修正を保持。新機能は診断のみ。実機起動/商品到達/実RS/速度は未受入。
