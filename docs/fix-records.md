@@ -904,3 +904,12 @@ publisher run46216314532/head1fafd13は配布だけの1job成功、他はskip。
 実機23:15画面の詳細は `quota_namespace_count` / `limit/campaign-namespace` / 保存128件 / available未計測。FR-127の詳細表示はこの1件で確認でき、今回の拒否は空き容量検査より前の件数上限と確定した。旧available_now5820MiBとは別の観測で、容量不足と断定しない。回収・公開済みも自動整理せず残すライフサイクルが原因。利用者の指摘により256への拡張案は撤回し、未配布・製品差分復元。単なる上限の先延ばしを改善としない。
 
 [計画](plans/test128-storage-lifecycle.md)は全原本filebytes/modeをiSH控えへ耐久保存・照合後、認証済み引渡しとfresh全原本検証・全実drain・UUID保護を経てLoopCtrl重複分を整理する。実Macの旧版128件反例はCI46275500657で意味Redを確認したが、製品・新IPA・実機改善は進行中。過去のJetsam修正やgameplay修正と同一原因にまとめず、実機未確認を0再発や完了としない。
+
+
+### FR-128-STORAGE-RECLAMATION: 原本引渡し後の保存枠整理
+
+2026-11-29（UTC）、CODE `42dfb839153e21f326fb4cb311fc52c873aae61f` / CI46285467774/#9 / app3009で実装・ソフトウェア検証完了。原因は、公開・回収済みも元namespaceへ蓄積し続け、128件の上限に達していたこと。256への拡張案は撤回し未配布。上限128と既存slot/予約量は維持した。
+
+元RGBA/session/PNG metadata/publication/.part/failed・receipt-only ledgerを含む全bytes/modeをiSHの圧縮ZIPへ保存し、SHA/CRC/全file一覧・親階層fsyncを確認してから、認証済みの特定inventory/proofとfresh原本照合・全worker実returnを条件に重複分を整理する。consumed UUID墓標、durable journalと途中復旧、UNKNOWNの同proof status限定を追加した。原本未回収・不明・変更時は保持して拒否し、helper単体は入力しない。managed shellで開始前と正常停止・回収後だけ実行し、周回中は割り込ませない。
+
+host14/実Py3.9の233/関連Mac試験・実IPA・五項目照合PASS、verification SHA `d7f61fc255b019967bb2caa47fecfc06cbf5d97839f60ce4093a475707338cbc`。native37は5変更・32保持、ゲームC/R12/Ringと既存の入力authority/prefix/owner/取消/期限を保持。[詳細](reviews/test128-storage-lifecycle.md)。実機改善と再発数は未受入。

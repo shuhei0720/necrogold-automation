@@ -1,6 +1,6 @@
 # TEST128 原本引渡し・保存整理のレビュー
 
-更新: 2026-11-29（日本時間）。実機はCODE2c6830a / build2002が現行。新コードは実装・検証中で、新IPAは未配布。256件案は利用者指摘で撤回し未配布。
+更新: 2026-11-29（UTC）。新候補CODE `42dfb839153e21f326fb4cb311fc52c873aae61f` / 実CI46285467774/#9 / app3009のソフトウェア試験・IPA・五項目照合は合格。固定公開準備中、実機受入は未実施。256件案は撤回済み・未配布。以下は設計、意味Red、失敗候補と最終証拠を分けて保存した記録。
 
 初回freshレビュー: design=P0なし/P1未完catalog無制限1件、coverage=P0なし/P1 seen128とfresh-process墓標試験2件、safety=P0 host全ancestor/index耐久化1件/P1隔離後content再検査1件。製品編集・試験は行っていない。環境切断時の記録を本文から復元し、失われた私的ファイルが現在存在するとは扱わない。
 
@@ -31,3 +31,18 @@ resolverの追加実装レビューでplain statusからのscratch整理を除�
 registryの追加P1は、同じDispatchWorkItemへの複数thread wait/二回目の成功wait。Appleの[dispatch_block_wait契約](https://developer.apple.com/documentation/dispatch/dispatch_block_wait)と公式swift-corelibs-libdispatch `dispatch/block.h`（取得blob `e6bf4f864212970c756c4f8366fa425adfccbffa`）で、同時waitの未定義動作、timeoutを一回の許可waitに数えないことを確認した。entry専用gateでpollを直列化し、最初の成功をsticky保存して以後raw waitしない修正を独立レビューで閉鎖した。試験側もnotify/semaphoreで観測し、製品の成功waitを先に消費しない。通常ログ・lock状態の旧read-only例外三methodは保持し、それ以外を除外しない。
 
 最初のformal候補d5972e9a41912454e938dc524c80bfe27e79c11f/run46282747617は不合格。host14/実Py3.9の233/旧native126の14・127の8/public128は成功したが、全pairの最初のcatalog bytes/mode照合が失敗した。Runtime17・例外4・IPAは未実行。原本artifactはhost15318228704（SHA `f4e06deca85ff6f99c404518e82f9ed2a6bc3487affba8ed8f4c0c81c63a0535`）とvalidation15319255523（SHA `55005746918b9bcc92897de1e283137212622d70c62858e8e1b46845edbabc8d`）を取得しdigest/size/CRC確認済み。app3005は予定番号だけで、実IPAや公開版は存在しない。次CODEは期待を緩めず不一致rowの限定診断を追加し、Spoolを先に実行して原因を得る。例外4はstage成功時に独立実行するが、どの検査の失敗でもIPA作成を許可しない。
+
+
+## 最終候補3009の実行証拠と配布前照合
+
+CODE `42dfb839153e21f326fb4cb311fc52c873aae61f`、標準Ubuntu/macOS26、実CI[46285467774](https://github.com/shuhei0720/necrogold-automation/actions/runs/46285467774)。host14、実CPython3.9.25の既存179＋新54＝233、旧native126の14・127の8、公開128件preview、Spool65（13の意図的終了87を含む）、Runtime17＋fresh-process bridge、実ObjC例外4がすべて合格。実IPAビルド、profile3/Ononeのcompiler照合、全9MachOのinventoryも成功した。native37は5変更・32保持で、ゲームC/元R12 40/canonical Ring15＋binaryは維持した。
+
+元artifactはhost15319763307/58,074B/SHA8d1c237d22710e445adf3bb31759cc25be7171c4ae8053e18f04268ec3f73f1a、package15320288773/30,398,588B/SHA24701bc852ee68efd3ced1f478213ff3fe5ee0805f2a05f4729ff81d9228c219、validation15320806399/1,188,623B/SHA4cdddb4b5cc733d20aa15e12a4e5f913784d7f081d42999fe4e343f505d185f2。原本を取得しGitHub digest/size/ZIP CRCを確認した。IPAは18,797,268B/SHA `15270b8f98d5359bb1f4e55b6df833aae25120d81ce04308c44d61c2b04f4ffe`。
+
+独立した読取照合のattempt4で、CI・完全CODE source/package・host/Python/native証拠・実compiler・全9MachOをPASS。verification SHA `d7f61fc255b019967bb2caa47fecfc06cbf5d97839f60ce4093a475707338cbc`、scope SHAd982d0a66cc3961e60c27a63842d8b4d90cc6e9b890e2f7e91d75577a820d629、HOST inventory SHAe0c5a0ded4f888bfc95e290994dfe3c879793178342b4d6cd78c285b0a2145ee（198 source/713識別子）。失われた旧私的inventoryを再利用したとは扱わず、現在のGit sourceと物理行出典を全て確認した。照合段階でcompiler/classifier/製品試験を再実行していない。
+
+先行する読取attempt1〜3は別々に保存した。検査側のGit ZIP通常file権限省略形式、ObjCException.hの保存先、未完の`-Dlhs=`連結から本番C ABI名をHOSTと誤分類する処理を訂正し、各訂正を独立レビュー後に新GO・新directoryで照合した。Git全blobと実行bit、実header固定SHA、実際のHOST別名の禁止は保持し、IPA・製品・試験期待を変更していない。通常の本番ABI二名は旧2002/新3009双方に存在し、Controller.h/.cも基準と同bytesであることを独立確認した。バイナリの任意除外は追加していない。
+
+run7では全pair/実host helper結合/128件の引渡し・整理等が通過後、再processの試験用relative keyで失敗。run8の限定診断でFoundationが`/var`と`/private/var`を混在させることを確認し、試験helperだけを実root dev+inodeまでの祖先照合へ改めた。原本bytes/mode/inode/ctimeの厳密比較は維持し、run9で全65とfresh-process Runtimeを確認した。
+
+次工程は文書だけのSOURCE全Git blob照合と固定Releaseへの元IPA/source公開。実機の引渡し、メモリ、速度、商品到達、実RS、次周回は未確認であり、今回のソフトウェア合格を実機成功に置き換えない。
