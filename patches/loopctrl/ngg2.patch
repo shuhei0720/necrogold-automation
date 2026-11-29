@@ -1,19 +1,211 @@
 --- a/LoopCtrlUITests/ActionHandler.swift
 +++ b/LoopCtrlUITests/ActionHandler.swift
-@@ -1,3 +1,4 @@
+@@ -1,20 +1,21 @@
 +// Modified for NecroGold NG-G2: bounded native controller, 2026-11-07.
  // Modified for NecroGold NG-G1: opt-in screenshot image geometry, 2026-11-05.
  import XCTest
  import UIKit
-@@ -728,6 +729,7 @@
+ import Vision
+
+ // NG-G1 BEGIN: pure screenshot contract (extracted verbatim by the Swift tests).
+ enum NGScreenshotGeometry {
+     enum Mode { case legacy, imageSizeV1 }
+
+     enum Failure: Error {
+         case invalidParameter(String)
+         case invalidImage
+         case encodingFailed
+
+         var rpcError: JSONRPCError {
+             switch self {
+             case .invalidParameter(let message):
+                 return JSONRPCError(code: -32602, message: message, data: nil)
+             case .invalidImage:
+                 return .serverError("Invalid screenshot geometry: dimensions must be finite, positive, 1...4096 per axis and at most 8000000 pixels before and after rounding.")
+@@ -711,40 +712,64 @@
+     /// The slowdown is what tells iOS "switcher" rather than "home"; a rest
+     /// does it too, but iOS keeps the cards still under a resting finger, so
+     /// they stopped before moving to the middle. Here they never stop.
+     private func appSwitcher() -> ([String: JSONValue]?, JSONRPCError?) {
+         let size = pointSize
+         let x = size.width / 2, top = size.height * 0.64
+         var path: [(point: CGPoint, t: Double)] = []
+         for i in 0...9 {
+             let f = Double(i) / 9, e = f * (2 - f)
+             path.append((CGPoint(x: x, y: size.height - 2 - (size.height - 2 - top) * e), 0.18 * f))
+         }
+         for i in 1...8 {
+             path.append((CGPoint(x: x, y: top - 4 * Double(i)), 0.18 + 0.03 * Double(i)))
+         }
+         let (result, error) = fastHandler.fastGesture([path])
+         guard error == nil else { return (result, error) }
+         return (["message": .string("Opened the app switcher (swipe up and hold).")], nil)
      }
 
      func dispatch(method: String, params: [String: JSONValue]?) -> ([String: JSONValue]?, JSONRPCError?) {
++        if method == "logs" || method == "recent_logs" || method == "is_locked" {
++            return dispatchLegacyStorageBody(method: method, params: params)
++        }
++        var nativeStorageResult: ([String: JSONValue]?, JSONRPCError?) = (nil, .internalError)
++        var nativeStorageException: String? = nil
++        let nativeStorageDispatch = DispatchWorkItem {
++            nativeStorageException = ObjCException.catching {
++                nativeStorageResult = self.dispatchLegacyStorageBody(method: method, params: params)
++            }
++        }
++        guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageDispatch) else {
++            return (nil, NG2Runtime.shared.leaseError(method) ?? JSONRPCError(code: -32004,
++                message: "Native storage maintenance owns legacy dispatch.",
++                data: ["outcome": .string("not_sent"), "retry_safe": .bool(false)]))
++        }
++        nativeStorageDispatch.perform()
++        if let reason = nativeStorageException {
++            NSException(name: .internalInconsistencyException, reason: reason, userInfo: nil).raise()
++        }
++        return nativeStorageResult
++    }
++
++    private func dispatchLegacyStorageBody(method: String, params: [String: JSONValue]?) -> ([String: JSONValue]?, JSONRPCError?) {
 +        if let blocked = NG2Runtime.shared.leaseError(method) { return (nil, blocked) }
          let cmd = ActionCommand(method: method, params: params)
          readFrame = nil
          if let t = cmd.elementType, let raws = Self.typeFilterRaws(t), raws.isEmpty {
-@@ -8662,6 +8664,9 @@
+             return (nil, JSONRPCError(code: -32602, message:
+                 "Unknown element_type '\(t)'. Use a type name as page_source prints it — e.g. Button, StaticText, " +
+                 "TextField (also matches SearchField/SecureTextField), SearchField, Cell, Image, Switch, Link, " +
+                 "TextView — or leave element_type out.", data: nil))
+         }
+         fastHandler.lastTouchPoint = nil
+         tapTargetFrame = nil
+         pageKeyboardTop = nil
+         if cmd.manual == true, let r = manualAction(method: method, cmd: cmd) { return r }
+         if method == "gesture" { return gesture(params) }
+         if method == "rotate" { return rotate(params) }
+         if method == "wait" { return wait(cmd, params: params) }
+         if method == "wait_for" { return waitFor(cmd, params: params) }
+         if method == "run_steps" { return runSteps(cmd, params: params) }
+         if method == "read_value" { return readValue(cmd, params: params) }
+         if method == "launch_app", cmd.bundleId == nil,
+            let name = (params?["name"]?.stringValue ?? cmd.text)?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
+@@ -3089,40 +3114,44 @@
+                 keepAwakeSkippedLocked = 0
+                 if keepAwakeTimer == nil {
+                     let timer = DispatchSource.makeTimerSource(queue: .main)
+                     timer.schedule(deadline: .now() + 10, repeating: 10)
+                     timer.setEventHandler { [weak self] in self?.keepAwakeBeat() }
+                     timer.resume()
+                     keepAwakeTimer = timer
+                 }
+                 keepAwakeBeat()
+             }
+             return keepAwakeStateLocked()
+         }
+         return (out, nil)
+     }
+
+     private func keepAwakeBeat() {
+         guard nowMonotonic < keepAwakeUntil else {
+             stopKeepAwakeLocked()
+             return
+         }
++        if NG2Runtime.shared.storageMaintenanceBlocksLegacy {
++            keepAwakeSkippedLocked += 1
++            return
++        }
+         if LockStateMonitor.shared().isLocked {
+             keepAwakeSkippedLocked += 1
+             return
+         }
+         do {
+             try DeviceKeys.sendPage(0x07, usage: 0x68, duration: 0.005)
+             keepAwakeBeats += 1
+         } catch {
+             LoopCtrlUITests.logBuffer.append("⏰ keep-awake beat failed: \(error.localizedDescription)")
+         }
+     }
+
+     private func stopKeepAwakeLocked() {
+         keepAwakeTimer?.cancel()
+         keepAwakeTimer = nil
+         keepAwakeUntil = 0
+     }
+
+     private func keepAwakeStateLocked() -> [String: JSONValue] {
+         let remaining = max(0, keepAwakeUntil - nowMonotonic)
+@@ -3166,52 +3195,54 @@
+     /// Run a potentially-blocking app action off the main thread with a watchdog.
+     /// XCUIApplication.launch()/activate() can hang indefinitely (bad bundle id,
+     /// animation-heavy launch), and since RPCs run serially on the main thread,
+     /// one hang freezes the WHOLE server. This bounds the wait and returns instead.
+     ///
+     /// A timeout only stops the WAITING: the work can't be cancelled and keeps
+     /// running. With `label`, at most one abandoned call per label may be alive —
+     /// while one is, new calls with that label are refused (return false at
+     /// once) instead of stacking up. Unbounded stacking is how abandoned XCTest
+     /// queries can hold several cores at 100% until iOS kills the runner.
+     private func runWithTimeout(seconds: TimeInterval, label: String? = nil,
+                                 _ work: @escaping () -> Void) -> Bool {
+         if let label = label, let since = Self.abandonedSince(label) {
+             LoopCtrlUITests.logBuffer.append(
+                 "🧵 \(label) skipped — the previous one was abandoned \(Int(nowMonotonic - since))s ago and is still running")
+             return false
+         }
+         final class Job { let lock = NSLock(); var state = 0 }   // 0 running, 1 finished, 2 abandoned
+         let job = Job()
+         let sem = DispatchSemaphore(value: 0)
+-        DispatchQueue.global(qos: .userInitiated).async {
++        let nativeStorageWork = DispatchWorkItem {
+             work()
+             sem.signal()
+             job.lock.lock()
+             let wasAbandoned = job.state == 2
+             job.state = 1
+             job.lock.unlock()
+             if wasAbandoned, let label = label, let since = Self.clearAbandoned(label) {
+                 LoopCtrlUITests.logBuffer.append(
+                     "🧵 abandoned \(label) finally ended after \(Int(ProcessInfo.processInfo.systemUptime - since))s")
+             }
+         }
++        guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork) else { return false }
++        DispatchQueue.global(qos: .userInitiated).async(execute: nativeStorageWork)
+         if sem.wait(timeout: .now() + seconds) == .success { return true }
+         job.lock.lock()
+         defer { job.lock.unlock() }
+         guard job.state == 0 else { return true }   // finished in the gap
+         job.state = 2
+         if let label = label {
+             Self.markAbandoned(label)
+             LoopCtrlUITests.logBuffer.append(
+                 "🧵 \(label) abandoned after \(Int(seconds))s — still running in the background")
+         }
+         return false
+     }
+
+     private static let abandonedLock = NSLock()
+     private static var abandoned: [String: TimeInterval] = [:]
+
+     private static func abandonedSince(_ label: String) -> TimeInterval? {
+         abandonedLock.lock(); defer { abandonedLock.unlock() }
+         return abandoned[label]
+     }
+@@ -8645,40 +8676,43 @@
+             }
+             entry["ok"] = .bool(err == nil)
+             if let res { entry["result"] = .object(res) }
+             if let err { entry["error"] = .object(["code": .int(err.code), "message": .string(err.message)]) }
+             stepResults.append(.object(entry))
+             if err != nil { failedAt = i; break }
+         }
+         var out: [String: JSONValue] = [
+             "completed": .int(failedAt ?? raw.count),
+             "failed_step": failedAt.map { .int($0) } ?? .null,
+             "not_sent": .array((failedAt.map { Array(($0 + 1)..<raw.count) } ?? []).map { .int($0) }),
+             "steps": .array(stepResults),
+         ]
+         if let f = failedAt, case .object(let last)? = stepResults.last,
+            case .object(let e)? = last["error"] {
+             out["hint"] = .string("Step \(f) failed: \(e["message"]?.stringValue ?? "?") Steps before it ran; later ones did not. " +
+                 "The screen as it stands is attached under `observe` — read it there before retrying anything.")
          } else {
              out["hint"] = .string("All \(raw.count) steps completed — the settled screen is attached under `observe`; don't re-read it.")
          }
@@ -23,6 +215,23 @@
          if observe != "none" {
              var read = ActionCommand(method: "page_source", params: nil)
              read.visibleOnly = true
+             read.maxChildren = 50
+             if read.maxElements == nil { read.maxElements = 800 }
+             var (obs, obsErr) = pageSource(read)
+             if obs != nil, observe == "compact", case .string(let body)? = obs!["source"] {
+                 obs!["source"] = .string(ObserveFormat.compact(body))
+                 obs!["format"] = .string("compact-text")
+             }
+             out["observe"] = obs != nil ? .object(obs!) : .object(["error": .string(obsErr?.message ?? "the final read failed")])
+         }
+         out["elapsed_ms"] = .int(Int((nowMonotonic - startedAt) * 1000))
+         return (out, nil)
+     }
+
+     /// Every label and value on screen, from the bounded snapshot (main thread).
+     /// nil when the app's tree can't be read.
+     private func visibleTexts() -> [String]? {
+         guard let bid = resolveForegroundBundleId(),
 --- a/LoopCtrlUITests/LoopCtrlUITests.swift
 +++ b/LoopCtrlUITests/LoopCtrlUITests.swift
 @@ -1,3 +1,4 @@
@@ -109,7 +318,7 @@
 +                     RPCParamDef(name: "inventory_sha256", type: "string", required: false, description: "storage_handover inventory/chunk: exact immutable full-original catalog SHA256"),
 +                     RPCParamDef(name: "source_id", type: "string", required: false, description: "storage_handover chunk: catalog-issued lowercase hex64 source ID; no paths"),
 +                     RPCParamDef(name: "artifact_id", type: "string", required: false, description: "storage_handover chunk: catalog-issued lowercase hex64 artifact ID"),
-+                     RPCParamDef(name: "proof", type: "object", required: false, description: "storage_handover retire only: closed durable full-original handover acknowledgement; counts and snapshot are revalidated"),
++                     RPCParamDef(name: "proof", type: "object", required: false, description: "storage_handover retire or status UNKNOWN resolver: exact durable full-original acknowledgement; owner, counts and inventory are revalidated"),
 +                     RPCParamDef(name: "keepalive", type: "boolean", required: false, description: "status or campaign_status only: explicit current-owner heartbeat"),
 +                     RPCParamDef(name: "request_authorization", type: "boolean", required: false, description: "prepare only: request OS notification permission if the runner is foreground; never synthesize permission taps"),
 +                     RPCParamDef(name: "export_id", type: "string", required: false, description: "Exact immutable export ID"),

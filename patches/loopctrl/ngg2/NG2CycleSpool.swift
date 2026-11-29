@@ -1170,6 +1170,9 @@ final class NG2CycleSpool {
             if try spool.verifiedOwnPublication(), let receipt = spool.recordList.last, let manifest = spool.manifestRef {
                 return result(receipt, manifest: try spool.readExportManifest(manifest))
             }
+            // Matching recovery ledgers bind the immutable source snapshot.
+            // Legacy recovery constructors do not build it eagerly.
+            _ = try spool.artifacts()
             var receipts: [RecordRef] = [], manifests: [(String, ManifestRef)] = []
             try spool.visitMatchingRecoveryExports(owner: "handover-publication") { ledger in
                 guard !ledger.diagnosticInterrupted, let first = ledger.recordList.first,

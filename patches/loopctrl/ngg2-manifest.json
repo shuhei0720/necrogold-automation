@@ -4,12 +4,12 @@
   "api_version": "1.98.16-ngg2",
   "capability": "necrogold_native_v1",
   "client_capability": "necrogold_native_v15",
-  "patch_sha256": "2fa36104f551a8ef30890b7a3ea5b9b7dc34a6768fc9ebb06217ed8dadae92f4",
+  "patch_sha256": "c1710f1833cb466befcf026b26a8ba60438f1ba1138dd8a1111114c6e0740caf",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
       "blob": "310e2b3be92cfbf2ecf695dfacf5b166df971f59",
-      "patched_sha256": "b1814752771edbe7c1f095935e3089276b7f2bd187c8f50d2a30ada9ae3288d8"
+      "patched_sha256": "3a0aa771c5518bbee4b5f8be6e752a36e3cca1d096af6cf6e47d31b2c845e96a"
     },
     "LoopCtrlUITests/LoopCtrlUITests.swift": {
       "sha256": "65b450e9f89b589fae485e23326d9aa45b1bda454dd5e49358b4e7a250ca4a30",
@@ -19,7 +19,7 @@
     "LoopCtrlKit/RPCMethod.swift": {
       "sha256": "9642cbe386bc1d9c44f95365cdc7aa2241328638bc5d3717f8b76b35d5936f87",
       "blob": "28590c1b2fbdf189abc0d4e6b759d0974c2fb337",
-      "patched_sha256": "08d564a6dde3b37041581a9c1e683f95904faf6948b326e0b1781f584761f699"
+      "patched_sha256": "a3c7ed01eac2e8701bd23ab29c78406a43b5552c53a2ebd7a750b9603d876490"
     },
     "LoopCtrlKit/JSONRPCServer.swift": {
       "sha256": "19fe41d26ce4501f1f0357f1343135b284dd95351ee3ce2843cf10181225cfbd",
@@ -79,11 +79,11 @@
     },
     "LoopCtrlUITests/NG2CycleExport.swift": {
       "source": "NG2CycleExport.swift",
-      "sha256": "f2afe9459e2e83e2d433d542dbcd2d3d9d760b855c89118353a3f42d41bc9572"
+      "sha256": "d9316101dd16e912bc74cef417aea02207423de5073a426a1b8377f33b671ba6"
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
-      "sha256": "532e8177290c67c1787cf4000a7165d7206fac3f6cd35455b5f10538274edd7a"
+      "sha256": "9be3a1c2182253257a89c2d2db31d072d7e9269e08eae4bb31a7e91c856ca159"
     },
     "LoopCtrlUITests/NG2CycleWire.swift": {
       "source": "NG2CycleWire.swift",
@@ -123,7 +123,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "be7179983203a5d5b6756f0771055e4b8f8d15efb719ad37606dd1ac64a78ace"
+      "sha256": "1553abc6282da1b288f42640a8f62fc98f76b861433e83c5e78f266520c58404"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
@@ -194,5 +194,6 @@
   "device_fixes124_capability": "necrogold_native_device_fixes124_v1",
   "device_fixes125_capability": "necrogold_native_device_fixes125_v1",
   "device_fixes126_capability": "necrogold_native_device_fixes126_v1",
-  "storage_admission127_capability": "necrogold_native_storage_admission127_v1"
+  "storage_admission127_capability": "necrogold_native_storage_admission127_v1",
+  "storage_handover128_capability": "necrogold_native_storage_handover128_v1"
 }

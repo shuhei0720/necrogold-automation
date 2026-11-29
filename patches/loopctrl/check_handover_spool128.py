@@ -339,13 +339,18 @@ def main():
     rows = {}
     with tempfile.TemporaryDirectory(prefix='handover128-spool-') as temporary:
         stage = Path(temporary)
-        (stage/'main.swift').write_bytes(helper.read_bytes()+b'\n'+fixture.read_bytes())
+        executed_main = helper.read_bytes()+b'\n'+fixture.read_bytes()
+        executed_main_sha256 = hashlib.sha256(executed_main).hexdigest()
+        (stage/'main.swift').write_bytes(executed_main)
         executable = stage/'fixture'
         command = [compiler, '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', str(spool), str(stage/'main.swift'), '-o', str(executable)]
         result = subprocess.run(command, text=True, capture_output=True, timeout=300)
         (output/'compile.txt').write_text(result.stdout+result.stderr)
         if result.returncode:
             raise SystemExit('Compile failure is not semantic Red or Green:\n'+result.stdout+result.stderr)
+        compiled_source_sha256 = {str(path): sha(path) for path in (spool, stage/'main.swift')}
+        if compiled_source_sha256[str(stage/'main.swift')] != executed_main_sha256:
+            raise ValueError('TEST128 actual compiled main differs from exact helper/fixture join')
         grave = stage/'grave'
         def execute(case, root, fault=None, wanted=0):
             argv = [str(executable), case, str(root), sys.executable, str(Path(__file__).resolve())]
@@ -367,6 +372,32 @@ def main():
                 rows[label]['production_host'] = json.loads((coupling/'production-evidence.json').read_bytes())
                 rows[label]['custody_files_sha256'] = {str(path.relative_to(coupling)): sha(path)
                     for path in sorted(coupling.rglob('*')) if path.is_file()}
+            if case == 'grave_B' and qualified:
+                # Preserve the actual fresh-process native graveyard before
+                # grave_C intentionally corrupts its original test marker.
+                bridge_root = output/'runtime-retired-root'
+                if any(path.is_symlink() for path in root.rglob('*')):
+                    raise ValueError('Retired native bridge contains a symlink')
+                shutil.copytree(root, bridge_root)
+                for path in sorted(bridge_root.rglob('*')):
+                    if path.is_file():
+                        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                        try:
+                            os.fsync(descriptor)
+                        finally:
+                            os.close(descriptor)
+                        sync_ancestors(path.parent)
+                ids = json.loads((bridge_root/'test-identities.json').read_bytes())
+                proof = json.loads((bridge_root/'host'/'proof.json').read_bytes())
+                header = read_catalog(bridge_root/'host'/'catalog.ndjson')[1]
+                descriptor = dict(schema='test128-retired-runtime-bridge-v1', root='runtime-retired-root',
+                    physical_ids=ids['physical'], consumed_next_ids=ids['missing'],
+                    operation_id=header['operation_id'], inventory_sha256=proof['inventory_sha256'],
+                    bundle_index_sha256=proof['bundle_index_sha256'])
+                atomic(output/'runtime-retired-bridge.json', canonical(descriptor))
+                rows[label]['retired_bridge'] = descriptor
+                rows[label]['retired_bridge_files_sha256'] = {str(path.relative_to(bridge_root)): sha(path)
+                    for path in sorted(bridge_root.rglob('*')) if path.is_file()}
             print(result.stdout, end='')
             if not qualified:
                 raise SystemExit('Wrong TEST128 native outcome:\n'+result.stdout+result.stderr)
@@ -402,9 +433,10 @@ def main():
             execute('durability_B', root, fault)
     receipt = dict(schema='test128-spool-handover-v1', cases=rows,
         compiler=subprocess.check_output([compiler, '--version'], text=True).strip(), compile_command=command,
+        compiled_source_sha256=compiled_source_sha256, executed_main_sha256=executed_main_sha256,
         source_sha256=sha(spool), helper_sha256=sha(helper), fixture_sha256=sha(fixture),
         checker_sha256=sha(Path(__file__).resolve()), historical_world_cases_executed=False, device_test='not_run',
-        limitation='Native/FS plus independent synthetic custody ZIPs; production host streaming and Runtime authority are tested separately.')
+        limitation='Native/FS plus independent ZIP witness and production helper over native-precollected chunks; HTTP/MAC transport and phone acceptance are separate.')
     (output/'handover128-spool-evidence.json').write_text(json.dumps(receipt, indent=2)+'\n')
 
 

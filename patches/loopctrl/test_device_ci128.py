@@ -239,9 +239,9 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         source = (path if path.exists() else path.with_name('test126-startup-memory.yml')).read_text()
         self.assertNotIn('  push:', source)
         self.assertIn('  workflow_dispatch:', source)
-        self.assertIn('options: [red, native-check, green]', source)
+        self.assertIn('options: [red, green]', source)
         self.assertEqual(1, source.count('runs-on: ubuntu-latest'))
-        self.assertEqual(3, source.count('runs-on: macos-26'))
+        self.assertEqual(2, source.count('runs-on: macos-26'))
         self.assertIn('contents: read', source)
         self.assertNotIn('contents: write', source)
         red = job_source(source, 'test128-red')
@@ -250,11 +250,7 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertNotIn("github.event_name == 'push'", red)
         self.assertNotIn('make ipa', red)
         self.assertNotIn('package-release.sh', red)
-        diagnostic = job_source(source, 'test128-native-check')
-        self.assertIn("inputs.lane == 'native-check'", diagnostic)
-        self.assertIn('current_metadata_seal_validated=False', diagnostic)
-        self.assertNotIn('make ipa', diagnostic)
-        self.assertNotIn('package-release.sh', diagnostic)
+        self.assertEqual('', job_source(source, 'test128-native-check'))
         self.assertIn("inputs.lane == 'green'", build)
         self.assertIn('app_build_number=$((3000 + GITHUB_RUN_NUMBER))', build)
         self.assertIn('CURRENT_PROJECT_VERSION=$APP_BUILD_NUMBER', build)
@@ -262,6 +258,8 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertIn('check_perception_build.py --compile-profile --profile-version 3 upstream', build)
         self.assertIn('verify_package.py upstream driver upstream/release/LoopCtrl.ipa', build)
         self.assertIn('--include-legacy --retired-bridge', build)
+        self.assertLess(build.index('check_legacy_dispatch128.py'), build.index('make ipa'))
+        self.assertIn('include-hidden-files: true', build)
         self.assertIn('test128-handover-spool/runtime-retired-bridge.json', build)
         self.assertIn("if len(rows) != 9", build)
         self.assertNotIn('check_ngg2.py', source)
@@ -279,12 +277,14 @@ class LegacyStorageCoupling128Tests(unittest.TestCase):
         host = host_runner()
         inspect = getattr(host, 'legacy_storage_coupling', lambda *_: {})
         self.assertEqual({'timeout_work_registered_before_dispatch': True,
-            'existing_body_preserved': True, 'maintenance_only_timer_guard': True}, inspect(*self.sources()))
+            'existing_body_preserved': True, 'maintenance_only_timer_guard': True,
+            'retained_read_only_exceptions': ['logs','recent_logs','is_locked']}, inspect(*self.sources()))
 
     def test_missing_registration_timer_guard_or_extra_protected_work_is_rejected(self):
         host = host_runner()
         current, runtime, baseline = self.sources()
         mutations = (
+            current.replace(b'method == "is_locked"', b'method == "tap"'),
             current.replace(b'NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork)', b'true'),
             current.replace(b'NG2Runtime.shared.storageMaintenanceBlocksLegacy', b'false'),
             current.replace(b'+        let nativeStorageWork = DispatchWorkItem {',

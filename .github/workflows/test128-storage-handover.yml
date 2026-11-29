@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: red
-        options: [red, native-check, green]
+        options: [red, green]
 
 permissions:
   contents: read
@@ -51,139 +51,6 @@ jobs:
         with:
           name: test128-storage-handover-red
           path: ${{ runner.temp }}/test128-red/
-          if-no-files-found: error
-          retention-days: 30
-
-  test128-native-check:
-    if: inputs.lane == 'native-check'
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          path: driver
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Souitou-iop/LoopCtrl
-          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
-          path: upstream
-          persist-credentials: false
-      - name: Apply exact baseline seal then overlay only three current Swift files
-        id: stage
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/test128-native-check/baseline-driver"
-          git -C driver archive --format=tar 2c6830aaf5c4d825784c7a96b14454681e84b6bf | tar -xf - -C "$RUNNER_TEMP/test128-native-check/baseline-driver"
-          python3 "$RUNNER_TEMP/test128-native-check/baseline-driver/patches/loopctrl/apply_patch.py" upstream 2>&1 | tee "$RUNNER_TEMP/test128-native-check/g1-applied.txt"
-          python3 "$RUNNER_TEMP/test128-native-check/baseline-driver/patches/loopctrl/apply_ngg2.py" upstream 2>&1 | tee "$RUNNER_TEMP/test128-native-check/g2-baseline-applied.txt"
-          python3 - <<'PYDIAGNOSTIC'
-          import hashlib, json, os, shutil
-          from pathlib import Path
-          output = Path(os.environ['RUNNER_TEMP'])/'test128-native-check'
-          baseline_driver = output/'baseline-driver'
-          driver, upstream = Path('driver'), Path('upstream')
-          manifest = json.loads((baseline_driver/'patches/loopctrl/ngg2-manifest.json').read_bytes())
-          baseline = {name: row['patched_sha256'] for name,row in manifest['files'].items()}
-          baseline.update({name: row['sha256'] for name,row in manifest['additions'].items()})
-          overlays = {f'LoopCtrlUITests/{name}' for name in
-              ('NG2Runtime.swift','NG2CycleSpool.swift','NG2CycleExport.swift')}
-          if len(baseline) != 37 or not overlays <= set(baseline):
-              raise SystemExit('Native diagnostic baseline inventory is not exactly37')
-          for name, expected in baseline.items():
-              installed = upstream/name
-              if installed.is_symlink() or hashlib.sha256(installed.read_bytes()).hexdigest() != expected:
-                  raise SystemExit('Native diagnostic baseline differs: '+name)
-          # Non-overlaid C/Ring/other additions must remain the original code.
-          for name,row in manifest['additions'].items():
-              if name in overlays:
-                  continue
-              source = (driver/'tools/ring_native'/row['source'] if row.get('source_root') == 'ring_native'
-                  else driver/'patches/loopctrl/ngg2'/row['source'])
-              if source.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != row['sha256']:
-                  raise SystemExit('Native diagnostic unrelated current addition changed: '+name)
-          for name in overlays:
-              source = driver/'patches/loopctrl/ngg2'/Path(name).name
-              if source.is_symlink():
-                  raise SystemExit('Native diagnostic overlay cannot be a symlink')
-              shutil.copyfile(source,upstream/name)
-          rows = {}
-          for name,expected in sorted(baseline.items()):
-              raw = (upstream/name).read_bytes()
-              actual = hashlib.sha256(raw).hexdigest()
-              if name not in overlays and actual != expected:
-                  raise SystemExit('Native diagnostic changed one of34 retained sources: '+name)
-              destination = output/'staged-native'/name
-              destination.parent.mkdir(parents=True,exist_ok=True)
-              destination.write_bytes(raw)
-              rows[name] = dict(bytes=len(raw),sha256=actual,baseline_sha256=expected,
-                  role='current-swift-overlay' if name in overlays else 'unchanged-baseline')
-          receipt = dict(schema='test128-native-diagnostic-source-v1',
-              driver_commit=os.environ['GITHUB_SHA'],baseline_commit='2c6830aaf5c4d825784c7a96b14454681e84b6bf',
-              ci_run_id=int(os.environ['GITHUB_RUN_ID']),ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
-              sources=rows,current_overlay_count=3,retained_baseline_count=34,
-              current_metadata_seal_validated=False,ios_compile_executed=False,ipa_built=False,device_test='not_run')
-          (output/'diagnostic-source.json').write_text(json.dumps(receipt,indent=2)+'\n')
-          PYDIAGNOSTIC
-      - name: Qualify synchronous legacy dispatch before protected seam implementation
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/legacy-sync-red" --expect-legacy-sync-red 2>&1 | tee "$RUNNER_TEMP/test128-native-check/legacy-sync-red-command.txt"
-      - name: Compile and run the corrected public handover preview
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_storage_handover128_green.py upstream "$RUNNER_TEMP/test128-native-check/public" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/public-command.txt"
-      - name: Compile and run current actual filesystem handover cases
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test128-native-check/spool" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/spool-command.txt"
-      - name: Compile and run current targeted Runtime boundary cases
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-native-check/runtime" 2>&1 | tee "$RUNNER_TEMP/test128-native-check/runtime-command.txt"
-      - name: Inventory actual diagnostic source and compiler evidence without acceptance claims
-        if: always()
-        shell: bash
-        run: |
-          python3 - <<'PYDIAGFILES'
-          import hashlib,json,os
-          from pathlib import Path
-          output=Path(os.environ['RUNNER_TEMP'])/'test128-native-check'
-          output.mkdir(parents=True,exist_ok=True)
-          files={p.relative_to(output).as_posix():dict(bytes=p.stat().st_size,
-              sha256=hashlib.sha256(p.read_bytes()).hexdigest())
-              for p in sorted(output.rglob('*')) if p.is_file() and not p.is_symlink()
-              and 'baseline-driver' not in p.relative_to(output).parts and p.name!='artifact-file-manifest.json'}
-          (output/'artifact-file-manifest.json').write_text(json.dumps(dict(
-              schema='test128-native-diagnostic-artifact-v1',driver_commit=os.environ['GITHUB_SHA'],
-              ci_run_id=int(os.environ['GITHUB_RUN_ID']),ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
-              files=files,metadata_inventory_finalized=False,ipa_built=False,device_test='not_run'),indent=2)+'\n')
-          PYDIAGFILES
-      - name: Save native-only diagnostic logs and original compiler inputs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: test128-native-check
-          path: |
-            ${{ runner.temp }}/test128-native-check/diagnostic-source.json
-            ${{ runner.temp }}/test128-native-check/artifact-file-manifest.json
-            ${{ runner.temp }}/test128-native-check/staged-native/
-            ${{ runner.temp }}/test128-native-check/*.txt
-            ${{ runner.temp }}/test128-native-check/public/
-            ${{ runner.temp }}/test128-native-check/spool/
-            ${{ runner.temp }}/test128-native-check/runtime/
-            ${{ runner.temp }}/test128-native-check/legacy-sync-red/
           if-no-files-found: error
           retention-days: 30
 
@@ -380,6 +247,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
+      - name: Run installed protected dispatch real exception and completion cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_legacy_dispatch128.py upstream "$RUNNER_TEMP/test128-legacy-dispatch" 2>&1 | tee "$RUNNER_TEMP/ngg2/legacy128-dispatch-command.txt"
       - name: Install build tools
         run: |
           brew install xcodegen
@@ -597,7 +469,7 @@ jobs:
           files = {p.relative_to(root).as_posix(): dict(bytes=p.stat().st_size,
               sha256=hashlib.sha256(p.read_bytes()).hexdigest())
               for directory in ('test128-spool', 'test128-storage', 'test128-public-handover',
-                  'test128-handover-spool', 'test128-handover-runtime', 'ngg2') for p in sorted((root/directory).rglob('*'))
+                  'test128-handover-spool', 'test128-handover-runtime', 'test128-legacy-dispatch', 'ngg2') for p in sorted((root/directory).rglob('*'))
               if p.is_file() and not p.is_symlink() and p.name != 'artifact-file-manifest.json'}
           output = root/'ngg2'; output.mkdir(parents=True, exist_ok=True)
           (output/'artifact-file-manifest.json').write_text(json.dumps(dict(schema='test128-artifact-file-manifest-v1',
@@ -611,12 +483,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: loopctrl-ngg2-validation
+          include-hidden-files: true
           path: |
             ${{ runner.temp }}/test128-spool/
             ${{ runner.temp }}/test128-storage/
             ${{ runner.temp }}/test128-public-handover/
             ${{ runner.temp }}/test128-handover-spool/
             ${{ runner.temp }}/test128-handover-runtime/
+            ${{ runner.temp }}/test128-legacy-dispatch/
             ${{ runner.temp }}/ngg2/staged-native/
             ${{ runner.temp }}/ngg2/*.json
             ${{ runner.temp }}/ngg2/*.txt

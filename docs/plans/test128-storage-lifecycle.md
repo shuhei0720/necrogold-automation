@@ -67,6 +67,8 @@ managed前処理がpendingを返した場合、通常引数へ戻して新規開
 
 cap seal、限定helper/client/managed shellと試験・workflowを追加する。ゲームC/認識/Ring/R12/旧ledger/初回RS/入力authority・prefix・owner/取消/実drain/UNKNOWN無再送/slot16・156MiB・128各上限/全凍結期限を保持する。前256案の試験を本案の成功に流用しない。resident cancel/cached statusを新しい保存I/O障害で止めず、全対象profileのcapture Thread実returnを確認する。
 
+旧leaseErrorが許していた純診断 `logs/recent_logs/is_locked` の三つだけは、元のbodyへ直接渡してmaintenance中も保持する。manualActionのこれら三methodは入力せず、元のrouteはlog読取/lock状態読取だけである。他のmethodを推測で除外しない。WorkItem completionはentryごとのgateとsticky成功値で追跡し、同じblockへの同時waitや二回目の成功waitを行わない。登録済みitemを試験側が成功waitで先に消費することも避ける。
+
 ## 5. 新規試験・期待値
 
 actualMac既存public Runtime.handleへnewpreviewを送る。公開済み128source・旧scan pending空・旧予約count128拒否・原本不変・入力0を先に確認し、旧unsupportedがsnapshot ready期待だけでassertion Redになる。compile/環境失敗はRedではない。Pythonも既存公開clientのnewmode拒否からmeaningful Red、missing module/import失敗は不可。

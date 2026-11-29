@@ -20,8 +20,8 @@ _prior_spec = importlib.util.spec_from_file_location('test128_historical_scope',
 prior = importlib.util.module_from_spec(_prior_spec); _prior_spec.loader.exec_module(prior)
 NATIVE_BASELINE = '2c6830aaf5c4d825784c7a96b14454681e84b6bf'
 REPOSITORY_BASELINE = NATIVE_BASELINE
-SCOPE_FINALIZED = False
-PENDING_SCOPE_ITEMS = ('native_case_inventory', 'client_method_inventory', 'repository_path_inventory')
+SCOPE_FINALIZED = True
+PENDING_SCOPE_ITEMS = ()
 EXPECTED_NATIVE_CHANGES = frozenset({'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlUITests/ActionHandler.swift',
     'LoopCtrlUITests/NG2Runtime.swift', 'LoopCtrlUITests/NG2CycleSpool.swift', 'LoopCtrlUITests/NG2CycleExport.swift'})
 EXPECTED_NATIVE_ADDITIONS = frozenset()
@@ -37,6 +37,7 @@ NEW_PATHS = frozenset({
     'patches/loopctrl/test_device_ci128.py', 'patches/loopctrl/check_storage_handover128.py',
     'patches/loopctrl/ngg2_storage_handover128_tests.swift',
     'patches/loopctrl/check_storage_handover128_green.py',
+    'patches/loopctrl/check_legacy_dispatch128.py', 'patches/loopctrl/ngg2_legacy_dispatch128_exception_tests.swift',
     'patches/loopctrl/ngg2_handover128_fixture_helpers.swift',
     'patches/loopctrl/check_handover_spool128.py', 'patches/loopctrl/ngg2_handover128_spool_tests.swift',
     'patches/loopctrl/check_handover_runtime128.py', 'patches/loopctrl/ngg2_handover128_runtime_tests.swift',
@@ -67,14 +68,17 @@ EXPECTED_SELECTED_METHOD_COUNT = 14
 STORAGE_CASES = prior.STORAGE_CASES
 SPOOL_CASES = prior.SPOOL_CASES
 PUBLIC_HANDOVER_CASES = ('preview128',)
-HANDOVER_SPOOL_CASES = ()
-HANDOVER_SPOOL_FAULTS = ()
-HANDOVER_RUNTIME_CASES = ()
+HANDOVER_SPOOL_CASES = ('full_pair', 'production_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed', 'wrong_owner', 'wrong_proof', 'unpublished', 'unsafe', 'quota', 'expired', 'unsafe_hardlink', 'unsafe_entry', 'invalid_read', 'one_active', 'expired_cleanup', 'expired_process_A', 'expired_process_B', 'progress_resume', 'historical_owner', 'unreadable_token', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B', 'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C')
+HANDOVER_SPOOL_FAULTS = ('handover_after_intent_sync', 'handover_after_tombstones_sync', 'handover_after_authorization_sync', 'handover_after_cycles_rename', 'handover_after_recovery_rename', 'handover_before_unlink', 'handover_after_unlink', 'handover_after_completion_sync')
+HANDOVER_SPOOL_OUTCOMES = ('full_pair', 'production_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed', 'wrong_owner', 'wrong_proof', 'unpublished', 'unsafe', 'quota', 'expired', 'unsafe_hardlink', 'unsafe_entry', 'invalid_read', 'one_active', 'expired_cleanup', 'expired_process_A', 'expired_process_B', 'progress_resume', 'historical_owner', 'unreadable_token', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B', 'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C', 'fault_A-handover_after_intent_sync', 'fault_B-handover_after_intent_sync', 'fault_A-handover_after_tombstones_sync', 'fault_B-handover_after_tombstones_sync', 'fault_A-handover_after_authorization_sync', 'fault_B-handover_after_authorization_sync', 'fault_A-handover_after_cycles_rename', 'fault_B-handover_after_cycles_rename', 'fault_A-handover_after_recovery_rename', 'fault_B-handover_after_recovery_rename', 'fault_A-handover_before_unlink', 'fault_B-handover_before_unlink', 'fault_A-handover_after_unlink', 'fault_B-handover_after_unlink', 'fault_A-handover_after_completion_sync', 'fault_B-handover_after_completion_sync', 'cleanup_A-handover_during_expired_scratch_cleanup', 'cleanup_B-handover_during_expired_scratch_cleanup', 'cleanup_A-handover_after_expired_scratch_cleanup', 'cleanup_B-handover_after_expired_scratch_cleanup', 'claim_A-handover_after_active_claim_sync', 'cleanup_B-handover_after_active_claim_sync', 'orphan_A-handover_after_queued_state_sync_before_active', 'orphan_B', 'resolver_cut_A-handover_after_closed_receipt_sync', 'resolver_B-handover_after_closed_receipt_sync', 'resolver_unsynced_A-handover_after_receipt_rename_before_parent_sync', 'resolver_B-handover_after_receipt_rename_before_parent_sync', 'durability_A-handover_after_retired_mkdir_before_parent_sync', 'durability_B-handover_after_retired_mkdir_before_parent_sync', 'durability_A-handover_after_retired_rename_before_parent_sync', 'durability_B-handover_after_retired_rename_before_parent_sync', 'durability_A-handover_after_receipt_rename_before_parent_sync', 'durability_B-handover_after_receipt_rename_before_parent_sync')
+HANDOVER_RUNTIME_CASES = ('closed_wire', 'request_reader', 'persistence_return', 'owner_loss', 'deadline_before_worker', 'stream_busy', 'exporter_return', 'resident_cancel_io', 'main_return', 'noncampaign_capture_return', 'seen_preserved', 'poisoned_preserved', 'resolver_close', 'legacy_async_return', 'legacy_sync_return', 'retired_profiles', 'retired_corruption')
+LEGACY_DISPATCH_CASES = ('top_level','nested_batch','original_thread','denied')
 NATIVE_INPUT_PATHS = ('patches/loopctrl/ngg2/NG2CycleSpool.swift',
     'patches/loopctrl/ngg2/NG2Runtime.swift', 'patches/loopctrl/ngg2/NG2CycleExport.swift',
     'patches/loopctrl/check_storage_handover128.py',
     'patches/loopctrl/ngg2_storage_handover128_tests.swift',
     'patches/loopctrl/check_storage_handover128_green.py',
+    'patches/loopctrl/check_legacy_dispatch128.py', 'patches/loopctrl/ngg2_legacy_dispatch128_exception_tests.swift',
     'patches/loopctrl/ngg2_handover128_fixture_helpers.swift',
     'patches/loopctrl/check_handover_spool128.py', 'patches/loopctrl/ngg2_handover128_spool_tests.swift',
     'patches/loopctrl/check_handover_runtime128.py', 'patches/loopctrl/ngg2_handover128_runtime_tests.swift',
@@ -122,6 +126,23 @@ def legacy_storage_coupling(current_patch, runtime_source, baseline_patch):
     before_added, before_removed, _ = component(baseline_patch)
     added, removed, code = component(current_patch)
     new_lines = Counter((
+        'if method == "logs" || method == "recent_logs" || method == "is_locked" {',
+        'return dispatchLegacyStorageBody(method: method, params: params)', '}',
+        'var nativeStorageResult: ([String: JSONValue]?, JSONRPCError?) = (nil, .internalError)',
+        'var nativeStorageException: String? = nil',
+        'let nativeStorageDispatch = DispatchWorkItem {',
+        'nativeStorageException = ObjCException.catching {',
+        'nativeStorageResult = self.dispatchLegacyStorageBody(method: method, params: params)',
+        '}', '}', '}', '}', '}',
+        'guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageDispatch) else {',
+        'return (nil, NG2Runtime.shared.leaseError(method) ?? JSONRPCError(code: -32004,',
+        'message: "Native storage maintenance owns legacy dispatch.",',
+        'data: ["outcome": .string("not_sent"), "retry_safe": .bool(false)]))',
+        'nativeStorageDispatch.perform()',
+        'if let reason = nativeStorageException {',
+        'NSException(name: .internalInconsistencyException, reason: reason, userInfo: nil).raise()',
+        'return nativeStorageResult',
+        'private func dispatchLegacyStorageBody(method: String, params: [String: JSONValue]?) -> ([String: JSONValue]?, JSONRPCError?) {',
         'let nativeStorageWork = DispatchWorkItem {',
         'guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageWork) else { return false }',
         'DispatchQueue.global(qos: .userInitiated).async(execute: nativeStorageWork)',
@@ -140,6 +161,13 @@ def legacy_storage_coupling(current_patch, runtime_source, baseline_patch):
     positions = [code.find(text) for text in required]
     if any(code.count(text) != 1 for text in required) or positions != sorted(positions):
         raise ValueError('TEST128 timed work must register before dispatch and before the original wait')
+    synchronous = ('let nativeStorageDispatch = DispatchWorkItem {',
+        'nativeStorageException = ObjCException.catching {',
+        'guard NG2Runtime.shared.registerLegacyStorageWork(nativeStorageDispatch) else {',
+        'nativeStorageDispatch.perform()',
+        'NSException(name: .internalInconsistencyException, reason: reason, userInfo: nil).raise()')
+    if any(code.count(text) != 1 for text in synchronous) or [code.index(text) for text in synchronous] != sorted(code.index(text) for text in synchronous):
+        raise ValueError('TEST128 synchronous body must be owned and finish its inner exception catch before outer re-raise')
     timer_guard = 'if NG2Runtime.shared.storageMaintenanceBlocksLegacy {'
     lock_guard = 'if LockStateMonitor.shared().isLocked {'
     if code.count(timer_guard) != 1 or code.count(lock_guard) != 1 or code.index(timer_guard) >= code.index(lock_guard):
@@ -152,6 +180,7 @@ def legacy_storage_coupling(current_patch, runtime_source, baseline_patch):
             or 'wait(timeout: .now())' not in runtime):
         raise ValueError('TEST128 registry must observe actual work return and preserve normal keep-awake')
     return dict(timeout_work_registered_before_dispatch=True,existing_body_preserved=True,
+        retained_read_only_exceptions=['logs','recent_logs','is_locked'],
         maintenance_only_timer_guard=True)
 
 
@@ -238,9 +267,10 @@ def source_identity(driver, sealed, upstream):
         mac_case_groups=[dict(checker='check_cycle_spool126.py',cases=list(SPOOL_CASES)),
             dict(checker='check_storage_admission127.py',cases=list(STORAGE_CASES)),
             dict(checker='check_storage_handover128_green.py',cases=list(PUBLIC_HANDOVER_CASES),
-                frozen_checker='check_storage_handover128.py', wire_correction='two exact quoted bundle field names'),
-            dict(checker='check_handover_spool128.py',cases=list(HANDOVER_SPOOL_CASES),faults=list(HANDOVER_SPOOL_FAULTS)),
-            dict(checker='check_handover_runtime128.py',cases=list(HANDOVER_RUNTIME_CASES))],
+                frozen_checker='check_storage_handover128.py', wire_correction='two exact quoted bundle field names and one polling wait expression'),
+            dict(checker='check_handover_spool128.py',cases=list(HANDOVER_SPOOL_CASES),faults=list(HANDOVER_SPOOL_FAULTS),outcomes=list(HANDOVER_SPOOL_OUTCOMES)),
+            dict(checker='check_handover_runtime128.py',cases=list(HANDOVER_RUNTIME_CASES)),
+            dict(checker='check_legacy_dispatch128.py',cases=list(LEGACY_DISPATCH_CASES))],
         historical_runtime_replayed=False, historical_spool_reuse=False,
         scope='noninput verified full-original handover; gameplay C remains byte-identical',
         limitation='Count128 cause is confirmed; software does not establish phone handover, restart or gameplay success.')

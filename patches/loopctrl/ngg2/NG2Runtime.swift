@@ -609,11 +609,26 @@ private final class NG2HandoverWork {
     }
 }
 private enum NG2HandoverRuntimeFailure: Error { case invalidStatus }
+private final class NG2LegacyStorageWork {
+    private let item: DispatchWorkItem
+    private let gate = NSLock()
+    private var finished = false
+    init(_ item: DispatchWorkItem) { self.item = item }
+    var completed: Bool {
+        gate.ng2Locked {
+            // dispatch_block_wait permits one successful observation and no
+            // concurrent waits. Serialize polls and retain that first result.
+            if !finished, item.wait(timeout: .now()) == .success { finished = true }
+            return finished
+        }
+    }
+}
 private struct NG2HandoverAdmission {
     let revision: UInt64
     let runs: [NG2Run]
     let roots: [NG2ContinuousCampaign]
     let exporters: [NG2CycleExport]
+    let legacyWork: [NG2LegacyStorageWork]
 }
 
 /// One bounded native run. Controller C state is used only on controlQueue, except begin()
@@ -654,6 +669,7 @@ final class NG2Runtime {
     private var streamCaptures = 0
     private var storageRequestReaders = 0
     private var storageRequestRevision: UInt64 = 0
+    private var legacyStorageWork: [NG2LegacyStorageWork] = []
     private var handoverWork: NG2HandoverWork?
     private var handoverRecoveryBlocked = false
     private var handoverExporters: [NG2WeakCycleExporter] = []
@@ -690,6 +706,23 @@ final class NG2Runtime {
         }
     }
     private func endStorageRequest() { lock.ng2Locked { storageRequestReaders -= 1; storageRequestRevision &+= 1 } }
+    // Registration precedes enqueue/perform. DispatchWorkItem completion is
+    // stronger than a body/tail flag: timed-out or synchronous legacy callers
+    // keep maintenance excluded until their actual work item has returned.
+    func registerLegacyStorageWork(_ item: DispatchWorkItem) -> Bool {
+        lock.ng2Locked {
+            legacyStorageWork.removeAll(where: { $0.completed })
+            guard handoverWork == nil, !handoverRecoveryBlocked else { return false }
+            legacyStorageWork.append(NG2LegacyStorageWork(item))
+            storageRequestRevision &+= 1
+            return true
+        }
+    }
+    // Ordinary native gameplay retains its original keep-awake behavior.
+    // Only storage maintenance and unresolved storage recovery skip the beat.
+    var storageMaintenanceBlocksLegacy: Bool {
+        lock.ng2Locked { handoverWork != nil || handoverRecoveryBlocked }
+    }
     // Cancellation and cached status never wait on disk corruption or a slow
     // lookup. The same short RPC barrier still protects maintenance admission.
     private func hasResidentMetadata(method: String, owner: String, id: String, params: [String: JSONValue]) -> Bool {
@@ -829,10 +862,12 @@ final class NG2Runtime {
                   cycleScanState == "ready", cycleRecoveryPending.isEmpty,
                   streamCaptures == 0, NG2CaptureBridge.pendingRequests == 0 else { return nil }
             handoverExporters.removeAll(where: { $0.value == nil })
+            legacyStorageWork.removeAll(where: { $0.completed })
             var runs = Array(recoveredCycles.values)
             if let current { runs.append(current) }
             return NG2HandoverAdmission(revision: storageRequestRevision, runs: runs,
-                roots: Array(campaigns.values), exporters: handoverExporters.compactMap { $0.value })
+                roots: Array(campaigns.values), exporters: handoverExporters.compactMap { $0.value },
+                legacyWork: legacyStorageWork)
         }
     }
     private func handoverWorkersDrained(_ snapshot: NG2HandoverAdmission) -> Bool {
@@ -854,6 +889,7 @@ final class NG2Runtime {
             guard drained else { return false }
         }
         return !snapshot.exporters.contains(where: { $0.busy })
+            && snapshot.legacyWork.allSatisfy({ $0.completed })
     }
     // Once all old cores/threads/roots are terminal and drained, their worker
     // state cannot regain authority. Any new request changes this revision;
@@ -1078,7 +1114,12 @@ final class NG2Runtime {
             #endif
             result = try handoverStatusValue(raw, id: work.id)
             obtainedResult = true
-        } catch { }
+        } catch {
+            if case NG2CycleSpool.Failure.invalid(let code) = error, code == "handover-conflict" {
+                result = handoverEmptyStatus(id: work.id, state: "blocked", phase: "verify", reason: "conflict")
+                obtainedResult = true
+            }
+        }
         if work.action == "retire" || work.action == "resolve" {
             do {
                 // A lost result after durable authorization cannot abandon a
