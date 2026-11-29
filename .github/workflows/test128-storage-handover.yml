@@ -257,10 +257,16 @@ jobs:
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test128-handover-spool" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-spool-command.txt"
       - name: Run targeted handover Runtime exclusion drain and identity cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
+          if [ -f "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" ]; then
+            python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
+          else
+            echo 'diagnostic15: Spool bridge unavailable'
+            python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy 2>&1 | tee "$RUNNER_TEMP/ngg2/handover128-runtime-command.txt"
+          fi
       - name: Run retained TEST126 startup bounds and selected filesystem regressions
         shell: bash
         run: |

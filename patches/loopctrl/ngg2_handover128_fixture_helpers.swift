@@ -23,6 +23,31 @@ struct HandoverOriginal128: Equatable {
     let sha: String
     let mode: Int
 }
+// Foundation may present the same Mac directory as /var or /private/var,
+// including after resolvingSymlinksInPath. Derive the lexical descendant
+// components up to the actual root inode instead of subtracting path lengths.
+func h128RelativePath(_ path: URL, root: URL) -> String {
+    var boundary = stat()
+    h128Require(lstat(root.path, &boundary) == 0 && boundary.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+        "handover128_relative_root_is_existing_directory")
+    var cursor = path, components: [String] = []
+    for depth in 0..<32 {
+        var current = stat()
+        h128Require(lstat(cursor.path, &current) == 0, "handover128_relative_entry_exists")
+        if current.st_dev == boundary.st_dev && current.st_ino == boundary.st_ino {
+            return components.reversed().joined(separator: "/")
+        }
+        if depth > 0 {
+            h128Require(current.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), "handover128_relative_ancestor_is_directory")
+        }
+        let name = cursor.lastPathComponent, parent = cursor.deletingLastPathComponent()
+        h128Require(!name.isEmpty && name != "." && name != ".." && name != "/" && parent.path != cursor.path,
+            "handover128_relative_entry_is_beneath_root")
+        components.append(name); cursor = parent
+    }
+    h128Require(false, "handover128_relative_depth_is_bounded")
+    return ""
+}
 func h128Originals(_ root: URL) throws -> [String: HandoverOriginal128] {
     var result: [String: HandoverOriginal128] = [:]
     for kind in ["NGG2Cycles", "NGG2RecoveryExports"] {
@@ -33,8 +58,9 @@ func h128Originals(_ root: URL) throws -> [String: HandoverOriginal128] {
             try autoreleasepool {
                 let attributes = try FileManager.default.attributesOfItem(atPath: path.path)
                 guard attributes[.type] as? FileAttributeType == .typeRegular else { return }
+                let relative = h128RelativePath(path, root: root)
                 let bytes = try Data(contentsOf: path)
-                result[String(path.path.dropFirst(root.path.count + 1))] = HandoverOriginal128(bytes: bytes.count,
+                result[relative] = HandoverOriginal128(bytes: bytes.count,
                     sha: h128SHA(bytes), mode: (attributes[.posixPermissions] as? NSNumber)?.intValue ?? -1)
             }
         }

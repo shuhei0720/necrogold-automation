@@ -262,6 +262,7 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertLess(build.index('check_legacy_dispatch128.py'), build.index('make ipa'))
         self.assertIn('include-hidden-files: true', build)
         self.assertIn('test128-handover-spool/runtime-retired-bridge.json', build)
+        self.assertIn('diagnostic15: Spool bridge unavailable', build)
         self.assertIn("if len(rows) != 9", build)
         self.assertNotIn('check_ngg2.py', source)
         self.assertNotIn('check_runtime', source)

@@ -48,7 +48,7 @@ func s128Witness(_ root: URL, kinds: [String] = ["NGG2Cycles", "NGG2RecoveryExpo
             #else
             let change = String(attributes.st_ctim.tv_sec) + ":" + String(attributes.st_ctim.tv_nsec)
             #endif
-            result[String(path.path.dropFirst(root.path.count+1))] = [String(attributes.st_dev), String(attributes.st_ino),
+            result[h128RelativePath(path, root: root)] = [String(attributes.st_dev), String(attributes.st_ino),
                 String(attributes.st_mode), change].joined(separator: ":")
         }
     }
@@ -58,7 +58,7 @@ func s128ScratchBytes(_ root: URL) throws -> Int {
     var count = 0
     let entries = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])!
     for case let path as URL in entries {
-        let relative = String(path.path.dropFirst(root.path.count+1))
+        let relative = h128RelativePath(path, root: root)
         if relative.hasPrefix("NGG2Cycles/") || relative.hasPrefix("NGG2RecoveryExports/") || relative.hasPrefix("host/") || relative == "test-identities.json" { continue }
         let attributes = try FileManager.default.attributesOfItem(atPath: path.path)
         if attributes[.type] as? FileAttributeType == .typeRegular { count += (attributes[.size] as? NSNumber)?.intValue ?? 0 }
