@@ -87,6 +87,9 @@ def _main(argv, *, test_number, continuous_client, finite_client):
         notice('停止理由: '+str(result['stop_reason'])+'。')
         if admission_detail is not None:
             notice('開始できない理由: '+admission_detail)
+            if result['stop_reason']=='cycle_start_storage_unavailable':
+                for line in campaign116.storage_admission.lines(result.get('start_storage_diagnostic')):
+                    notice(line)
             notice('記録は削除せず、この停止理由と説明が見える画面を送ってください。')
         if result['campaign_archive'] is not None:
             notice('この返却用ZIPとruntime/test-'+test_number+'-*.zipをすべて送ってください: '+str(result['campaign_archive']))

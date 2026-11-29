@@ -1,8 +1,9 @@
-"""認証済み遠隔エラーを固定分類へ縮約する。本文・dataは保持しない。"""
+"""認証済み遠隔エラーを固定分類へ縮約する。本文・任意dataは保持しない。"""
 import re
 
 from .validation import ProbeError
 from .start_admission126 import classify as classify_start_admission, REASONS as START_ADMISSION_REASONS
+from . import storage_admission127 as storage_admission
 
 DIAGNOSTIC_REVISION = "rpc-diagnostics-v1"
 FIXED_FIND_PARAMS = {"bundle_id": "jp.co.spike-chunsoft.necrodancerjp",
@@ -47,13 +48,16 @@ def valid_rpc_code(value):
 class RemoteRpcError(ProbeError):
     """既存codeを保ち、固定分類だけを属性へ載せる。自由文は保持しない。"""
 
-    def __init__(self, rpc_code, category, error_shape_valid, *, admission_reason=None):
+    def __init__(self, rpc_code, category, error_shape_valid, *, admission_reason=None, start_storage_diagnostic=None):
         super().__init__("rpc_error")
         self.rpc_code = rpc_code
         self.category = category
         self.error_shape_valid = error_shape_valid
         self.admission_reason = (admission_reason if type(admission_reason) is str
             and admission_reason in START_ADMISSION_REASONS else None)
+        self.start_storage_diagnostic = (storage_admission.validate(start_storage_diagnostic)
+            if rpc_code == -32095 and error_shape_valid is True
+            and self.admission_reason == 'cycle_start_storage_unavailable' else None)
 
 
 def remote_error(response, method, params):
@@ -77,5 +81,7 @@ def remote_error(response, method, params):
                 break
         if category == "unclassified" and code == -32000 and _AX_DURATION.match(message):
             category = "ax_unresponsive"
-    return RemoteRpcError(code, category, True,
-        admission_reason=classify_start_admission(method, params, code, message))
+    admission_reason = classify_start_admission(method, params, code, message)
+    return RemoteRpcError(code, category, True, admission_reason=admission_reason,
+        start_storage_diagnostic=(storage_admission.parse(error.get('data'))
+            if admission_reason == 'cycle_start_storage_unavailable' else None))

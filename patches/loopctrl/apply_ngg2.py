@@ -37,6 +37,7 @@ DEVICE_FIXES123_CAPABILITY = b'necrogold_native_device_fixes123_v1'
 DEVICE_FIXES124_CAPABILITY = b'necrogold_native_device_fixes124_v1'
 DEVICE_FIXES125_CAPABILITY = b'necrogold_native_device_fixes125_v1'
 DEVICE_FIXES126_CAPABILITY = b'necrogold_native_device_fixes126_v1'
+STORAGE_ADMISSION127_CAPABILITY = b'necrogold_native_storage_admission127_v1'
 
 
 def device_fixes118_metadata(patch_bytes, rpc_source):
@@ -212,6 +213,25 @@ def device_fixes126_metadata(patch_bytes, rpc_source):
     if b'\n    ]' not in body or lines.count(entry) != 1:
         raise ValueError('device_fixes126_capability_binding')
     return {'device_fixes126_capability': cap.decode('ascii')}
+
+
+def storage_admission127_metadata(patch_bytes, rpc_source):
+    """Bind optional storage refusal diagnostics; keep historical claims exact."""
+    cap = STORAGE_ADMISSION127_CAPABILITY
+    if cap not in patch_bytes and cap not in rpc_source:
+        return {}
+    if b'/*' in rpc_source or b'*/' in rpc_source:
+        raise ValueError('storage_admission127_capability_binding')
+    entry = b'        "'+cap+b'",'
+    declaration = b'    static let capabilityTags: [String] = [\n'
+    if (patch_bytes.count(b'+'+entry) != 1 or patch_bytes.count(b'"'+cap+b'"') != 1
+            or rpc_source.count(declaration) != 1 or rpc_source.count(b'"'+cap+b'"') != 1):
+        raise ValueError('storage_admission127_capability_binding')
+    body = rpc_source.split(declaration, 1)[1]
+    lines = [line.split(b'//', 1)[0].rstrip() for line in body.split(b'\n    ]', 1)[0].splitlines()]
+    if b'\n    ]' not in body or lines.count(entry) != 1:
+        raise ValueError('storage_admission127_capability_binding')
+    return {'storage_admission127_capability': cap.decode('ascii')}
 
 
 def digest(raw):
@@ -519,6 +539,10 @@ def seal(root):
     if implementation126 and manifest.get('device_fixes125_capability') != DEVICE_FIXES125_CAPABILITY.decode('ascii'):
         raise ValueError('device_fixes126_prerequisites')
     manifest.update(implementation126)
+    storage127 = storage_admission127_metadata(raw_patch, rpc_source)
+    if storage127 and manifest.get('device_fixes126_capability') != DEVICE_FIXES126_CAPABILITY.decode('ascii'):
+        raise ValueError('storage_admission127_prerequisites')
+    manifest.update(storage127)
     MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + '\n')
     return manifest
 

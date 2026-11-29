@@ -838,6 +838,7 @@ final class NG2Runtime {
             var campaign: NG2ContinuousCampaign?
             var reservation: NG2CycleSpool.Reservation?
             if continuous {
+                let storageAdmission = NG2CycleSpool.StorageAdmissionTrace()
                 do {
                     let quota: NG2CycleSpool.CampaignQuota
                     #if NG2_RUNTIME_HOST_TEST
@@ -849,8 +850,10 @@ final class NG2Runtime {
                     #endif
                     campaign = NG2ContinuousCampaign(id: id, owner: owner, now: Self.now(), quota: quota,
                         initialRestart: initialRestart)
-                    reservation = try quota.reserveNext(runID: id, index: 0, predecessorID: nil)
-                } catch { return cycleNotStarted("Campaign storage quota is unavailable.") }
+                    reservation = try quota.reserveNext(runID: id, index: 0, predecessorID: nil,
+                        admissionTrace: storageAdmission)
+                } catch { return cycleNotStarted("Campaign storage quota is unavailable.",
+                    storageAdmission: storageAdmission.payload(error)) }
             }
             var created: NG2Run?
             let answer: ([String: JSONValue]?, JSONRPCError?) = lock.ng2Locked {
@@ -3048,9 +3051,12 @@ final class NG2Runtime {
         if historyOrder.count > 64 { history.removeValue(forKey: historyOrder.removeFirst()) }
     }
 
-    private func cycleNotStarted(_ message: String) -> ([String: JSONValue]?, JSONRPCError?) {
-        (nil, JSONRPCError(code: -32095, message: message,
-            data: ["outcome": .string("definitive_not_started"), "retry_safe": .bool(true)]))
+    private func cycleNotStarted(_ message: String, storageAdmission: [String: Any]? = nil) -> ([String: JSONValue]?, JSONRPCError?) {
+        var data: [String: JSONValue] = ["outcome": .string("definitive_not_started"), "retry_safe": .bool(true)]
+        if let storageAdmission, let value = try? NG2CycleWire.decode(storageAdmission) {
+            data["storage_admission"] = .object(value)
+        }
+        return (nil, JSONRPCError(code: -32095, message: message, data: data))
     }
 
     private func failure(_ message: String, _ code: Int = -32004) -> ([String: JSONValue]?, JSONRPCError?) {

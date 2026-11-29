@@ -89,22 +89,28 @@ final class NG2CycleSpool {
             guard fd >= 0 else { throw Failure.io("campaign-support") }; defer { close(fd) }
             try NG2CycleSpool.validateSupport(fd)
         }
-        func reserveNext(runID: String, index: Int, predecessorID: String?) throws -> Reservation {
+        func reserveNext(runID: String, index: Int, predecessorID: String?,
+                         admissionTrace: StorageAdmissionTrace? = nil) throws -> Reservation {
             gate.lock(); defer { gate.unlock() }
+            admissionTrace?.beginReservation()
             guard !storageOnly, NG2CycleSpool.isHex(runID, count: 32), index == order.count,
                   index < 128, slots[runID] == nil,
                   (index == 0 ? runID == rootID && predecessorID == nil : predecessorID == order.last) else {
                 throw Failure.invalid("campaign-reservation-identity")
             }
+            admissionTrace?.condition = .quotaSlotCount
             guard slots.values.filter({ $0.state != 4 }).count < Self.maximumSlots else {
                 throw Failure.limit("escrow-quota")
             }
+            admissionTrace?.condition = .namespaceInspection
             let names = try NG2CycleSpool.namespaceIDs(rootURL: rootURL)
+            admissionTrace?.namespaceCount = names.count
             let notCreated = order.filter { !names.contains($0) }.count
             guard !names.contains(runID), names.count + notCreated < 128 else {
+                admissionTrace?.condition = names.contains(runID) ? .quotaNamespaceCollision : .quotaNamespaceCount
                 throw Failure.limit("campaign-namespace")
             }
-            try available(required: remaining() + Self.slotBytes)
+            try available(required: remaining() + Self.slotBytes, admissionTrace: admissionTrace)
             let token = Reservation(tokenID: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
                 rootID: rootID, runID: runID, index: index, predecessorID: predecessorID)
             slots[runID] = Slot(token); order.append(runID)
@@ -236,12 +242,17 @@ final class NG2CycleSpool {
         private func remaining() -> Int {
             slots.values.filter { $0.state != 4 }.reduce(0) { $0 + Self.slotBytes - $1.usage.total }
         }
-        private func available(required: Int) throws {
+        private func available(required: Int, admissionTrace: StorageAdmissionTrace? = nil) throws {
+            admissionTrace?.condition = .quotaRequiredBytes
             guard required >= 0, required <= Self.maximumBytes else { throw Failure.limit("escrow-quota") }
+            admissionTrace?.condition = .spaceInspection
             let fd = open(rootURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard fd >= 0 else { throw Failure.io("campaign-support") }; defer { close(fd) }
             try NG2CycleSpool.validateSupport(fd)
-            guard try NG2CycleSpool.availableBytes(fd) >= UInt64(required) else { throw Failure.limit("escrow-quota") }
+            let observed = try NG2CycleSpool.availableBytes(fd)
+            admissionTrace?.availableBytes = observed <= UInt64(Int64.max) ? Int(observed) : nil
+            admissionTrace?.condition = .quotaAvailableBytes
+            guard observed >= UInt64(required) else { throw Failure.limit("escrow-quota") }
         }
     }
     private final class WeakCampaignQuota {
@@ -306,6 +317,40 @@ final class NG2CycleSpool {
     }
     enum Failure: Error {
         case invalid(String), io(String), limit(String), readOnly, collision
+    }
+    // One fresh-start RPC owns this trace. It is never stored on a quota or
+    // recovery cache, and records only values from operations already required
+    // by admission. Building the refusal payload performs no filesystem reads.
+    final class StorageAdmissionTrace {
+        fileprivate enum Condition: String {
+            case quotaCreate = "quota_create", reservationIdentity = "reservation_identity"
+            case quotaSlotCount = "quota_slot_count", namespaceInspection = "namespace_inspection"
+            case quotaNamespaceCollision = "quota_namespace_collision", quotaNamespaceCount = "quota_namespace_count"
+            case quotaRequiredBytes = "quota_required_bytes", spaceInspection = "space_inspection"
+            case quotaAvailableBytes = "quota_available_bytes"
+        }
+        fileprivate var condition = Condition.quotaCreate
+        fileprivate var namespaceCount: Int?
+        fileprivate var availableBytes: Int?
+        fileprivate func beginReservation() {
+            condition = .reservationIdentity; namespaceCount = nil; availableBytes = nil
+        }
+        func payload(_ error: Error) -> [String: Any] {
+            let kind: String, label: String
+            switch error {
+            case Failure.invalid(let value): kind = "invalid"; label = value
+            case Failure.io(let value): kind = "io"; label = value
+            case Failure.limit(let value): kind = "limit"; label = value
+            default: kind = "other"; label = "unclassified"
+            }
+            let codes: Set<String> = ["support-unavailable", "campaign-identity", "campaign-support", "support",
+                "campaign-reservation-identity", "escrow-quota", "namespace", "root", "directory", "enumerate",
+                "enumerate-read", "session-entry", "campaign-namespace", "space", "unclassified"]
+            return ["schema": "ngg2-storage-admission-v1", "stage": condition == .quotaCreate ? "quota_create" : "reservation",
+                "failure_kind": kind, "failure_code": codes.contains(label) ? label : "unclassified",
+                "condition": condition.rawValue, "namespace_count": namespaceCount.map { $0 as Any } ?? NSNull(),
+                "available_bytes": availableBytes.map { $0 as Any } ?? NSNull()]
+        }
     }
     // A run-local reservation is never reconstructed from a recovery journal.
     struct IrregularReservation: Equatable {

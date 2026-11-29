@@ -14,6 +14,7 @@ import zipfile
 
 from . import native_cycle as cycle
 from . import cycle_publication as publication
+from . import storage_admission127 as storage_admission
 from . import campaign_forensic116 as forensic
 from . import start_admission126 as admission
 from .test069 import _digest, _sync_directory
@@ -684,6 +685,7 @@ def _prepare_startup(client, probe, deadline, *, cancelled, notice, clock, sleep
 def run(client, destination, *, spool, until_target=True, recovery_only=False, test_number='116',
         cancelled=lambda:False, notice=print, clock=time.monotonic_ns, sleep=time.sleep):
     _number(test_number)
+    start_storage_diagnostic=None
     initial_restart=cycle.initial_restart_enabled(client)
     cycle.require(cycle.client_protocol(client) is SPEC and not client.yield_after_restart,
                   'cycle_protocol_invalid')
@@ -760,6 +762,9 @@ def run(client, destination, *, spool, until_target=True, recovery_only=False, t
                         if (test_number=='126' and getattr(client,'start_admission_diagnostics',False) is True
                                 and type(reason) is str and reason in admission.REASONS):
                             code=reason
+                            if code=='cycle_start_storage_unavailable':
+                                start_storage_diagnostic=storage_admission.validate(
+                                    getattr(failure,'start_storage_diagnostic',None))
                         ledger.update(start_intent=False,state='prepared',last_error=code)
                         _save(base,ledger)
                         raise cycle._StartNotSent(code) from None
@@ -805,5 +810,8 @@ def run(client, destination, *, spool, until_target=True, recovery_only=False, t
                     _cancel(client,base,ledger)
                 except (ProbeError,OSError):
                     pass
-            return dict(ledger=ledger,campaign_archive=_bundle(base,destination,ledger),
+            result=dict(ledger=ledger,campaign_archive=_bundle(base,destination,ledger),
                 stop_reason=ledger['last_error'],record=cycle.load_journal(base,protocol_spec=SPEC))
+            if start_storage_diagnostic is not None and ledger['last_error']=='cycle_start_storage_unavailable':
+                result['start_storage_diagnostic']=start_storage_diagnostic
+            return result
