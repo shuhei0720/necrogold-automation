@@ -1,6 +1,6 @@
 # TEST128 原本引渡し・保存整理のレビュー
 
-更新: 2026-11-29（UTC）。新候補CODE `42dfb839153e21f326fb4cb311fc52c873aae61f` / 実CI46285467774/#9 / app3009のソフトウェア試験・IPA・五項目照合は合格。固定公開準備中、実機受入は未実施。256件案は撤回済み・未配布。以下は設計、意味Red、失敗候補と最終証拠を分けて保存した記録。
+更新: 2026-11-29（UTC）。新候補CODE `42dfb839153e21f326fb4cb311fc52c873aae61f` / 実CI46285467774/#9 / app3009のソフトウェア試験・IPA・五項目照合は合格。固定公開・匿名全取得照合も完了、実機受入は未実施。256件案は撤回済み・未配布。以下は設計、意味Red、失敗候補と最終証拠を分けて保存した記録。
 
 初回freshレビュー: design=P0なし/P1未完catalog無制限1件、coverage=P0なし/P1 seen128とfresh-process墓標試験2件、safety=P0 host全ancestor/index耐久化1件/P1隔離後content再検査1件。製品編集・試験は行っていない。環境切断時の記録を本文から復元し、失われた私的ファイルが現在存在するとは扱わない。
 
@@ -45,4 +45,4 @@ CODE `42dfb839153e21f326fb4cb311fc52c873aae61f`、標準Ubuntu/macOS26、実CI[4
 
 run7では全pair/実host helper結合/128件の引渡し・整理等が通過後、再processの試験用relative keyで失敗。run8の限定診断でFoundationが`/var`と`/private/var`を混在させることを確認し、試験helperだけを実root dev+inodeまでの祖先照合へ改めた。原本bytes/mode/inode/ctimeの厳密比較は維持し、run9で全65とfresh-process Runtimeを確認した。
 
-次工程は文書だけのSOURCE全Git blob照合と固定Releaseへの元IPA/source公開。実機の引渡し、メモリ、速度、商品到達、実RS、次周回は未確認であり、今回のソフトウェア合格を実機成功に置き換えない。
+文書だけのSOURCE9fabe119の全1329 Git blob照合と固定Releaseへの元IPA/source公開・匿名全取得照合も完了した。[公開証拠](test128-build3009-release.md)。実機の引渡し、メモリ、速度、商品到達、実RS、次周回は未確認であり、今回のソフトウェア合格を実機成功に置き換えない。
