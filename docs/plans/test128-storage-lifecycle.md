@@ -37,6 +37,8 @@ HOME `~/.necroprobe/storage-handover/<op>/` へ、全raw stagingなしでsource�
 
 nativeはhostのZIP/fsyncを直接検証したとは称さない。認証済み現在ownerのspecific inventoryに対するcustody ACKと、native側fresh全原本検査を別々に証明する。
 
+最終の全volume再検証がready catalogのidle300秒を超えても再転送させない。retire intent前に限り、同op/same ownerのpreviewで原本全体を再検証できる。旧inventory hashと同一ならready完了時から新しい300秒を取得し、既に厳密検証・耐久化したhost控えを用いて一度だけretireする。変化はchangedとして旧proofを拒否し、黙って新しい削除集合へ再bindしない。未知retire後はこのpreviewを呼ばずstatusのみ。6volume各60秒の最終検証、同hash再preview、変更時retire0を試験する。device/process clockが変わった未認可catalogもfresh再preview前に期限数値を再利用しない。
+
 ### 整理・クラッシュ・UUID
 
 retireは専用排他を再取得し、全通常RPC count、全writer/worker、全live exporter実returnをfenceする。cacheから外れたexporterも弱参照registryと小afterDrain APIで捕捉する。短いmetadata lock中にFS/queue waitをしない。diskはpersistenceQueue。fresh全pair bytes/mode/inode/publicationとinventory hashが一致した場合だけdurable custody intentを保存する。
