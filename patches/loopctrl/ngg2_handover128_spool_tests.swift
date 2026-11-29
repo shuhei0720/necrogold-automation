@@ -343,7 +343,19 @@ if s128Case == "resolver_B" {
     let refreshed = try s128Preview()
     h128Require(refreshed["state"] as? String == "ready" && refreshed["inventory_sha256"] as? String == expected,
         "handover128_new_process_revalidates_only_same_original_snapshot")
-    h128Require(try s128Witness(s128Root) == witness, "handover128_process_clock_refresh_never_changes_originals")
+    let currentWitness = try s128Witness(s128Root)
+    if currentWitness != witness {
+        let changed = Set(witness.keys).union(currentWitness.keys).filter { witness[$0] != currentWitness[$0] }.sorted()
+        let samples: [[String: Any]] = changed.prefix(3).map { key in
+            ["relative": key, "expected": witness[key] as Any? ?? NSNull(), "actual": currentWitness[key] as Any? ?? NSNull()]
+        }
+        let detail: [String: Any] = ["expected_count": witness.count, "actual_count": currentWitness.count,
+            "expected_key_sample": Array(witness.keys.sorted().prefix(3)), "actual_key_sample": Array(currentWitness.keys.sorted().prefix(3)),
+            "root_path": s128Root.path, "root_has_trailing_slash": s128Root.path.hasSuffix("/"), "differences": samples]
+        print("EVIDENCE HANDOVER128 witness_discrepancy=" + String(data: try JSONSerialization.data(withJSONObject: detail,
+            options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!)
+    }
+    h128Require(currentWitness == witness, "handover128_process_clock_refresh_never_changes_originals")
 } else if s128Case == "grave_C" {
     try s128ProofProcess("--verify-proof")
     let ids = try JSONSerialization.jsonObject(with: Data(contentsOf: s128Root.appendingPathComponent("test-identities.json"))) as! [String: [String]]

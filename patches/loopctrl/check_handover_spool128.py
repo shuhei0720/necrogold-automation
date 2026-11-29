@@ -20,10 +20,10 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-CASES = ('full_pair', 'production_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed',
+CASES = ('expired_process_A', 'expired_process_B', 'full_pair', 'production_pair', 'full128', 'changed', 'mode_changed', 'ctime_changed',
          'wrong_owner', 'wrong_proof', 'unpublished', 'unsafe', 'quota', 'expired',
          'unsafe_hardlink', 'unsafe_entry', 'invalid_read', 'one_active',
-         'expired_cleanup', 'expired_process_A', 'expired_process_B',
+         'expired_cleanup',
          'progress_resume', 'historical_owner', 'unreadable_token', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B',
          'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C')
 FAULTS = tuple('handover_'+name for name in (
