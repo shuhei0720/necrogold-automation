@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Actual Swift public storage refusal only; no historical Runtime worlds run."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+import check_runtime_cycle094 as shared
+
+HERE = Path(__file__).resolve().parent
+BASELINE_RUNTIME_SHA256 = '58c6de6535dbe204e0e9ae39958a5e4c0edfc80a92a428e5b29cb0843d44a420'
+BASELINE_SPOOL_SHA256 = 'e3c011478faaa436fa8f58ed9518344444ff8a9a27b23f05130db26a41c7fbe3'
+CASES = ('namespace_count', 'namespace_collision', 'space_insufficient', 'support_missing',
+         'namespace_invalid', 'paused_refusal', 'legacy_refusal', 'missing_namespace_allowed')
+RED_ASSERTION = 'FAIL storage127_public_refusal_has_fixed_storage_diagnostic'
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('upstream', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--expect-red', action='store_true')
+    parser.add_argument('--baseline-runtime', type=Path)
+    parser.add_argument('--baseline-spool', type=Path)
+    args = parser.parse_args()
+    if args.expect_red != bool(args.baseline_runtime and args.baseline_spool):
+        parser.error('Red requires both exact baseline Runtime and Spool; Green requires neither')
+    if not args.expect_red and (args.baseline_runtime or args.baseline_spool):
+        parser.error('Baseline paths are Red-only')
+    if not all(shutil.which(name) for name in ('swiftc', 'clang')):
+        raise SystemExit('Actual Swift/Clang unavailable; no semantic assertion executed')
+    native = args.upstream.resolve()/'LoopCtrlUITests'
+    output = args.output.resolve(); output.mkdir(parents=True, exist_ok=True)
+    runtime = args.baseline_runtime.resolve() if args.expect_red else native/'NG2Runtime.swift'
+    spool = args.baseline_spool.resolve() if args.expect_red else native/'NG2CycleSpool.swift'
+    if args.expect_red and (digest(runtime) != BASELINE_RUNTIME_SHA256 or digest(spool) != BASELINE_SPOOL_SHA256):
+        raise ValueError('TEST127 Red source differs from actual build1001 Runtime/Spool')
+    if not args.expect_red:
+        for path in (runtime, spool):
+            if path.read_bytes() != (HERE/'ngg2'/path.name).read_bytes():
+                raise ValueError('Installed production source differs: '+path.name)
+    compiler = {name: subprocess.check_output([name, '--version'], text=True).strip()
+                for name in ('swiftc', 'clang')}
+    fixture = HERE/'ngg2_storage_admission127_tests.swift'
+    compiled = {}
+    commands = []
+    rows = {}
+    with tempfile.TemporaryDirectory(prefix='storage127-') as temporary:
+        stage = Path(temporary)
+        types = (args.upstream/'LoopCtrlKit/RPCTypes.swift').read_text().split('// MARK: - Auth Types\n', 1)
+        if len(types) != 2:
+            raise ValueError('Exact RPCTypes auth boundary changed')
+        (stage/'RPCTypes.swift').write_text(types[0])
+        (stage/'main.swift').write_bytes(fixture.read_bytes())
+        (stage/'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n'
+            '#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n')
+        (stage/'pause.c').write_text('''#include "NG2Core.h"
+#include "NG2Templates.h"
+#include <string.h>
+void ng2_test_pause(uint8_t *out,size_t length) {
+ const NG2Template *t=&ng2_template_continue;
+ if(!out||length!=896u*414u*4u)return;
+ memset(out,0,length);for(size_t i=3;i<length;i+=4)out[i]=255;
+ for(int y=0;y<t->h;++y)for(int x=0;x<t->w;++x)
+  if((t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1){
+   size_t p=((t->y+y)*896u+t->x+x)*4u;out[p]=out[p+1]=out[p+2]=255;
+  }
+}
+''')
+        objects = []
+        c_sources = [native/name for name in shared.NATIVE] + [HERE/'ngg2_runtime_scene_fixtures.c', stage/'pause.c']
+        for index, path in enumerate(c_sources):
+            obj = stage/('native-'+str(index)+'.o')
+            flags = ['-O0'] if path.name in ('NG2Controller.c', 'NG2Beat.c') else ['-O2', '-fno-fast-math', '-ffp-contract=off']
+            command = ['clang', '-std=c11', *flags, '-I', str(native), '-I', str(HERE), '-c', str(path), '-o', str(obj)]
+            result = subprocess.run(command, text=True, capture_output=True, timeout=120)
+            (output/(path.stem+'-compile.txt')).write_text(result.stdout+result.stderr)
+            if result.returncode:
+                raise SystemExit('C compile failure is not assertion Red:\n'+result.stdout+result.stderr)
+            commands.append(command); objects.append(obj)
+        swift_sources = [stage/'RPCTypes.swift', native/'NG2Ticket.swift', native/'NG2Raster.swift',
+            native/'NG2CycleWire.swift', spool, native/'NG2CycleExport.swift', HERE/'ngg2_runtime_fakes.swift', runtime, stage/'main.swift']
+        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I'+str(native),
+            '-Xcc', '-I'+str(HERE), '-import-objc-header', str(stage/'Bridge.h'),
+            *map(str, swift_sources), *map(str, objects), '-o', str(stage/'fixture')]
+        result = subprocess.run(command, text=True, capture_output=True, timeout=900)
+        (output/'swift-compile.txt').write_text(result.stdout+result.stderr)
+        if result.returncode:
+            raise SystemExit('Swift compile failure is not assertion Red:\n'+result.stdout+result.stderr)
+        commands.append(command)
+        for path in [*c_sources, *swift_sources, stage/'Bridge.h']:
+            compiled[str(path)] = digest(path)
+        for case in (('namespace_count',) if args.expect_red else CASES):
+            result = subprocess.run([str(stage/'fixture'), case], text=True, capture_output=True, timeout=60)
+            (output/(case+'.txt')).write_text(result.stdout+result.stderr)
+            failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
+            markers = [line for line in result.stdout.splitlines() if line.startswith('PASS ')]
+            qualified = (result.returncode == 1 and failures == [RED_ASSERTION] and not markers
+                if args.expect_red else result.returncode == 0 and not failures
+                    and markers == ['PASS TEST127 storage '+case])
+            rows[case] = dict(returncode=result.returncode, failures=failures, markers=markers, qualified=qualified)
+            print(result.stdout, end='')
+            if not qualified:
+                raise SystemExit('Wrong TEST127 assertion outcome:\n'+result.stdout+result.stderr)
+    receipt = dict(schema='test127-native-storage-admission-v1', baseline_only=args.expect_red,
+        runtime_sha256=digest(runtime), spool_sha256=digest(spool), fixture_sha256=digest(fixture),
+        checker_sha256=digest(Path(__file__).resolve()), compiler=compiler, cases=rows,
+        compiled_source_sha256=compiled, compile_commands=commands,
+        historical_world_cases_executed=False, device_test='not_run',
+        limitation='Actual Swift/FS and public Runtime refusal only; no prepare-ready or phone replay is claimed.')
+    (output/'storage127-evidence.json').write_text(json.dumps(receipt, indent=2)+'\n')
+
+
+if __name__ == '__main__':
+    main()
