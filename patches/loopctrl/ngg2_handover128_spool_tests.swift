@@ -170,7 +170,18 @@ func s128Download(_ ready: [String: Any], root: URL = s128Root,
             h128Require(paths.insert(relative).inserted, "handover128_catalog_no_duplicate_file")
             let item = S128File(source: currentSource, artifact: artifact, relative: relative, digest: s128String(row, "sha256"),
                 bytes: s128Number(row, "bytes"), mode: s128Number(row, "mode"))
-            h128Require(expected[relative] == HandoverOriginal128(bytes: item.bytes, sha: item.digest, mode: item.mode),
+            let actual = HandoverOriginal128(bytes: item.bytes, sha: item.digest, mode: item.mode)
+            if expected[relative] != actual {
+                var detail: [String: Any] = ["relative": relative,
+                    "actual": ["bytes": item.bytes, "sha256": item.digest, "mode": item.mode],
+                    "expected": NSNull(), "original_key_sample": Array(expected.keys.sorted().prefix(3))]
+                if let original = expected[relative] {
+                    detail["expected"] = ["bytes": original.bytes, "sha256": original.sha, "mode": original.mode]
+                }
+                print("EVIDENCE HANDOVER128 catalog_discrepancy=" + String(data: try JSONSerialization.data(withJSONObject: detail,
+                    options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!)
+            }
+            h128Require(expected[relative] == actual,
                 "handover128_catalog_includes_actual_original_bytes_and_modes")
             files.append(item); count += 1; byteCount += item.bytes
         default:
