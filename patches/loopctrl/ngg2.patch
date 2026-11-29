@@ -71,7 +71,7 @@
  // Modified for NecroGold NG-G1: opt-in screenshot image geometry, 2026-11-05.
  import Foundation
 
-@@ -26,6 +27,53 @@
+@@ -26,6 +27,58 @@
 
  struct RPCMethodRegistry {
      static let methods: [RPCMethodDef] = [
@@ -102,19 +102,24 @@
 +                     RPCParamDef(name: "manifest_sha256", type: "string", required: false, description: "published: exact manifest UTF8 hash"),
 +                     RPCParamDef(name: "archive_sha256", type: "string", required: false, description: "published: client durable ZIP hash; native acknowledges receipt, not ZIP contents")],
 +            returns: "{schema:ngg2-cycle-v1,run_id,profile:normal-1-1-cycle-v1,mode,payload}; manifest returns byte-exact manifest_json and its SHA; image chunks <=64KiB, batch raw<=256KiB/wire<=512KiB"),
-+        RPCMethodDef(name: "necro_native_irregular", description: "Read-only opt-in irregular retry status, immutable evidence export and publication receipt; requires normal-1-1-irregular-v1. campaign_status reports an explicit continuous root and its children; heavy export waits for whole-campaign drain. prepare checks notification readiness before gameplay. No cycle query grants game input.",
-+            params: [RPCParamDef(name: "run_id", type: "string", required: true, description: "Persisted 32 lowercase hex run UUID"),
-+                     RPCParamDef(name: "mode", type: "string", required: false, description: "prepare, status (default), campaign_status, manifest, chunk, batch, record or published"),
++        RPCMethodDef(name: "necro_native_irregular", description: "Opt-in irregular retry status, immutable evidence export and publication receipt; storage_handover transfers every original file without game input and retires the native duplicate only after an authenticated durable handover acknowledgement; requires normal-1-1-irregular-v1. campaign_status reports an explicit continuous root and its children; heavy export waits for whole-campaign drain. prepare checks notification readiness before gameplay. No cycle query grants game input.",
++            params: [RPCParamDef(name: "run_id", type: "string", required: true, description: "Persisted 32 lowercase hex run UUID or storage_handover operation UUID"),
++                     RPCParamDef(name: "mode", type: "string", required: false, description: "prepare, status (default), campaign_status, manifest, chunk, batch, record, published or storage_handover"),
++                     RPCParamDef(name: "action", type: "string", required: false, description: "storage_handover only: preview, status, inventory, chunk or retire; never grants game input"),
++                     RPCParamDef(name: "inventory_sha256", type: "string", required: false, description: "storage_handover inventory/chunk: exact immutable full-original catalog SHA256"),
++                     RPCParamDef(name: "source_id", type: "string", required: false, description: "storage_handover chunk: catalog-issued lowercase hex64 source ID; no paths"),
++                     RPCParamDef(name: "artifact_id", type: "string", required: false, description: "storage_handover chunk: catalog-issued lowercase hex64 artifact ID"),
++                     RPCParamDef(name: "proof", type: "object", required: false, description: "storage_handover retire only: closed durable full-original handover acknowledgement; counts and snapshot are revalidated"),
 +                     RPCParamDef(name: "keepalive", type: "boolean", required: false, description: "status or campaign_status only: explicit current-owner heartbeat"),
 +                     RPCParamDef(name: "request_authorization", type: "boolean", required: false, description: "prepare only: request OS notification permission if the runner is foreground; never synthesize permission taps"),
 +                     RPCParamDef(name: "export_id", type: "string", required: false, description: "Exact immutable export ID"),
 +                     RPCParamDef(name: "capture_id", type: "integer", required: false, description: "chunk/batch: manifest capture ID"),
 +                     RPCParamDef(name: "sequence", type: "integer", required: false, description: "record: manifest record export sequence"),
-+                     RPCParamDef(name: "offset", type: "integer", required: false, description: "Exact byte offset"),
++                     RPCParamDef(name: "offset", type: "integer", required: false, description: "Exact byte offset; storage_handover inventory/chunk offsets are multiples of65536"),
 +                     RPCParamDef(name: "count", type: "integer", required: false, description: "batch: 1 through 4 chunks"),
 +                     RPCParamDef(name: "manifest_sha256", type: "string", required: false, description: "published: exact manifest UTF8 hash"),
 +                     RPCParamDef(name: "archive_sha256", type: "string", required: false, description: "published: client durable ZIP hash; native acknowledges receipt, not ZIP contents")],
-+            returns: "{schema:ngg2-irregular-cycle-v1,run_id,profile:normal-1-1-irregular-v1,mode,payload}; manifest returns byte-exact manifest_json and its SHA; image chunks <=64KiB, batch raw<=256KiB/wire<=512KiB"),
++            returns: "{schema:ngg2-irregular-cycle-v1,run_id,profile:normal-1-1-irregular-v1,mode,payload}; manifest returns byte-exact manifest_json and its SHA; image chunks <=64KiB, batch raw<=256KiB/wire<=512KiB; storage_handover returns closed noninput status or catalog/file chunks <=64KiB"),
 +        RPCMethodDef(name: "necro_native_results", description: "Export at most 20 retained normalized PNGs after terminal worker drain and with an active authenticated owner. Default preserves legacy images; manifest creates one immutable bounded export; chunk returns at most 65536 PNG bytes. Capture/synth times are call intervals, not presentation or gameplay-receipt timestamps.",
 +            params: [RPCParamDef(name: "run_id", type: "string", required: true, description: "Previously accepted run UUID"),
 +                     RPCParamDef(name: "mode", type: "string", required: false, description: "manifest or chunk; omit for legacy response"),
@@ -125,7 +130,7 @@
          RPCMethodDef(
              name: "config",
              description: "Read or update server settings and manage authorized sessions. With no params: returns current config plus the list of authorized sessions (client name, masked token prefix, granted/expiry times). Pass allow_remote_access and/or listen_port to change settings (persisted; server restarts, dropping the connection — reconnect at the returned address). Pass revoke_session_id to remove one session, or clear_sessions=true to revoke ALL tokens (including your own). Pass stop_server=true to SHUT DOWN the service (stops listening after replying; re-launch the runner to restart — tokens are preserved so no re-auth is needed).",
-@@ -549,7 +597,7 @@
+@@ -549,7 +602,7 @@
      /// release that added the encrypted auth channel plus the docs/Skill,
      /// clear-text, page-source, and reliability improvements. Single source of
      /// truth for /schema AND device_info.
@@ -134,7 +139,7 @@
 
      /// When this binary was built, as "YYYY-MM-DD HH:MM".
      ///
-@@ -569,6 +617,37 @@
+@@ -569,6 +622,38 @@
      /// call (no separate /schema fetch needed). Keep in sync with what the server
      /// actually implements.
      static let capabilityTags: [String] = [
@@ -169,6 +174,7 @@
 +        "necrogold_native_device_fixes125_v1", // reviewed TEST125 device failure corrections
 +        "necrogold_native_device_fixes126_v1", // bounded startup recovery scan and artifact hashing
 +        "necrogold_native_storage_admission127_v1", // fixed storage reservation refusal diagnostics
++        "necrogold_native_storage_handover128_v1", // noninput verified full-original handover and finite storage lifecycle
          "envelope_v1",         // /pair + encrypted /rpc envelopes (HMAC-SHA256)
          "stream_ticket",       // stream_ticket RPC → single-use ?ticket= for /stream + /logs
          "video_stream",        // GET /stream (framed H.264, docs/remote-control.md)

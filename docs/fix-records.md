@@ -898,3 +898,9 @@ TEST126表示修正後の実機受領（2026-11-29、09:07画面）: 固定理�
 固定公開確認（2026-11-29）: CODEf10cb48から文書4件だけの公式SOURCE `52953896a8370ba535f00fe1dd7d1b8691e721d7`、完全1308Git blob/全bytes/CRC/同nativeを照合。source.zip11,076,523B/SHA `0ee9a6967e21721520727587fd15cffd47797f595763d1cd4a6968d9dd827949`。固定release462019548/tag `test126-build2002` に元IPA18,543,432B/SHA615b76ebとsource/SHA表を保存した。3assetを匿名全GET200し、原本全bytes/size/GitHub digest、両ZIP CRC、lightweight tag→SOURCE一致を確認。public receipt SHA `cd22a3af7e9e730f85d4c4aa428dde4f6f1b8182107914d8e280dcd28df36ccd`。SHA表156B/SHA26927edc。
 
 publisher run46216314532/head1fafd13は配布だけの1job成功、他はskip。Native実CI46214218793/#2/app2002とは別で、再build0。初回publisher46215991841は新しい配布名が既存形式制約を満たさず、upload前の入力検証で停止した。未公開source/空draftの原本を保全し、READMEだけ標準形式test126-build2002へ直して再照合した。旧公開asset/tagは置換しない。実機の保存件数・拒否条件・起動改善は更新後の表示待ち。
+
+## TEST128: 128件の原本保持による新規予約拒否（2026-11-29）
+
+実機23:15画面の詳細は `quota_namespace_count` / `limit/campaign-namespace` / 保存128件 / available未計測。FR-127の詳細表示はこの1件で確認でき、今回の拒否は空き容量検査より前の件数上限と確定した。旧available_now5820MiBとは別の観測で、容量不足と断定しない。回収・公開済みも自動整理せず残すライフサイクルが原因。利用者の指摘により256への拡張案は撤回し、未配布・製品差分復元。単なる上限の先延ばしを改善としない。
+
+[計画](plans/test128-storage-lifecycle.md)は全原本filebytes/modeをiSH控えへ耐久保存・照合後、認証済み引渡しとfresh全原本検証・全実drain・UUID保護を経てLoopCtrl重複分を整理する。実Macの旧版128件反例はCI46275500657で意味Redを確認したが、製品・新IPA・実機改善は進行中。過去のJetsam修正やgameplay修正と同一原因にまとめず、実機未確認を0再発や完了としない。

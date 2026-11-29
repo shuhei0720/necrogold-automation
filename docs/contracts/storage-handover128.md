@@ -18,7 +18,8 @@ catalogは固定maintenance領域で容量予約後に作成する。元quotaの
 
 | action | 追加key |
 | --- | --- |
-| `preview` / `status` | なし |
+| `preview` / plain `status` | なし |
+| `status`（retire UNKNOWNの解決） | `proof`（下記の同じ9key、任意ではなくhostの耐久intentに結合） |
 | `inventory` | `inventory_sha256, offset` |
 | `chunk` | `inventory_sha256, source_id, artifact_id, offset` |
 | `retire` | `proof` |
@@ -35,7 +36,7 @@ preview/status/retireのpayloadは**次の18keyだけ**。
 | `operation_id` | envelopeのrun_idと同じhex32 |
 | `state` | `queued / ready / retiring / completed / blocked / failed / unavailable` |
 | `phase` | `preview / transfer / verify / commit / reclaim / done / none` |
-| `reason` | `none / busy / owner_inactive / unpublished / changed / expired / quota / integrity / storage / conflict / not_found` |
+| `reason` | `none / busy / owner_inactive / unpublished / changed / expired / quota / integrity / storage / conflict / not_found / not_accepted` |
 | `inventory_sha256` | catalog全raw bytesのSHA、未確定null |
 | `inventory_bytes` | catalog長さ、未確定null、上限129MiB |
 | `cycles_count` / `recovery_count` | 各0..128、未計測null |
@@ -97,7 +98,13 @@ intent前のowner喪失/期限/取消は原本退役0。durable intent後は期�
 
 hostは全volume検証/fsyncを**先に**完了してから、この同operationのread-only preview再検証を行い、新readyを受けて直ちにretire intentを送る。helper lockで自分の検証済みfilesを安定させ、intent直前に短い属性/index再読照合をする。新ready後に全volumeの重いCRC検証を繰り返して期限を使い切らない。retiring/completedまたはretire UNKNOWNになったhostはpreviewを呼ばず、statusだけを使う。
 
-UNKNOWN retireは同operationのstatusだけで照合し、自動再POST/新operationへの切替をしない。operation receiptは固定shardで直接参照し、全履歴のstartup globや全ID RAM化・世代数上限を作らない。元原本を移したfull bundleはhostで保持する。
+UNKNOWN retireは同operationの **status＋同じproof** だけで照合し、自動再POST/新operationへの切替をしない。plain statusは引き続きread-only/非renewalであり、ready/null proofから「古いretireが届かなかった」と推測しない。HTTPで遅れた旧retireがRuntime admissionより前に残る反例がある。
+
+status＋proof resolverは既存actionの限定variantで、新しいRPC/actionを増やさない。認証済みowner・operation・保存した元inventory binding・proofの全countを照合し、Runtimeのexclusive＋全実return fence下で判断する。既にaccepted work/journal/完了receiptがあれば取消せず、その実際の状態を返す。未受理である場合だけ、小さなdurable operation receiptへ不可逆なclosed状態を先に保存/fsyncし、その後の遅い旧retire、同operationのpreview/再retireを永久に拒否する。未知/別owner/壊れたbindingを推測でcloseせず、fixed unavailable/conflict/storageを返す。元rawは削除しない。
+
+閉鎖の成功応答は同じ18keyの `state=failed, phase=none, reason=not_accepted, expires_at_ns=null`。元inventory SHA/countsは保持し、`bundle_index_sha256/bundle_bytes/volume_count` は全てnull（退役保管ACKは未受理）とする。closed receiptにはresolver proofの同一性も結び、異なるproofで上書きしない。 durable closed receiptの後はnativeの未承認scratchと一致するactive slotだけを安全に解放し、HOSTのvolume/catalog/indexは保持する。closedはcompletedと同じく不変の最優先状態とし、closed保存とscratch解放の間で再起動しても、次lookup/claimで解放を完了し、closedをexpiredへ書き換えない。これだけがUNKNOWN callerに対する権威ある未受理終端である。clientはMAC/応答ID/同operation/同inventory/countsとこの閉鎖shapeを検証して、local intentをclosedとして耐久保存し、**現在のinvocationを終了**する。次の明示した起動だけが新operationを作れる。旧volume/catalog/indexは保持し、自動新operation・retire再送へ変換しない。
+
+受理済み/未判明/busyである限りstatus＋proofだけを続け、固定の説明で止めてもintentを勝手に解除しない。正常な転送中のplain statusで未承認catalogを閉鎖しない。空catalogは全空原本/catalog/indexを検証したvolume_count=bundle_bytes=0のproofで一度だけretireし、単一catalog slotを残し続けない。operation receiptは固定shardで直接参照し、全履歴のstartup globや全ID RAM化・世代数上限を作らない。元原本を移したfull bundleはhostで保持する。
 
 退役ID墓標にはphysical runだけでなく検証済みseal/reservationで消費した未作成nextUUIDも含める。全fresh start profile・direct reserve/create・旧回復で直接検査し、retired IDは固定 `evidence_retired`（新code -32098）として新入力/再作成を拒否する。小さな不可逆ID metadataは履歴に比例して残るが、raw GBを端末内に蓄積し続けない。
 
@@ -105,6 +112,6 @@ seen128/poisonedは解除しない。status.restart_required=trueならmanaged h
 
 ## 7. 最小APIと検証
 
-Spoolの固定ApplicationSupport wrapperは `handoverPreview(operationID:owner:deadline:cancelled:progress:)`, `handoverStatus(operationID:owner:)`, `handoverInventory(operationID:owner:inventorySHA:offset:)`, `handoverChunk(operationID:owner:inventorySHA:sourceID:artifactID:offset:)`, `handoverRetire(operationID:owner:proof:deadline:cancelled:progress:)`, `reconcileHandover()`, `retiredIdentity(id:)`。test rootURL指定はHOST限定。statusへのrestart_requiredはRuntimeが実際のprocess状態から設定する。Spool応答はこのkeyを除く正確な17key/型を揃える。progressは `([String: Any]) -> Void` の同じ17key scalar statusを、filesystem/Spool lockを保持せず通知する。
+Spoolの固定ApplicationSupport wrapperは `handoverPreview(operationID:owner:deadline:cancelled:progress:)`, `handoverStatus(operationID:owner:)`, `handoverInventory(operationID:owner:inventorySHA:offset:)`, `handoverChunk(operationID:owner:inventorySHA:sourceID:artifactID:offset:)`, `handoverRetire(operationID:owner:proof:deadline:cancelled:progress:)`, `handoverResolve(operationID:owner:proof:deadline:cancelled:progress:)`, `reconcileHandover()`, `retiredIdentity(id:)`。test rootURL指定はHOST限定。statusへのrestart_requiredはRuntimeが実際のprocess状態から設定する。Spool応答はこのkeyを除く正確な17key/型を揃える。progressは `([String: Any]) -> Void` の同じ17key scalar statusを、filesystem/Spool lockを保持せず通知する。
 
-製品4file（Runtime/Spool/Exporter/RPC）に限定する計画。native inventory37維持。旧公開Runtime.handleへの新mode文字列でcompile可能なassertion Red→最小Green。128原本全bytes/mode・入力0を先に確認し、previewのready catalogを期待して旧unsupportedを意味Redとする。全raw保存、全ancestor fsync、UNKNOWN、writer/export実return、期限、破損/途中停止、fresh process墓標、旧回復を直接関連として検証する。hostで6 volume×60秒（計360秒）の検証後も同operation read-only refresh→同SHA→sole commitとなること、refreshでinventory変更ならcommit=0となることを追加する。旧成功や環境/compile失敗を新機能の成功・Redと呼ばない。
+製品4file（Runtime/Spool/Exporter/RPC）に限定する計画。native inventory37維持。旧公開Runtime.handleへの新mode文字列でcompile可能なassertion Red→最小Green。128原本全bytes/mode・入力0を先に確認し、previewのready catalogを期待して旧unsupportedを意味Redとする。全raw保存、全ancestor fsync、UNKNOWN、writer/export実return、期限、破損/途中停止、fresh process墓標、旧回復を直接関連として検証する。hostで6 volume×60秒（計360秒）の検証後も同operation read-only refresh→同SHA→sole commitとなること、refreshでinventory変更ならcommit=0となることを追加する。resolverは未実装の旧plain-status/allowlistに対して、遅い旧retireを拒否するdurable closeの公開経路assertion Redを追加してから実装する。accepted側非取消、process再起動後のclosed保持、別owner/異proof、plain status非閉鎖、遅い旧retire/previewの拒否を確認する。旧成功や環境/compile失敗を新機能の成功・Redと呼ばない。

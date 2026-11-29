@@ -1,6 +1,13 @@
 // TEST094 immutable terminal export. This object never grants game input.
 import Foundation
 
+#if NG2_RUNTIME_HOST_TEST
+enum NG2CycleExportHandoverTestHooks {
+    // Parks only the real queue tail, after its I/O/busy flag has completed.
+    static var afterWorkBeforeReturn: (() -> Void)?
+}
+#endif
+
 final class NG2CycleExport {
     private struct Image {
         let source: NG2CycleSpool
@@ -45,6 +52,12 @@ final class NG2CycleExport {
     var published: Bool { gate.lock(); defer { gate.unlock() }; return didPublish }
     var failure: String? { gate.lock(); defer { gate.unlock() }; return errorCode }
 
+    // Runtime excludes every new request before scheduling this fence. Merely
+    // observing busy=false cannot prove that the last private callback returned.
+    func afterDrain(_ completed: @escaping () -> Void) {
+        queue.async { completed() }
+    }
+
     func prepare() {
         gate.lock()
         guard !started else { gate.unlock(); return }
@@ -56,6 +69,9 @@ final class NG2CycleExport {
                 catch { self.fail("cycle_export_integrity_or_storage") }
             }
             self.gate.lock(); self.working = false; self.gate.unlock()
+            #if NG2_RUNTIME_HOST_TEST
+            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            #endif
         }
     }
     private func fail(_ reason: String) {
@@ -226,6 +242,9 @@ final class NG2CycleExport {
                 self.gate.lock(); self.requestResponse = answer; self.gate.unlock()
             } catch { self.fail("cycle_export_read_integrity") }
             self.gate.lock(); self.working = false; self.gate.unlock()
+            #if NG2_RUNTIME_HOST_TEST
+            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            #endif
         }
         return (nil, "pending")
     }
@@ -329,6 +348,9 @@ final class NG2CycleExport {
                 self.gate.lock(); self.publicationResponse = response; self.didPublish = true; self.gate.unlock()
             } catch { self.fail("cycle_publication_storage_or_identity") }
             self.gate.lock(); self.working = false; self.gate.unlock()
+            #if NG2_RUNTIME_HOST_TEST
+            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            #endif
         }
         return (pending, nil)
     }

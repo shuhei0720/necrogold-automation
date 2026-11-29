@@ -33,6 +33,8 @@ HOME `~/.necroprobe/storage-handover/<op>/` へ、全raw stagingなしでsource�
 3. native inventory原bytes、manifest、bundle-index、journalの各atomic file fsync→rename→親fsync。全volumeを再照合し、上記新規directory入口も耐久化済みと確認する。
 4. 正確なcanonical bundle-index SHA、全volume ZIPbytes合計、件数を証明にする。旧gameZIP archive_sha256とは別field。外側の二重ZIPを作らない。
 
+旧clientが既知のproject専用 `HOME/.necroprobe` を0755で作った場合だけ、固定path・O_NOFOLLOW directory FD・current uid・path inode一致を確認して0700へ狭め、directoryとその親をfsyncする。任意path/HOME自体・foreign owner・symlink・0777をchmodして通さない。元native原本のmode保存とは別の、可逆なhost private cache互換処理とする。利用者へ追加の一時的chmod操作を要求しない。
+
 完成volumeは再検査して再開、未完成partだけ再取得する。既存原本/gameZIP/完成控えを上書き・削除しない。preview既定は削除なし。明示flag＋durable operation intent後に一度だけretire。UNKNOWN後は同op statusだけで確認し、推測再送しない。Ctrl-Cはhost終了、native_cancelなし。転送は有限catalog/file/chunk数、RPC2秒、volume検証300秒、native preview/retire独立300秒と協調取消を持つ。start8秒を延長しない。
 
 nativeはhostのZIP/fsyncを直接検証したとは称さない。認証済み現在ownerのspecific inventoryに対するcustody ACKと、native側fresh全原本検査を別々に証明する。
@@ -57,9 +59,13 @@ drain済みSpool/cacheだけを解放し、seen128/history64/poisoned/UNKNOWNは
 
 helper自身はゲームを始めない。明示managed shellだけが通常テスト前・全run公開停止後に整理し、通常test_126.shをそのまま使う。未公開は旧回収経路へ、maintenance失敗は新start禁止。周回中に整理を割り込ませない。旧コマンドの既定は保持する。
 
+managed前処理がpendingを返した場合、通常引数へ戻して新規開始する競合を避け、旧entryの明示 `--recovery` だけを実行する。成功時のみ後処理のhandoverを行ってその回は終了し、自動で新しいゲームを始めない。旧local proof不足なら原本を残して回復不足を表示する。完了済み引渡しの旧控えを利用者が後で移動・整理したことを、無関係な将来の新規ゲームを永久に拒否する条件にしない。未完了retire/再開に使う控えは必ずfresh再検証する。
+
 ## 4. 影響範囲
 
-既存37native中Spool/Runtime/Exporter/RPCの4変更・33保持、新nativefileなし。cap seal、限定helper/client/managed shellと試験・workflowを追加する。ゲームC/認識/Ring/R12/旧ledger/初回RS/入力authority・prefix・owner/取消/実drain/UNKNOWN無再送/slot16・156MiB・128各上限/全凍結期限を保持する。前256案の試験を本案の成功に流用しない。
+既存37native中Spool/Runtime/Exporter/RPC/**ActionHandlerの5変更・32保持**、新nativefileなし。実装レビューで、既存protected ActionHandlerのrunWithTimeoutは呼出元timeout後もglobal async workが続き、keep-awake timerもdispatch外で動くことを確認した。main FIFOだけでは実returnを保証できないため、G2 patchの限定seamでDispatchWorkItemの実completionを登録・追跡し、timerにはmaintenanceだけのguardを加える。元G1 patch/scriptと通常gameplayのF13挙動を変えない。正常main callbackはFIFOで終了確認する。保護資産のこの差分を計画なしに混ぜず、callsite結合の実装前assertion Redと実SDK compileを確認する。
+
+cap seal、限定helper/client/managed shellと試験・workflowを追加する。ゲームC/認識/Ring/R12/旧ledger/初回RS/入力authority・prefix・owner/取消/実drain/UNKNOWN無再送/slot16・156MiB・128各上限/全凍結期限を保持する。前256案の試験を本案の成功に流用しない。resident cancel/cached statusを新しい保存I/O障害で止めず、全対象profileのcapture Thread実returnを確認する。
 
 ## 5. 新規試験・期待値
 
