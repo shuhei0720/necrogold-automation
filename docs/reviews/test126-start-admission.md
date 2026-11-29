@@ -32,3 +32,6 @@ build1001のまま新sourceから通常コマンドを一度実行する。拒�
 fresh quotaはslots/order空なので、既存16slotや回復weak cacheの残存が初回予約を塞ぐ経路ではない。予約の全検査前にはnamespace/run/current/campaign/seenを作らず、今回の拒否試行自体がpartial保存を残すわけでもない。元125と126のfresh quota/予約/容量/件数の判定は同じ。残る条件はsupport/namespaceのI/O・検証、同UUID既存/総件数128、statfs失敗/実空き156MiB未満。128件はprepare成功・開始拒否になるが、今回の件数は未計測。通知とscanのreadyだけでは保存予約の成功を保証しない。
 
 既存device_infoには容量3数値があるが、Settingsの空き/purgeable込みとquotaのf_bavailは同一ではない。公開済みを含むnamespace総件数の読取RPCはなく、元catchは内部Failureをログにも残さない。端末の使用済み/総容量をユーザーへ確認中。必要なら既存device_infoの固定数値だけを読んで補助確認し、lease拒否を迂回しない。原因未確定の上限引上げ・原本削除・盲目的start反復は行わない。今回は読取/受領記録のみで新コード・試験・IPAなし。
+
+
+2026-11-29 10:43の設定画面受領: iPhone使用済み117.34GB/128GB、表示差約10.66GB、LoopCtrl5.43GB。原ファイルhash未計測。この値だけではSpoolのf_bavailやnamespace128件を確定できない。既存IPAのdevice_infoをbaseClient/OwnedRpcTimerで一度だけ読む手順を準備し、固定容量3数値だけを表示する。ゲーム開始/画像/ファイル書込/再送なし。private模擬実行を実CPython3.9で確認し、rootが独立静的確認した。新製品コード/試験版/IPAなし。native実空きと保存件数は未計測のまま。
