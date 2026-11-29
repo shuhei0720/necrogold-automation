@@ -23,3 +23,12 @@ build1001のまま新sourceから通常コマンドを一度実行する。拒�
 固定公開確認（2026-11-28）: CODE3bfc15e→文書4件だけのSOURCE `8ec2985b81d919284e392aad1e321ea3c1b80d56`。公式source.zip11,031,444B/SHA `e40f0780569b77cf433d183c7f6cdd633814bd47d39ac80a39a103fa02244913`、完全1298Git blob/CRC/全bytes一致。build1001から保護316パスのmode/blob変更0、native37/canonical/R12を保持。source/native receipt SHA `149500eea2505540d1ce94db6ceadc1a8bae54ec812d29a8b010b9c824adf804`。新IPA0。
 
 空draft461605829/tag test126-admission-fix1へ、transport e34e400のpublisher run46153463050（1job成功）がsource/SHA表のみを保存・公開した。固定2assetの匿名全GET200、原本全bytes/SHA/GitHub digest/size、ZIP CRC、lightweight tag→SOURCEを確認。SHA表77B/SHAf17e65ad。public receipt SHA `da34a6e28512c6bb2e47d09a3ec11b0acd5485234c5fb25d762ed6a84f7549c7`。旧asset/tagは置換しない。実機起動拒否の条件・改善は次の表示待ち。
+
+
+## 2026-11-29 09:07画面: 保存予約の拒否を確認
+
+ユーザーのチャット画像（原ファイルhash未計測）で、表示修正1が `cycle_start_storage_unavailable` と日本語説明を出した。今回の1観測は新rootのquota作成/最初の予約のcatchに絞れた。以前の汎用拒否2回の内部条件まで同じだったとは断定しない。ゲーム未開始で、接続拒否や新Jetsamの観測ではない。
+
+fresh quotaはslots/order空なので、既存16slotや回復weak cacheの残存が初回予約を塞ぐ経路ではない。予約の全検査前にはnamespace/run/current/campaign/seenを作らず、今回の拒否試行自体がpartial保存を残すわけでもない。元125と126のfresh quota/予約/容量/件数の判定は同じ。残る条件はsupport/namespaceのI/O・検証、同UUID既存/総件数128、statfs失敗/実空き156MiB未満。128件はprepare成功・開始拒否になるが、今回の件数は未計測。通知とscanのreadyだけでは保存予約の成功を保証しない。
+
+既存device_infoには容量3数値があるが、Settingsの空き/purgeable込みとquotaのf_bavailは同一ではない。公開済みを含むnamespace総件数の読取RPCはなく、元catchは内部Failureをログにも残さない。端末の使用済み/総容量をユーザーへ確認中。必要なら既存device_infoの固定数値だけを読んで補助確認し、lease拒否を迂回しない。原因未確定の上限引上げ・原本削除・盲目的start反復は行わない。今回は読取/受領記録のみで新コード・試験・IPAなし。

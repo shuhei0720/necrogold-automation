@@ -881,3 +881,6 @@ TEST126固定公開確認（2026-11-28）: CODE75d3282から文書4件だけの�
 固定公開確認（2026-11-28）: CODE3bfc15e→文書4件だけのSOURCE `8ec2985b81d919284e392aad1e321ea3c1b80d56`。公式source.zip11,031,444B/SHA `e40f0780569b77cf433d183c7f6cdd633814bd47d39ac80a39a103fa02244913`、完全1298Git blob/CRC/全bytes一致。build1001から保護316パスのmode/blob変更0、native37/canonical/R12を保持。source/native receipt SHA `149500eea2505540d1ce94db6ceadc1a8bae54ec812d29a8b010b9c824adf804`。新IPA0。
 
 空draft461605829/tag test126-admission-fix1へ、transport e34e400のpublisher run46153463050（1job成功）がsource/SHA表のみを保存・公開した。固定2assetの匿名全GET200、原本全bytes/SHA/GitHub digest/size、ZIP CRC、lightweight tag→SOURCEを確認。SHA表77B/SHAf17e65ad。public receipt SHA `da34a6e28512c6bb2e47d09a3ec11b0acd5485234c5fb25d762ed6a84f7549c7`。旧asset/tagは置換しない。実機起動拒否の条件・改善は次の表示待ち。
+
+
+TEST126表示修正後の実機受領（2026-11-29、09:07画面）: 固定理由 `cycle_start_storage_unavailable` の説明表示を確認。FR-126-START-REFUSAL-DETAILの理由保持はこの1件で実機確認できたが、起動拒否そのものは継続。具体的なquota失敗は未確定で容量/namespace上限等を確認中。旧汎用拒否2回と同原因か不明。新実装/試験/IPAは作らず[受領解析](reviews/test126-start-admission.md#2026-11-29-0907画面-保存予約の拒否を確認)へ記録した。
