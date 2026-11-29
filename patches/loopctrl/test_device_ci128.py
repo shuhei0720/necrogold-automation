@@ -237,7 +237,8 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
     def test_workflow_red_has_no_build_and_green_has_standard_profile_and_number(self):
         path = HERE.parents[1]/'.github/workflows/test128-storage-handover.yml'
         source = (path if path.exists() else path.with_name('test126-startup-memory.yml')).read_text()
-        self.assertNotIn('  push:', source)
+        self.assertIn('  push:\n    branches: [work/test128-storage-lifecycle]\n    paths:\n', source)
+        self.assertNotIn("      - 'docs/", source)
         self.assertIn('  workflow_dispatch:', source)
         self.assertIn('options: [red, green]', source)
         self.assertEqual(1, source.count('runs-on: ubuntu-latest'))
@@ -251,7 +252,7 @@ class StorageHandoverSelection128Tests(unittest.TestCase):
         self.assertNotIn('make ipa', red)
         self.assertNotIn('package-release.sh', red)
         self.assertEqual('', job_source(source, 'test128-native-check'))
-        self.assertIn("inputs.lane == 'green'", build)
+        self.assertIn("github.event_name == 'push' || inputs.lane == 'green'", build)
         self.assertIn('app_build_number=$((3000 + GITHUB_RUN_NUMBER))', build)
         self.assertIn('CURRENT_PROJECT_VERSION=$APP_BUILD_NUMBER', build)
         self.assertIn('check_perception_build.py --project --profile-version 3 upstream', build)

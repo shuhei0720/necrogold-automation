@@ -3,7 +3,7 @@ import CoreFoundation
 
 let s128Args = Array(CommandLine.arguments.dropFirst())
 h128Require(s128Args.count >= 4, "handover128_checker_arguments")
-let s128Case = s128Args[0], s128Root = URL(fileURLWithPath: s128Args[1])
+let s128Case = s128Args[0], s128Root = URL(fileURLWithPath: s128Args[1]).resolvingSymlinksInPath()
 let s128Python = s128Args[2], s128Checker = s128Args[3]
 let s128Owner = "fixture-owner", s128Operation = h128ID(990000)
 var s128Clock: UInt64?

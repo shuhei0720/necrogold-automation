@@ -1,6 +1,34 @@
 name: TEST128 verified full-original handover and IPA
 
 on:
+  push:
+    branches: [work/test128-storage-lifecycle]
+    paths:
+      - '.github/workflows/test128-storage-handover.yml'
+      - 'necroprobe/evidence_handover.py'
+      - 'patches/loopctrl/apply_ngg2.py'
+      - 'patches/loopctrl/check_handover_runtime128.py'
+      - 'patches/loopctrl/check_handover_spool128.py'
+      - 'patches/loopctrl/check_legacy_dispatch128.py'
+      - 'patches/loopctrl/check_storage_handover128.py'
+      - 'patches/loopctrl/check_storage_handover128_green.py'
+      - 'patches/loopctrl/ngg2-manifest.json'
+      - 'patches/loopctrl/ngg2.patch'
+      - 'patches/loopctrl/ngg2/NG2CycleExport.swift'
+      - 'patches/loopctrl/ngg2/NG2CycleSpool.swift'
+      - 'patches/loopctrl/ngg2/NG2Runtime.swift'
+      - 'patches/loopctrl/ngg2_handover128_fixture_helpers.swift'
+      - 'patches/loopctrl/ngg2_handover128_runtime_tests.swift'
+      - 'patches/loopctrl/ngg2_handover128_spool_tests.swift'
+      - 'patches/loopctrl/ngg2_legacy_dispatch128_exception_tests.swift'
+      - 'patches/loopctrl/ngg2_storage_handover128_tests.swift'
+      - 'patches/loopctrl/run_test128_host.py'
+      - 'patches/loopctrl/run_test128_python39.py'
+      - 'patches/loopctrl/test_device_ci128.py'
+      - 'patches/loopctrl/verify_package.py'
+      - 'test_126_managed.sh'
+      - 'tests/test_evidence_handover128.py'
+      - 'tests/test_managed_handover128.py'
   workflow_dispatch:
     inputs:
       lane:
@@ -55,7 +83,7 @@ jobs:
           retention-days: 30
 
   test128-host:
-    if: inputs.lane == 'green'
+    if: github.event_name == 'push' || inputs.lane == 'green'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -150,7 +178,7 @@ jobs:
           retention-days: 30
 
   test128-build:
-    if: inputs.lane == 'green'
+    if: github.event_name == 'push' || inputs.lane == 'green'
     needs: test128-host
     runs-on: macos-26
     timeout-minutes: 60

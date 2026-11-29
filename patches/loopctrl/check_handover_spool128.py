@@ -338,7 +338,7 @@ def main():
     output = args.output.resolve(); output.mkdir(parents=True, exist_ok=True)
     rows = {}
     with tempfile.TemporaryDirectory(prefix='handover128-spool-') as temporary:
-        stage = Path(temporary)
+        stage = Path(temporary).resolve()
         executed_main = helper.read_bytes()+b'\n'+fixture.read_bytes()
         executed_main_sha256 = hashlib.sha256(executed_main).hexdigest()
         (stage/'main.swift').write_bytes(executed_main)
