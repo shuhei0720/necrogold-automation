@@ -1,6 +1,6 @@
 # TEST129 引渡し速度・期限のレビュー
 
-2026-11-30（日本時間）。対象は[限定計画](../plans/test129-handover-latency.md)。build3009の実機引渡しはrpc_deadlineで未完了。新コード・IPA・実機改善は進行中。
+2026-11-30（日本時間）。対象は[限定計画](../plans/test129-handover-latency.md)。build3009の実機引渡しはrpc_deadlineで未完了。新候補CODE7fe3963 / app3010の実装・ソフトウェア照合は完了。固定公開準備中、実機改善は未受入。
 
 ## 独立計画レビュー
 
@@ -20,4 +20,17 @@ P2は二件とも計画に反映した。read syscall observerはrawだけでな
 
 ## 独立実装レビュー
 
-適用native Spool SHAabb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9、helper SHA0d1f1f8a5f221969911182f43edcdea0f138359a87f72326bf5b25437801ab52を確認し、P0/P1なし。対象全file SHA・固定FD・前後witness・named path・認証/512KiB・fresh READY基準とUNKNOWN後status-onlyを確認した。通常readArtifact/preview/retire・全原本custodyは不変。新しいMac Green・IPA・固定配布と実機は未確認。
+適用native Spool SHAabb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9、helper SHA0d1f1f8a5f221969911182f43edcdea0f138359a87f72326bf5b25437801ab52を確認し、P0/P1なし。対象全file SHA・固定FD・前後witness・named path・認証/512KiB・fresh READY基準とUNKNOWN後status-onlyを確認した。通常readArtifact/preview/retire・全原本custodyは不変。新しいMac Green・IPA・五項目照合は下記で確認した。固定公開と実機は後続工程。
+
+
+## 最終候補3010の実CI・配布前照合
+
+実CI[46342491715](https://github.com/shuhei0720/necrogold-automation/actions/runs/46342491715)、CODE `7fe396316c195d8a45130a770e97f7be33f85ff9` / run10 / app3010。標準Ubuntu/macOS26でhost14、実CPython3.9.25の既存233＋新10＝243、旧native126の14・127の8、公開preview128件、Spool73（旧65＋改変拒否8、意図した終了87の13件を含む）、Runtime17＋fresh-process bridge、実ObjC例外4がすべて合格。IPA作成、実compiler/profile3/Onone、全9MachOのinventoryも成功。通常ゲームC/元R12 40/canonical Ring15＋binaryは保持し、このincrementのnative変更はSpoolだけ。基準2002からのnative37は5変更・32保持。
+
+元artifactはhost15343170134/59,075B/SHA88cc78eda4fb79394ded4d67a84747f00374788dca81eae1659283f144dff3d0、package15343622101/30,421,373B/SHA276bdb9cc0d855cb59ab964e26417dae3eb5e5f7934d05fa48862dc53c38d4f9、validation15343462488/1,983,384B/SHA51c20e9fc4d56b8c125d3c027a9260d77cb2f0f9d2546850599fe72e58348252。原本を全取得しdigest/size/ZIP CRCを照合。IPAは18,798,473B/SHA `21c6ed6f937014ba7a2a6f240116a28a5837d95fdb86aeff75136dbd7cef6dc2`、実CFBundleVersion3010。
+
+変更しない読取reader58cab9b7754ab2ac8b5b4be081b35044cbfbb7506ed90532b00f7eaa59fc15c0のattempt2で、CI・完全1332 Git blob/source/package・host/Python/native・実compiler・全9MachOがPASS。verification SHA `83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958`。scope SHAb3d3cce7ccd97be122679a2777a282517d786dbd62a21c2709876c47f4c51dbd、HOST inventory SHAe1a54bb7ba2f926dacc6558195ea5fed86f5b9e2bd402ceba7e38e79619ac75e（198 source/718識別子）。既存parserを維持し、ordinary readBytesをHOSTへ誤分類せず、binaryの任意除外を追加していない。
+
+別の実read probeを独立照合し、7回で兄弟bytes0、対象全体を毎回1,483,776B×3 / 1,484,368B×3 / 48B×1読んで全SHAを検証することを確認。元製品・単一可逆wrapper・helper/fixtureの完全join・実compiler入力とarm64 HOST実行binaryを含む全7保存入力・実行commandの対応を照合した。証拠SHA `403f098fbc98ed4b6f6aaa45879521903f71b8c2132505d61bbd60e434e8c830`。この読取量検証を実iPhoneの速度や完全実機再現としない。
+
+私的読取attempt1は入力scopeに元ZIP sha256/bytesの6値が欠け、CI gate出力前のKeyErrorで失敗した。原本・旧scope・旧GO・失敗を保存し、raw metadataと全原本へ結合した6値だけを新scopeへ補充して新GO・新directoryでattempt2を実行した。reader・製品・試験期待・既存assertは変更していない。照合段階のcompiler/製品試験/classifier実行は0。実機引渡し完了・速度・商品到達・実RS・次周回は未確認。

@@ -919,3 +919,8 @@ host14/実Py3.9の233/関連Mac試験・実IPA・五項目照合PASS、verificat
 2026-11-30（日本時間）受領画面はbuild3009の12,885 files / 5,169,499KiB中127,604KiBで `rpc_deadline`、通常ゲーム未開始。FR-128の実機引渡し未完了を初めて確認した観測1件。通信・暗号・応答解析を含む1RPCの2秒超過であり、正確な内部stageやnative crashとは画面だけで断定しない。全体300秒とは別。
 
 コード調査で各64KiB読取に全兄弟file再hashを行う速度不足と、未完成volumeの再取得中に旧highwaterを越すまでnative TTLが延びずhost fresh previewも呼ばれない別の再開不具合を確認した。後者を今回の停止の確定原因にしない。[限定計画](plans/test129-handover-latency.md)の通り対象fileの全SHA・削除前fresh全原本検査を維持して無関係な再読だけを除く。実装・反例・新IPA・実機改善は進行中、再発0とはしない。
+
+
+TEST129修正・ソフトウェア確認追記: CODE7fe396316c195d8a45130a770e97f7be33f85ff9 / CI46342491715/#10 / app3010。native chunkはdescriptorへ結合した対象FDの全bytesをstream SHAし、最大64KiBだけ返す。兄弟bytesの再読を除き、前後witness・named inode・mode/uid/nlinkを保持する。helperのinventory/chunkだけ8秒、fresh READY完了基準200秒で巻途中の再取得も再確認する。原本・確定済み控え・通常ゲーム期限・UNKNOWN status-onlyは保持した。
+
+旧版を使う実Macの意味Red→修正後73ケースと別read probe7回、Python3.9の新10 Red→旧233＋新10 Green、独立レビューP0/P1なし、実IPAと五項目照合PASS。verification SHA `83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958`、別read probe SHA `403f098fbc98ed4b6f6aaa45879521903f71b8c2132505d61bbd60e434e8c830`。初回の私的読取scope設定不足は保存し、期待やreader・製品を変えず必要6値を補充した。実機の転送完了・速度・再発数は未受入。

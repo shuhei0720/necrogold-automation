@@ -6,15 +6,17 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST126 build3009: 保存枠の整理版
+## TEST126 build3010: 引渡し読取・再開の修正版
+
+build3009実機の `rpc_deadline` に対し、64KiBごとの全兄弟file再読を除き、対象全体のSHA検証は維持しました。引渡しのinventory/chunkだけ8秒、他のRPCは2秒。中断後の取り直しでも200秒で同じ原本のfresh確認を行い、確定済み控えを再利用します。
 
 上限128は維持し、原本全ファイルをiSHの圧縮ZIPへ保存・照合してから、LoopCtrl側の重複分を整理します。開始前と正常停止・回収後に行い、周回途中には挟みません。未回収・未確認の元データは保持して停止します。
 
-- [LoopCtrl.ipa](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3009/LoopCtrl.ipa) はアプリを削除せず上書きします。
-- [source.zip](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3009/source.zip) の実行入口は `sh test_126_managed.sh --until-target`。旧 `test_126.sh` の既定は変えていません。
+- [LoopCtrl.ipa](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/LoopCtrl.ipa) はアプリを削除せず上書きします。
+- [source.zip](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/source.zip) の実行入口は `sh test_126_managed.sh --until-target`。旧 `test_126.sh` の既定は変えていません。
 - 圧縮した全原本の控えはiSHの `~/.necroprobe/storage-handover/` に残ります。[引渡し契約](docs/contracts/storage-handover128.md)・[検証記録](docs/reviews/test128-storage-lifecycle.md) を参照してください。
 
-実機の引渡し・商品到達・周回は確認待ちです。新しいIPA/完全sourceの照合: d7f61fc255b019967bb2caa47fecfc06cbf5d97839f60ce4093a475707338cbc。
+実機の引渡し・速度・商品到達・周回は確認待ちです。[今回の検証](docs/reviews/test129-handover-latency.md)を参照してください。新しいIPA/完全sourceの照合: 83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958。
 
 ## 読み始める場所
 
