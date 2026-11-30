@@ -11,6 +11,7 @@ import Glibc
 #if NG2_RUNTIME_HOST_TEST
 enum NG2CycleSpoolTestHooks {
     static var beforeBoundary: ((String) -> Bool)?
+    static var beforeContentRead: ((String) -> Bool)?
     static var writeLimit: Int?
     static var availableBytes: UInt64?
     static var campaignDurationNS: UInt64?
@@ -402,6 +403,7 @@ final class NG2CycleSpool {
     private static func assertHandoverAdmission(rootURL: URL, id: String, rejectRetired: Bool = true) throws {
         guard isHex(id, count: 32) else { throw Failure.invalid("identity") }
         try HandoverStore.checkNoJournal(root: rootURL)
+        try RetentionStore.checkNoJournal(root: rootURL)
         if rejectRetired, try HandoverStore.retired(root: rootURL, id: id) != nil {
             throw Failure.invalid("evidence_retired")
         }
@@ -442,6 +444,50 @@ final class NG2CycleSpool {
     static func testRetiredIdentity(rootURL: URL, id: String) throws -> [String: Any]? {
         try assertHandoverAdmission(rootURL: rootURL, id: id, rejectRetired: false)
         return try HandoverStore.retired(root: rootURL, id: id)
+    }
+    #endif
+
+    static func retentionCleanup(operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+        cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID)
+            .cleanup(deadline: deadline, cancelled: cancelled, progress: progress)
+    }
+    static func retentionStatus(operationID: String, owner: String, keepRunID: String?) throws -> [String: Any] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID).status()
+    }
+    static func retentionResolve(operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+        cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID)
+            .resolve(deadline: deadline, cancelled: cancelled, progress: progress)
+    }
+    static func retentionRetiredRunIDs(operationID: String, owner: String, keepRunID: String?) throws -> [String] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID).retiredRunIDs()
+    }
+    static func reconcileRetention() throws {
+        let root = try applicationSupport()
+        try HandoverStore.reconcile(root: root)
+        try RetentionStore.reconcile(root: root)
+    }
+    #if NG2_RUNTIME_HOST_TEST
+    static func testRetentionCleanup(rootURL: URL, operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+        cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID)
+            .cleanup(deadline: deadline, cancelled: cancelled, progress: progress)
+    }
+    static func testRetentionStatus(rootURL: URL, operationID: String, owner: String, keepRunID: String?) throws -> [String: Any] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID).status()
+    }
+    static func testRetentionResolve(rootURL: URL, operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+        cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID)
+            .resolve(deadline: deadline, cancelled: cancelled, progress: progress)
+    }
+    static func testRetentionRetiredRunIDs(rootURL: URL, operationID: String, owner: String, keepRunID: String?) throws -> [String] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID).retiredRunIDs()
+    }
+    static func testReconcileRetention(rootURL: URL) throws {
+        try HandoverStore.reconcile(root: rootURL)
+        try RetentionStore.reconcile(root: rootURL)
     }
     #endif
 
@@ -762,6 +808,17 @@ final class NG2CycleSpool {
         }
         static func retired(root: URL, id: String) throws -> [String: Any]? {
             guard let value = try lookup(root: root, container: "NGG2Retired", id: id) else { return nil }
+            if value["schema"] as? String == "ngg2-retired-identity-v2" {
+                guard Set(value.keys) == ["schema", "run_id", "operation_id", "owner_sha256", "disposition", "publication", "publication_history"],
+                      let history = value["publication_history"] as? [[String: Any]], history.count <= 129,
+                      history.allSatisfy({ validPublication($0) }),
+                      (value["publication"] is NSNull ? history.isEmpty : history.first.map { equal($0, value["publication"] as? [String: Any] ?? [:]) } == true),
+                      value["run_id"] as? String == id, value["disposition"] as? String == "published-log-retention",
+                      let operation = value["operation_id"] as? String, NG2CycleSpool.isHex(operation, count: 32),
+                      let owner = value["owner_sha256"] as? String, NG2CycleSpool.isHex(owner, count: 64),
+                      validPublication(value["publication"]) else { throw Failure.invalid("retention-tombstone") }
+                return value
+            }
             guard Set(value.keys) == ["schema", "run_id", "operation_id", "owner_sha256", "inventory_sha256",
                     "bundle_index_sha256", "bundle_bytes", "volume_count", "publication"],
                   value["schema"] as? String == "ngg2-retired-identity-v1", value["run_id"] as? String == id,
@@ -1388,7 +1445,9 @@ final class NG2CycleSpool {
                 ?? (remembered?["status"] as? [String: Any])?["inventory_sha256"] as? String
             var claimed = false
             do {
-                try check(deadline, cancelled); try claim(deadline: deadline, expectedHash: previousHash)
+                try check(deadline, cancelled)
+                try RetentionStore.assertLegacyAllowed(root: root)
+                try claim(deadline: deadline, expectedHash: previousHash)
                 claimed = true
                 if let previous = try state() {
                     if var result = previous["status"] as? [String: Any] {
@@ -1689,6 +1748,7 @@ final class NG2CycleSpool {
             }
             do {
                 try check(deadline, cancelled)
+                try RetentionStore.assertLegacyAllowed(root: root)
                 guard let hash = proof["inventory_sha256"] as? String else { throw Failure.invalid("handover-conflict") }
                 let (state, summary) = try ready(hash)
                 let originalStatus = state["status"] as! [String: Any]
@@ -1904,6 +1964,671 @@ final class NG2CycleSpool {
             guard let operation = journal["operation_id"] as? String,
                   let owner = journal["owner_sha256"] as? String else { throw Failure.invalid("handover-journal") }
             let store = try HandoverStore(root: root, operation: operation, recoveredOwnerHash: owner)
+            _ = try store.execute(journal, progress: nil)
+        }
+    }
+
+    // The retention disposition records that a result ZIP was durably published;
+    // it never represents full-original custody or grants new input authority.
+    private final class RetentionStore {
+        static let maximumPlan = 129 * 1024 * 1024
+        static let maximumDirectoryPlan = 512 * 1024
+        static let schema = "ngg2-storage-retention-v1"
+        let root: URL, operation: String, ownerHash: String, keep: String?
+        init(root: URL, operation: String, owner: String, keep: String?) throws {
+            guard NG2CycleSpool.isHex(operation, count: 32), !owner.isEmpty, owner.utf8.count <= 4096,
+                  keep == nil || NG2CycleSpool.isHex(keep!, count: 32) else { throw Failure.invalid("retention-identity") }
+            self.root = root; self.operation = operation; self.keep = keep
+            ownerHash = NG2CycleSpool.sha(Data(owner.utf8))
+        }
+        private init(root: URL, operation: String, ownerHash: String, keep: String?) throws {
+            guard NG2CycleSpool.isHex(operation, count: 32), NG2CycleSpool.isHex(ownerHash, count: 64),
+                  keep == nil || NG2CycleSpool.isHex(keep!, count: 32) else { throw Failure.invalid("retention-journal") }
+            self.root = root; self.operation = operation; self.ownerHash = ownerHash; self.keep = keep
+        }
+        static func keepEqual(_ value: Any?, _ keep: String?) -> Bool {
+            keep.map { value as? String == $0 } ?? (value is NSNull)
+        }
+        func base(create: Bool = false) throws -> Int32? {
+            let support = try HandoverStore.support(root); defer { close(support) }
+            return try HandoverStore.directory(support, "NGG2Retention", create: create)
+        }
+        static func checkNoJournal(root: URL) throws {
+            let support = try HandoverStore.support(root); defer { close(support) }
+            guard let base = try HandoverStore.directory(support, "NGG2Retention") else { return }; defer { close(base) }
+            var value = stat()
+            if fstatat(base, "journal.json", &value, AT_SYMLINK_NOFOLLOW) == 0 { throw Failure.invalid("retention-pending") }
+            guard errno == ENOENT else { throw Failure.io("retention-journal-stat") }
+        }
+        static func assertLegacyAllowed(root: URL) throws {
+            let support = try HandoverStore.support(root); defer { close(support) }
+            guard let base = try HandoverStore.directory(support, "NGG2Retention") else { return }; defer { close(base) }
+            if let policy = try HandoverStore.object(base, "policy.json") {
+                guard HandoverStore.equal(policy, ["schema": "ngg2-retention-policy-v1", "disarm_unaccepted_full_handover": true]) else {
+                    throw Failure.invalid("retention-policy")
+                }
+                throw Failure.invalid("handover-conflict")
+            }
+        }
+        func sweepBaseTemporary(_ base: Int32) throws {
+            // One active plan and one atomic replacement can exist. Never
+            // enumerate historical receipts or erase an unknown entry.
+            let activeID = try HandoverStore.object(base, "active.json")?["operation_id"] as? String
+            for name in try HandoverStore.entries(base, maximum: 16) {
+                if name.hasPrefix(".tmp-"), UUID(uuidString: String(name.dropFirst(5))) != nil {
+                    _ = try Self.namedAttributes(base, name: name, directory: false)
+                    guard unlinkat(base, name, 0) == 0, fsync(base) == 0 else { throw Failure.io("retention-temporary-cleanup") }
+                } else {
+                    guard ["policy.json", "active.json", "journal.json", "quarantine"].contains(name)
+                        || (NG2CycleSpool.isHex(name, count: 32) && name == activeID) else { throw Failure.invalid("retention-base-entry") }
+                }
+            }
+        }
+        func disarmLegacy() throws {
+            try HandoverStore.checkNoJournal(root: root)
+            let base = try self.base(create: true)!; defer { close(base) }
+            try sweepBaseTemporary(base)
+            let policy: [String: Any] = ["schema": "ngg2-retention-policy-v1", "disarm_unaccepted_full_handover": true]
+            if let prior = try HandoverStore.object(base, "policy.json"), !HandoverStore.equal(prior, policy) {
+                throw Failure.invalid("retention-policy")
+            }
+            try HandoverStore.atomic(policy, at: base, name: "policy.json")
+            try HandoverStore.point("retention_after_policy_sync")
+        }
+        func empty(_ state: String = "unavailable", phase: String = "none", reason: String = "not_found") -> [String: Any] {
+            ["schema": Self.schema, "operation_id": operation, "keep_run_id": keep as Any? ?? NSNull(),
+             "state": state, "phase": phase, "reason": reason, "retired_runs": 0, "retired_directories": 0,
+             "retired_bytes": 0, "preserved_runs": 0, "preserved_unpublished": 0, "preserved_unknown": 0]
+        }
+        static func validStatus(_ value: [String: Any], operation: String, keep: String?) -> Bool {
+            guard Set(value.keys) == ["schema", "operation_id", "keep_run_id", "state", "phase", "reason", "retired_runs",
+                    "retired_directories", "retired_bytes", "preserved_runs", "preserved_unpublished", "preserved_unknown"],
+                  value["schema"] as? String == schema, value["operation_id"] as? String == operation, keepEqual(value["keep_run_id"], keep),
+                  let state = value["state"] as? String, ["queued", "running", "completed", "blocked", "failed", "unavailable", "closed"].contains(state),
+                  let phase = value["phase"] as? String, ["scan", "commit", "reclaim", "done", "none"].contains(phase),
+                  let reason = value["reason"] as? String, ["none", "busy", "owner_inactive", "changed", "integrity", "storage", "conflict", "not_found", "not_accepted"].contains(reason) else { return false }
+            for (key, maximum) in [("retired_runs", UInt64(256)), ("retired_directories", UInt64(256)),
+                ("retired_bytes", UInt64(256 * CampaignQuota.slotBytes)), ("preserved_runs", UInt64(256)),
+                ("preserved_unpublished", UInt64(256)), ("preserved_unknown", UInt64(256))] {
+                guard HandoverStore.integer(value[key], maximum: maximum) != nil else { return false }
+            }
+            return HandoverStore.numeric(value["retired_runs"])! + HandoverStore.numeric(value["preserved_runs"])! <= 256
+                && (state != "completed" || (phase == "done" && reason == "none"))
+                && (state != "closed" || (phase == "none" && reason == "not_accepted"))
+        }
+        func receipt() throws -> [String: Any]? {
+            guard let value = try HandoverStore.lookup(root: root, container: "NGG2RetentionOps", id: operation) else { return nil }
+            guard value["owner_sha256"] as? String == ownerHash else { return nil }
+            guard Set(value.keys) == ["schema", "operation_id", "owner_sha256", "keep_run_id", "status", "retired_run_ids"],
+                  value["schema"] as? String == "ngg2-retention-operation-v1", value["operation_id"] as? String == operation,
+                  Self.keepEqual(value["keep_run_id"], keep), let status = value["status"] as? [String: Any],
+                  Self.validStatus(status, operation: operation, keep: keep),
+                  ["completed", "closed"].contains(status["state"] as? String ?? ""),
+                  let ids = value["retired_run_ids"] as? [String], ids.count <= 128, Set(ids).count == ids.count,
+                  ids.allSatisfy({ NG2CycleSpool.isHex($0, count: 32) }),
+                  HandoverStore.integer(status["retired_runs"], maximum: 128) == ids.count else { throw Failure.invalid("retention-conflict") }
+            return value
+        }
+        func journal() throws -> [String: Any]? {
+            guard let base = try self.base() else { return nil }; defer { close(base) }
+            guard let value = try HandoverStore.object(base, "journal.json") else { return nil }
+            guard value["operation_id"] as? String == operation, value["owner_sha256"] as? String == ownerHash else { return nil }
+            guard Self.keepEqual(value["keep_run_id"], keep) else { throw Failure.invalid("retention-conflict") }
+            return value
+        }
+        func status() throws -> [String: Any] {
+            if let receipt = try receipt() { return receipt["status"] as! [String: Any] }
+            if let journal = try journal(), let status = journal["status"] as? [String: Any],
+               Self.validStatus(status, operation: operation, keep: keep) { return status }
+            return empty()
+        }
+        func retiredRunIDs() throws -> [String] { try receipt()?["retired_run_ids"] as? [String] ?? [] }
+        func saveReceipt(_ status: [String: Any], ids: [String]) throws {
+            guard Self.validStatus(status, operation: operation, keep: keep), ids.count <= 128,
+                  HandoverStore.integer(status["retired_runs"], maximum: 128) == ids.count else { throw Failure.invalid("retention-receipt") }
+            try HandoverStore.saveLookup(root: root, container: "NGG2RetentionOps", id: operation,
+                value: ["schema": "ngg2-retention-operation-v1", "operation_id": operation, "owner_sha256": ownerHash,
+                        "keep_run_id": keep as Any? ?? NSNull(), "status": status, "retired_run_ids": ids])
+        }
+        func check(_ deadline: UInt64, _ cancelled: () -> Bool) throws {
+            guard !cancelled() else { throw Failure.invalid("retention-owner-inactive") }
+            guard HandoverStore.now() < deadline else { throw Failure.invalid("retention-expired") }
+        }
+        func assertOperationUnused() throws {
+            if try HandoverStore.lookup(root: root, container: "NGG2RetiredOps", id: operation) != nil { throw Failure.invalid("retention-conflict") }
+            let support = try HandoverStore.support(root); defer { close(support) }
+            if let legacy = try HandoverStore.directory(support, "NGG2Handover") {
+                defer { close(legacy) }
+                if let scratch = try HandoverStore.directory(legacy, "scratch") {
+                    defer { close(scratch) }
+                    if let entry = try HandoverStore.directory(scratch, operation) { close(entry); throw Failure.invalid("retention-conflict") }
+                }
+            }
+            if let value = try HandoverStore.lookup(root: root, container: "NGG2RetentionOps", id: operation) {
+                guard value["owner_sha256"] as? String == ownerHash, Self.keepEqual(value["keep_run_id"], keep) else { throw Failure.invalid("retention-conflict") }
+            }
+        }
+        static func attributes(_ fd: Int32) throws -> [String: Any] {
+            var result = try HandoverStore.witness(fd), value = stat()
+            guard fstat(fd, &value) == 0, value.st_uid == getuid(), value.st_nlink >= 1 else { throw Failure.invalid("retention-attributes") }
+            result["uid"] = UInt64(value.st_uid); result["nlink"] = UInt64(value.st_nlink)
+            return result
+        }
+        static func validAttributes(_ value: [String: Any], file: Bool) -> Bool {
+            var original = value; original.removeValue(forKey: "uid"); original.removeValue(forKey: "nlink")
+            return Set(value.keys) == ["dev", "ino", "mode", "bytes", "ctime_s", "ctime_ns", "uid", "nlink"]
+                && HandoverStore.validAttributes(original) && HandoverStore.numeric(value["uid"]) == UInt64(getuid())
+                && (file ? HandoverStore.numeric(value["nlink"]) == 1 : (HandoverStore.numeric(value["nlink"]) ?? 0) >= 1)
+        }
+        static func namedAttributes(_ parent: Int32, name: String, directory: Bool) throws -> [String: Any] {
+            var value = stat()
+            guard fstatat(parent, name, &value, AT_SYMLINK_NOFOLLOW) == 0, value.st_uid == getuid(),
+                  value.st_mode & 0o077 == 0, value.st_size >= 0,
+                  (directory ? NG2CycleSpool.directory(value) : (NG2CycleSpool.regular(value) && value.st_nlink == 1)) else {
+                throw Failure.invalid("retention-entry")
+            }
+            let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | (directory ? O_DIRECTORY : 0))
+            guard fd >= 0 else { throw Failure.io("retention-entry-open") }; defer { close(fd) }
+            let result = try attributes(fd)
+            guard HandoverStore.numeric(result["dev"]) == UInt64(value.st_dev), HandoverStore.numeric(result["ino"]) == UInt64(value.st_ino),
+                  validAttributes(result, file: !directory) else { throw Failure.invalid("retention-entry-race") }
+            return result
+        }
+        func descriptor(kind: String, name: String) throws -> [String: Any] {
+            let support = try HandoverStore.support(root); defer { close(support) }
+            guard HandoverStore.validDirectoryName(name, root: kind), let pair = try HandoverStore.directory(support, kind) else { throw Failure.invalid("retention-directory") }
+            defer { close(pair) }
+            let attributes = try Self.namedAttributes(pair, name: name, directory: true)
+            let directory = try HandoverStore.directory(pair, name)!; defer { close(directory) }
+            var files: [[String: Any]] = [], total = 0, raw = 0, png = 0, metadata = 0
+            for name in try HandoverStore.entries(directory, maximum: 1024) {
+                guard NG2CycleSpool.validArtifactName(name), !name.hasPrefix(".part-"), name != ".publication-pending" else { throw Failure.invalid("retention-unknown") }
+                let attributes = try Self.namedAttributes(directory, name: name, directory: false)
+                guard let count = HandoverStore.integer(attributes["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)) else { throw Failure.invalid("retention-file-size") }
+                total += count
+                if name.hasSuffix(".rgba") { raw += count } else if name.hasSuffix(".png") { png += count } else { metadata += count }
+                files.append(["name": name, "attributes": attributes])
+            }
+            guard raw <= NG2CycleSpool.maximumRawBytes, png <= NG2CycleSpool.maximumPNGBytes, metadata <= NG2CycleSpool.maximumMetadataBytes,
+                  total <= CampaignQuota.slotBytes else { throw Failure.limit("retention-directory-bytes") }
+            return ["schema": "ngg2-retention-directory-v1", "root": kind, "directory": name, "attributes": attributes,
+                    "files": files, "byte_count": total]
+        }
+        static func validateDescriptor(_ value: [String: Any], kind: String, name: String) throws {
+            guard Set(value.keys) == ["schema", "root", "directory", "attributes", "files", "byte_count"],
+                  value["schema"] as? String == "ngg2-retention-directory-v1", value["root"] as? String == kind,
+                  value["directory"] as? String == name, HandoverStore.validDirectoryName(name, root: kind),
+                  let attributes = value["attributes"] as? [String: Any], validAttributes(attributes, file: false),
+                  let files = value["files"] as? [[String: Any]], files.count <= 1024 else { throw Failure.invalid("retention-plan") }
+            var names = Set<String>(), total = 0
+            for row in files {
+                guard Set(row.keys) == ["name", "attributes"], let name = row["name"] as? String,
+                      NG2CycleSpool.validArtifactName(name), !name.hasPrefix(".part-"), name != ".publication-pending", names.insert(name).inserted,
+                      let attributes = row["attributes"] as? [String: Any], validAttributes(attributes, file: true),
+                      let bytes = HandoverStore.integer(attributes["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)) else { throw Failure.invalid("retention-plan") }
+                total += bytes
+            }
+            guard HandoverStore.integer(value["byte_count"], maximum: UInt64(CampaignQuota.slotBytes)) == total else { throw Failure.invalid("retention-plan") }
+        }
+        func metadataSpool(id: String, kind: String = "NGG2Cycles", name: String? = nil) throws -> NG2CycleSpool {
+            let value = try NG2CycleSpool(rootURL: root, runID: id, owner: "retention-metadata", recover: true,
+                verifyRasters: false, rootName: kind, directoryName: name, attachCampaignRecovery: false)
+            guard !value.diagnosticInterrupted, !value.incompleteEntries else { throw Failure.invalid("retention-unknown") }
+            return value
+        }
+        static func manifestValid(_ bytes: Data, runID: String, exportID: String, profile: String) -> Bool {
+            guard let value = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+                  Set(value.keys) == ["schema", "run_id", "profile", "export_id", "complete", "interrupted", "terminal", "workers_drained",
+                    "input_state", "native_inflight", "ui_frozen", "images", "records", "diagnostics", "total_bytes", "chunk_bytes"],
+                  (try? NG2CycleSpool.canonical(value)) == bytes,
+                  value["schema"] as? String == "ngg2-cycle-manifest-v1", value["run_id"] as? String == runID,
+                  value["export_id"] as? String == exportID, value["profile"] as? String == profile,
+                  NG2CycleSpool.strictBool(value["complete"]) != nil, NG2CycleSpool.strictBool(value["interrupted"]) != nil,
+                  NG2CycleSpool.strictBool(value["terminal"]) == true, NG2CycleSpool.strictBool(value["workers_drained"]) == true,
+                  NG2CycleSpool.strictBool(value["native_inflight"]) == false, NG2CycleSpool.strictBool(value["ui_frozen"]) != nil,
+                  HandoverStore.integer(value["input_state"], maximum: 4) != nil,
+                  HandoverStore.integer(value["total_bytes"], maximum: UInt64(CampaignQuota.slotBytes)) != nil,
+                  HandoverStore.integer(value["chunk_bytes"], maximum: 65536) == 65536,
+                  let images = value["images"] as? [[String: Any]], images.count <= NG2CycleSpool.maximumFrames,
+                  let records = value["records"] as? [[String: Any]], records.count <= 558,
+                  let diagnostics = value["diagnostics"] as? [[String: Any]], diagnostics.count <= 1024 else { return false }
+            var captureIDs = Set<UInt64>(), sequences = Set<UInt64>(), total = 0
+            for image in images {
+                guard Set(image.keys) == ["name", "capture_id", "bytes", "sha256", "raw_sha256", "width", "height"],
+                      let id = HandoverStore.numeric(image["capture_id"]), id > 0, id < UInt64(Int64.max), captureIDs.insert(id).inserted,
+                      image["name"] as? String == String(format: "capture-%06llu.png", id),
+                      let count = HandoverStore.integer(image["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)), count > 0,
+                      ["sha256", "raw_sha256"].allSatisfy({ (image[$0] as? String).map { NG2CycleSpool.isHex($0, count: 64) } ?? false }),
+                      HandoverStore.integer(image["width"], maximum: 896) == 896, HandoverStore.integer(image["height"], maximum: 414) == 414 else { return false }
+                total += count
+            }
+            for record in records {
+                guard Set(record.keys) == ["sequence", "kind", "cycle", "bytes", "sha256"],
+                      let sequence = HandoverStore.numeric(record["sequence"]), sequence <= 557, sequences.insert(sequence).inserted,
+                      let kind = record["kind"] as? String, NG2CycleSpool.validKind(kind), HandoverStore.numeric(record["cycle"]) != nil,
+                      let count = HandoverStore.integer(record["bytes"], maximum: UInt64(NG2CycleSpool.maximumMetadataBytes)), count > 0,
+                      let hash = record["sha256"] as? String, NG2CycleSpool.isHex(hash, count: 64) else { return false }
+                total += count
+            }
+            return HandoverStore.integer(value["total_bytes"], maximum: UInt64(CampaignQuota.slotBytes)) == total
+        }
+        func metadataSnapshot(_ source: NG2CycleSpool) throws -> (String, [[String: Any]]) {
+            var rows: [[String: Any]] = []
+            for artifact in try source.artifactEntries(hashes: false) {
+                let digest: String
+                if artifact.name.hasSuffix(".rgba") {
+                    guard let frame = source.registered.values.first(where: { source.frameName($0.captureID, suffix: "rgba") == artifact.name }) else { throw Failure.invalid("retention-snapshot") }
+                    digest = frame.rawSHA256
+                } else if artifact.name.hasSuffix(".png") {
+                    guard let png = source.registeredPNGs.values.first(where: { source.pngName($0.captureID, suffix: "png") == artifact.name }) else { throw Failure.invalid("retention-snapshot") }
+                    digest = png.sha256
+                } else {
+                    guard !artifact.name.hasPrefix(".part-"), artifact.name != ".publication-pending" else { throw Failure.invalid("retention-unknown") }
+                    digest = NG2CycleSpool.sha(try source.read(artifact.name, maximum: NG2CycleSpool.maximumMetadataBytes))
+                }
+                rows.append(NG2CycleSpool.artifactValue(ArtifactRef(id: artifact.id, name: artifact.name, role: artifact.kind, bytes: artifact.bytes, sha256: digest)))
+            }
+            let value: [String: Any] = ["run_id": source.runID, "original_owner_sha256": source.originalOwnerSHA256 as Any? ?? NSNull(), "artifacts": rows]
+            return (NG2CycleSpool.sha(try NG2CycleSpool.canonical(value)), rows)
+        }
+        func publications(_ source: NG2CycleSpool, siblings: [String], descriptors: inout [String: String]) throws -> [[String: Any]] {
+            let profile = source.nativeProfile ?? "normal-1-1-cycle-v1"
+            guard ["normal-1-1-cycle-v1", "normal-1-1-irregular-v1"].contains(profile) else { throw Failure.invalid("retention-profile") }
+            func validManifest(_ spool: NG2CycleSpool, _ manifest: ManifestRef) throws -> Bool {
+                let bytes = try spool.readExportManifest(manifest)
+                return Self.manifestValid(bytes, runID: source.runID, exportID: manifest.exportID, profile: profile)
+            }
+            var receipts: [RecordRef] = [], manifests: [(String, ManifestRef)] = []
+            if let manifest = source.manifestRef {
+                guard try validManifest(source, manifest) else { throw Failure.invalid("retention-manifest") }
+                manifests.append((source.directoryName, manifest))
+            }
+            if let receipt = source.recordList.last, receipt.kind == "published" {
+                guard NG2CycleSpool.validReceipt(receipt.payload) else { throw Failure.invalid("retention-publication") }
+                receipts.append(receipt)
+            }
+            if !siblings.isEmpty {
+                let (snapshot, artifacts) = try metadataSnapshot(source)
+                for name in siblings {
+                    let collected = try NG2CycleSpool.releasingTemporaries { () throws -> Bool in
+                    let before = NG2CycleSpool.sha(try NG2CycleSpool.canonical(descriptor(kind: "NGG2RecoveryExports", name: name)))
+                    let ledger = try metadataSpool(id: source.runID, kind: "NGG2RecoveryExports", name: name)
+                    guard let first = ledger.recordList.first, first.kind == "recovery_source",
+                          Set(first.payload.keys) == ["snapshot_sha256", "original_owner_sha256", "interrupted", "input_authority", "artifacts"],
+                          first.payload["snapshot_sha256"] as? String == snapshot,
+                          NG2CycleSpool.strictBool(first.payload["input_authority"]) == false,
+                          NG2CycleSpool.strictBool(first.payload["interrupted"]) != nil,
+                          HandoverStore.equal(["owner": first.payload["original_owner_sha256"] ?? NSNull()], ["owner": source.originalOwnerSHA256 as Any? ?? NSNull()]),
+                          let listed = first.payload["artifacts"] as? [[String: Any]],
+                          HandoverStore.equal(["rows": listed], ["rows": artifacts]) else { throw Failure.invalid("retention-recovery-binding") }
+                    let after = NG2CycleSpool.sha(try NG2CycleSpool.canonical(descriptor(kind: "NGG2RecoveryExports", name: name)))
+                    guard before == after else { throw Failure.invalid("retention-changed") }
+                    descriptors["NGG2RecoveryExports/" + name] = before
+                    if let manifest = ledger.manifestRef {
+                        guard try validManifest(ledger, manifest) else { throw Failure.invalid("retention-manifest") }
+                        manifests.append((name, manifest))
+                    }
+                    if let receipt = ledger.recordList.last, receipt.kind == "published" {
+                        guard NG2CycleSpool.validReceipt(receipt.payload) else { throw Failure.invalid("retention-publication") }
+                        receipts.append(receipt)
+                    } else if ledger.manifestRef == nil { return false }
+                    return true
+                    }
+                    if !collected { return [] }
+                }
+            }
+            // A manifest-only recovery sibling is collected only when a checked
+            // receipt in the same immutable-source scope binds its exact bytes.
+            for (_, manifest) in manifests {
+                guard receipts.contains(where: { $0.payload["export_id"] as? String == manifest.exportID && $0.payload["manifest_sha256"] as? String == manifest.sha256 }) else { return [] }
+            }
+            for receipt in receipts {
+                try NG2CycleSpool.releasingTemporaries {
+                guard let manifest = manifests.first(where: { $0.1.exportID == receipt.payload["export_id"] as? String && $0.1.sha256 == receipt.payload["manifest_sha256"] as? String }) else { throw Failure.invalid("retention-publication") }
+                let bytes: Data
+                if manifest.0 == source.directoryName { bytes = try source.readExportManifest(manifest.1) }
+                else { bytes = try source.readRecoveryManifest(manifest.1, directory: manifest.0) }
+                guard Self.manifestValid(bytes, runID: source.runID, exportID: manifest.1.exportID, profile: profile) else { throw Failure.invalid("retention-manifest") }
+                }
+            }
+            guard receipts.count <= 129 else { throw Failure.limit("retention-publications") }
+            var result: [[String: Any]] = []
+            for receipt in receipts {
+                let value: [String: Any] = ["profile": profile, "payload": ["accepted": true, "export_id": receipt.payload["export_id"]!,
+                    "manifest_sha256": receipt.payload["manifest_sha256"]!, "archive_sha256": receipt.payload["archive_sha256"]!, "receipt_sha256": receipt.sha256]]
+                if !result.contains(where: { HandoverStore.equal($0, value) }) { result.append(value) }
+            }
+            return result
+        }
+        struct Source {
+            let id: String
+            var scope: String
+            var predecessor: String?
+            var reserved: [String] = []
+            var publication: [String: Any]?
+            var history: [[String: Any]] = []
+            var descriptors: [String: String] = [:]
+            var unknown = false
+        }
+        func scan(deadline: UInt64, cancelled: () -> Bool, stage: Int32) throws -> ([String: Any], [[String: Any]], [[String: Any]], [String: [String]]) {
+            let cycles = try NG2CycleSpool.namespaceIDs(rootURL: root).sorted()
+            let recoveries = try NG2CycleSpool.namespaceIDs(rootURL: root, rootName: "NGG2RecoveryExports").sorted()
+            var sources: [String: Source] = [:]
+            for id in cycles {
+                try check(deadline, cancelled)
+                var summary = Source(id: id, scope: id)
+                do {
+                    let initial = summary
+                    summary = try NG2CycleSpool.releasingTemporaries { () throws -> Source in
+                    var summary = initial
+                    let before = NG2CycleSpool.sha(try NG2CycleSpool.canonical(descriptor(kind: "NGG2Cycles", name: id)))
+                    let spool = try metadataSpool(id: id)
+                    if let provenance = spool.continuousProvenance, let identity = NG2CycleSpool.continuousIdentity(provenance) {
+                        summary.scope = identity.root; summary.predecessor = identity.predecessor
+                    }
+                    for record in spool.recordList where record.kind == "continuation_reservation" {
+                        guard let token = NG2CycleSpool.reservationValue(record.payload), token.rootID == summary.scope,
+                              token.predecessorID == id else { throw Failure.invalid("retention-reservation") }
+                        summary.reserved.append(token.runID)
+                    }
+                    let siblings = recoveries.filter { $0.hasPrefix(id + "-") }
+                    summary.history = try publications(spool, siblings: siblings, descriptors: &summary.descriptors)
+                    summary.publication = summary.history.first
+                    let after = NG2CycleSpool.sha(try NG2CycleSpool.canonical(descriptor(kind: "NGG2Cycles", name: id)))
+                    guard before == after else { throw Failure.invalid("retention-changed") }
+                    summary.descriptors["NGG2Cycles/" + id] = before
+                    return summary
+                    }
+                } catch { summary.unknown = true }
+                sources[id] = summary
+            }
+            if let keep {
+                guard sources.values.contains(where: { !$0.unknown && ($0.id == keep || $0.scope == keep || $0.reserved.contains(keep)) }) else {
+                    throw Failure.invalid("retention-conflict")
+                }
+            }
+            var protectedScopes = Set<String>(), unknownScopes = Set<String>()
+            for source in sources.values {
+                if source.unknown { unknownScopes.insert(source.scope) }
+                if source.publication == nil { protectedScopes.insert(source.scope) }
+                if source.id == keep || source.scope == keep || keep.map({ source.reserved.contains($0) }) == true { protectedScopes.insert(source.scope) }
+                for related in ([source.scope] + [source.predecessor].compactMap { $0 } + source.reserved) {
+                    if let other = sources[related], other.scope != source.scope || other.unknown { unknownScopes.insert(source.scope) }
+                    if sources[related] == nil, recoveries.contains(where: { $0.hasPrefix(related + "-") }) { unknownScopes.insert(source.scope) }
+                }
+            }
+            // If keep names a child, its validated root protects every peer.
+            if let keep, let source = sources[keep] { protectedScopes.insert(source.scope) }
+            protectedScopes.formUnion(unknownScopes)
+            var status = empty("running", phase: "commit", reason: "none")
+            let orphans = Set(recoveries.map { String($0.prefix(32)) }).subtracting(Set(cycles))
+            status["preserved_runs"] = orphans.count; status["preserved_unknown"] = orphans.count
+            var directories: [[String: Any]] = [], identities: [[String: Any]] = [], consumed = Set<String>(), planBytes = 0
+            let candidates = cycles.filter { sources[$0]!.publication != nil && !protectedScopes.contains(sources[$0]!.scope) }
+            let candidateSet = Set(candidates)
+            for id in cycles where !candidateSet.contains(id) {
+                status["preserved_runs"] = (status["preserved_runs"] as! Int) + 1
+                if sources[id]!.unknown { status["preserved_unknown"] = (status["preserved_unknown"] as! Int) + 1 }
+                else if sources[id]!.publication == nil { status["preserved_unpublished"] = (status["preserved_unpublished"] as! Int) + 1 }
+            }
+            for id in candidates {
+                try check(deadline, cancelled)
+                let source = sources[id]!
+                if consumed.insert(id).inserted { identities.append(["run_id": id, "publication": source.publication!, "publication_history": source.history]) }
+                for reserved in source.reserved where sources[reserved] == nil && consumed.insert(reserved).inserted {
+                    identities.append(["run_id": reserved, "publication": NSNull(), "publication_history": []])
+                }
+                let pairs = [("NGG2Cycles", id)] + recoveries.filter { $0.hasPrefix(id + "-") }.map { ("NGG2RecoveryExports", $0) }
+                for (kind, name) in pairs {
+                    try NG2CycleSpool.releasingTemporaries {
+                    let descriptor = try self.descriptor(kind: kind, name: name)
+                    let bytes = try NG2CycleSpool.canonical(descriptor)
+                    guard NG2CycleSpool.sha(bytes) == source.descriptors[kind + "/" + name] else { throw Failure.invalid("retention-changed") }
+                    guard bytes.count <= Self.maximumDirectoryPlan, planBytes <= Self.maximumPlan - bytes.count else { throw Failure.limit("retention-plan") }
+                    planBytes += bytes.count
+                    let sourceID = NG2CycleSpool.sha(Data((kind + "/" + name).utf8))
+                    try HandoverStore.atomic(descriptor, at: stage, name: sourceID + ".json")
+                    try HandoverStore.point("retention_after_plan_sync")
+                    directories.append(["root": kind, "directory": name, "source_id": sourceID, "plan_sha256": NG2CycleSpool.sha(bytes)])
+                    status["retired_directories"] = (status["retired_directories"] as! Int) + 1
+                    status["retired_bytes"] = (status["retired_bytes"] as! Int) + (descriptor["byte_count"] as! Int)
+                    }
+                }
+            }
+            guard identities.count <= 256, directories.count <= 256 else { throw Failure.limit("retention-plan") }
+            status["retired_runs"] = candidates.count
+            return (status, directories, identities, ["NGG2Cycles": cycles, "NGG2RecoveryExports": recoveries])
+        }
+        func removeStage(_ base: Int32, operationID: String? = nil) throws {
+            let operation = operationID ?? self.operation
+            guard NG2CycleSpool.isHex(operation, count: 32) else { throw Failure.invalid("retention-stage") }
+            guard let stage = try HandoverStore.directory(base, operation) else { return }; defer { close(stage) }
+            for name in try HandoverStore.entries(stage, maximum: 514) {
+                let temporary = name.hasPrefix(".tmp-") && UUID(uuidString: String(name.dropFirst(5))) != nil
+                let identity = name.hasPrefix("done-") ? String(name.dropFirst(5).dropLast(5)) : String(name.dropLast(5))
+                guard temporary || (name.hasSuffix(".json") && NG2CycleSpool.isHex(identity, count: 64)) else { throw Failure.invalid("retention-stage") }
+                _ = try Self.namedAttributes(stage, name: name, directory: false)
+                guard unlinkat(stage, name, 0) == 0 else { throw Failure.io("retention-stage-unlink") }
+            }
+            guard fsync(stage) == 0, unlinkat(base, operation, AT_REMOVEDIR) == 0, fsync(base) == 0 else { throw Failure.io("retention-stage-sync") }
+        }
+        func clearActive(_ base: Int32, operationID: String) throws {
+            guard let active = try HandoverStore.object(base, "active.json") else { return }
+            guard Set(active.keys) == ["schema", "operation_id"], active["schema"] as? String == "ngg2-retention-active-v1",
+                  let prior = active["operation_id"] as? String, NG2CycleSpool.isHex(prior, count: 32) else { throw Failure.invalid("retention-active") }
+            guard prior == operationID else { return }
+            try removeStage(base, operationID: prior)
+            guard unlinkat(base, "active.json", 0) == 0, fsync(base) == 0 else { throw Failure.io("retention-active-sync") }
+        }
+        func claimStage(_ base: Int32) throws {
+            try Self.checkNoJournal(root: root)
+            if let active = try HandoverStore.object(base, "active.json") {
+                guard Set(active.keys) == ["schema", "operation_id"], active["schema"] as? String == "ngg2-retention-active-v1",
+                      let prior = active["operation_id"] as? String, NG2CycleSpool.isHex(prior, count: 32) else { throw Failure.invalid("retention-active") }
+                try clearActive(base, operationID: prior)
+            }
+            try HandoverStore.atomic(["schema": "ngg2-retention-active-v1", "operation_id": operation], at: base, name: "active.json")
+            try HandoverStore.point("retention_after_active_sync")
+        }
+        func cleanupClosedStage() throws {
+            // Accepted work, including another operation, is never cancelled.
+            if let base = try self.base() {
+                defer { close(base) }
+                if try HandoverStore.object(base, "journal.json") != nil { return }
+                try clearActive(base, operationID: operation)
+            }
+        }
+        func cleanup(deadline: UInt64, cancelled: () -> Bool, progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
+            if let receipt = try receipt() {
+                if let journal = try journal() { return try execute(journal, progress: progress) }
+                try cleanupClosedStage()
+                return receipt["status"] as! [String: Any]
+            }
+            if let journal = try journal() { return try execute(journal, progress: progress) }
+            try Self.checkNoJournal(root: root)
+            try assertOperationUnused()
+            var status = empty("running", phase: "scan", reason: "none")
+            do {
+                try check(deadline, cancelled)
+                try disarmLegacy()
+                let base = try self.base(create: true)!; defer { close(base) }
+                try claimStage(base)
+                let stage = try HandoverStore.directory(base, operation, create: true)!; defer { close(stage) }
+                progress?(status)
+                let (planned, directories, identities, namespaces) = try scan(deadline: deadline, cancelled: cancelled, stage: stage)
+                status = planned
+                // Re-stat all planned entries at the acceptance boundary. No
+                // raw file contents are read or hashed by this verification.
+                for row in directories {
+                    try NG2CycleSpool.releasingTemporaries {
+                    try check(deadline, cancelled)
+                    let id = row["source_id"] as! String
+                    let old = try HandoverStore.object(stage, id + ".json", maximum: Self.maximumDirectoryPlan)!
+                    guard HandoverStore.equal(old, try descriptor(kind: row["root"] as! String, name: row["directory"] as! String)) else { throw Failure.invalid("retention-changed") }
+                    }
+                }
+                try check(deadline, cancelled)
+                for kind in HandoverStore.pair {
+                    guard try NG2CycleSpool.namespaceIDs(rootURL: root, rootName: kind).sorted() == namespaces[kind] else { throw Failure.invalid("retention-changed") }
+                }
+                try check(deadline, cancelled)
+                let journal: [String: Any] = ["schema": "ngg2-retention-journal-v1", "operation_id": operation,
+                    "owner_sha256": ownerHash, "keep_run_id": keep as Any? ?? NSNull(), "status": status,
+                    "directories": directories, "identities": identities]
+                try HandoverStore.atomic(journal, at: base, name: "journal.json")
+                try HandoverStore.point("retention_after_intent_sync")
+                return try execute(journal, progress: progress)
+            } catch {
+                if try journal() != nil { throw error }
+                if case Failure.invalid(let code) = error, ["retention-owner-inactive", "retention-expired"].contains(code) {
+                    let closed = empty("closed", phase: "none", reason: "not_accepted")
+                    try saveReceipt(closed, ids: [])
+                    try HandoverStore.point("retention_after_closed_sync")
+                    try cleanupClosedStage()
+                    return closed
+                }
+                status["state"] = "blocked"; status["phase"] = "none"
+                switch error {
+                case Failure.invalid(let code) where code == "retention-changed": status["reason"] = "changed"
+                case Failure.invalid(let code) where code == "retention-owner-inactive" || code == "retention-expired": status["reason"] = "owner_inactive"
+                case Failure.invalid(let code) where code == "retention-conflict" || code == "handover-conflict": status["reason"] = "conflict"
+                default: status["state"] = "failed"; status["reason"] = "storage"
+                }
+                status["retired_runs"] = 0; status["retired_directories"] = 0; status["retired_bytes"] = 0
+                try cleanupClosedStage()
+                return status
+            }
+        }
+        func resolve(deadline: UInt64, cancelled: () -> Bool, progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
+            if let receipt = try receipt() {
+                if let journal = try journal() { return try execute(journal, progress: progress) }
+                try cleanupClosedStage()
+                return receipt["status"] as! [String: Any]
+            }
+            if let journal = try journal() { return try execute(journal, progress: progress) }
+            try check(deadline, cancelled)
+            try HandoverStore.checkNoJournal(root: root); try Self.checkNoJournal(root: root); try assertOperationUnused()
+            let closed = empty("closed", phase: "none", reason: "not_accepted")
+            try saveReceipt(closed, ids: [])
+            try HandoverStore.point("retention_after_closed_sync")
+            try cleanupClosedStage()
+            return closed
+        }
+        func execute(_ journal: [String: Any], progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
+            guard Set(journal.keys) == ["schema", "operation_id", "owner_sha256", "keep_run_id", "status", "directories", "identities"],
+                  journal["schema"] as? String == "ngg2-retention-journal-v1", journal["operation_id"] as? String == operation,
+                  journal["owner_sha256"] as? String == ownerHash, Self.keepEqual(journal["keep_run_id"], keep),
+                  var status = journal["status"] as? [String: Any], Self.validStatus(status, operation: operation, keep: keep),
+                  status["state"] as? String == "running", status["phase"] as? String == "commit", status["reason"] as? String == "none",
+                  let directories = journal["directories"] as? [[String: Any]], directories.count <= 256,
+                  let identities = journal["identities"] as? [[String: Any]], identities.count <= 256 else { throw Failure.invalid("retention-journal") }
+            let support = try HandoverStore.support(root); defer { close(support) }
+            let base = try self.base(create: true)!; defer { close(base) }
+            var actualIDs = Set<String>(), sourceIDs = Set<String>(), directoryNames = Set<String>()
+            for row in directories {
+                guard Set(row.keys) == ["root", "directory", "source_id", "plan_sha256"], let kind = row["root"] as? String,
+                      let name = row["directory"] as? String, HandoverStore.validDirectoryName(name, root: kind),
+                      let id = row["source_id"] as? String, id == NG2CycleSpool.sha(Data((kind + "/" + name).utf8)), sourceIDs.insert(id).inserted,
+                      let hash = row["plan_sha256"] as? String, NG2CycleSpool.isHex(hash, count: 64), directoryNames.insert(kind + "/" + name).inserted else { throw Failure.invalid("retention-journal") }
+                if kind == "NGG2Cycles" { actualIDs.insert(name) }
+            }
+            guard HandoverStore.integer(status["retired_runs"], maximum: 128) == actualIDs.count,
+                  HandoverStore.integer(status["retired_directories"], maximum: 256) == directories.count else { throw Failure.invalid("retention-journal") }
+            if let receipt = try self.receipt(), let completed = receipt["status"] as? [String: Any], completed["state"] as? String == "completed" {
+                guard Set(receipt["retired_run_ids"] as! [String]) == actualIDs else { throw Failure.invalid("retention-receipt") }
+                if let quarantine = try HandoverStore.directory(base, "quarantine") {
+                    defer { close(quarantine) }
+                    if let directory = try HandoverStore.directory(quarantine, operation) {
+                        defer { close(directory) }
+                        guard try HandoverStore.entries(directory, maximum: 256).isEmpty,
+                              unlinkat(quarantine, operation, AT_REMOVEDIR) == 0, fsync(quarantine) == 0 else { throw Failure.invalid("retention-quarantine-not-empty") }
+                    }
+                }
+                try clearActive(base, operationID: operation)
+                guard unlinkat(base, "journal.json", 0) == 0, fsync(base) == 0 else { throw Failure.io("retention-journal-unlink") }
+                return completed
+            }
+            guard let stage = try HandoverStore.directory(base, operation) else { throw Failure.invalid("retention-plan") }
+            defer { close(stage) }
+            var consumed = Set<String>()
+            for identity in identities {
+                guard Set(identity.keys) == ["run_id", "publication", "publication_history"], let id = identity["run_id"] as? String,
+                      NG2CycleSpool.isHex(id, count: 32), consumed.insert(id).inserted,
+                      let history = identity["publication_history"] as? [[String: Any]], history.count <= 129,
+                      history.allSatisfy({ HandoverStore.validPublication($0) }),
+                      (identity["publication"] is NSNull ? history.isEmpty : history.first.map { HandoverStore.equal($0, identity["publication"] as? [String: Any] ?? [:]) } == true),
+                      HandoverStore.validPublication(identity["publication"]), !actualIDs.contains(id) || identity["publication"] is [String: Any] else { throw Failure.invalid("retention-identities") }
+                let marker: [String: Any] = ["schema": "ngg2-retired-identity-v2", "run_id": id, "operation_id": operation,
+                    "owner_sha256": ownerHash, "disposition": "published-log-retention", "publication": identity["publication"]!, "publication_history": identity["publication_history"]!]
+                try HandoverStore.saveLookup(root: root, container: "NGG2Retired", id: id, value: marker)
+            }
+            guard actualIDs.isSubset(of: consumed) else { throw Failure.invalid("retention-identities") }
+            try HandoverStore.point("retention_after_tombstones_sync")
+            let quarantine = try HandoverStore.directory(base, "quarantine", create: true)!; defer { close(quarantine) }
+            let operationDirectory = try HandoverStore.directory(quarantine, operation, create: true)!; defer { close(operationDirectory) }
+            status["phase"] = "reclaim"; progress?(status)
+            for row in directories {
+                try NG2CycleSpool.releasingTemporaries {
+                let kind = row["root"] as! String, name = row["directory"] as! String, id = row["source_id"] as! String
+                let original = try HandoverStore.directory(support, kind)
+                defer { if let original { close(original) } }
+                let active = try original.flatMap { try HandoverStore.directory($0, name) }
+                let retired = try HandoverStore.directory(operationDirectory, id)
+                defer { if let active { close(active) }; if let retired { close(retired) } }
+                guard active == nil || retired == nil else { throw Failure.invalid("retention-directory-conflict") }
+                let plan: [String: Any]?
+                plan = try HandoverStore.object(stage, id + ".json", maximum: Self.maximumDirectoryPlan)
+                guard let plan, NG2CycleSpool.sha(try NG2CycleSpool.canonical(plan)) == row["plan_sha256"] as? String else { throw Failure.invalid("retention-plan") }
+                try Self.validateDescriptor(plan, kind: kind, name: name)
+                let expected = plan["attributes"] as! [String: Any]
+                if let active, let original {
+                    guard try HandoverStore.sameDirectory(active, expected) else { throw Failure.invalid("retention-changed") }
+                    try HandoverStore.renameExclusive(original, name, operationDirectory, id)
+                    try HandoverStore.point("retention_after_directory_rename")
+                }
+                let reclaimed: [String: Any] = ["schema": "ngg2-retention-reclaimed-v1", "source_id": id, "plan_sha256": row["plan_sha256"]!]
+                guard let directory = try HandoverStore.directory(operationDirectory, id) else {
+                    // Empty-directory authorization is durable before rmdir.
+                    guard active == nil, let done = try HandoverStore.object(stage, "done-" + id + ".json"),
+                          HandoverStore.equal(done, reclaimed) else { throw Failure.invalid("retention-directory-missing") }; return
+                }
+                defer { close(directory) }
+                guard try HandoverStore.sameDirectory(directory, expected) else { throw Failure.invalid("retention-changed") }
+                let files = plan["files"] as! [[String: Any]], names = Set(files.map { $0["name"] as! String })
+                guard Set(try HandoverStore.entries(directory, maximum: 1024)).isSubset(of: names) else { throw Failure.invalid("retention-extra-file") }
+                for file in files {
+                    let fileName = file["name"] as! String
+                    var info = stat()
+                    if fstatat(directory, fileName, &info, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT { continue }
+                    guard HandoverStore.equal(try Self.namedAttributes(directory, name: fileName, directory: false), file["attributes"] as! [String: Any]) else { throw Failure.invalid("retention-changed") }
+                    try HandoverStore.point("retention_before_unlink")
+                    guard unlinkat(directory, fileName, 0) == 0 else { throw Failure.io("retention-unlink") }
+                    try HandoverStore.point("retention_after_unlink")
+                }
+                guard fsync(directory) == 0 else { throw Failure.io("retention-directory-sync") }
+                try HandoverStore.atomic(reclaimed, at: stage, name: "done-" + id + ".json")
+                try HandoverStore.point("retention_before_directory_unlink")
+                guard unlinkat(operationDirectory, id, AT_REMOVEDIR) == 0, fsync(operationDirectory) == 0 else { throw Failure.io("retention-directory-unlink") }
+                try HandoverStore.point("retention_after_directory_unlink")
+                }
+            }
+            guard try HandoverStore.entries(operationDirectory, maximum: 256).isEmpty else { throw Failure.invalid("retention-quarantine-not-empty") }
+            status["state"] = "completed"; status["phase"] = "done"
+            try saveReceipt(status, ids: actualIDs.sorted())
+            try HandoverStore.point("retention_after_completion_sync")
+            guard unlinkat(quarantine, operation, AT_REMOVEDIR) == 0, fsync(quarantine) == 0 else { throw Failure.io("retention-quarantine-unlink") }
+            try clearActive(base, operationID: operation)
+            guard unlinkat(base, "journal.json", 0) == 0, fsync(base) == 0 else { throw Failure.io("retention-journal-unlink") }
+            progress?(status); return status
+        }
+        static func reconcile(root: URL) throws {
+            let support = try HandoverStore.support(root); defer { close(support) }
+            guard let base = try HandoverStore.directory(support, "NGG2Retention") else { return }; defer { close(base) }
+            guard let journal = try HandoverStore.object(base, "journal.json") else { return }
+            guard let operation = journal["operation_id"] as? String, let owner = journal["owner_sha256"] as? String else { throw Failure.invalid("retention-journal") }
+            let keep = journal["keep_run_id"] as? String
+            guard keep != nil || journal["keep_run_id"] is NSNull else { throw Failure.invalid("retention-journal") }
+            let store = try RetentionStore(root: root, operation: operation, ownerHash: owner, keep: keep)
             _ = try store.execute(journal, progress: nil)
         }
     }
@@ -3355,6 +4080,9 @@ final class NG2CycleSpool {
         return (descriptor,Int(value.st_size))
     }
     private static func read(_ name:String,from directoryFD:Int32,maximum:Int,allowEmpty:Bool = false) throws -> Data {
+        #if NG2_RUNTIME_HOST_TEST
+        if NG2CycleSpoolTestHooks.beforeContentRead?(name) == false { throw Failure.io("injected-content-read") }
+        #endif
         let (descriptor,size)=try checkedFile(name,from:directoryFD,maximum:maximum,allowEmpty:allowEmpty)
         defer { close(descriptor) }
         var bytes = Data(count: size)
@@ -3372,6 +4100,9 @@ final class NG2CycleSpool {
         return bytes
     }
     private func artifactSHA256(_ name:String) throws -> String {
+        #if NG2_RUNTIME_HOST_TEST
+        if NG2CycleSpoolTestHooks.beforeContentRead?(name) == false { throw Failure.io("injected-content-read") }
+        #endif
         let (descriptor,size)=try Self.checkedFile(name,from:directoryFD,
             maximum:Self.maximumExportTemporaryBytes,allowEmpty:true)
         defer { close(descriptor) }

@@ -348,7 +348,7 @@
 
      /// When this binary was built, as "YYYY-MM-DD HH:MM".
      ///
-@@ -569,6 +622,39 @@
+@@ -569,6 +622,40 @@
      /// call (no separate /schema fetch needed). Keep in sync with what the server
      /// actually implements.
      static let capabilityTags: [String] = [
@@ -385,6 +385,7 @@
 +        "necrogold_native_storage_admission127_v1", // fixed storage reservation refusal diagnostics
 +        "necrogold_native_storage_handover128_v1", // noninput verified full-original handover and finite storage lifecycle
 +        "necrogold_native_storage_handover130_v1", // bounded compressed original reads with conservative remaining lease
++        "necrogold_native_storage_retention131_v1", // bounded cleanup only after verified result publication
          "envelope_v1",         // /pair + encrypted /rpc envelopes (HMAC-SHA256)
          "stream_ticket",       // stream_ticket RPC → single-use ?ticket= for /stream + /logs
          "video_stream",        // GET /stream (framed H.264, docs/remote-control.md)

@@ -14,11 +14,13 @@
 
 - 新optional cap `necrogold_native_storage_retention131_v1`、irregular `mode=storage_retention`。認証owner、operation32hex、`cleanup/status/resolve`、nullable `keep_run_id`だけを受理し、任意pathや削除ID列は受理しない。
 - nullable keep: 新規実行前、直前回が回収済みならnull。回収未完了ならその回を保護し、既存回復へ進む。正常終了後は今回の最後のchildを指定し、検証したcampaign root全体と回復siblingsを保護する。履歴/mtime/UUID順で古さを推定しない。
+- nonnull keepをnativeの既存source/rootへ結べない時は整理しない。native resident currentと異なるcampaignを指す要求も拒否し、保存対象の取り違えを防ぐ。
 - 既存publication処理は結果ZIPの全画像・member SHA/CRC・fsync・export copy一致の後に認証ACKをnativeへ耐久記録する。このACKと実manifest SHA/run/profile/exportの整合を整理条件とする。昔のZIPの再読や存在の再確認を開始条件にしない。公開済み診断exportも過去回なら整理可。未公開・曖昧・未知fileのscopeは保持する。
 - 同じcampaignに未回収・壊れたchildがあれば、公開済みparentを含むcampaign全体と回復siblingsを保護する。parentの予約/封印だけに残る回復identityを失わない。未作成の消費済み予約UUIDと、現存する未回収childを区別する。
 - metadataのみを小さく読む。RAW/PNG全hashやfull snapshotを新整理処理から呼ばない。旧起動scanの一度の待ちまで実測前に解消と称さない。
 - Runtimeの全実worker return・owner・排他を維持する。terminalの公開済みnative currentはkeep指定がなければ整理可能。現行入力/取得中は不可。resident参照は実際に退役したIDだけ外し、全campaign一括clearは使わない。
 - bounded journal/plan→消費済みUUID墓標→固定quarantineへrename/fsync→witnessを照合して既知fileだけunlink。墓標には物理runだけでなく、検証済みcontinuation_reservationで消費された未作成child UUIDも含める。accepted intent後は再起動で完遂する。未知変更は保持して新開始を拒否する。旧full-custody墓標を捏造せず、publication-dispositionの別versionを設ける。
+- v2墓標は最初のpublicationに加えて有界publication_historyを持ち、同じ原本scopeの過去の公開tupleも正確な再ACKに使える。未acceptedの中断stageはclosed/failure/reconcileで既知planだけを整理し、処理回数分の一時領域を蓄積しない。
 - 既にacceptedの旧128取引は同proofで先に解決する。未acceptedの旧全コピーはdurable policy markerでdisarmする。旧status/同proof resolveと控えZIPは維持し、新入口から旧fullcopy helperを呼ばない。
 - 新payloadは厳密な13key: `schema,operation_id,keep_run_id,state,phase,reason,retired_runs,retired_directories,retired_bytes,preserved_runs,preserved_unpublished,preserved_unknown,restart_required`。schema `ngg2-storage-retention-v1`。state `queued/running/completed/blocked/failed/unavailable/closed`、phase `scan/commit/reclaim/done/none`、reason `none/busy/owner_inactive/changed/integrity/storage/conflict/not_found/not_accepted`。counts/bytesは非boolの有界非負整数。
 - 旧campaign通常開始は前回の全ZIPを再SHAし、selectorだけの退避では履歴から復元する。新入口の通常`--until-target`だけはnative整理の確定と厳密な回収済みledgerを確認し、既存save順序で新しいprepared/start_intent=false ledgerを耐久作成して新開始へ進む。古い履歴・ZIP・未完selectorは保持し、入力権限は作らない。明示回復の旧検証を弱めず、旧ZIPの未存在/再読なしで新開始できる反例と途中保存の復旧を検査する。

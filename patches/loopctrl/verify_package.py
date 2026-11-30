@@ -304,6 +304,22 @@ def inspect_native_sources(upstream, driver):
         if b'\n    ]' not in body or lines.count(entry) != 1:
             raise ValueError('native_storage_handover130_binding')
         implementation['storage_handover130_capability'] = cap130.decode('ascii')
+    cap131 = b'necrogold_native_storage_retention131_v1'
+    if 'storage_retention131_capability' in manifest or cap131 in raw_patch or cap131 in rpc:
+        if b'/*' in rpc or b'*/' in rpc:
+            raise ValueError('native_storage_retention131_binding')
+        declaration = b'    static let capabilityTags: [String] = [\n'
+        entry = b'        "'+cap131+b'",'
+        if (manifest.get('storage_retention131_capability') != cap131.decode('ascii')
+                or implementation.get('storage_handover128_capability') != cap128.decode('ascii')
+                or raw_patch.count(b'+'+entry) != 1 or raw_patch.count(b'"'+cap131+b'"') != 1
+                or rpc.count(declaration) != 1 or rpc.count(b'"'+cap131+b'"') != 1):
+            raise ValueError('native_storage_retention131_binding')
+        body = rpc.split(declaration, 1)[1]
+        lines = [line.split(b'//', 1)[0].rstrip() for line in body.split(b'\n    ]', 1)[0].splitlines()]
+        if b'\n    ]' not in body or lines.count(entry) != 1:
+            raise ValueError('native_storage_retention131_binding')
+        implementation['storage_retention131_capability'] = cap131.decode('ascii')
     return {**cycle_fields, **implementation, 'api_version': manifest['api_version'], 'capability': manifest['capability'],
         'client_capability': manifest.get('client_capability', 'necrogold_native_v1'),
         'native_manifest_sha256': hashlib.sha256(manifest_raw).hexdigest(),

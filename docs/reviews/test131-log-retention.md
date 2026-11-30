@@ -7,3 +7,21 @@
 独立担当retention131_reviewが要件・設計・異常系・運用を照合。P0なし、P1二件を計画へ反映した。旧campaign通常開始で全旧ZIPを再SHAする箇所を新入口のprepared ledgerで回避し、明示回復を維持する。公開済みparentと未回収childが混在するcampaignは全体を保持し、回復用linkを残す。両者の反例を新試験へ割り当てた。
 
 未作成の消費済み予約UUIDを墓標化し、共通retired decoderの直接create/reserve・Runtime拒否と退役ID別resident解除を実装レビューで確認する。現時点は計画確認であり、実装・試験合格を先取りしない。
+
+## 修正前の意味Red
+
+commit `bac49c2` / CI `46427254007` の実macos-26/Swift6.3.3で公開Runtimeをcompileした。nativeは公開4003 CODE `241de5e` の同一bytes。実形manifestとdurable published ACKを持つ旧回とkeep回を作り、新cleanupがqueuedとなる期待に対し、旧版はunsupported `-32602`。唯一の失敗は `retention131_public_cleanup_admits_published_old_scope`、exit1/errors0。compile失敗ではない。
+
+原artifact15380634006（387811B、SHA `53be65075c68b0df2fb235ca463e08c77f006a5c8c229d621d932fc7e74a2659`）の全bytes/CRC、compiler入力とfixture、baseline三sourceをrootが別途照合。qualified receipt SHA `81c9971655469fd1a4b7f624b03f8962f022e96f16d3535171d6d1b5a6487825`。これはMac実FSとfake UIKit/daemonの反例で、iPhone受入ではない。
+
+## 実装レビュー中の境界修正
+
+独立client/wrapperレビューは新host27＋実shell10を別途実行し、UNKNOWN同op/keep、旧128先行status-only、準備済みledgerの中断cut、全コピー無呼出しを確認した。旧ZIP未存在でも通常startへ接続する意味試験を含む。late finite pendingのselector欠落は、検証したpending_run_idを保持対象に優先し、不明ならcleanup前に拒否する追加反例で修正・限定再レビューした。client SHA `a2dd4eae7be5149248dc565531b812995913bc1b69cd8b913413b11ac710c907`、wrapper SHA `20274920271514f1ddad6da1a56b7d72e46586c56330b67108e437b55566dde9`。この範囲の残P0/P1/P2なし。実CPython3.9とMac/IPAの正式CIは後続へ分ける。
+
+client担当の最終local実CPython3.9.25＋Pillow11.3.0で44件（新host28/実shell10/直接関連6）が成功、errors0。独立担当は追加finite反例1件を別実行して成功。初回のPillow欠落import errorを意味Redや成功に数えず、依存を整えた実行を記録した。正式CI/端末の結果とは区別する。
+
+Spoolの独立レビューでは複数公開tupleの再ACK保持、分類からintent間のwitness結合、未accepted stageの蓄積防止、metadata autorelease境界を追加した。rootのRuntimeレビューではnonnull keepのresident currentへの結合、strict bytes上限、確定前statusの扱いを確認している。これらの最終差分・実Mac Greenは未完であり、合格を先取りしない。
+
+独立Spool最終静的レビューはSHA `b0cfdbf1a56ae1b9d91fe8d467e579878150b67c21815563d1a973d31b13c8e2`、残P0/P1なし。上記に加え、予約-only keep保護、namespace集合の受付直前一致と最後のowner/deadline再確認、既知base temporaryの有界回収を確認した。新13case＋accepted7cutのseed/resume＋未accepted3cutのseed/resume＝33実process試験は宣言済み、実Mac実行待ち。既存の全73 Spool/17 Runtime storage関連を選び、world集合へ広げない。
+
+正式compile前の凍結はSpool `7d9232bd`（最後はcommentのみ補正）、通常16＋cut20＝36。未公開recovery保持と分類後・namespace変化の反例3件を足した。Runtime `6c6fb097`、10case。nonnull current keepを拒否した未accepted操作でもresolve→closedを妨げないよう、現在回の検査を新規cleanupのworkerへ限定した。rootが変更箇所を再読し、実例は既存current二caseでclosed/遅延cleanupまで検査する。実Mac/実IPAはこれから実行する。
