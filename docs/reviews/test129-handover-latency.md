@@ -1,6 +1,6 @@
 # TEST129 引渡し速度・期限のレビュー
 
-2026-11-30（日本時間）。対象は[限定計画](../plans/test129-handover-latency.md)。build3009の実機引渡しはrpc_deadlineで未完了。新候補CODE7fe3963 / app3010の実装・ソフトウェア照合は完了。固定公開準備中、実機改善は未受入。
+2026-11-30（日本時間）。対象は[限定計画](../plans/test129-handover-latency.md)。build3009の実機引渡しはrpc_deadlineで未完了。新候補CODE7fe3963 / app3010の実装・ソフトウェア照合は完了。固定公開・匿名全取得照合も完了、実機改善は未受入。
 
 ## 独立計画レビュー
 
@@ -20,7 +20,7 @@ P2は二件とも計画に反映した。read syscall observerはrawだけでな
 
 ## 独立実装レビュー
 
-適用native Spool SHAabb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9、helper SHA0d1f1f8a5f221969911182f43edcdea0f138359a87f72326bf5b25437801ab52を確認し、P0/P1なし。対象全file SHA・固定FD・前後witness・named path・認証/512KiB・fresh READY基準とUNKNOWN後status-onlyを確認した。通常readArtifact/preview/retire・全原本custodyは不変。新しいMac Green・IPA・五項目照合は下記で確認した。固定公開と実機は後続工程。
+適用native Spool SHAabb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9、helper SHA0d1f1f8a5f221969911182f43edcdea0f138359a87f72326bf5b25437801ab52を確認し、P0/P1なし。対象全file SHA・固定FD・前後witness・named path・認証/512KiB・fresh READY基準とUNKNOWN後status-onlyを確認した。通常readArtifact/preview/retire・全原本custodyは不変。新しいMac Green・IPA・五項目照合は下記で確認した。固定公開は[公開証拠](test129-build3010-release.md)で確認した。実機は後続工程。
 
 
 ## 最終候補3010の実CI・配布前照合
@@ -34,3 +34,5 @@ P2は二件とも計画に反映した。read syscall observerはrawだけでな
 別の実read probeを独立照合し、7回で兄弟bytes0、対象全体を毎回1,483,776B×3 / 1,484,368B×3 / 48B×1読んで全SHAを検証することを確認。元製品・単一可逆wrapper・helper/fixtureの完全join・実compiler入力とarm64 HOST実行binaryを含む全7保存入力・実行commandの対応を照合した。証拠SHA `403f098fbc98ed4b6f6aaa45879521903f71b8c2132505d61bbd60e434e8c830`。この読取量検証を実iPhoneの速度や完全実機再現としない。
 
 私的読取attempt1は入力scopeに元ZIP sha256/bytesの6値が欠け、CI gate出力前のKeyErrorで失敗した。原本・旧scope・旧GO・失敗を保存し、raw metadataと全原本へ結合した6値だけを新scopeへ補充して新GO・新directoryでattempt2を実行した。reader・製品・試験期待・既存assertは変更していない。照合段階のcompiler/製品試験/classifier実行は0。実機引渡し完了・速度・商品到達・実RS・次周回は未確認。
+
+固定公開後の全取得proof SHA `1c0066256c3189aa02ea563b4d1c6e12d5e4d9196553a25d47d84ce3bafd5214`。元IPAと公式SOURCEの全bytes一致、3固定assetのsize/SHA/digest、両ZIPのCRC・unique名、tag→SOURCEを確認した。ソフトウェアと公開成功を実機速度・引渡し完了としない。

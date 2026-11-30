@@ -1,8 +1,8 @@
 # 最新状態
 
-更新: 2026-11-30（日本時間）。TEST126/build3010の固定配布準備。CODE `7fe396316c195d8a45130a770e97f7be33f85ff9`、実CI46342491715/#10は成功。host14/実CPython3.9.25の243/Spool73/Runtime17＋bridge/旧native14・8/public preview1/実ObjC4/実IPAを確認。元3artifact・完全1332 Git blob・実compiler/profile3・全9MachOの五項目照合PASS（SHA `83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958`）。追加の実read probeも7回PASS、兄弟bytes0・対象全file検証を維持。実機受入はこれから。
+更新: 2026-11-30（日本時間）。TEST126/build3010の固定公開・匿名全取得照合が完了。CODE `7fe396316c195d8a45130a770e97f7be33f85ff9`、実CI46342491715/#10は成功。host14/実CPython3.9.25の243/Spool73/Runtime17＋bridge/旧native14・8/public preview1/実ObjC4/実IPAを確認。元3artifact・完全1332 Git blob・実compiler/profile3・全9MachOの五項目照合PASS（SHA `83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958`）。追加の実read probeも7回PASS、兄弟bytes0・対象全file検証を維持。実機受入はこれから。
 
-[TEST129計画](plans/test129-handover-latency.md)・[検証](reviews/test129-handover-latency.md)。各64KiBでの全兄弟再hashを除き、引渡しreadだけ8秒、再開・巻途中も同一原本のfresh READY完了から200秒で再確認する。原本・確定済み控えと上限128を維持。通常ゲームC/R12/Ring/初回RSは不変。固定[IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/LoopCtrl.ipa)・[source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/source.zip)は次に公開・匿名全取得照合する。実行入口は `sh test_126_managed.sh --until-target`。以下は前版の観測・公開履歴。
+[TEST129計画](plans/test129-handover-latency.md)・[検証](reviews/test129-handover-latency.md)。各64KiBでの全兄弟再hashを除き、引渡しreadだけ8秒、再開・巻途中も同一原本のfresh READY完了から200秒で再確認する。原本・確定済み控えと上限128を維持。通常ゲームC/R12/Ring/初回RSは不変。固定[IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/LoopCtrl.ipa)・[source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/source.zip)は固定公開し、全取得のsize/SHA/digest/ZIP CRCを照合した。SOURCE924b131、release462873650、publisher run46345927984。[公開証拠](reviews/test129-build3010-release.md)。実行入口は `sh test_126_managed.sh --until-target`。以下は前版の観測・公開履歴。
 
 2026-11-30（日本時間）実機追記: build3009の原本引渡しは127,604/5,169,499KiBで `rpc_deadline` により未完了。通常ゲームは未開始、原本と確定済み控えを保持。64KiBごとの全兄弟再hash、読取2秒、旧範囲再読時のfresh preview不足を[TEST129](plans/test129-handover-latency.md)で限定修正中。下記のソフトウェア合格・公開を実機引渡し成功にしない。
 
