@@ -938,3 +938,7 @@ TEST130ソフトウェア確認: CODE241de5e / 実CI46401080664/#3 / app4003。�
 
 
 TEST130固定公開: SOURCE49c0e5399590858f6afd81190f2087352283f786はCODEの直接子・既存MD5件だけ。全1352blob/mode・SOURCE11,332,123B/SHA636d16d7を照合後、配布専用run46405076945が元IPAを再ビルドせずrelease463244997/test126-build4003へ保存した。固定3assetの匿名全GET200・原本全bytes/SHA/size・CRC・tag→SOURCE一致を確認（public proof SHA543331709db91d765df4ee6eb8d9292c7bccb014b9075a82c7edd563732935ea）。実機速度・引渡し完了と再発数は未受入。
+
+## TEST131: 公開済み過去ログを通常開始から分離（2026-11-30）
+
+FR-131-PUBLISHED-RETENTION。公開済みの過去回も内部RAWを保持する設計を、全原本の再退避で解決しようとしたため、今回の自動化前に約5GBの転送・照合が発生した。TEST130後も5分以上継続する実画面を受領。旧rpc_deadline再発とは断定せず、利用者が必要としない過去原本の追加保存が開始条件になっていた設計を改める。[計画](plans/test131-log-retention.md): 既存の照合後publication ACKを根拠に過去内部ログを整理し、今回campaign・未回収・不明を保持。host ZIPと旧控えを維持、件数128拡張なし。意味Red/実装/関連回帰・新IPA・実機の整理完了と開始時間は進行中。改善済み/再発0とは記録しない。

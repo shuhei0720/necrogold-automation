@@ -10,6 +10,8 @@
 
 `legacy/r12/`40ファイルは[元manifest](../r12-source-manifest.json)とbyte一致。scope外G1/保護資産不変。raw/端末設定/pairing/秘密値はGit外。
 
+2026-11-30の保存方針変更は[TEST131計画](../plans/test131-log-retention.md)に限定する。今回campaignと未回収/不明のscopeを保護し、既存の結果ZIP照合後の耐久publication ACKを検証した過去回だけ内部原本を退役できる。全worker実return・owner・排他・durable intent/UUID再使用拒否を要求する。旧full-custody proofを偽造せず別dispositionとして記録し、既存結果ZIPやUNKNOWN解決能力は保持する。ログ整理は入力資格を生まない。
+
 ## 3. owner/prefix/取消
 
 端末monotonic ns。入力権限は取得両端のcompleted prefix一致/非inflight安定画像のみ。交差/旧世代/取消拒否。CはcontrolQueue直列、main begin中caller同期停止。解析はcapture worker、Sceneはimmutable heap所有。observe/証跡は同owner/generation/cancel gateでcommitし、capture/解析/main実終了までdrain。最新優先/queue上限・EXIF1〜8・px/pt・alpha/sRGB/比率/stride/範囲/overlap検査を保つ。
