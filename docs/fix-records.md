@@ -924,3 +924,9 @@ host14/実Py3.9の233/関連Mac試験・実IPA・五項目照合PASS、verificat
 TEST129修正・ソフトウェア確認追記: CODE7fe396316c195d8a45130a770e97f7be33f85ff9 / CI46342491715/#10 / app3010。native chunkはdescriptorへ結合した対象FDの全bytesをstream SHAし、最大64KiBだけ返す。兄弟bytesの再読を除き、前後witness・named inode・mode/uid/nlinkを保持する。helperのinventory/chunkだけ8秒、fresh READY完了基準200秒で巻途中の再取得も再確認する。原本・確定済み控え・通常ゲーム期限・UNKNOWN status-onlyは保持した。
 
 旧版を使う実Macの意味Red→修正後73ケースと別read probe7回、Python3.9の新10 Red→旧233＋新10 Green、独立レビューP0/P1なし、実IPAと五項目照合PASS。verification SHA `83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958`、別read probe SHA `403f098fbc98ed4b6f6aaa45879521903f71b8c2132505d61bbd60e434e8c830`。初回の私的読取scope設定不足は保存し、期待やreader・製品を変えず必要6値を補充した。実機の転送完了・速度・再発数は未受入。
+
+### FR-130-HANDOVER-WAIT: 3010でも大量転送と全確認待ちが継続
+
+2026-11-30受領の16:25画面。利用者はIPA3010上書き・再起動を確認。185,347/5,169,499KiBまで進み、旧rpc_deadline位置は越えたが全体約3.6％で、原本確認中0〜62秒。旧停止の再発ではなく、速度未達・固定200秒全再確認の追加待ちとして記録する。引渡し完了・rpc_deadline再発数は未確定。
+
+全兄弟bytesの再読を除いた実装・先頭完成巻の再利用だけで実用速度へ達したとは扱わない。Nativeの通常前進はidle期限を更新する一方、hostが正常前進にも全原本previewを固定間隔で呼ぶため不要な全確認が入る。残るRPC/復号/ZIPの内訳は未測定。まず[読取専用診断](plans/test130-handover-measurement.md)を使い、ユーザー操作やWi-Fiへ原因を転嫁せず、既存の原本・確定済み控えを保持して測定する。
