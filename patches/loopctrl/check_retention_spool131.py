@@ -75,7 +75,9 @@ def main():
         objects = []
         for index, relative in enumerate(NATIVE_C):
             source = native / relative
-            if source.read_bytes() != (HERE / 'ngg2' / relative).read_bytes():
+            repository_source = (HERE.parent.parent / 'tools/ring_native' / Path(relative).name
+                                 if relative.startswith('NG2RingKernel/') else HERE / 'ngg2' / relative)
+            if source.read_bytes() != repository_source.read_bytes():
                 raise ValueError('Installed native C source differs: ' + relative)
             destination = source_dir / 'native-c' / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
