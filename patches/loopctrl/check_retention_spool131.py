@@ -9,9 +9,13 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+NATIVE_C = ('NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c', 'NG2RingKernel/word.c')
+METADATA_BASELINE_SPOOL_SHA = '7d9232bdbc991459adbca7c260f2f25922e2c7f69333ab1ba25c7bfb44946ed6'
+METADATA_RED_FAIL = 'FAIL retention131_canonical_changed_session_is_unknown_and_preserved'
+METADATA_RED_PRECONDITION = 'EVIDENCE RETENTION131 canonical_session_changed acknowledged_session_sha_differs=true source_still_canonical=true state=completed retired_runs=1'
 CASES = ('published_keep', 'full_namespace', 'unknown_preserved', 'campaign_keep', 'campaign_unpublished',
          'campaign_broken', 'consumed_uncreated', 'close_unknown', 'recovery_publication',
-         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'legacy_disarmed')
+         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'legacy_disarmed', 'canonical_session_changed')
 STAGE_CUTS = ('retention_after_active_sync', 'retention_after_plan_sync', 'retention_after_closed_sync')
 CUTS = ('retention_after_intent_sync', 'retention_after_tombstones_sync',
         'retention_after_directory_rename', 'retention_after_unlink',
@@ -27,8 +31,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--expect-metadata-red', action='store_true')
     args = parser.parse_args()
-    if not shutil.which('swiftc'):
+    if not all(shutil.which(name) for name in ('swiftc', 'clang')):
         raise SystemExit('Actual Swift unavailable; no semantic Spool assertion executed')
     native = args.upstream.resolve() / 'LoopCtrlUITests'
     output = args.output.resolve()
@@ -44,6 +49,7 @@ def main():
     if old_raw.count(marker) != 1:
         raise ValueError('Exact TEST116 helper boundary changed')
     rows, commands, compiled = {}, [], {}
+    c_source_sha256, header_sha256 = {}, {}
     with tempfile.TemporaryDirectory(prefix='retention131-spool-') as temporary:
         stage = Path(temporary)
         types = (args.upstream / 'LoopCtrlKit/RPCTypes.swift').read_bytes().split(b'// MARK: - Auth Types\n', 1)
@@ -57,8 +63,38 @@ def main():
                 raise ValueError('Installed production source differs: ' + source.name)
             shutil.copyfile(source, source_dir / source.name)
             compiled[source.name] = sha(source)
+        (stage / 'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n')
+        shutil.copyfile(stage / 'Bridge.h', source_dir / 'Bridge.h')
+        compiled['Bridge.h'] = sha(stage / 'Bridge.h')
+        for header in sorted(native.rglob('*.h')):
+            relative = header.relative_to(native).as_posix()
+            destination = source_dir / 'headers' / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(header, destination)
+            header_sha256[relative] = sha(header)
+        objects = []
+        for index, relative in enumerate(NATIVE_C):
+            source = native / relative
+            repository_source = (HERE.parent.parent / 'tools/ring_native' / Path(relative).name
+                                 if relative.startswith('NG2RingKernel/') else HERE / 'ngg2' / relative)
+            if source.read_bytes() != repository_source.read_bytes():
+                raise ValueError('Installed native C source differs: ' + relative)
+            destination = source_dir / 'native-c' / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+            c_source_sha256[relative] = sha(source)
+            obj = stage / ('native-' + str(index) + '.o')
+            command = ['clang', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off', '-I', str(native), '-c', str(source), '-o', str(obj)]
+            result = subprocess.run(command, text=True, capture_output=True, timeout=180)
+            commands.append(command)
+            (output / ('c-' + str(index) + '-compile.txt')).write_text(result.stdout + result.stderr)
+            if result.returncode:
+                raise SystemExit('Native C compile failure is not assertion Red:\n' + result.stdout + result.stderr)
+            objects.append(obj)
         compiler = subprocess.check_output(['swiftc', '--version'], text=True).strip()
-        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', *map(str, sources), '-o', str(stage / 'fixture')]
+        clang_version = subprocess.check_output(['clang', '--version'], text=True).strip()
+        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native),
+                   '-import-objc-header', str(stage / 'Bridge.h'), *map(str, sources), *map(str, objects), '-o', str(stage / 'fixture')]
         commands.append(command)
         result = subprocess.run(command, text=True, capture_output=True, timeout=600)
         (output / 'compile.txt').write_text(result.stdout + result.stderr)
@@ -72,29 +108,39 @@ def main():
             (output / (key + '.txt')).write_text(result.stdout + result.stderr)
             failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
             markers = [line for line in result.stdout.splitlines() if line.startswith('PASS ')]
-            qualified = result.returncode == 0 and not failures and markers == ['PASS TEST131 retention Spool ' + case]
-            rows[key] = dict(returncode=result.returncode, failures=failures, markers=markers, qualified=qualified)
+            preconditions = [line for line in result.stdout.splitlines() if line.startswith('EVIDENCE RETENTION131 canonical_session_changed ')]
+            if args.expect_metadata_red:
+                qualified = result.returncode == 1 and failures == [METADATA_RED_FAIL] and not markers and preconditions == [METADATA_RED_PRECONDITION]
+            else:
+                qualified = result.returncode == 0 and not failures and markers == ['PASS TEST131 retention Spool ' + case]
+            rows[key] = dict(returncode=result.returncode, failures=failures, markers=markers, preconditions=preconditions, qualified=qualified)
             print(result.stdout, end='')
             if not qualified:
                 raise SystemExit('Wrong TEST131 Spool assertion outcome:\n' + result.stdout + result.stderr)
 
-        for case in CASES:
-            run(case)
-        for index, cut in enumerate(CUTS):
+        if args.expect_metadata_red:
+            if sha(native / 'NG2CycleSpool.swift') != METADATA_BASELINE_SPOOL_SHA:
+                raise ValueError('Metadata assertion Red requires immutable pre-fix Spool')
+            run('canonical_session_changed')
+        else:
+            for case in CASES:
+                run(case)
+        for index, cut in enumerate(() if args.expect_metadata_red else CUTS):
             root = stage / ('fresh-' + str(index))
             run('crash_seed', root, cut, label='seed-' + cut)
             run('crash_resume', root, cut, label='resume-' + cut)
-        for index, cut in enumerate(STAGE_CUTS):
+        for index, cut in enumerate(() if args.expect_metadata_red else STAGE_CUTS):
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(schema='test131-retention-spool-v1', compiler=compiler, cases=rows,
+    receipt = dict(schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
+        metadata_assertion_red=args.expect_metadata_red, c_source_sha256=c_source_sha256, header_sha256=header_sha256,
         declared_cases=list(CASES), fresh_process_cuts=list(CUTS), unaccepted_process_cuts=list(STAGE_CUTS), native_sha256={name: sha(native / name) for name in ('NG2CycleWire.swift', 'NG2CycleSpool.swift')},
         fixture_sha256=sha(fixture), helper_sha256=sha(helper), recovery_helper_sha256=sha(recovery_helper), helper116_sha256=sha(old_helper),
         checker_sha256=sha(Path(__file__).resolve()), compiled_source_sha256=compiled, compile_commands=commands,
         device_test='not_run', historical_world_cases_executed=False,
         limitation='Actual Swift/filesystem procedural publication records; no iPhone acceptance or gameplay input.')
-    (output / 'retention-spool131-evidence.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    (output / ('retention-metadata-red131-evidence.json' if args.expect_metadata_red else 'retention-spool131-evidence.json')).write_text(json.dumps(receipt, indent=2) + '\n')
 
 
 if __name__ == '__main__':

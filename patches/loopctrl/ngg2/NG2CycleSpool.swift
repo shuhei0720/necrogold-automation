@@ -2173,7 +2173,9 @@ final class NG2CycleSpool {
         func metadataSpool(id: String, kind: String = "NGG2Cycles", name: String? = nil) throws -> NG2CycleSpool {
             let value = try NG2CycleSpool(rootURL: root, runID: id, owner: "retention-metadata", recover: true,
                 verifyRasters: false, rootName: kind, directoryName: name, attachCampaignRecovery: false)
-            guard !value.diagnosticInterrupted, !value.incompleteEntries else { throw Failure.invalid("retention-unknown") }
+            guard !value.diagnosticInterrupted, !value.incompleteEntries,
+                  let bytes = try value.sessionBytes(), let header = NG2CycleSpool.validSessionHeader(bytes, runID: id),
+                  header["owner_sha256"] as? String == value.originalOwnerSHA256 else { throw Failure.invalid("retention-unknown") }
             return value
         }
         static func manifestValid(_ bytes: Data, runID: String, exportID: String, profile: String) -> Bool {
@@ -2236,6 +2238,15 @@ final class NG2CycleSpool {
             guard ["normal-1-1-cycle-v1", "normal-1-1-irregular-v1"].contains(profile) else { throw Failure.invalid("retention-profile") }
             func validManifest(_ spool: NG2CycleSpool, _ manifest: ManifestRef) throws -> Bool {
                 let bytes = try spool.readExportManifest(manifest)
+                // Export.build always places the immutable original session at
+                // record zero, including when the manifest lives in a sibling.
+                guard let session = try source.sessionBytes(),
+                      let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+                      let records = object["records"] as? [[String: Any]],
+                      let row = records.first(where: { NG2CycleSpool.unsigned($0["sequence"]) == 0 }),
+                      row["kind"] as? String == "session",
+                      HandoverStore.integer(row["bytes"], maximum: UInt64(NG2CycleSpool.maximumMetadataBytes)) == session.count,
+                      row["sha256"] as? String == NG2CycleSpool.sha(session) else { return false }
                 return Self.manifestValid(bytes, runID: source.runID, exportID: manifest.exportID, profile: profile)
             }
             var receipts: [RecordRef] = [], manifests: [(String, ManifestRef)] = []

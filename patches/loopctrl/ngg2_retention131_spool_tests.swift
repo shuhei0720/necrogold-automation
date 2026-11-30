@@ -198,6 +198,21 @@ if s131Case == "published_keep" {
     let after = try t131Originals(s131Root)
     t131Check(result["state"] as? String == "blocked" && result["reason"] as? String == "conflict"
         && after == before, "unresolved_keep_refuses_before_any_intent_or_original_mutation")
+} else if s131Case == "canonical_session_changed" {
+    let original = try t131Create(s131Root, id: t131ID(1))
+    let sessionPath = s131Root.appendingPathComponent("NGG2Cycles/" + original.id + "/session.json")
+    let originalSession = try Data(contentsOf: sessionPath)
+    var session = try JSONSerialization.jsonObject(with: originalSession) as! [String: Any]
+    var provenance = session["provenance"] as! [String: Any]
+    provenance["clock_id"] = t131ID(7999)
+    session["provenance"] = provenance
+    let changedSession = try t131Canonical(session)
+    try changedSession.write(to: sessionPath)
+    let before = try t131Originals(s131Root)
+    let result = try s131Cleanup()
+    print("EVIDENCE RETENTION131 canonical_session_changed acknowledged_session_sha_differs=\(t131SHA(originalSession) != t131SHA(changedSession)) source_still_canonical=\((try t131Canonical(session)) == changedSession) state=\(result["state"] as? String ?? "none") retired_runs=\(result["retired_runs"] as? Int ?? -1)")
+    t131Check(s131Exists(original.id) && result["retired_runs"] as? Int == 0, "canonical_changed_session_is_unknown_and_preserved")
+    t131Check(try t131Originals(s131Root) == before, "canonical_unknown_session_all_original_bytes_preserved")
 } else if s131Case == "metadata_only" {
     _ = try t131Create(s131Root, id: t131ID(1))
     var rawReads = 0

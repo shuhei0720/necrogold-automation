@@ -27,3 +27,7 @@ Spoolの独立レビューでは複数公開tupleの再ACK保持、分類からi
 正式compile前の凍結はSpool `7d9232bd`（最後はcommentのみ補正）、通常16＋cut20＝36。未公開recovery保持と分類後・namespace変化の反例3件を足した。Runtime `6c6fb097`、10case。nonnull current keepを拒否した未accepted操作でもresolve→closedを妨げないよう、現在回の検査を新規cleanupのworkerへ限定した。rootが変更箇所を再読し、実例は既存current二caseでclosed/遅延cleanupまで検査する。実Mac/実IPAはこれから実行する。
 
 初回正式CODE `ab210a3` / CI `46430740962/#2` はhostのrepository inventoryで停止し、Mac/IPAは未実行。承認したREADMEの新入口説明を旧doc除外が扱わないscope不整合だった。READMEだけの明示除外を追加し、既存selector内の新assertion Red1/errors0→5case Greenを確認した。その他pathの拒否と全Git bytes/modesの照合は維持。native/manifest変更なしで正式CIを再実行する。この失敗をnativeの意味RedやGreenに数えない。
+
+CODE `1069536` / CI `46431132831/#3` はhost11・実Py3.9の44が成功。Macの新Spool checkerでWireに必要なC headerが未導入のcompile失敗になり、assertion/IPA未実行。実BridgeとRing4 C、全19 headerの保存・照合を追加した。次の独立Red branch `9236c8d` / CI `46432368587` では実Swift/Clang compileが成功し、canonical sessionが公開ACK時の内容から変わっているのに旧整理が受理する別反例を確認。唯一のFAILは `retention131_canonical_changed_session_is_unknown_and_preserved`、exit1/errors0。先行 `42106f1` はKernel repo path不足の準備失敗でRedに数えない。
+
+metadata Red原artifact15386035279（1138996B、SHA `8df75b837077a336b25fb16fbb835b756cc5a7f297240f95cced9f5fb6e0ac20`）の全bytes/CRC、全C4/header19/Swift4/Bridgeとmain合成を、rootが固定1069536/Git/upstreamへ照合。qualified receipt SHA `02f1580c815e6fb10d6f9f0a69fd7bac5d9f17f0d6eb16289cd95df5432a755f`。その後、session自己整合と元manifestのsession row SHA/bytesへの結合だけ13行を追加した。回復manifestも実producerどおり元sourceのsessionへ結ぶ。新Spool SHA `bdf56ed7`、通常17＋cut20＝37。RAW再読・gameplay変更なし。正式Green/IPAは後続で確認する。
