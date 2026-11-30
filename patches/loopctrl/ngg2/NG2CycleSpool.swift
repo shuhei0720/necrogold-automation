@@ -1,6 +1,7 @@
 // TEST094 private, immutable evidence store. This component never issues input.
 import Foundation
 import CryptoKit
+import Compression
 #if canImport(Darwin)
 import Darwin
 #else
@@ -380,6 +381,11 @@ final class NG2CycleSpool {
         try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner)
             .chunk(inventorySHA, sourceID: sourceID, artifactID: artifactID, offset: offset)
     }
+    static func handoverCompressedChunk(operationID: String, owner: String, inventorySHA: String,
+        sourceID: String, artifactID: String, offset: Int) throws -> [String: Any] {
+        try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner)
+            .chunk(inventorySHA, sourceID: sourceID, artifactID: artifactID, offset: offset, compressed: true)
+    }
     static func handoverRetire(operationID: String, owner: String, proof: [String: Any], deadline: UInt64,
         cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
         try HandoverStore(root: applicationSupport(), operation: operationID, owner: owner)
@@ -421,6 +427,11 @@ final class NG2CycleSpool {
         sourceID: String, artifactID: String, offset: Int) throws -> [String: Any] {
         try HandoverStore(root: rootURL, operation: operationID, owner: owner)
             .chunk(inventorySHA, sourceID: sourceID, artifactID: artifactID, offset: offset)
+    }
+    static func testHandoverCompressedChunk(rootURL: URL, operationID: String, owner: String, inventorySHA: String,
+        sourceID: String, artifactID: String, offset: Int) throws -> [String: Any] {
+        try HandoverStore(root: rootURL, operation: operationID, owner: owner)
+            .chunk(inventorySHA, sourceID: sourceID, artifactID: artifactID, offset: offset, compressed: true)
     }
     static func testHandoverRetire(rootURL: URL, operationID: String, owner: String, proof: [String: Any], deadline: UInt64,
         cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
@@ -1469,8 +1480,8 @@ final class NG2CycleSpool {
                 }
             }
         }
-        func advance(_ state: [String: Any], inventoryEnd: Int? = nil, ordinal: Int? = nil,
-                     offset: Int = 0, end: Int = 0, fileBytes: Int = 0, summary: [String: Any]) throws {
+        @discardableResult func advance(_ state: [String: Any], inventoryEnd: Int? = nil, ordinal: Int? = nil,
+                     offset: Int = 0, end: Int = 0, fileBytes: Int = 0, summary: [String: Any]) throws -> UInt64 {
             var value = state, changed = false
             var result = state["status"] as! [String: Any]
             if let inventoryEnd {
@@ -1495,6 +1506,10 @@ final class NG2CycleSpool {
                 result["expires_at_ns"] = Self.now() + 300_000_000_000
                 value["status"] = result; try saveState(value)
             }
+            // Remaining duration is measured after the durable advance. A
+            // replay returns the existing declining lease without renewing it.
+            let expires = Self.numeric(result["expires_at_ns"]) ?? 0, now = Self.now()
+            return expires > now ? min(expires-now, 300_000_000_000) : 0
         }
         func inventory(_ hash: String, offset: Int) throws -> [String: Any] {
             guard offset >= 0, offset % 65536 == 0 else { throw Failure.invalid("handover-offset") }
@@ -1527,8 +1542,10 @@ final class NG2CycleSpool {
                   UInt64(info.st_mode & 0o7777) == numeric(expected["mode"]), info.st_uid == getuid() else { return false }
             return directory ? NG2CycleSpool.directory(info) : (NG2CycleSpool.regular(info) && info.st_nlink == 1)
         }
-        private static func verifiedChunk(_ fd: Int32, bytes: Int, sha256: String, offset: Int) throws -> Data {
-            guard offset >= 0, offset < bytes || (bytes == 0 && offset == 0) else { throw Failure.invalid("artifact-range") }
+        private static func verifiedChunk(_ fd: Int32, bytes: Int, sha256: String, offset: Int,
+                                          maximum: Int = 65536) throws -> Data {
+            guard maximum == 65536 || maximum == 1024*1024,
+                  offset >= 0, offset < bytes || (bytes == 0 && offset == 0) else { throw Failure.invalid("artifact-range") }
             // The catalogue already binds this exact file. Hash its complete
             // current contents on EVERY call, keeping only the requested slice.
             // No sibling contents or recovered Spool is needed for this read.
@@ -1540,7 +1557,7 @@ final class NG2CycleSpool {
                     if count < 0 && errno == EINTR { continue }
                     guard count > 0 else { throw Failure.io("read-short") }
                     digest.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: count))
-                    let lower = max(position, offset), upper = min(position+count, offset+65536)
+                    let lower = max(position, offset), upper = min(position+count, offset+maximum)
                     if lower < upper {
                         result.append(raw.bindMemory(to: UInt8.self).baseAddress!.advanced(by: lower-position), count: upper-lower)
                     }
@@ -1550,10 +1567,30 @@ final class NG2CycleSpool {
             var tail: UInt8 = 0
             guard NG2CycleSpool.readBytes(fd, &tail, 1) == 0 else { throw Failure.invalid("read-growth") }
             guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == sha256,
-                  result.count == min(65536, bytes-offset) else { throw Failure.invalid("artifact-sha") }
+                  result.count == min(maximum, bytes-offset) else { throw Failure.invalid("artifact-sha") }
             return result
         }
-        func chunk(_ hash: String, sourceID: String, artifactID: String, offset: Int) throws -> [String: Any] {
+        private static func encodedChunk(_ candidate: Data) -> (encoding: String, data: Data, plain: Int) {
+            if !candidate.isEmpty {
+                // One fixed candidate and one bounded output allocation. If
+                // it cannot fit, send a bounded identity slice instead.
+                var encoded = Data(count: 256*1024)
+                let count = encoded.withUnsafeMutableBytes { destination in
+                    candidate.withUnsafeBytes { source in
+                        compression_encode_buffer(destination.bindMemory(to: UInt8.self).baseAddress!, destination.count,
+                            source.bindMemory(to: UInt8.self).baseAddress!, source.count, nil, COMPRESSION_ZLIB)
+                    }
+                }
+                if count > 0 && count <= 256*1024 && count < candidate.count {
+                    encoded.count = count
+                    return ("deflate-raw", encoded, candidate.count)
+                }
+            }
+            let identity = candidate.prefix(256*1024)
+            return ("identity", identity, identity.count)
+        }
+        func chunk(_ hash: String, sourceID: String, artifactID: String, offset: Int,
+                   compressed: Bool = false) throws -> [String: Any] {
             guard NG2CycleSpool.isHex(sourceID, count: 64), NG2CycleSpool.isHex(artifactID, count: 64),
                   offset >= 0, offset % 65536 == 0 else { throw Failure.invalid("handover-artifact-identity") }
             let (state, summary) = try ready(hash)
@@ -1587,7 +1624,9 @@ final class NG2CycleSpool {
             defer { close(file) }
             guard size == expectedBytes, Self.equal(try Self.witness(file), expected),
                   Self.namedIdentity(original, name, expected: expected, directory: false) else { throw Failure.invalid("handover-changed") }
-            let bytes = try Self.verifiedChunk(file, bytes: size, sha256: digest, offset: offset)
+            let bytes = try Self.verifiedChunk(file, bytes: size, sha256: digest, offset: offset,
+                maximum: compressed ? 1024*1024 : 65536)
+            let selected = compressed ? Self.encodedChunk(bytes) : (encoding: "identity", data: bytes, plain: bytes.count)
             guard Self.equal(try Self.witness(file), expected), Self.equal(try Self.witness(original), directoryWitness),
                   Self.namedIdentity(original, name, expected: expected, directory: false),
                   Self.namedIdentity(pair, directory, expected: directoryWitness, directory: true),
@@ -1599,11 +1638,17 @@ final class NG2CycleSpool {
                 if previous["source_id"] as? String == sourceID { break }
                 ordinal += Int(Self.numeric(previous["file_count"]) ?? 0)
             }
-            try advance(state, ordinal: ordinal, offset: offset, end: offset + bytes.count, fileBytes: size, summary: summary)
-            return ["schema": "ngg2-storage-artifact-chunk-v1", "operation_id": operation, "inventory_sha256": hash,
+            let remaining = try advance(state, ordinal: ordinal, offset: offset, end: offset + selected.plain, fileBytes: size, summary: summary)
+            var result: [String: Any] = ["schema": "ngg2-storage-artifact-chunk-v1", "operation_id": operation, "inventory_sha256": hash,
                 "source_id": sourceID, "artifact_id": artifactID, "offset": offset, "total_bytes": size,
-                "sha256": digest, "data_base64": bytes.base64EncodedString(), "next_offset": offset + bytes.count,
-                "eof": offset + bytes.count == size]
+                "sha256": digest, "data_base64": selected.data.base64EncodedString(), "next_offset": offset + selected.plain,
+                "eof": offset + selected.plain == size]
+            if compressed {
+                result["schema"] = "ngg2-storage-compressed-chunk-v1"
+                result["encoding"] = selected.encoding; result["plain_bytes"] = selected.plain
+                result["lease_remaining_ns"] = remaining
+            }
+            return result
         }
         func proofValid(_ proof: [String: Any], status: [String: Any]) -> Bool {
             guard Set(proof.keys) == ["schema", "inventory_sha256", "bundle_index_sha256", "bundle_bytes", "volume_count",

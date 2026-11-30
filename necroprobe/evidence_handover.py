@@ -11,6 +11,7 @@ import stat
 import time
 import uuid
 import zipfile
+import zlib
 
 from . import native_cycle as cycle
 from .crypto import Crypto
@@ -19,9 +20,13 @@ from .protocol import HttpTransport, load_pairing
 from .validation import ProbeError, b64, json_object, number
 
 CAPABILITY = 'necrogold_native_storage_handover128_v1'
+COMPRESSED_CAPABILITY = 'necrogold_native_storage_handover130_v1'
 MODE = 'storage_handover'
 CHUNK = 65536
 MIB = 1024*1024
+COMPRESSED_PLAIN = MIB
+COMPRESSED_WIRE = 256*1024
+MAX_LEASE_NS = 300_000_000_000
 MAX_CATALOG = 129*MIB
 MAX_FILE = 2*MIB
 MAX_VOLUME_BYTES = 64*MIB
@@ -74,19 +79,40 @@ def _proof(value, inventory=None):
 class HandoverClient(cycle.CycleClient):
     protocol_spec = cycle.IRREGULAR_PROTOCOL
     required_capabilities = frozenset((CAPABILITY,))
+    compressed_handover = False
+
+    def check_schema(self):
+        # Retain the existing required128 contract so a durable old retire
+        # intent can still resolve through its same-proof status-only path.
+        require(isinstance(self.transport, HttpTransport), 'cycle_schema_unavailable')
+        require(self.deadline_owner is not None, 'timer_owner_required')
+        self.compressed_handover = False
+        with self.deadline_owner.deadline(min(2, self.timeout)):
+            value = json_object(self.transport.schema(min(2, self.timeout)), cycle.MAX_WIRE)
+        require(value.get('server_version') == cycle.API_VERSION, 'native_capability_missing')
+        capabilities = value.get('capability_tags')
+        require(type(capabilities) is list and len(capabilities) <= 256
+            and all(type(item) is str and len(item) <= 128 for item in capabilities)
+            and cycle.CAPABILITY in capabilities and self.protocol_spec.capability in capabilities
+            and self.required_capabilities <= set(capabilities)
+            and type(value.get('protocol_version')) is int and value['protocol_version'] == 1,
+            'native_capability_missing')
+        self.compressed_handover = COMPRESSED_CAPABILITY in capabilities
+        return {'api_version': cycle.API_VERSION, 'capability': self.protocol_spec.capability}
 
     def call(self, method, params=None, *, timeout=None):
         if not (type(params) is dict and params.get('mode') == MODE
-                and params.get('action') in ('inventory', 'chunk')):
+                and params.get('action') in ('inventory', 'chunk', 'compressed_chunk')):
             return super().call(method, params, timeout=timeout)
         ceiling = min(self.timeout, 8)
         timeout = ceiling if timeout is None else number(timeout, .001, ceiling)
         transport = self.transport
+        maximum = cycle.MAX_BULK_WIRE if params['action'] == 'compressed_chunk' else cycle.MAX_WIRE
         def bounded(body, seconds):
             if isinstance(transport, HttpTransport):
-                return transport._exchange('POST', '/rpc', body, seconds, cycle.MAX_WIRE)
+                return transport._exchange('POST', '/rpc', body, seconds, maximum)
             raw = transport(body, seconds)
-            require(type(raw) is bytes and len(raw) <= cycle.MAX_WIRE, 'http_body_limit')
+            require(type(raw) is bytes and len(raw) <= maximum, 'http_body_limit')
             return raw
         self.transport = bounded
         try:
@@ -102,15 +128,16 @@ class HandoverClient(cycle.CycleClient):
         require(cycle.identifier(params.get('run_id')) and params.get('mode') == MODE, code)
         action = params.get('action')
         extras = {'preview': set(), 'status': set(), 'inventory': {'inventory_sha256', 'offset'},
-            'chunk': {'inventory_sha256', 'source_id', 'artifact_id', 'offset'}, 'retire': {'proof'}}
+            'chunk': {'inventory_sha256', 'source_id', 'artifact_id', 'offset'},
+            'compressed_chunk': {'inventory_sha256', 'source_id', 'artifact_id', 'offset'}, 'retire': {'proof'}}
         if action == 'status' and 'proof' in params:
             extras['status'] = {'proof'}
         require(type(action) is str and action in extras
             and set(params) == {'run_id', 'mode', 'action'} | extras[action], code)
-        if action in ('inventory', 'chunk'):
+        if action in ('inventory', 'chunk', 'compressed_chunk'):
             require(cycle.digest(params['inventory_sha256']) and integer(params['offset'], MAX_CATALOG)
                 and params['offset'] % CHUNK == 0, code)
-        if action == 'chunk':
+        if action in ('chunk', 'compressed_chunk'):
             require(all(cycle.digest(params[key]) for key in ('source_id', 'artifact_id'))
                 and params['offset'] <= MAX_FILE, code)
         if action == 'retire' or action == 'status' and 'proof' in params:
@@ -189,6 +216,53 @@ def artifact_chunk(value, operation, sha, item, offset):
     return _slice(p, operation, sha, offset, item['bytes'], {'schema', 'operation_id', 'inventory_sha256',
         'source_id', 'artifact_id', 'offset', 'total_bytes', 'sha256', 'data_base64', 'next_offset', 'eof'},
         'ngg2-storage-artifact-chunk-v1', code)
+
+
+def artifact_compressed_chunk(value, operation, sha, item, offset):
+    """Validate one closed reply, then yield at most64KiB per inflate step."""
+    code = 'handover_compressed_chunk_invalid'; p = _payload(value, operation, code)
+    require(set(p) == {'schema', 'operation_id', 'inventory_sha256', 'source_id', 'artifact_id',
+        'offset', 'total_bytes', 'sha256', 'data_base64', 'next_offset', 'eof',
+        'encoding', 'plain_bytes', 'lease_remaining_ns'}
+        and p['schema'] == 'ngg2-storage-compressed-chunk-v1' and p['operation_id'] == operation
+        and p['inventory_sha256'] == sha and p['source_id'] == item['source_id']
+        and p['artifact_id'] == item['artifact_id'] and p['sha256'] == item['sha256']
+        and type(p['offset']) is int and p['offset'] == offset
+        and (0 <= offset < item['bytes'] or offset == item['bytes'] == 0)
+        and type(p['total_bytes']) is int and p['total_bytes'] == item['bytes']
+        and type(p['encoding']) is str and p['encoding'] in ('identity', 'deflate-raw')
+        and integer(p['lease_remaining_ns'], MAX_LEASE_NS), code)
+    expected = min(COMPRESSED_PLAIN if p['encoding'] == 'deflate-raw' else COMPRESSED_WIRE, item['bytes']-offset)
+    require(type(p['plain_bytes']) is int and p['plain_bytes'] == expected
+        and type(p['next_offset']) is int and p['next_offset'] == offset+expected
+        and type(p['eof']) is bool and p['eof'] is (offset+expected == item['bytes']), code)
+    try:
+        encoded = b64(p['data_base64'], COMPRESSED_WIRE)
+    except ProbeError:
+        raise ProbeError(code) from None
+    require((len(encoded) == expected if p['encoding'] == 'identity' else 0 < len(encoded) < expected), code)
+
+    def pieces():
+        if p['encoding'] == 'identity':
+            for start in range(0, len(encoded), CHUNK):
+                yield encoded[start:start+CHUNK]
+            return
+        decompressor = zlib.decompressobj(-15); pending = encoded; total = 0
+        try:
+            while True:
+                before = len(pending)
+                raw = decompressor.decompress(pending, min(CHUNK, expected-total+1))
+                pending = decompressor.unconsumed_tail; total += len(raw)
+                require(total <= expected, code)
+                if raw:
+                    yield raw
+                if decompressor.eof:
+                    require(total == expected and not pending and not decompressor.unused_data, code)
+                    break
+                require(raw or len(pending) < before, code)
+        except zlib.error:
+            raise ProbeError(code) from None
+    return pieces(), p['lease_remaining_ns']
 
 
 def _sync_directory(path):
@@ -469,6 +543,11 @@ def write_bundle(client, directory, current, *, cancelled=lambda: False, clock=t
         sleep=time.sleep, notice=lambda text: None, read_lease=None):
     read_lease = read_lease or _ReadLease(client, current, cancelled=cancelled,
         clock=clock, sleep=sleep, notice=notice)
+    compressed = getattr(client, 'compressed_handover', False) is True
+    if compressed:
+        read_lease = _CompressedReadLease(client, current, cancelled=cancelled,
+            clock=clock, sleep=sleep, notice=notice, ready_at=read_lease.ready_at)
+    compression_level = 1 if compressed else 6
     directory = ensure_directory(directory, private_root=Path(directory).parent); operation = current['operation_id']
     validate_catalog(directory/'inventory.ndjson', operation, current)
     receipts = []; first = received = 0
@@ -484,24 +563,35 @@ def write_bundle(client, directory, current, *, cancelled=lambda: False, clock=t
             deadline = clock()+300_000_000_000
             try:
                 with os.fdopen(descriptor, 'w+b') as target:
-                    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as archive:
+                    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED,
+                            compresslevel=compression_level, allowZip64=True) as archive:
                         for item in group:
                             _check(cancelled, clock, deadline)
                             info = zipfile.ZipInfo(item['member'], date_time=(1980, 1, 1, 0, 0, 0))
                             info.create_system = 3; info.compress_type = zipfile.ZIP_DEFLATED
-                            info.external_attr = (stat.S_IFREG | item['mode']) << 16; info._compresslevel = 6
+                            info.external_attr = (stat.S_IFREG | item['mode']) << 16; info._compresslevel = compression_level
                             offset = 0; hasher = hashlib.sha256()
                             with archive.open(info, 'w') as member:
                                 while offset < item['bytes']:
                                     _check(cancelled, clock, deadline)
                                     if read_lease.before_range():
                                         deadline = clock()+300_000_000_000
-                                    params = dict(run_id=operation, mode=MODE, action='chunk',
+                                    params = dict(run_id=operation, mode=MODE,
+                                        action='compressed_chunk' if compressed else 'chunk',
                                         inventory_sha256=current['inventory_sha256'], source_id=item['source_id'],
                                         artifact_id=item['artifact_id'], offset=offset)
-                                    raw = artifact_chunk(cycle._call(client, cycle.IRREGULAR_PROTOCOL.query, params),
-                                        operation, current['inventory_sha256'], item, offset)
-                                    member.write(raw); hasher.update(raw); offset += len(raw)
+                                    sent_at = clock()
+                                    value = cycle._call(client, cycle.IRREGULAR_PROTOCOL.query, params)
+                                    if compressed:
+                                        pieces, remaining = artifact_compressed_chunk(value,
+                                            operation, current['inventory_sha256'], item, offset)
+                                    else:
+                                        pieces = (artifact_chunk(value, operation, current['inventory_sha256'], item, offset),)
+                                    for raw in pieces:
+                                        _check(cancelled, clock, deadline)
+                                        member.write(raw); hasher.update(raw); offset += len(raw)
+                                    if compressed:
+                                        read_lease.record_read(sent_at, remaining)
                                     deadline = clock()+300_000_000_000
                                     reporter.emit(received+offset, current['byte_count'])
                             require(hasher.hexdigest() == item['sha256'], 'handover_chunk_invalid')
@@ -641,6 +731,31 @@ class _ReadLease:
             clock=self.clock, sleep=self.sleep, notice=self.notice)
         self.ready_at = self.clock()
         return True
+
+
+class _CompressedReadLease(_ReadLease):
+    """Use native remaining duration without comparing different clocks."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Before the first measured reply retain the old100-second margin
+        # after freshREADY, including time spent checking completed volumes.
+        self.safe_until = self.ready_at+200_000_000_000
+
+    def before_range(self):
+        if self.clock()+9_000_000_000 < self.safe_until:
+            return False
+        _refresh_ready(self.client, self.current, cancelled=self.cancelled,
+            clock=self.clock, sleep=self.sleep, notice=self.notice)
+        self.ready_at = self.clock()
+        self.safe_until = self.ready_at+200_000_000_000
+        return True
+
+    def record_read(self, sent_at, remaining):
+        require(integer(sent_at, 2**63-1) and integer(remaining, MAX_LEASE_NS),
+            'handover_compressed_chunk_invalid')
+        # Native samples remaining only after successful advance/save.
+        # Anchoring at requestSEND is conservative even with slow replies.
+        self.safe_until = sent_at+remaining
 
 
 def _download_catalog(client, directory, current, *, cancelled, clock, read_lease):
@@ -828,6 +943,8 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
             else:
                 raise ProbeError('handover_retire_unconfirmed')
             return current
+        if reclaim and isinstance(client, HandoverClient):
+            require(client.compressed_handover is True, 'handover_compression_update_required')
         current = _poll(client, operation, _request(client, operation, 'preview'),
             cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
         ready_at = clock()
@@ -931,6 +1048,8 @@ def main(argv=None):
             return 4
         print('原本と控えを保持しています。')
         print('引渡し未完了: '+code)
+        if code == 'handover_compression_update_required':
+            print('圧縮転送に対応するLoopCtrlへ上書き更新し、完全終了して再起動してください。')
         if code == 'handover_retire_unconfirmed':
             print('次回も同じ整理要求の結果だけを確認します。')
         return 130 if stopped[0] else 2

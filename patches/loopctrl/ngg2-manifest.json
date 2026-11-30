@@ -4,7 +4,7 @@
   "api_version": "1.98.16-ngg2",
   "capability": "necrogold_native_v1",
   "client_capability": "necrogold_native_v15",
-  "patch_sha256": "c1710f1833cb466befcf026b26a8ba60438f1ba1138dd8a1111114c6e0740caf",
+  "patch_sha256": "bc3f1afc404a1536ee55c759390d80e58dced19f9092805e8ad18be03cf66379",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
@@ -19,7 +19,7 @@
     "LoopCtrlKit/RPCMethod.swift": {
       "sha256": "9642cbe386bc1d9c44f95365cdc7aa2241328638bc5d3717f8b76b35d5936f87",
       "blob": "28590c1b2fbdf189abc0d4e6b759d0974c2fb337",
-      "patched_sha256": "a3c7ed01eac2e8701bd23ab29c78406a43b5552c53a2ebd7a750b9603d876490"
+      "patched_sha256": "d491f6b1b4587ac5de8e66a53f841c48e18e0f06559291345575fd521799a210"
     },
     "LoopCtrlKit/JSONRPCServer.swift": {
       "sha256": "19fe41d26ce4501f1f0357f1343135b284dd95351ee3ce2843cf10181225cfbd",
@@ -83,7 +83,7 @@
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
-      "sha256": "abb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9"
+      "sha256": "1766551391936c304be87ff2d1780e5770c81d5252bf6050ee3d1587e60e50e4"
     },
     "LoopCtrlUITests/NG2CycleWire.swift": {
       "source": "NG2CycleWire.swift",
@@ -123,7 +123,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "1553abc6282da1b288f42640a8f62fc98f76b861433e83c5e78f266520c58404"
+      "sha256": "123b005955af9fb9b0b0707fed186e551c6c96337411ab1dfc4c95f4c3940b07"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
@@ -195,5 +195,6 @@
   "device_fixes125_capability": "necrogold_native_device_fixes125_v1",
   "device_fixes126_capability": "necrogold_native_device_fixes126_v1",
   "storage_admission127_capability": "necrogold_native_storage_admission127_v1",
-  "storage_handover128_capability": "necrogold_native_storage_handover128_v1"
+  "storage_handover128_capability": "necrogold_native_storage_handover128_v1",
+  "storage_handover130_capability": "necrogold_native_storage_handover130_v1"
 }

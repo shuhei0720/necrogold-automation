@@ -920,23 +920,25 @@ final class NG2Runtime {
     private func handleHandover(owner: String, id: String, params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         let base: Set<String> = ["run_id", "mode", "action", Self.ownerParam]
         guard let action = params["action"]?.stringValue,
-              ["preview", "status", "inventory", "chunk", "retire"].contains(action),
+              ["preview", "status", "inventory", "chunk", "compressed_chunk", "retire"].contains(action),
               AuthManager.shared.clientName(forTokenId: owner) != nil, !RemoteSession.shared.paused else {
             return failure("Invalid or inactive handover request.", -32602)
         }
+        let artifactRead = action == "chunk" || action == "compressed_chunk"
+        let storageRead = action == "inventory" || artifactRead
         let resolving = action == "status" && params["proof"] != nil
         let extra: Set<String> = action == "inventory" ? ["inventory_sha256", "offset"]
-            : action == "chunk" ? ["inventory_sha256", "source_id", "artifact_id", "offset"]
+            : artifactRead ? ["inventory_sha256", "source_id", "artifact_id", "offset"]
             : action == "retire" || resolving ? ["proof"] : []
         guard Set(params.keys) == base.union(extra) else { return failure("Unknown handover request parameter.", -32602) }
         let proof = action == "retire" || resolving ? handoverProof(params["proof"]) : nil
         if (action == "retire" || resolving) && proof == nil { return failure("Invalid handover proof.", -32602) }
-        if action == "inventory" || action == "chunk" {
+        if storageRead {
             guard let inventory = params["inventory_sha256"]?.stringValue, isSHA256(inventory),
                   case .int(let offset)? = params["offset"], offset >= 0, offset % 65536 == 0 else {
                 return failure("Invalid handover range.", -32602)
             }
-            if action == "chunk" {
+            if artifactRead {
                 guard let source = params["source_id"]?.stringValue, isSHA256(source),
                       let artifact = params["artifact_id"]?.stringValue, isSHA256(artifact) else {
                     return failure("Invalid handover artifact identity.", -32602)
@@ -968,7 +970,7 @@ final class NG2Runtime {
             return nil
         }
         if let cached {
-            if action == "inventory" || action == "chunk" { return failure("Native handover storage is busy.", -32094) }
+            if storageRead { return failure("Native handover storage is busy.", -32094) }
             return (handoverEnvelope(id: id, status: cached), nil)
         }
         if action == "status" && !resolving {
@@ -978,7 +980,7 @@ final class NG2Runtime {
             catch { return (handoverEnvelope(id: id, status: handoverEmptyStatus(id: id, state: "failed", phase: "none", reason: "storage")), nil) }
         }
         var readStatus: [String: JSONValue]?
-        if action == "inventory" || action == "chunk" {
+        if storageRead {
             guard beginStorageRequest() else { return failure("Native handover storage is busy.", -32094) }
             do { readStatus = try handoverStoredStatus(owner: owner, id: id) }
             catch { endStorageRequest(); return failure("Native handover artifact is unavailable.", -32096) }
@@ -1008,7 +1010,7 @@ final class NG2Runtime {
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeHandoverTestHooks.afterExclusiveAdmission?()
         #endif
-        if action == "inventory" || action == "chunk" {
+        if storageRead {
             defer { lock.ng2Locked { if handoverWork === work { handoverWork = nil } } }
             do {
                 // The short exclusive also prevents a fresh game from adding a
@@ -1030,12 +1032,20 @@ final class NG2Runtime {
             if work.action == "inventory" {
                 return try NG2CycleSpool.testHandoverInventory(rootURL: root, operationID: work.id, owner: work.owner, inventorySHA: inventory, offset: offset)
             }
+            if work.action == "compressed_chunk" {
+                return try NG2CycleSpool.testHandoverCompressedChunk(rootURL: root, operationID: work.id, owner: work.owner,
+                    inventorySHA: inventory, sourceID: params["source_id"]!.stringValue!, artifactID: params["artifact_id"]!.stringValue!, offset: offset)
+            }
             return try NG2CycleSpool.testHandoverChunk(rootURL: root, operationID: work.id, owner: work.owner,
                 inventorySHA: inventory, sourceID: params["source_id"]!.stringValue!, artifactID: params["artifact_id"]!.stringValue!, offset: offset)
         }
         #endif
         if work.action == "inventory" {
             return try NG2CycleSpool.handoverInventory(operationID: work.id, owner: work.owner, inventorySHA: inventory, offset: offset)
+        }
+        if work.action == "compressed_chunk" {
+            return try NG2CycleSpool.handoverCompressedChunk(operationID: work.id, owner: work.owner,
+                inventorySHA: inventory, sourceID: params["source_id"]!.stringValue!, artifactID: params["artifact_id"]!.stringValue!, offset: offset)
         }
         return try NG2CycleSpool.handoverChunk(operationID: work.id, owner: work.owner,
             inventorySHA: inventory, sourceID: params["source_id"]!.stringValue!, artifactID: params["artifact_id"]!.stringValue!, offset: offset)

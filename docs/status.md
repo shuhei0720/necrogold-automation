@@ -1,5 +1,7 @@
 # 最新状態
 
+TEST130圧縮引渡し: [計画](plans/test130-compressed-handover.md)・[検証](reviews/test130-compressed-handover.md)。実Macの公開3010で新queryの意味Redを確認後に実装。client20/実Py3.9の99件preflightと独立差分レビューは合格。新optional read、native残期限、未確定巻level1を追加し、原本・確定巻と全custody検査を保持した。sealは3010比でnative37の3変更/34保持。実Mac Green・IPA・最終CODE照合・実機速度はこれから確認する。
+
 2026-11-30（日本時間）19:06画面でDIAG130 complete。native_i386、64KiB受信の中央値301.786ms、RAW圧縮率約17.1％、一回のfresh確認46秒を実測した。[圧縮引渡し130](plans/test130-compressed-handover.md)で通信反復と正常前進中の全再確認を限定修正する。実nativeの意味Redを先に確認中。原本・確定済み控え・ゲームを保持し、引渡し完了と速度は未受入。
 
 2026-11-30（日本時間）実機追記: 利用者がIPA3010の上書き・再起動済みを確認。受信185,347/5,169,499KiBで旧停止位置を越えたが約3.6％で、原本全確認が62秒続く。引渡し完了と速度は未受入。正常前進にも200秒ごとの全確認が入る負担を認め、[TEST130の読取専用計測](plans/test130-handover-measurement.md)を用意。新しい読取専用計測15件は実CPython3.9でも合格し、19:06画面で測定値を受領（上記）。以下のソフトウェア合格を実機速度達成としない。
