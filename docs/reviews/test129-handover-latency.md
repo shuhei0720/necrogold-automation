@@ -1,0 +1,23 @@
+# TEST129 引渡し速度・期限のレビュー
+
+2026-11-30（日本時間）。対象は[限定計画](../plans/test129-handover-latency.md)。build3009の実機引渡しはrpc_deadlineで未完了。新コード・IPA・実機改善は進行中。
+
+## 独立計画レビュー
+
+作成経緯を渡さない担当が正本・計画・既存native/helperを読取確認し、P0/P1なし。キャッシュや新wire・ゲーム権限変更を加えず、descriptorへ結合した対象の全SHAと固定FD・named path・前後witness、全原本fresh retireを維持する局所修正として承認した。
+
+P2は二件とも計画に反映した。read syscall observerはrawだけでなくPNG/metadataを含む全兄弟を対象とし、小さい対象metadata＋大きい兄弟PNGの反例を置く。8秒はtransport引数だけではなく実OwnedRpcTimerと暗号/MAC/ID・wire上限経路で確認し、外側の2秒制限が残る実装を通さない。
+
+通常の独立差分レビュー1回と関連handover検証を使い、無関係な全ゲームworldを追加しない。実装前のassertion Red、変更部Green、nativeビルド・全配布物の照合は後続欄に記録する。ソフトウェア合格を実機速度や引渡し完了としない。
+
+## 実装前の反例と局所Green
+
+実CPython3.9.25で旧helperをそのまま使った新10methodは19 assertion failures・errors0でRed。旧54のassertion・file prefixは保持した。OwnedRpcTimerと実MAC/ID経路を通す合成時計の反例であり、実iPhoneの処理時間を再現したとは扱わない。最小修正後、既存233＋新10＝243が合格した。正式CODEの固定selector・CIは後続で別確認する。
+
+実Macの意味Redは[CI46341769504](https://github.com/shuhei0720/necrogold-automation/actions/runs/46341769504)、commit898347a91f20fdd76bfc495697dc1cc896ff9bd2。製品Spoolはbuild3009と同bytes（SHA9be3a1c2182253257a89c2d2db31d072d7e9269e08eae4bb31a7e91c856ca159）、test-onlyの単一read syscall wrapperだけを可逆に観測する。正しい64KiB返却・全原本不変を確認した後、「兄弟file読取0」の一つのassertだけが失敗した。対象1,483,776Bに対し対象を2,967,552B、兄弟を2,977,634B読んでいた。これを実機全体速度や今回のRPC内stageの確定原因にはしない。
+
+元artifact15341899205は910,562B/SHA8916c206bafd1788ee90856a6d10896c53a03584a2718f2be06329c272eb544f。元ZIP digest/size/CRC、全入力manifest、実compiler入力・HOST実行binary、実行mainのhelper/fixture完全join、元Spoolと単一wrapper差分を独立読取照合した。root qualification SHA1f369f3788f51182a6203be4deb52a3a5f4bd1abdf4acd18efa2c84a7b0a9a84。
+
+## 独立実装レビュー
+
+適用native Spool SHAabb285670a5281db6a793017060b6afb260d831a4cd9712cef5eb8ee4a97dbe9、helper SHA0d1f1f8a5f221969911182f43edcdea0f138359a87f72326bf5b25437801ab52を確認し、P0/P1なし。対象全file SHA・固定FD・前後witness・named path・認証/512KiB・fresh READY基準とUNKNOWN後status-onlyを確認した。通常readArtifact/preview/retire・全原本custodyは不変。新しいMac Green・IPA・固定配布と実機は未確認。

@@ -2,6 +2,10 @@
 
 設計正本。実装・実機確認は未完了。通常TEST126の入力・期限・128 active/pending・seen128・slot16/156MiBを維持する。物理保持上限の引上げ、世代archive、通常ゲームの自動開始は行わない。
 
+TEST129追補（2026-11-30日本時間）: [速度・再開の限定計画](../plans/test129-handover-latency.md)により、chunkは固定SHAへ結合したdescriptorから対象fileを開き、同じFDでその全bytesのSHAを毎回検証して最大64KiBを返す。全兄弟fileのbytes再読を除く一方、root/source/fileのnamed inodeと前後witness・uid/mode/nlink・O_NOFOLLOWとfresh全原本retireを保持する。原本・Spoolの全キャッシュを作らない。
+
+引渡しhelperのinventory/chunkだけ、暗号・応答検証込みRPC8秒と512KiB wire上限を用いる。他の引渡しRPC・schemaは2秒、通常ゲームの期限は不変。各rangeの前に最後のfresh READY完了から200秒経過なら、同operation・同inventoryのfresh全原本previewを完了してから続ける。再読成功ではこのhost基準時刻を更新せず、旧highwater以下の再取得中・巻途中も同じ。nativeの300秒idleや前進条件は変更しない。retire intent後は再previewせず、UNKNOWNは同proof statusだけを使う。実機の所要時間・引渡し完了は別途受入する。
+
 ## 1. 境界と資源
 
 optional capは `necrogold_native_storage_handover128_v1`。既存 `necro_native_irregular` の新mode `storage_handover` のみ。通常TEST126の必須capは変更しない。操作UUIDは既存 `run_id`（小文字hex32）、ownerは認証層の `_necro_owner`。入力/C/core/bootstrap/取得/main/UI/通知準備を呼ばない。

@@ -1003,3 +1003,279 @@ class EvidenceHandoverEntry128Tests(unittest.TestCase):
         from necroprobe.test126 import DeviceClient126, IMPLEMENTATION_CAPABILITY
         self.assertEqual(DeviceClient125.required_capabilities | frozenset((IMPLEMENTATION_CAPABILITY,)),
             DeviceClient126.required_capabilities)
+
+
+class EvidenceHandoverTransport129Tests(TimerTestCase):
+    """Real crypto/auth/timer path; synthetic clock latency is not phone speed."""
+    def params(self, action, **extra):
+        value = dict(run_id=OPERATION, mode='storage_handover', action=action)
+        if action in ('inventory', 'chunk'):
+            value.update(inventory_sha256='a'*64, offset=0)
+        if action == 'chunk':
+            value.update(source_id='b'*64, artifact_id='c'*64)
+        value.update(extra)
+        return value
+
+    def proof(self):
+        return dict(schema='ngg2-full-handover-proof-v1', inventory_sha256='a'*64,
+            bundle_index_sha256='b'*64, bundle_bytes=123, volume_count=1,
+            source_count=1, file_count=1, byte_count=3, verification='sha256-crc-fsync-v1')
+
+    def test_inventory_and_chunk_keep_real_owned_timer_for_eight_seconds_including_crypto(self):
+        for action in ('inventory', 'chunk'):
+            with self.subTest(action=action):
+                clock = HostClock(); calls = []
+                class DelayedCrypto(Crypto):
+                    def xor(self, key, nonce, data):
+                        result = super().xor(key, nonce, data)
+                        clock.sleep(3)
+                        return result
+                def transport(body, seconds):
+                    _nonce, request = decode_request(body)
+                    calls.append((request['method'], request['params'], seconds))
+                    return seal(body, dict(result=envelope(dict(authenticated=True))))
+                client = client_type()(transport, KEY, TOK, timeout=8,
+                    crypto=DelayedCrypto(native=False), deadline_owner=self.timer)
+                error = None; reply = None
+                with patch('necroprobe.deadlines.time.monotonic', side_effect=lambda: clock()/1_000_000_000):
+                    try:
+                        reply = client.call(cycle.IRREGULAR_PROTOCOL.query, self.params(action))
+                    except ProbeError as failure:
+                        error = failure.code
+                self.assertIsNone(error, 'six synthetic crypto seconds must fit the handover read budget')
+                self.assertTrue(reply.result['payload']['authenticated'])
+                self.assertEqual([(cycle.IRREGULAR_PROTOCOL.query, self.params(action), 8)], calls)
+                self.assertEqual(6_000_000_000, clock())
+
+    def test_preview_status_retire_and_schema_keep_two_seconds(self):
+        calls = []
+        def transport(body, seconds):
+            _nonce, request = decode_request(body); calls.append((request['params'], seconds))
+            return seal(body, dict(result=envelope({})))
+        client = client_type()(transport, KEY, TOK, timeout=8,
+            crypto=Crypto(native=False), deadline_owner=self.timer)
+        for params in (self.params('preview'), self.params('status'),
+                self.params('status', proof=self.proof()), self.params('retire', proof=self.proof())):
+            client.call(cycle.IRREGULAR_PROTOCOL.query, params)
+            self.assertEqual(2, calls[-1][1])
+        module = subject(); schema_budgets = []
+        class SchemaTransport(module.HttpTransport):
+            def schema(self, seconds):
+                schema_budgets.append(seconds)
+                return cycle.canonical(dict(server_version=cycle.API_VERSION, protocol_version=1,
+                    capability_tags=[cycle.CAPABILITY, cycle.IRREGULAR_PROTOCOL.capability, module.CAPABILITY]))
+        client = client_type()(SchemaTransport(), KEY, TOK, timeout=8,
+            crypto=Crypto(native=False), deadline_owner=self.timer)
+        client.check_schema()
+        self.assertEqual([2], schema_budgets)
+
+    def test_read_override_preserves_mac_id_wire_cap_and_transport_after_failure(self):
+        for action in ('inventory', 'chunk'):
+            for options, expected in ((dict(corrupt_mac=True), 'response_mac_mismatch'),
+                    (dict(wrong_id=True), 'response_id_mismatch'), (dict(overflow=True), 'http_body_limit')):
+                with self.subTest(action=action, options=options):
+                    calls = []
+                    def transport(body, seconds):
+                        calls.append(seconds)
+                        return b'x'*(cycle.MAX_WIRE+1) if options.get('overflow') else seal(
+                            body, dict(result=envelope({})), **options)
+                    client = client_type()(transport, KEY, TOK, timeout=8,
+                        crypto=Crypto(native=False), deadline_owner=self.timer)
+                    with self.assertRaisesRegex(ProbeError, expected):
+                        cycle._call(client, cycle.IRREGULAR_PROTOCOL.query, self.params(action))
+                    self.assertEqual([8], calls, 'a failed authenticated read must not be retried')
+                    self.assertIs(transport, client.transport)
+        limits = []; module = subject()
+        class BoundedHttp(module.HttpTransport):
+            def _exchange(self, method, path, body, seconds, maximum):
+                limits.append((method, path, seconds, maximum))
+                raise ProbeError('http_body_limit')
+        client = client_type()(BoundedHttp(), KEY, TOK, timeout=8,
+            crypto=Crypto(native=False), deadline_owner=self.timer)
+        with self.assertRaisesRegex(ProbeError, 'http_body_limit'):
+            client.call(cycle.IRREGULAR_PROTOCOL.query, self.params('chunk'))
+        self.assertEqual([('POST', '/rpc', 8, 512*1024)], limits)
+
+    def test_read_timeout_caps_and_closed_method_validation_do_not_widen(self):
+        calls = []
+        def transport(body, seconds):
+            calls.append(seconds); return seal(body, dict(result=envelope({})))
+        for capacity, explicit, expected in ((8, None, 8), (8, 2, 2), (8, 4, 4), (1, None, 1)):
+            with self.subTest(capacity=capacity, explicit=explicit):
+                client = client_type()(transport, KEY, TOK, timeout=capacity,
+                    crypto=Crypto(native=False), deadline_owner=self.timer)
+                error = None
+                try:
+                    client.call(cycle.IRREGULAR_PROTOCOL.query, self.params('chunk'), timeout=explicit)
+                except ProbeError as failure:
+                    error = failure.code
+                self.assertIsNone(error)
+                self.assertEqual(expected, calls[-1])
+        client = client_type()(transport, KEY, TOK, timeout=8,
+            crypto=Crypto(native=False), deadline_owner=self.timer)
+        calls.clear()
+        for seconds in (8.01, True, 0, float('inf'), float('nan')):
+            with self.subTest(seconds=seconds), self.assertRaises(ProbeError):
+                client.call(cycle.IRREGULAR_PROTOCOL.query, self.params('chunk'), timeout=seconds)
+        bad = ((cycle.IRREGULAR_PROTOCOL.query, self.params('chunk', offset=True)),
+            (cycle.IRREGULAR_PROTOCOL.query, self.params('chunk', extra=PRIVATE)),
+            (cycle.IRREGULAR_PROTOCOL.query, dict(run_id=OPERATION, mode='chunk', offset=0)),
+            ('necro_native_start', self.params('chunk')), ('necro_native_cancel', dict(run_id=OPERATION)))
+        for method, params in bad:
+            with self.subTest(method=method, params=params), self.assertRaises(ProbeError):
+                client.call(method, params)
+        with self.assertRaises(ProbeError):
+            client.call(cycle.IRREGULAR_PROTOCOL.query, self.params('preview'), timeout=4)
+        self.assertEqual([], calls)
+
+
+class EvidenceHandoverEntry129Tests(unittest.TestCase):
+    def test_real_entry_requests_read_capacity_eight_without_changing_preview_mode(self):
+        module = subject(); output = io.StringIO()
+        with tempfile.TemporaryDirectory() as temporary, patch.object(Path, 'home', return_value=Path(temporary)), \
+                patch.object(module, 'load_pairing', return_value=(KEY, TOK)), \
+                patch.object(module, 'Crypto', return_value=Crypto(native=False)), \
+                patch.object(module, 'HandoverClient') as factory, \
+                patch.object(module, 'run', return_value=status()) as run, redirect_stdout(output):
+            self.assertEqual(0, module.main([]))
+            self.assertEqual(8, factory.call_args.kwargs['timeout'])
+            self.assertFalse(run.call_args.kwargs['reclaim'])
+
+
+class ReplayLeaseClient129(LifecycleClient):
+    """Native highwater predates host checkpoint; all old ranges are replay.
+
+    Native time is represented in the host test clock for this fixture only.
+    Production must never compare native expires_at_ns with host monotonic time.
+    """
+    def __init__(self, raw, current, files, base, clock, *, inventory_delay=0, chunk_delay=10,
+            refresh_delay=0, failure=None):
+        super().__init__(raw, current, files, base)
+        self.clock = clock; self.inventory_delay = inventory_delay; self.chunk_delay = chunk_delay
+        self.refresh_delay = refresh_delay; self.failure = failure; self.pending_preview = None
+        self.expiry = clock()+300_000_000_000
+        self.inventory_highwater = len(raw); self.file_ordinal = len(files); self.file_offset = 0
+        self.preview_trace = []; self.range_trace = []; self.advances = 0; self.hanging = False
+
+    def call(self, method, params):
+        action = params['action']
+        if action == 'preview' and self.preview_count > 0:
+            if self.failure == 'unknown':
+                self.calls.append((method, dict(params))); raise ProbeError('rpc_deadline')
+            if self.failure in ('changed', 'owner_inactive'):
+                self.calls.append((method, dict(params)))
+                return SimpleNamespace(result=envelope(dict(self.current, state='blocked', phase='preview', reason=self.failure)))
+            if self.failure == 'hang' or self.refresh_delay:
+                self.calls.append((method, dict(params))); self.preview_count += 1
+                self.pending_preview = (self.clock(), len(self.range_trace))
+                self.hanging = self.failure == 'hang'
+                return SimpleNamespace(result=envelope(dict(self.current, state='queued', phase='preview')))
+        if action == 'status' and self.pending_preview is not None:
+            self.calls.append((method, dict(params)))
+            if self.hanging or self.clock() < self.pending_preview[0]+int(self.refresh_delay*1_000_000_000):
+                return SimpleNamespace(result=envelope(dict(self.current, state='queued', phase='preview')))
+            began, count = self.pending_preview; self.pending_preview = None
+            self.expiry = self.clock()+300_000_000_000
+            self.preview_trace.append((began, self.clock(), count))
+            return SimpleNamespace(result=envelope(dict(self.current)))
+        if action == 'preview':
+            result = super().call(method, params)
+            self.expiry = self.clock()+300_000_000_000
+            self.preview_trace.append((self.clock(), self.clock(), len(self.range_trace)))
+            return result
+        if action in ('inventory', 'chunk'):
+            if self.clock() >= self.expiry:
+                raise ProbeError('handover_read_expired')
+            self.range_trace.append((action, self.clock(), params['offset']))
+            self.clock.sleep(self.inventory_delay if action == 'inventory' else self.chunk_delay)
+            # Preserved native inventory/file highwater is ahead of every
+            # requested range. Success therefore does NOT renew expiry.
+        return super().call(method, params)
+
+
+class EvidenceHandoverLease129Tests(HandoverAssertions, unittest.TestCase):
+    def transfer(self, client, base, clock):
+        with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)):
+            return self.succeeds('run', client, base, reclaim=True, clock=clock, sleep=clock.sleep)
+
+    def test_replayed_files_refresh_at_200_mid_volume_and_bind_ready_completion_to_same_proof(self):
+        raw, current, files = catalog_fixture((b'a'*MIB, b'b'*MIB))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); control_base = root/'control'
+            control = LifecycleClient(raw, current, files, control_base)
+            self.transfer(control, control_base, HostClock())
+            base = root/'resume'; clock = HostClock()
+            client = ReplayLeaseClient129(raw, current, files, base, clock, refresh_delay=250)
+            result = self.transfer(client, base, clock)
+            self.assertEqual('completed', result['state'])
+            self.assertEqual([(0, 0, 0), (200_000_000_000, 450_000_000_000, 21),
+                (570_000_000_000, 820_000_000_000, 33)], client.preview_trace)
+            self.assertEqual(32, sum(kind == 'chunk' for kind, _time, _offset in client.range_trace))
+            self.assertEqual((len(raw), len(files), 0),
+                (client.inventory_highwater, client.file_ordinal, client.file_offset))
+            self.assertEqual(0, client.advances)
+            self.assertEqual(control.proof, client.proof)
+            self.assertEqual(1, client.retire_count)
+
+    def test_inventory_replay_refreshes_before_200_second_idle_boundary_without_rebinding_raw_catalog(self):
+        raw, current, files = empty_volume_prefix_fixture()
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'resume'; clock = HostClock()
+            client = ReplayLeaseClient129(raw, current, files, base, clock, inventory_delay=20, chunk_delay=0)
+            result = self.transfer(client, base, clock)
+            self.assertEqual('completed', result['state'])
+            self.assertEqual(raw, (base/OPERATION/'inventory.ndjson').read_bytes())
+            inventory = [row for row in client.range_trace if row[0] == 'inventory']
+            self.assertGreater(len(inventory), 15)
+            self.assertIn((200_000_000_000, 200_000_000_000, 10), client.preview_trace)
+            self.assertEqual(1, client.retire_count)
+            self.assertEqual(current['inventory_sha256'], client.proof['inventory_sha256'])
+
+    def test_changed_inactive_or_unknown_refresh_sends_no_further_chunk_or_retire(self):
+        raw, current, files = catalog_fixture((b'a'*MIB, b'b'*MIB))
+        for failure, expected in (('changed', 'handover_catalog_changed'),
+                ('owner_inactive', 'handover_revalidation_failed'), ('unknown', 'rpc_deadline')):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)/'resume'; clock = HostClock()
+                client = ReplayLeaseClient129(raw, current, files, base, clock, failure=failure)
+                code = None
+                with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)):
+                    try:
+                        subject().run(client, base, reclaim=True, clock=clock, sleep=clock.sleep)
+                    except ProbeError as error:
+                        code = error.code
+                self.assertEqual(expected, code)
+                self.assertEqual(20, sum(kind == 'chunk' for kind, _time, _offset in client.range_trace))
+                self.assertEqual(0, client.retire_count)
+                journal = json.loads((base/OPERATION/'journal.json').read_bytes())
+                self.assertFalse(journal['retire_intent'])
+                self.assertEqual((b'a'*MIB, b'b'*MIB), tuple(row[2] for row in client.files))
+
+    def test_mid_volume_fresh_preview_retains_its_original_300_second_job_bound(self):
+        raw, current, files = catalog_fixture((b'a'*MIB, b'b'*MIB))
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'resume'; clock = HostClock()
+            client = ReplayLeaseClient129(raw, current, files, base, clock, failure='hang'); code = None
+            with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)):
+                try:
+                    subject().run(client, base, reclaim=True, clock=clock, sleep=clock.sleep)
+                except ProbeError as error:
+                    code = error.code
+            self.assertEqual('handover_deadline', code)
+            self.assertEqual(500_000_000_000, clock())
+            self.assertEqual(20, sum(kind == 'chunk' for kind, _time, _offset in client.range_trace))
+            self.assertEqual(0, client.retire_count)
+
+    def test_unknown_retire_never_runs_time_based_preview_or_reposts_the_intent(self):
+        raw, current, files = catalog_fixture((b'a'*MIB, b'b'*MIB))
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)/'resume'; clock = HostClock()
+            client = ReplayLeaseClient129(raw, current, files, base, clock); client.uncertain_retire = True
+            with patch('uuid.uuid4', return_value=SimpleNamespace(hex=OPERATION)), self.assertRaisesRegex(ProbeError, 'connection_error'):
+                subject().run(client, base, reclaim=True, clock=clock, sleep=clock.sleep)
+            clock.sleep(400); client.calls.clear()
+            result = self.transfer(client, base, clock)
+            self.assertEqual('completed', result['state'])
+            self.assertEqual(['status'], [params['action'] for _method, params in client.calls])
+            self.assertEqual(client.proof, client.calls[0][1]['proof'])
+            self.assertEqual(1, client.retire_count)

@@ -913,3 +913,9 @@ publisher run46216314532/head1fafd13は配布だけの1job成功、他はskip。
 元RGBA/session/PNG metadata/publication/.part/failed・receipt-only ledgerを含む全bytes/modeをiSHの圧縮ZIPへ保存し、SHA/CRC/全file一覧・親階層fsyncを確認してから、認証済みの特定inventory/proofとfresh原本照合・全worker実returnを条件に重複分を整理する。consumed UUID墓標、durable journalと途中復旧、UNKNOWNの同proof status限定を追加した。原本未回収・不明・変更時は保持して拒否し、helper単体は入力しない。managed shellで開始前と正常停止・回収後だけ実行し、周回中は割り込ませない。
 
 host14/実Py3.9の233/関連Mac試験・実IPA・五項目照合PASS、verification SHA `d7f61fc255b019967bb2caa47fecfc06cbf5d97839f60ce4093a475707338cbc`。native37は5変更・32保持、ゲームC/R12/Ringと既存の入力authority/prefix/owner/取消/期限を保持。[詳細](reviews/test128-storage-lifecycle.md)。実機改善と再発数は未受入。
+
+### FR-129-HANDOVER-LATENCY: 実機の大量引渡し中の通信期限切れ
+
+2026-11-30（日本時間）受領画面はbuild3009の12,885 files / 5,169,499KiB中127,604KiBで `rpc_deadline`、通常ゲーム未開始。FR-128の実機引渡し未完了を初めて確認した観測1件。通信・暗号・応答解析を含む1RPCの2秒超過であり、正確な内部stageやnative crashとは画面だけで断定しない。全体300秒とは別。
+
+コード調査で各64KiB読取に全兄弟file再hashを行う速度不足と、未完成volumeの再取得中に旧highwaterを越すまでnative TTLが延びずhost fresh previewも呼ばれない別の再開不具合を確認した。後者を今回の停止の確定原因にしない。[限定計画](plans/test129-handover-latency.md)の通り対象fileの全SHA・削除前fresh全原本検査を維持して無関係な再読だけを除く。実装・反例・新IPA・実機改善は進行中、再発0とはしない。

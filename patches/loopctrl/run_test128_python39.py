@@ -15,8 +15,8 @@ prior=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(prior)
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
 EXPECTED_RETAINED_METHOD_COUNT = 179
-EXPECTED_HANDOVER_METHOD_COUNT = 54
-EXPECTED_SELECTED_METHOD_COUNT = 233
+EXPECTED_HANDOVER_METHOD_COUNT = 64
+EXPECTED_SELECTED_METHOD_COUNT = 243
 NEW_CASES = (
     ('tests.test_evidence_handover128', 'EvidenceHandoverWire128Tests', 'handover128-new', frozenset({
         'test_closed_storage_preview_is_authenticated_without_any_game_method',
@@ -83,6 +83,22 @@ NEW_CASES = (
         'test_pending_recovery_failure_preserves_records_and_never_falls_through_to_normal',
         'test_recovery_and_finite_modes_keep_original_arguments',
         'test_restart_required_instructs_full_restart_without_game_or_input_reset',
+    }), True),
+    ('tests.test_evidence_handover128', 'EvidenceHandoverTransport129Tests', 'handover128-new', frozenset({
+        'test_inventory_and_chunk_keep_real_owned_timer_for_eight_seconds_including_crypto',
+        'test_preview_status_retire_and_schema_keep_two_seconds',
+        'test_read_override_preserves_mac_id_wire_cap_and_transport_after_failure',
+        'test_read_timeout_caps_and_closed_method_validation_do_not_widen',
+    }), True),
+    ('tests.test_evidence_handover128', 'EvidenceHandoverEntry129Tests', 'handover128-new', frozenset({
+        'test_real_entry_requests_read_capacity_eight_without_changing_preview_mode',
+    }), True),
+    ('tests.test_evidence_handover128', 'EvidenceHandoverLease129Tests', 'handover128-new', frozenset({
+        'test_changed_inactive_or_unknown_refresh_sends_no_further_chunk_or_retire',
+        'test_inventory_replay_refreshes_before_200_second_idle_boundary_without_rebinding_raw_catalog',
+        'test_mid_volume_fresh_preview_retains_its_original_300_second_job_bound',
+        'test_replayed_files_refresh_at_200_mid_volume_and_bind_ready_completion_to_same_proof',
+        'test_unknown_retire_never_runs_time_based_preview_or_reposts_the_intent',
     }), True),
 )
 CASES = prior.CASES + NEW_CASES

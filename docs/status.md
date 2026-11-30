@@ -1,5 +1,7 @@
 # 最新状態
 
+2026-11-30（日本時間）実機追記: build3009の原本引渡しは127,604/5,169,499KiBで `rpc_deadline` により未完了。通常ゲームは未開始、原本と確定済み控えを保持。64KiBごとの全兄弟再hash、読取2秒、旧範囲再読時のfresh preview不足を[TEST129](plans/test129-handover-latency.md)で限定修正中。下記のソフトウェア合格・公開を実機引渡し成功にしない。
+
 更新: 2026-11-29（UTC）。TEST126/build3009の固定公開・匿名全取得照合が完了。CODE `42dfb839153e21f326fb4cb311fc52c873aae61f`、実CI46285467774/#9、host14/実Py3.9.25の233、関連Mac試験・実IPAが成功。元3artifact/完全1329Git blob/実compiler/profile3/全9MachOの五項目照合PASS（`d7f61fc255b019967bb2caa47fecfc06cbf5d97839f60ce4093a475707338cbc`）。native37は5変更・32保持、ゲームC/R12原本40/canonical Ring15とbinary/初回RS/UNKNOWN無再送/各上限を維持。実機の原本引渡し・商品到達・周回は未確認。
 
 128件で止まる原因に対し、上限128は維持し、全原本をiSHの圧縮ZIPへ耐久保存・照合後にLoopCtrlの重複分を整理する。[計画](plans/test128-storage-lifecycle.md)・[契約](contracts/storage-handover128.md)・[検証](reviews/test128-storage-lifecycle.md)。実行入口は `sh test_126_managed.sh --until-target`。固定[IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3009/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3009/source.zip)は固定公開・匿名全GETのsize/SHA/digest/ZIP CRC照合を完了。[公開証拠](reviews/test128-build3009-release.md)。SOURCE9fabe119、publisher run46290281655、release462533193。以下は前配布と実機受領の記録。

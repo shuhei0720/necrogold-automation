@@ -16,7 +16,7 @@ from . import native_cycle as cycle
 from .crypto import Crypto
 from .deadlines import OwnedRpcTimer
 from .protocol import HttpTransport, load_pairing
-from .validation import ProbeError, b64, json_object
+from .validation import ProbeError, b64, json_object, number
 
 CAPABILITY = 'necrogold_native_storage_handover128_v1'
 MODE = 'storage_handover'
@@ -74,6 +74,27 @@ def _proof(value, inventory=None):
 class HandoverClient(cycle.CycleClient):
     protocol_spec = cycle.IRREGULAR_PROTOCOL
     required_capabilities = frozenset((CAPABILITY,))
+
+    def call(self, method, params=None, *, timeout=None):
+        if not (type(params) is dict and params.get('mode') == MODE
+                and params.get('action') in ('inventory', 'chunk')):
+            return super().call(method, params, timeout=timeout)
+        ceiling = min(self.timeout, 8)
+        timeout = ceiling if timeout is None else number(timeout, .001, ceiling)
+        transport = self.transport
+        def bounded(body, seconds):
+            if isinstance(transport, HttpTransport):
+                return transport._exchange('POST', '/rpc', body, seconds, cycle.MAX_WIRE)
+            raw = transport(body, seconds)
+            require(type(raw) is bytes and len(raw) <= cycle.MAX_WIRE, 'http_body_limit')
+            return raw
+        self.transport = bounded
+        try:
+            # Retain the ordinary authenticated protocol and owned timer;
+            # bypass only CycleClient's two-second small-query ceiling.
+            return cycle.Client.call(self, method, params, timeout=timeout)
+        finally:
+            self.transport = transport
 
     def _validate(self, method, params):
         code = 'method_not_allowed'
@@ -445,8 +466,9 @@ def _journal(directory, current, phase, count, proof=None, intent=False, error=N
 
 
 def write_bundle(client, directory, current, *, cancelled=lambda: False, clock=time.monotonic_ns,
-        sleep=time.sleep, notice=lambda text: None, last_progress=None):
-    activity = clock() if last_progress is None else last_progress
+        sleep=time.sleep, notice=lambda text: None, read_lease=None):
+    read_lease = read_lease or _ReadLease(client, current, cancelled=cancelled,
+        clock=clock, sleep=sleep, notice=notice)
     directory = ensure_directory(directory, private_root=Path(directory).parent); operation = current['operation_id']
     validate_catalog(directory/'inventory.ndjson', operation, current)
     receipts = []; first = received = 0
@@ -457,9 +479,6 @@ def write_bundle(client, directory, current, *, cancelled=lambda: False, clock=t
         if final.exists() or final.is_symlink():
             size, sha = _verify_volume(final, group, cancelled=cancelled, clock=clock, notice=notice)
         else:
-            if clock()-activity >= 200_000_000_000:
-                _refresh_ready(client, current, cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
-                activity = clock()
             temporary = directory/(name+'.building-'+uuid.uuid4().hex)
             descriptor = os.open(str(temporary), os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             deadline = clock()+300_000_000_000
@@ -475,13 +494,15 @@ def write_bundle(client, directory, current, *, cancelled=lambda: False, clock=t
                             with archive.open(info, 'w') as member:
                                 while offset < item['bytes']:
                                     _check(cancelled, clock, deadline)
+                                    if read_lease.before_range():
+                                        deadline = clock()+300_000_000_000
                                     params = dict(run_id=operation, mode=MODE, action='chunk',
                                         inventory_sha256=current['inventory_sha256'], source_id=item['source_id'],
                                         artifact_id=item['artifact_id'], offset=offset)
                                     raw = artifact_chunk(cycle._call(client, cycle.IRREGULAR_PROTOCOL.query, params),
                                         operation, current['inventory_sha256'], item, offset)
                                     member.write(raw); hasher.update(raw); offset += len(raw)
-                                    activity = clock(); deadline = activity+300_000_000_000
+                                    deadline = clock()+300_000_000_000
                                     reporter.emit(received+offset, current['byte_count'])
                             require(hasher.hexdigest() == item['sha256'], 'handover_chunk_invalid')
                             received += offset
@@ -604,7 +625,25 @@ def _refresh_ready(client, current, *, cancelled, clock, sleep, notice=lambda te
     return fresh
 
 
-def _download_catalog(client, directory, current, *, cancelled, clock):
+class _ReadLease:
+    def __init__(self, client, current, *, cancelled, clock, sleep, notice, ready_at=None):
+        self.client = client; self.current = dict(current); self.cancelled = cancelled
+        self.clock = clock; self.sleep = sleep; self.notice = notice
+        self.ready_at = clock() if ready_at is None else ready_at
+
+    def before_range(self):
+        # Successful replayed ranges may sit below native highwater and do not
+        # renew its idle lease. Only an explicitly revalidated READY is a safe
+        # shared anchor; native expires_at_ns uses a different machine clock.
+        if self.clock()-self.ready_at < 200_000_000_000:
+            return False
+        _refresh_ready(self.client, self.current, cancelled=self.cancelled,
+            clock=self.clock, sleep=self.sleep, notice=self.notice)
+        self.ready_at = self.clock()
+        return True
+
+
+def _download_catalog(client, directory, current, *, cancelled, clock, read_lease):
     path = directory/'inventory.ndjson'
     if path.exists() or path.is_symlink():
         validate_catalog(path, current['operation_id'], current)
@@ -616,12 +655,14 @@ def _download_catalog(client, directory, current, *, cancelled, clock):
         with os.fdopen(fd, 'wb') as target:
             while offset < current['inventory_bytes']:
                 _check(cancelled, clock, deadline)
+                if read_lease.before_range():
+                    deadline = clock()+300_000_000_000
                 value = _request(client, current['operation_id'], 'inventory',
                     inventory_sha256=current['inventory_sha256'], offset=offset)
                 raw = inventory_page(value, current['operation_id'], current['inventory_sha256'], offset, current['inventory_bytes'])
                 target.write(raw); hasher.update(raw); offset += len(raw)
-                # Catalog transfer progresses by at most129MiB. Each successful
-                # new page begins the next finite IO wait; repeated pages do not.
+                # This host IO deadline is independent of the native lease:
+                # a replayed page succeeds without advancing native highwater.
                 activity = clock(); deadline = activity+300_000_000_000
             target.flush(); _fsync(target.fileno())
         require(hasher.hexdigest() == current['inventory_sha256'], 'handover_catalog_invalid')
@@ -789,20 +830,20 @@ def run(client, base, *, reclaim=False, cancelled=lambda: False, clock=time.mono
             return current
         current = _poll(client, operation, _request(client, operation, 'preview'),
             cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
-        activity = clock()
+        ready_at = clock()
         if current['state'] != 'ready' or current['restart_required']:
             return current
         if not reclaim:
             return current
+        read_lease = _ReadLease(client, current, cancelled=cancelled, clock=clock,
+            sleep=sleep, notice=notice, ready_at=ready_at)
         if journal['inventory_sha256'] is not None:
             require(journal['inventory_sha256'] == current['inventory_sha256'], 'handover_catalog_changed')
             _prune_partials(directory, current, cancelled=cancelled, clock=clock)
         _journal(directory, current, 'transfer', journal['volume_count'])
-        downloaded = _download_catalog(client, directory, current, cancelled=cancelled, clock=clock)
-        if downloaded is not None:
-            activity = downloaded
+        _download_catalog(client, directory, current, cancelled=cancelled, clock=clock, read_lease=read_lease)
         index = write_bundle(client, directory, current, cancelled=cancelled, clock=clock, sleep=sleep,
-            notice=notice, last_progress=activity)
+            notice=notice, read_lease=read_lease)
         custody = _custody_witness(directory, dict(bundle_index_sha256=digest(cycle.canonical(index)),
             volume_count=len(index['volumes'])))
         proof = verify_bundle(directory, current, cancelled=cancelled, clock=clock, notice=notice)
@@ -853,7 +894,7 @@ def main(argv=None):
             else '今回は確認だけ行います。', flush=True)
         key, token = load_pairing(Path.home()/'.loopctrl'/'token.json')
         with OwnedRpcTimer() as timer:
-            client = HandoverClient(HttpTransport(), key, token, timeout=2,
+            client = HandoverClient(HttpTransport(), key, token, timeout=8,
                 crypto=Crypto(native=not args.python_crypto), deadline_owner=timer)
             current = run(client, Path.home()/'.necroprobe'/'storage-handover',
                 reclaim=args.handover_and_reclaim, cancelled=lambda: stopped[0], notice=lambda text: print(text, flush=True))

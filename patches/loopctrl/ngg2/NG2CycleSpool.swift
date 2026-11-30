@@ -1520,6 +1520,39 @@ final class NG2CycleSpool {
                 "offset": offset, "total_bytes": total, "data_base64": bytes.base64EncodedString(),
                 "next_offset": offset + bytes.count, "eof": offset + bytes.count == total]
         }
+        private static func namedIdentity(_ parent: Int32, _ name: String, expected: [String: Any], directory: Bool) -> Bool {
+            var info = stat()
+            guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_dev >= 0,
+                  UInt64(info.st_dev) == numeric(expected["dev"]), UInt64(info.st_ino) == numeric(expected["ino"]),
+                  UInt64(info.st_mode & 0o7777) == numeric(expected["mode"]), info.st_uid == getuid() else { return false }
+            return directory ? NG2CycleSpool.directory(info) : (NG2CycleSpool.regular(info) && info.st_nlink == 1)
+        }
+        private static func verifiedChunk(_ fd: Int32, bytes: Int, sha256: String, offset: Int) throws -> Data {
+            guard offset >= 0, offset < bytes || (bytes == 0 && offset == 0) else { throw Failure.invalid("artifact-range") }
+            // The catalogue already binds this exact file. Hash its complete
+            // current contents on EVERY call, keeping only the requested slice.
+            // No sibling contents or recovered Spool is needed for this read.
+            var buffer = Data(count: 65536), result = Data()
+            var digest = SHA256(), position = 0
+            try buffer.withUnsafeMutableBytes { raw in
+                while position < bytes {
+                    let count = NG2CycleSpool.readBytes(fd, raw.baseAddress!, min(raw.count, bytes-position))
+                    if count < 0 && errno == EINTR { continue }
+                    guard count > 0 else { throw Failure.io("read-short") }
+                    digest.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: count))
+                    let lower = max(position, offset), upper = min(position+count, offset+65536)
+                    if lower < upper {
+                        result.append(raw.bindMemory(to: UInt8.self).baseAddress!.advanced(by: lower-position), count: upper-lower)
+                    }
+                    position += count
+                }
+            }
+            var tail: UInt8 = 0
+            guard NG2CycleSpool.readBytes(fd, &tail, 1) == 0 else { throw Failure.invalid("read-growth") }
+            guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == sha256,
+                  result.count == min(65536, bytes-offset) else { throw Failure.invalid("artifact-sha") }
+            return result
+        }
         func chunk(_ hash: String, sourceID: String, artifactID: String, offset: Int) throws -> [String: Any] {
             guard NG2CycleSpool.isHex(sourceID, count: 64), NG2CycleSpool.isHex(artifactID, count: 64),
                   offset >= 0, offset % 65536 == 0 else { throw Failure.invalid("handover-artifact-identity") }
@@ -1530,34 +1563,47 @@ final class NG2CycleSpool {
             let descriptor = try Self.descriptor(scratch, sourceID: sourceID, summary: source)
             guard let files = descriptor["files"] as? [[String: Any]],
                   let index = files.firstIndex(where: { ($0["row"] as? [String: Any])?["artifact_id"] as? String == artifactID }),
-                  let row = files[index]["row"] as? [String: Any] else { throw Failure.invalid("handover-artifact") }
-            let kind = source["root"] as! String, directory = source["directory"] as! String
-            let id = kind == "NGG2Cycles" ? directory : String(directory.prefix(32))
-            let original = try NG2CycleSpool(rootURL: root, runID: id, owner: owner, recover: true, verifyRasters: false,
-                rootName: kind, directoryName: directory, attachCampaignRecovery: false)
-            let refs = try original.artifacts()
-            guard let ref = refs.first(where: { $0.id == artifactID }), ref.name == row["name"] as? String,
-                  ref.bytes == Self.integer(row["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)),
-                  ref.sha256 == row["sha256"] as? String else {
-                throw Failure.invalid("handover-changed")
+                  let row = files[index]["row"] as? [String: Any],
+                  let directoryWitness = descriptor["attributes"] as? [String: Any],
+                  let expected = files[index]["attributes"] as? [String: Any],
+                  let name = row["name"] as? String, let digest = row["sha256"] as? String,
+                  let expectedBytes = Self.integer(row["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)) else {
+                throw Failure.invalid("handover-artifact")
             }
-            let (file, _) = try NG2CycleSpool.checkedFile(ref.name, from: original.directoryFD,
+            let kind = source["root"] as! String, directory = source["directory"] as! String
+            guard let rootWitness = (summary["roots"] as! [[String: Any]]).first(where: { $0["root"] as? String == kind }) else {
+                throw Failure.invalid("handover-catalog")
+            }
+            let base = try Self.support(root); defer { close(base) }
+            guard let pair = try Self.directory(base, kind) else { throw Failure.invalid("handover-changed") }; defer { close(pair) }
+            guard try Self.sameDirectory(pair, rootWitness),
+                  Self.namedIdentity(base, kind, expected: rootWitness, directory: true),
+                  let original = try Self.directory(pair, directory) else { throw Failure.invalid("handover-changed") }
+            defer { close(original) }
+            guard Self.equal(try Self.witness(original), directoryWitness),
+                  Self.namedIdentity(pair, directory, expected: directoryWitness, directory: true) else { throw Failure.invalid("handover-changed") }
+            let (file, size) = try NG2CycleSpool.checkedFile(name, from: original,
                 maximum: NG2CycleSpool.maximumExportTemporaryBytes, allowEmpty: true)
             defer { close(file) }
-            guard let expected = files[index]["attributes"] as? [String: Any],
-                  Self.equal(try Self.witness(file), expected) else { throw Failure.invalid("handover-changed") }
-            let bytes = try original.readArtifact(id: artifactID, offset: offset, length: 65536)
-            guard Self.equal(try Self.witness(file), expected) else { throw Failure.invalid("handover-changed") }
+            guard size == expectedBytes, Self.equal(try Self.witness(file), expected),
+                  Self.namedIdentity(original, name, expected: expected, directory: false) else { throw Failure.invalid("handover-changed") }
+            let bytes = try Self.verifiedChunk(file, bytes: size, sha256: digest, offset: offset)
+            guard Self.equal(try Self.witness(file), expected), Self.equal(try Self.witness(original), directoryWitness),
+                  Self.namedIdentity(original, name, expected: expected, directory: false),
+                  Self.namedIdentity(pair, directory, expected: directoryWitness, directory: true),
+                  try Self.sameDirectory(pair, rootWitness), Self.namedIdentity(base, kind, expected: rootWitness, directory: true) else {
+                throw Failure.invalid("handover-changed")
+            }
             var ordinal = index
             for previous in sources {
                 if previous["source_id"] as? String == sourceID { break }
                 ordinal += Int(Self.numeric(previous["file_count"]) ?? 0)
             }
-            try advance(state, ordinal: ordinal, offset: offset, end: offset + bytes.count, fileBytes: ref.bytes, summary: summary)
+            try advance(state, ordinal: ordinal, offset: offset, end: offset + bytes.count, fileBytes: size, summary: summary)
             return ["schema": "ngg2-storage-artifact-chunk-v1", "operation_id": operation, "inventory_sha256": hash,
-                "source_id": sourceID, "artifact_id": artifactID, "offset": offset, "total_bytes": ref.bytes,
-                "sha256": ref.sha256, "data_base64": bytes.base64EncodedString(), "next_offset": offset + bytes.count,
-                "eof": offset + bytes.count == ref.bytes]
+                "source_id": sourceID, "artifact_id": artifactID, "offset": offset, "total_bytes": size,
+                "sha256": digest, "data_base64": bytes.base64EncodedString(), "next_offset": offset + bytes.count,
+                "eof": offset + bytes.count == size]
         }
         func proofValid(_ proof: [String: Any], status: [String: Any]) -> Bool {
             guard Set(proof.keys) == ["schema", "inventory_sha256", "bundle_index_sha256", "bundle_bytes", "volume_count",
