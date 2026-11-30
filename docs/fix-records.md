@@ -935,3 +935,6 @@ TEST129修正・ソフトウェア確認追記: CODE7fe396316c195d8a45130a770e97
 
 
 TEST130ソフトウェア確認: CODE241de5e / 実CI46401080664/#3 / app4003。最大1MiBの圧縮まとめ読み、256KiB identity fallback、前進後の残期限を送信時刻へ結合した9秒余裕、新巻level1を実装した。既存巻、全file SHA/witness、最終全巻照合、削除前fresh、UNKNOWN status-only、通常ゲームは保持。実Macの意味Red→新10＋旧90、host11/実Py3.9の99、独立差分レビュー、実IPAと完全1352source/37native/profile3/全9MachOの五項目PASS（verification SHA `2a7252cebae91d1c19673ddc90d9b41127491471a0d4b0fdbb0fd13daa913550`）。実機の所要時間・引渡し完了・再発数は未受入。診断完了やソフトウェア合格を速度達成としない。
+
+
+TEST130固定公開: SOURCE49c0e5399590858f6afd81190f2087352283f786はCODEの直接子・既存MD5件だけ。全1352blob/mode・SOURCE11,332,123B/SHA636d16d7を照合後、配布専用run46405076945が元IPAを再ビルドせずrelease463244997/test126-build4003へ保存した。固定3assetの匿名全GET200・原本全bytes/SHA/size・CRC・tag→SOURCE一致を確認（public proof SHA543331709db91d765df4ee6eb8d9292c7bccb014b9075a82c7edd563732935ea）。実機速度・引渡し完了と再発数は未受入。
