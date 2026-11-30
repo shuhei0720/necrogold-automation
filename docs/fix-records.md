@@ -930,3 +930,5 @@ TEST129修正・ソフトウェア確認追記: CODE7fe396316c195d8a45130a770e97
 2026-11-30受領の16:25画面。利用者はIPA3010上書き・再起動を確認。185,347/5,169,499KiBまで進み、旧rpc_deadline位置は越えたが全体約3.6％で、原本確認中0〜62秒。旧停止の再発ではなく、速度未達・固定200秒全再確認の追加待ちとして記録する。引渡し完了・rpc_deadline再発数は未確定。
 
 全兄弟bytesの再読を除いた実装・先頭完成巻の再利用だけで実用速度へ達したとは扱わない。Nativeの通常前進はidle期限を更新する一方、hostが正常前進にも全原本previewを固定間隔で呼ぶため不要な全確認が入る。残るRPC/復号/ZIPの内訳は未測定。まず[読取専用診断](plans/test130-handover-measurement.md)を使い、ユーザー操作やWi-Fiへ原因を転嫁せず、既存の原本・確定済み控えを保持して測定する。
+
+19:06画面のDIAG130 completeで測定完了。engine native_i386、64KiB中央値301.786ms（HTTP98.793/認証66.406/復号100.590/parse31.476ms）、RAW60,834,816→10,423,622B（17.1％）、PNGは約99％、fresh確認46秒。fallbackや利用者の未更新が原因とはしない。新optional readの最大1MiB圧縮/256KiB identityと、nativeの前進後残期限を用いる[限定計画](plans/test130-compressed-handover.md)へ進む。新巻level1、旧確定巻・全SHA/custody・UNKNOWNは保持する。実機引渡し速度と完了は未受入。

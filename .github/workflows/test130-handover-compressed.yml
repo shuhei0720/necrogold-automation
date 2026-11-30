@@ -1,0 +1,64 @@
+name: TEST130 compressed full-original handover and IPA
+
+on:
+  push:
+    branches: [work/test130-handover-compressed]
+    paths:
+      - '.github/workflows/test130-handover-compressed.yml'
+      - 'patches/loopctrl/check_handover_runtime130.py'
+      - 'patches/loopctrl/ngg2_handover130_runtime_tests.swift'
+  workflow_dispatch:
+    inputs:
+      lane:
+        type: choice
+        required: true
+        default: red
+        options: [red, green]
+
+permissions:
+  contents: read
+
+jobs:
+  test130-red:
+    if: github.event_name == 'push' || inputs.lane == 'red'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7fe396316c195d8a45130a770e97f7be33f85ff9
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Apply the immutable published3010 native baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/test130-red"
+          python3 baseline/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/test130-red/g1-applied.txt"
+          python3 baseline/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/test130-red/g2-applied.txt"
+          test "$(git -C baseline rev-parse HEAD)" = 7fe396316c195d8a45130a770e97f7be33f85ff9
+      - name: Compile real old public APIs and require the compressed-read assertion Red
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_handover_runtime130.py upstream "$RUNNER_TEMP/test130-red" --expect-red 2>&1 | tee "$RUNNER_TEMP/test130-red/command.txt"
+      - name: Save actual compiler inputs and the qualified semantic assertion Red
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test130-compressed-handover-red
+          path: ${{ runner.temp }}/test130-red/
+          if-no-files-found: error
+          retention-days: 30
