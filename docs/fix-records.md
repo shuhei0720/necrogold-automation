@@ -932,3 +932,6 @@ TEST129修正・ソフトウェア確認追記: CODE7fe396316c195d8a45130a770e97
 全兄弟bytesの再読を除いた実装・先頭完成巻の再利用だけで実用速度へ達したとは扱わない。Nativeの通常前進はidle期限を更新する一方、hostが正常前進にも全原本previewを固定間隔で呼ぶため不要な全確認が入る。残るRPC/復号/ZIPの内訳は未測定。まず[読取専用診断](plans/test130-handover-measurement.md)を使い、ユーザー操作やWi-Fiへ原因を転嫁せず、既存の原本・確定済み控えを保持して測定する。
 
 19:06画面のDIAG130 completeで測定完了。engine native_i386、64KiB中央値301.786ms（HTTP98.793/認証66.406/復号100.590/parse31.476ms）、RAW60,834,816→10,423,622B（17.1％）、PNGは約99％、fresh確認46秒。fallbackや利用者の未更新が原因とはしない。新optional readの最大1MiB圧縮/256KiB identityと、nativeの前進後残期限を用いる[限定計画](plans/test130-compressed-handover.md)へ進む。新巻level1、旧確定巻・全SHA/custody・UNKNOWNは保持する。実機引渡し速度と完了は未受入。
+
+
+TEST130ソフトウェア確認: CODE241de5e / 実CI46401080664/#3 / app4003。最大1MiBの圧縮まとめ読み、256KiB identity fallback、前進後の残期限を送信時刻へ結合した9秒余裕、新巻level1を実装した。既存巻、全file SHA/witness、最終全巻照合、削除前fresh、UNKNOWN status-only、通常ゲームは保持。実Macの意味Red→新10＋旧90、host11/実Py3.9の99、独立差分レビュー、実IPAと完全1352source/37native/profile3/全9MachOの五項目PASS（verification SHA `2a7252cebae91d1c19673ddc90d9b41127491471a0d4b0fdbb0fd13daa913550`）。実機の所要時間・引渡し完了・再発数は未受入。診断完了やソフトウェア合格を速度達成としない。

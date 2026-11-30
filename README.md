@@ -6,17 +6,17 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST126 build3010: 引渡し読取・再開の修正版
+## TEST126 build4003: 圧縮まとめ読みと不要な全体確認の削減
 
-build3009実機の `rpc_deadline` に対し、64KiBごとの全兄弟file再読を除き、対象全体のSHA検証は維持しました。引渡しのinventory/chunkだけ8秒、他のRPCは2秒。中断後の取り直しでも200秒で同じ原本のfresh確認を行い、確定済み控えを再利用します。
+実機の診断で64KiB受信に約0.30秒、RAWは約17.1％へ圧縮できること、原本の再確認に46秒かかることを確認しました。最大1MiBを圧縮してまとめて送り、圧縮できないデータも最大256KiBずつ返します。画像転送はnativeの残り期限を使い、正常前進中の固定200秒全再確認を省きます。新しい控えの圧縮処理もlevel1へ軽くしました。
 
-上限128は維持し、原本全ファイルをiSHの圧縮ZIPへ保存・照合してから、LoopCtrl側の重複分を整理します。開始前と正常停止・回収後に行い、周回途中には挟みません。未回収・未確認の元データは保持して停止します。
+確定済みの控えはそのまま再利用します。元画像の全SHA、控えのCRC/SHA・mode・fsync、全巻照合、削除前のfresh原本確認、UNKNOWNの同proof status-onlyは維持します。通常のゲーム操作・商品判定・初回リスタートと上限128も保持します。
 
-- [LoopCtrl.ipa](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/LoopCtrl.ipa) はアプリを削除せず上書きします。
-- [source.zip](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build3010/source.zip) の実行入口は `sh test_126_managed.sh --until-target`。旧 `test_126.sh` の既定は変えていません。
-- 圧縮した全原本の控えはiSHの `~/.necroprobe/storage-handover/` に残ります。[引渡し契約](docs/contracts/storage-handover128.md)・[検証記録](docs/reviews/test128-storage-lifecycle.md) を参照してください。
+- [LoopCtrl.ipa](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build4003/LoopCtrl.ipa) を上書きし、完全終了して再起動します。
+- [完全source.zip](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build4003/source.zip) の入口は `sh test_126_managed.sh --until-target`。
+- 控えはiSHの `~/.necroprobe/storage-handover/` に保持します。[追加契約](docs/contracts/storage-handover130.md)・[検証記録](docs/reviews/test130-compressed-handover.md)。
 
-実機の引渡し・速度・商品到達・周回は確認待ちです。[今回の検証](docs/reviews/test129-handover-latency.md)を参照してください。新しいIPA/完全sourceの照合: 83b7944f724234dbb7e529dea0476230321ac14a7ffc625ec235fd1ae203e958。
+CODE241de5e / 実CI46401080664/#3、host11・実Python3.9の99・新native10＋旧90が合格。実IPA・全1352 Git blob・native37の3変更34保持・実compiler/profile3・全9MachOを五項目照合しました。照合SHA `2a7252cebae91d1c19673ddc90d9b41127491471a0d4b0fdbb0fd13daa913550`。実機の所要時間・引渡し完了・商品到達・周回は更新後に確認します。
 
 ## 読み始める場所
 

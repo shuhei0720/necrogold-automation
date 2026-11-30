@@ -45,3 +45,7 @@ native37のうち3010比でRPCMethod/Runtime/Spoolの3変更・34保持を新130
 ## 8. スコープ外と未確認
 
 入力・認識・ゲーム成功率の変更、保存件数拡張、未検証原本の削除、独自ZIP形式、transportの認証/暗号/JSONの変更、全巻の最終照合回数の削減は混ぜない。既存巻の全照合にも費用は残る。新速度・iPhone memory peak・全5GiBの所要時間・引渡し完了・通常試運転再開は未確認で、次の実機結果で評価する。
+
+### ソフトウェア検証結果
+
+CODE241de5e / 実CI46401080664/#3 / app4003はhost11・実Py3.9の99・新native10＋旧90・実IPAが合格。元3artifact・完全1352 Git blob/mode・37nativeの3変更34保持・実compiler/profile3・全9MachOの五項目もPASS（SHA `2a7252cebae91d1c19673ddc90d9b41127491471a0d4b0fdbb0fd13daa913550`）。[検証](../reviews/test130-compressed-handover.md)へ根拠を保存した。実機速度と引渡し完了は次の受入で確認する。

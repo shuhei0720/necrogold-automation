@@ -37,3 +37,13 @@ client試験の一時的な並列実行は同じHOMEのdevice_lockで競合し�
 未公開candidateの全source identity＋host11も、固定upstreamへ適用したsealに対して合格した。最終CODEのCI成功を先取りするものではない。workflowのpush filterはsource binderと同じ19個の非文書pathを明示・sortし、wildcardで範囲を広げない。
 
 通常ゲーム179件・startup14・storage admission8・public preview1・legacy ObjC4等は今回の変更対象外で、新たな成功件数へ加算しない。native34保持とC/R12原本40/Ring15・binary・初回RS入口の全bytes不変で変更範囲を確認する。iPhone memory peak・速度・全原本引渡し・重複整理後の通常周回は実機で別に確認する。
+
+## 公式CIと実IPAの五項目照合
+
+CODE `241de5ea635e9af2bc49d5960f6ea4e94ebe05cd` / CI46401080664/#3 / app4003は成功。host11、実CPython3.9.25の99、新Spool6/public Runtime1/排他3と旧Spool73/Runtime17＋bridgeを全て実行・合格した。実iOSビルドも成功し、未署名IPA18,805,056B/SHA `f700723f53ca8951b7509f5e682e3254fd26ec3db85c6ea8c7545113fa5aae30` を作成した。
+
+独立レビュー済みread-only readerをroot GOと実入力8件のSHAへ結合し、元3artifactを全取得した。package15371272811/30,501,999B/SHA75cabeba、validation15370753226/3,103,091B/SHAdb3860d6、host15369074967/44,369B/SHA3666dd56。CI同一性、完全1352 Git blobとmode（DOS100644 1316＋Unix100755 36）、sealed native37の3変更34保持、宣言由来試験、実compiler/profile3、全9実MachOを全てPASSとした。新130 HOST inventoryは206sources/767tokensで旧私的listを流用していない。
+
+verification SHA `2a7252cebae91d1c19673ddc90d9b41127491471a0d4b0fdbb0fd13daa913550`、scope SHA `bc19c884a8c69e2ea4854f29e85cfb72ae243efd1edb97e476d5d9eb361d59bd`、inventory SHA `c009b20c2cadb70dcf50eacd49393558bb86bf113234fbd1dfe4e4e018a4750a`、reader SHA `0a9a28e1d15ad171610dc22bbdb77f9758b821246904e4447c1f9c078084abe1`。reader自体はcompiler/product試験・network・IPA実行を行っていない。実Mac試験のUIKit/XCTest/daemonはfake境界を含み、実機受入とは区別する。
+
+次にCODEの直接子へ既存Markdown5件だけを反映し、Git全blob/modeと公式完全SOURCE ZIPのbytes/CRCを照合してから固定Releaseへ保存する。IPAの再ビルド・旧tag/assetの置換は行わない。SOURCEに含めた最新状態は詳細へのリンクを残して短縮し、AGENTS＋status＋contextの初期読込を16KiB以内へ戻す。過去の詳細・元statusは各検証記録・修正表・Git履歴に保存される。実機の速度・全引渡し・通常周回は未確認。
