@@ -25,3 +25,5 @@ Spoolの独立レビューでは複数公開tupleの再ACK保持、分類からi
 独立Spool最終静的レビューはSHA `b0cfdbf1a56ae1b9d91fe8d467e579878150b67c21815563d1a973d31b13c8e2`、残P0/P1なし。上記に加え、予約-only keep保護、namespace集合の受付直前一致と最後のowner/deadline再確認、既知base temporaryの有界回収を確認した。新13case＋accepted7cutのseed/resume＋未accepted3cutのseed/resume＝33実process試験は宣言済み、実Mac実行待ち。既存の全73 Spool/17 Runtime storage関連を選び、world集合へ広げない。
 
 正式compile前の凍結はSpool `7d9232bd`（最後はcommentのみ補正）、通常16＋cut20＝36。未公開recovery保持と分類後・namespace変化の反例3件を足した。Runtime `6c6fb097`、10case。nonnull current keepを拒否した未accepted操作でもresolve→closedを妨げないよう、現在回の検査を新規cleanupのworkerへ限定した。rootが変更箇所を再読し、実例は既存current二caseでclosed/遅延cleanupまで検査する。実Mac/実IPAはこれから実行する。
+
+初回正式CODE `ab210a3` / CI `46430740962/#2` はhostのrepository inventoryで停止し、Mac/IPAは未実行。承認したREADMEの新入口説明を旧doc除外が扱わないscope不整合だった。READMEだけの明示除外を追加し、既存selector内の新assertion Red1/errors0→5case Greenを確認した。その他pathの拒否と全Git bytes/modesの照合は維持。native/manifest変更なしで正式CIを再実行する。この失敗をnativeの意味RedやGreenに数えない。

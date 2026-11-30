@@ -46,9 +46,12 @@ class SourceSelection131Tests(unittest.TestCase):
                 host.native_inventory(before,candidate)
 
     def test_repository_inventory_rejects_missing_extra_and_unrelated_paths(self):
-        baseline = set(host.EXPECTED_REPOSITORY_CHANGES)|{'necroprobe/test126.py'}
-        differences = set(host.EXPECTED_REPOSITORY_CHANGES)|set(host.NEW_PATHS)|{'docs/new-record.md'}
-        old,new = host.repository_inventory(baseline,differences)
+        baseline = set(host.EXPECTED_REPOSITORY_CHANGES)|{'necroprobe/test126.py','README.md'}
+        differences = set(host.EXPECTED_REPOSITORY_CHANGES)|set(host.NEW_PATHS)|{'docs/new-record.md','README.md'}
+        try:
+            old,new = host.repository_inventory(baseline,differences)
+        except ValueError as error:
+            self.fail('Approved README/docs changes must preserve the exact product scope: '+str(error))
         self.assertEqual(set(host.EXPECTED_REPOSITORY_CHANGES),old)
         self.assertEqual(set(host.NEW_PATHS),new)
         for candidate in (differences-{next(iter(host.EXPECTED_REPOSITORY_CHANGES))},

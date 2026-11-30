@@ -116,8 +116,8 @@ def native_inventory(before, current):
 
 
 def repository_inventory(baseline, differences):
-    existing = {name for name in differences&baseline if not name.startswith('docs/')}
-    added = {name for name in differences-baseline if not name.startswith('docs/')}
+    existing = {name for name in differences&baseline if name != 'README.md' and not name.startswith('docs/')}
+    added = {name for name in differences-baseline if name != 'README.md' and not name.startswith('docs/')}
     if existing != set(EXPECTED_REPOSITORY_CHANGES) or added != set(NEW_PATHS):
         raise ValueError('TEST131 exact changed/new repository paths differ')
     return existing,added
@@ -164,7 +164,7 @@ def source_identity(driver, sealed, upstream):
     if any(not name.startswith('docs/') for name in unknown):raise ValueError('TEST131 unpinned working source exists')
     preserved = {}
     for name in sorted(baseline-set(EXPECTED_REPOSITORY_CHANGES)):
-        if name.startswith('docs/'):continue
+        if name == 'README.md' or name.startswith('docs/'):continue
         data = pinned_bytes(driver,name,code)
         if data != git(driver,'show',REPOSITORY_BASELINE+':'+name):
             raise ValueError('TEST131 preserved source changed: '+name)
