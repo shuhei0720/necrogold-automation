@@ -82,6 +82,20 @@ class SourceSelection131Tests(unittest.TestCase):
             with self.subTest(marker=marker): self.assertIn(marker,text)
         for forbidden in ('macos-26-large','continue-on-error: true','run_test128_host.py driver'):
             self.assertNotIn(forbidden,text)
+        condition = "        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}\n"
+        independent = ('Run real public retention Runtime semantic Green',
+            'Run actual retention worker-return exclusion and UNKNOWN cases',
+            'Run retained handover128 original-custody and fresh-process cases',
+            'Run retained handover128 Runtime exclusion drain and identity cases')
+        for name in independent:
+            block = text.split('      - name: '+name+'\n',1)[1].split('\n      - ',1)[0]
+            with self.subTest(independent=name): self.assertTrue(block.startswith(condition))
+        self.assertEqual(4,text.count(condition))
+        staged = text.split('      - name: Preserve every staged native source byte for the independent reader\n',1)[1]
+        self.assertTrue(staged.startswith('        id: stage\n'))
+        for name in ('Install build tools','Build and package unsigned IPA'):
+            block = text.split('      - name: '+name+'\n',1)[1].split('\n      - ',1)[0]
+            with self.subTest(required_success=name): self.assertNotIn('        if:',block)
         push_paths = text.split('    paths:\n',1)[1].split('  workflow_dispatch:\n',1)[0]
         expected_paths = sorted(host.EXPECTED_REPOSITORY_CHANGES|host.NEW_PATHS)
         self.assertEqual(''.join("      - '"+name+"'\n" for name in expected_paths),push_paths)

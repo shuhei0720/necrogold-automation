@@ -258,21 +258,25 @@ jobs:
           set -euo pipefail
           python3 driver/patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/test131-retention-spool" 2>&1 | tee "$RUNNER_TEMP/ngg2/retention131-spool-command.txt"
       - name: Run real public retention Runtime semantic Green
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_retention_runtime131.py upstream "$RUNNER_TEMP/test131-retention-runtime" 2>&1 | tee "$RUNNER_TEMP/ngg2/retention131-runtime-command.txt"
       - name: Run actual retention worker-return exclusion and UNKNOWN cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_retention_runtime_gates131.py upstream "$RUNNER_TEMP/test131-retention-runtime-gates" 2>&1 | tee "$RUNNER_TEMP/ngg2/retention131-runtime-gates-command.txt"
       - name: Run retained handover128 original-custody and fresh-process cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test128-handover-spool" 2>&1 | tee "$RUNNER_TEMP/ngg2/retained128-spool-command.txt"
       - name: Run retained handover128 Runtime exclusion drain and identity cases
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

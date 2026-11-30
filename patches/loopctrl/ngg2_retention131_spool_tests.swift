@@ -45,10 +45,6 @@ func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool =
         payload: ["controller": ["terminal": 1, "input_state": 0, "current_command_id": 0, "continuous_campaign": controller]])
     _ = try source.sealContinuation(rootID: rootID, index: 0, predecessorID: nil, clockID: rootClock,
         terminal: terminal, continuation: controller, successor: next)
-    for frame in try source.frames() {
-        _ = try source.commitPNG(captureID: frame.captureID, bytes: NG2CycleSpool.storedPNG(rgba: raw116), metadata: ["raw_sha256": frame.rawSHA256])
-    }
-    _ = try t131Publish(source, exportID: t131ID(8100))
     if child {
         let clock = t131ID(7101)
         let childStore = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: childID, owner: s131Owner,
@@ -66,6 +62,13 @@ func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool =
             try Data("broken canonical session".utf8).write(to: s131Root.appendingPathComponent("NGG2Cycles/" + childID + "/session.json"))
         }
     }
+    // A child is created while its predecessor remains sealed (state 3).
+    // Collection/publication follows gameplay and must not publish the parent
+    // before quota.begin has admitted its saved successor reservation.
+    for frame in try source.frames() {
+        _ = try source.commitPNG(captureID: frame.captureID, bytes: NG2CycleSpool.storedPNG(rgba: raw116), metadata: ["raw_sha256": frame.rawSHA256])
+    }
+    _ = try t131Publish(source, exportID: t131ID(8100))
     return (rootID, childID)
 }
 if s131Case == "published_keep" {

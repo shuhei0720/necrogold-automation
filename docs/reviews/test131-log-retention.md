@@ -31,3 +31,7 @@ Spoolの独立レビューでは複数公開tupleの再ACK保持、分類からi
 CODE `1069536` / CI `46431132831/#3` はhost11・実Py3.9の44が成功。Macの新Spool checkerでWireに必要なC headerが未導入のcompile失敗になり、assertion/IPA未実行。実BridgeとRing4 C、全19 headerの保存・照合を追加した。次の独立Red branch `9236c8d` / CI `46432368587` では実Swift/Clang compileが成功し、canonical sessionが公開ACK時の内容から変わっているのに旧整理が受理する別反例を確認。唯一のFAILは `retention131_canonical_changed_session_is_unknown_and_preserved`、exit1/errors0。先行 `42106f1` はKernel repo path不足の準備失敗でRedに数えない。
 
 metadata Red原artifact15386035279（1138996B、SHA `8df75b837077a336b25fb16fbb835b756cc5a7f297240f95cced9f5fb6e0ac20`）の全bytes/CRC、全C4/header19/Swift4/Bridgeとmain合成を、rootが固定1069536/Git/upstreamへ照合。qualified receipt SHA `02f1580c815e6fb10d6f9f0a69fd7bac5d9f17f0d6eb16289cd95df5432a755f`。その後、session自己整合と元manifestのsession row SHA/bytesへの結合だけ13行を追加した。回復manifestも実producerどおり元sourceのsessionへ結ぶ。新Spool SHA `bdf56ed7`、通常17＋cut20＝37。RAW再読・gameplay変更なし。正式Green/IPAは後続で確認する。
+
+CODE `28d75fe` / CI `46433301130/#4` はcompile成功、新Spoolのpublished_keep/full_namespace/unknown_preservedが成功。次のcampaign fixtureはparentを先にpublishedへ移してからchildを作り、既存のsealed predecessor必須guardが正しく拒否した。fixtureのparent公開をchild作成後へ移し、製品/guard/assertは変更しない。metadata Redの選択caseと共有helperは不変。Red全fixtureは元Git/原compiled bytesへ、Green全fixtureは新CODEへそれぞれ照合し、両者は未使用s131Campaign関数以外の全bytes一致を要求する。
+
+検証工程は、37sourceの適用・照合・保存が成功した後の直接関連4群を独立実行へ変更した。個別fixture失敗でも残りのRuntime/旧storageの結果を得るが、IPA作成は全成功が前提。キャンセル時は実行しない。selector内の期待を追加してRed→5 Greenを確認。試験を削除・skipして成功に変える変更はしていない。
