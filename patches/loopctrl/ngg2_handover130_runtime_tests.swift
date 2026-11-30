@@ -77,7 +77,9 @@ r130Check(r130Plain == min(1024*1024, r130Raw.count) && r130Chunk["next_offset"]
     && r130Encoded.count < r130Plain && r130Chunk["eof"] == .bool(r130Plain == r130Raw.count), "compressed_payload_bounded_progress")
 let r130Lease = r130Chunk["lease_remaining_ns"]?.intValue ?? -1
 r130Check(r130Lease > 0 && r130Lease <= 300_000_000_000, "lease_bounded_after_advance")
-for bad in (["path": JSONValue.string("caller/path")], ["offset": .int(1)], ["source_id": .string(String(repeating: "0", count: 63))]) {
+let r130BadRequests: [[String: JSONValue]] = [["path": .string("caller/path")], ["offset": .int(1)],
+    ["source_id": .string(String(repeating: "0", count: 63))]]
+for bad in r130BadRequests {
     var extras = r130Extras
     for (key, value) in bad { extras[key] = value }
     r130Check(r130Call("compressed_chunk", extras: extras).1?.code == -32602, "closed_request_rejected")
