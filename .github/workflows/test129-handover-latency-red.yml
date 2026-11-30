@@ -1,0 +1,99 @@
+name: TEST129 qualified handover latency assertion Red
+
+on:
+  push:
+    branches: ['work/test129-handover-latency-red']
+    paths: ['.github/workflows/test129-handover-latency-red.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test129-handover-latency-red
+  cancel-in-progress: false
+
+jobs:
+  test129-latency-red:
+    if: ${{ github.repository == 'shuhei0720/necrogold-automation' && github.ref == 'refs/heads/work/test129-handover-latency-red' && github.event.deleted == false }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Stage exact build3009 production before the latency fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/test129-latency-red"
+          mkdir -p "$output"
+          python3 driver/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$output/g1-applied.txt"
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$output/g2-applied.txt"
+          python3 - <<'PYSOURCE'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          base = 'debfc49f03dd626c30e4b8f32a5e9bc9f7576f62'
+          driver, upstream = Path('driver'), Path('upstream')
+          output = Path(os.environ['RUNNER_TEMP'])/'test129-latency-red'
+          expected = {
+              'NG2CycleSpool.swift': '9be3a1c2182253257a89c2d2db31d072d7e9269e08eae4bb31a7e91c856ca159',
+              'NG2Runtime.swift': '1553abc6282da1b288f42640a8f62fc98f76b861433e83c5e78f266520c58404',
+              'NG2CycleExport.swift': 'd9316101dd16e912bc74cef417aea02207423de5073a426a1b8377f33b671ba6',
+          }
+          rows = {}
+          for name, sha in expected.items():
+              logical = 'patches/loopctrl/ngg2/'+name
+              raw = subprocess.check_output(['git', '-C', str(driver), 'show', base+':'+logical])
+              installed = upstream/'LoopCtrlUITests'/name
+              assert hashlib.sha256(raw).hexdigest() == sha
+              assert (driver/logical).read_bytes() == installed.read_bytes() == raw
+              (output/('baseline-'+name)).write_bytes(raw)
+              rows[name] = dict(bytes=len(raw), sha256=sha, driver_path=logical,
+                  installed_path=installed.as_posix(), baseline_commit=base)
+          code = subprocess.check_output(['git','-C',str(driver),'rev-parse','HEAD'],text=True).strip()
+          assert code == os.environ['GITHUB_SHA']
+          receipt = dict(schema='test129-latency-red-stage-v1', driver_commit=code,
+              ci_run_id=int(os.environ['GITHUB_RUN_ID']), ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
+              baseline_commit=base, sources=rows, phone_acceptance='not_run', product_fix_staged=False)
+          (output/'stage-source.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          PYSOURCE
+      - name: Compile actual old behavior and require only the sibling-read assertion Red
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test129-latency-red" --expect-latency-red 2>&1 | tee "$RUNNER_TEMP/test129-latency-red/command.txt"
+      - name: Inventory every original assertion and compiler evidence file
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYINVENTORY'
+          import hashlib, json, os
+          from pathlib import Path
+          output=Path(os.environ['RUNNER_TEMP'])/'test129-latency-red'
+          output.mkdir(parents=True,exist_ok=True)
+          files={p.relative_to(output).as_posix():dict(bytes=p.stat().st_size,
+              sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(output.rglob('*'))
+              if p.is_file() and not p.is_symlink() and p.name!='artifact-file-manifest.json'}
+          receipt=dict(schema='test129-latency-red-artifact-v1',driver_commit=os.environ['GITHUB_SHA'],
+              ci_run_id=int(os.environ['GITHUB_RUN_ID']),ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
+              artifact='test129-handover-latency-red',files=files,phone_acceptance='not_run')
+          (output/'artifact-file-manifest.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          PYINVENTORY
+      - name: Preserve original source adapter compiler and qualified assertion evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test129-handover-latency-red
+          path: ${{ runner.temp }}/test129-latency-red/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

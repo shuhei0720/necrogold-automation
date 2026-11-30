@@ -111,6 +111,73 @@ struct S128File {
     let source: String, artifact: String, relative: String, digest: String
     let bytes: Int, mode: Int
 }
+// The observer is compiled only into a separate, explicitly instrumented HOST
+// executable. No observer declaration or call is added to production Spool.
+#if NG2_HANDOVER129_READ_PROBE
+enum Handover129ReadProbe {
+    static var active = false
+    static var originalBytes: [String: Int] = [:]
+    static func observe(_ descriptor: Int32, _ count: Int) {
+        guard active, count > 0 else { return }
+        #if canImport(Darwin)
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let found = buffer.withUnsafeMutableBufferPointer { fcntl(descriptor, F_GETPATH, $0.baseAddress!) }
+        h128Require(found == 0, "handover129_probe_resolves_actual_read_fd")
+        let path = URL(fileURLWithPath: String(cString: buffer))
+        let relative = h128RelativePath(path, root: s128Root)
+        if relative.hasPrefix("NGG2Cycles/") || relative.hasPrefix("NGG2RecoveryExports/") {
+            originalBytes[relative, default: 0] += count
+        }
+        #else
+        h128Require(false, "handover129_read_probe_requires_actual_macos")
+        #endif
+    }
+}
+#endif
+func s129CatalogFiles(_ ready: [String: Any]) throws -> [S128File] {
+    let identity = s128String(ready, "inventory_sha256")
+    var raw = Data(), offset = 0
+    while offset < s128Number(ready, "inventory_bytes") {
+        let page = try NG2CycleSpool.testHandoverInventory(rootURL: s128Root, operationID: s128Operation,
+            owner: s128Owner, inventorySHA: identity, offset: offset)
+        let bytes = Data(base64Encoded: s128String(page, "data_base64"))!
+        h128Require(bytes.count > 0 && bytes.count <= 65536 && s128Int(page["offset"]) == offset,
+            "handover129_fixture_reads_actual_catalog_ranges")
+        raw.append(bytes); offset = s128Number(page, "next_offset")
+    }
+    h128Require(offset == s128Number(ready, "inventory_bytes") && raw.last == 10 && h128SHA(raw) == identity,
+        "handover129_fixture_catalog_is_exact_native_inventory")
+    var files: [S128File] = [], prefix = ""
+    for line in raw.split(separator: 10) {
+        let row = try JSONSerialization.jsonObject(with: Data(line)) as! [String: Any]
+        if row["kind"] as? String == "directory" {
+            prefix = s128String(row, "root")+"/"+s128String(row, "directory")+"/"
+        } else if row["kind"] as? String == "file" {
+            files.append(S128File(source: s128String(row, "source_id"), artifact: s128String(row, "artifact_id"),
+                relative: prefix+s128String(row, "name"), digest: s128String(row, "sha256"),
+                bytes: s128Number(row, "bytes"), mode: s128Number(row, "mode")))
+        }
+    }
+    h128Require(files.count == s128Number(ready, "file_count") && files.reduce(0, { $0+$1.bytes }) == s128Number(ready, "byte_count"),
+        "handover129_fixture_catalog_keeps_every_original")
+    return files
+}
+func s129Read(_ item: S128File, identity: String, offset: Int) throws -> [String: Any] {
+    try NG2CycleSpool.testHandoverChunk(rootURL: s128Root, operationID: s128Operation, owner: s128Owner,
+        inventorySHA: identity, sourceID: item.source, artifactID: item.artifact, offset: offset)
+}
+func s129CorrectChunk(_ chunk: [String: Any], item: S128File, identity: String, offset: Int, original: Data) {
+    let bytes = Data(base64Encoded: s128String(chunk, "data_base64"))!
+    h128Require(Set(chunk.keys) == ["schema", "operation_id", "inventory_sha256", "source_id", "artifact_id", "offset",
+        "total_bytes", "sha256", "data_base64", "next_offset", "eof"]
+        && chunk["schema"] as? String == "ngg2-storage-artifact-chunk-v1" && chunk["operation_id"] as? String == s128Operation
+        && chunk["inventory_sha256"] as? String == identity && chunk["source_id"] as? String == item.source
+        && chunk["artifact_id"] as? String == item.artifact && chunk["sha256"] as? String == item.digest
+        && s128Int(chunk["offset"]) == offset && s128Int(chunk["total_bytes"]) == item.bytes
+        && bytes == Data(original[offset..<min(item.bytes, offset+65536)])
+        && s128Int(chunk["next_offset"]) == offset+bytes.count && chunk["eof"] as? Bool == (offset+bytes.count == item.bytes),
+        "handover129_actual_chunk_exact_bytes_identity_and_range")
+}
 func s128Download(_ ready: [String: Any], root: URL = s128Root,
                   expected: [String: HandoverOriginal128]) throws -> [String: Any] {
     h128Require(ready["state"] as? String == "ready" && ready["phase"] as? String == "transfer"
@@ -408,7 +475,7 @@ if s128Case == "resolver_B" {
 } else {
     let complex = ["full_pair", "production_pair", "grave_A", "fault_A", "durability_A", "unselected_A", "unsealed_A", "unreadable_token"].contains(s128Case)
     let fixture = try h128Fixture(root: s128Root, count: s128Case == "full128" ? 128 : 1,
-        missingSuccessor: complex, unmatchedLedger: complex, partialRecovery: complex,
+        missingSuccessor: complex || s128Case == "read129_scope", unmatchedLedger: complex, partialRecovery: complex,
         unselectedReservation: s128Case == "unselected_A", unsealedReservation: s128Case == "unsealed_A")
     let original = try h128Originals(s128Root)
     let witness = try s128Witness(s128Root)
@@ -500,6 +567,85 @@ if s128Case == "resolver_B" {
         NG2CycleSpoolTestHooks.availableBytes = 0
         s128Denied({ try s128Preview() }, "handover128_catalog_low_space_refuses_without_retirement")
         h128Require(try h128Originals(s128Root) == original, "handover128_catalog_low_space_preserves_originals")
+    } else if s128Case.hasPrefix("read129_") {
+        let ready = try s128Preview()
+        h128Require(ready["state"] as? String == "ready", "handover129_read_fixture_has_published_inventory")
+        let files = try s129CatalogFiles(ready), identity = s128String(ready, "inventory_sha256")
+        let target = files.first { $0.relative.hasSuffix(".rgba") }!
+        let targetURL = s128Root.appendingPathComponent(target.relative)
+        let targetBytes = try Data(contentsOf: targetURL)
+        h128Require(targetBytes.count > 2*65536 && h128SHA(targetBytes) == target.digest,
+            "handover129_target_has_bytes_outside_requested_chunk")
+        if s128Case == "read129_scope" {
+            #if NG2_HANDOVER129_READ_PROBE
+            let selected = [target, files.first { $0.relative.hasSuffix(".png") && $0.bytes > 2*65536 }!,
+                files.first { $0.relative.hasSuffix(".json") && $0.bytes > 0 && $0.bytes < 65536 }!]
+            h128Require(files.contains { $0.source == target.source && $0.relative != target.relative && $0.relative.hasSuffix(".rgba") },
+                "handover129_scope_has_distinct_sibling_raw_and_large_png_and_metadata")
+            var observations: [[String: Any]] = []
+            for item in selected {
+                let source = try Data(contentsOf: s128Root.appendingPathComponent(item.relative))
+                let offsets = item.bytes > 2*65536 ? [0, 65536, ((item.bytes-1)/65536)*65536] : [0]
+                for offset in offsets {
+                    Handover129ReadProbe.originalBytes = [:]; Handover129ReadProbe.active = true
+                    let chunk = try s129Read(item, identity: identity, offset: offset)
+                    Handover129ReadProbe.active = false
+                    let reads = Handover129ReadProbe.originalBytes
+                    s129CorrectChunk(chunk, item: item, identity: identity, offset: offset, original: source)
+                    h128Require(try s128Witness(s128Root) == witness && h128Originals(s128Root) == original,
+                        "handover129_correct_chunk_preserves_every_original_before_read_volume_assertion")
+                    let selectedBytes = reads[item.relative] ?? 0
+                    let siblings = reads.filter { $0.key != item.relative }.reduce(0) { $0+$1.value }
+                    observations.append(["file": item.relative, "offset": offset, "selected_bytes": selectedBytes,
+                        "expected_full_file_bytes": item.bytes, "all_sibling_bytes": siblings, "reads": reads])
+                    print("EVIDENCE HANDOVER129 positive_correct_chunk_and_all_originals_unchanged")
+                    print("EVIDENCE HANDOVER129 read_bytes="+String(data: try JSONSerialization.data(withJSONObject: observations.last!,
+                        options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!)
+                    h128Require(siblings == 0, "handover129_chunk_does_not_reread_any_sibling_original")
+                    h128Require(selectedBytes == item.bytes, "handover129_each_chunk_still_reads_full_selected_file")
+                }
+            }
+            h128Require(observations.count == 7, "handover129_raw_png_and_tiny_metadata_use_fresh_store_on_every_chunk")
+            #else
+            h128Require(false, "handover129_scope_requires_explicit_read_probe_executable")
+            #endif
+        } else {
+            s129CorrectChunk(try s129Read(target, identity: identity, offset: 0), item: target,
+                identity: identity, offset: 0, original: targetBytes)
+            h128Require(try s128Witness(s128Root) == witness && h128Originals(s128Root) == original,
+                "handover129_mutation_fixture_first_reads_exact_original_without_writes")
+            let retained = s128Root.appendingPathComponent("retained-original")
+            if s128Case == "read129_changed" {
+                let handle = try FileHandle(forWritingTo: targetURL)
+                try handle.seek(toOffset: UInt64(targetBytes.count-1))
+                try handle.write(contentsOf: Data([targetBytes.last! ^ 1])); try handle.synchronize(); try handle.close()
+            } else if s128Case == "read129_mode" {
+                h128Require(chmod(targetURL.path, 0o400) == 0, "handover129_mode_change_applied")
+            } else if s128Case == "read129_ctime" {
+                let handle = try FileHandle(forWritingTo: targetURL)
+                try handle.write(contentsOf: Data([targetBytes[0]])); try handle.synchronize(); try handle.close()
+                h128Require(try Data(contentsOf: targetURL) == targetBytes, "handover129_ctime_change_preserves_full_bytes")
+                h128Require(try s128Witness(s128Root) != witness, "handover129_same_inode_same_size_ctime_actually_changed")
+            } else if ["read129_replace", "read129_symlink", "read129_hardlink"].contains(s128Case) {
+                try FileManager.default.moveItem(at: targetURL, to: retained)
+                if s128Case == "read129_replace" { try s128Write(targetURL, data: targetBytes) }
+                else if s128Case == "read129_symlink" {
+                    try FileManager.default.createSymbolicLink(at: targetURL, withDestinationURL: retained)
+                } else { try FileManager.default.linkItem(at: retained, to: targetURL) }
+            } else if ["read129_directory", "read129_directory_symlink"].contains(s128Case) {
+                let directory = targetURL.deletingLastPathComponent()
+                try FileManager.default.moveItem(at: directory, to: retained)
+                if s128Case == "read129_directory" { try FileManager.default.copyItem(at: retained, to: directory) }
+                else { try FileManager.default.createSymbolicLink(at: directory, withDestinationURL: retained) }
+            } else { h128Require(false, "handover129_known_read_mutation_case") }
+            let changedWitness = try s128Witness(s128Root), changedOriginals = try h128Originals(s128Root)
+            s128Throws({ _ = try s129Read(target, identity: identity, offset: 65536) },
+                "handover129_changed_target_or_source_is_rejected_"+s128Case)
+            h128Require(try s128Witness(s128Root) == changedWitness && h128Originals(s128Root) == changedOriginals,
+                "handover129_rejected_read_does_not_modify_or_retire_any_original")
+            h128Require(try s128Current()["state"] as? String == "ready",
+                "handover129_read_rejection_does_not_grant_custody_or_retirement")
+        }
     } else if s128Case == "expired" || s128Case == "expired_cleanup" {
         s128Clock = 1_000_000_000
         NG2CycleSpoolTestHooks.handoverClock = { s128Clock! }

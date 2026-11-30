@@ -25,7 +25,33 @@ CASES = ('expired_process_A', 'expired_process_B', 'full_pair', 'production_pair
          'unsafe_hardlink', 'unsafe_entry', 'invalid_read', 'one_active',
          'expired_cleanup',
          'progress_resume', 'historical_owner', 'unreadable_token', 'unselected_A', 'unselected_B', 'unsealed_A', 'unsealed_B',
-         'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C')
+         'resolver_A', 'resolver_B', 'grave_A', 'grave_B', 'grave_C',
+         'read129_changed', 'read129_mode', 'read129_ctime', 'read129_replace', 'read129_symlink',
+         'read129_hardlink', 'read129_directory', 'read129_directory_symlink')
+READ_PROBE_CASE = 'read129_scope'
+READ_PROBE_BASELINE_SHA256 = '9be3a1c2182253257a89c2d2db31d072d7e9269e08eae4bb31a7e91c856ca159'
+READ_PROBE_FAILURE = 'FAIL handover129_chunk_does_not_reread_any_sibling_original'
+READ_PROBE_POSITIVE = 'EVIDENCE HANDOVER129 positive_correct_chunk_and_all_originals_unchanged'
+READ_BYTES_ORIGINAL = b'''    private static func readBytes(_ descriptor: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int {
+        #if canImport(Darwin)
+        return Darwin.read(descriptor, buffer, count)
+        #else
+        return Glibc.read(descriptor, buffer, count)
+        #endif
+    }
+'''
+READ_BYTES_OBSERVED = b'''    private static func readBytes(_ descriptor: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int {
+        #if canImport(Darwin)
+        let amount = Darwin.read(descriptor, buffer, count)
+        #else
+        let amount = Glibc.read(descriptor, buffer, count)
+        #endif
+        #if NG2_HANDOVER129_READ_PROBE
+        if amount > 0 { Handover129ReadProbe.observe(descriptor, amount) }
+        #endif
+        return amount
+    }
+'''
 FAULTS = tuple('handover_'+name for name in (
     'after_intent_sync', 'after_tombstones_sync', 'after_authorization_sync',
     'after_cycles_rename', 'after_recovery_rename', 'before_unlink', 'after_unlink',
@@ -315,6 +341,94 @@ def production_proof(catalog, host, proof_path, *, verify=False):
     print('PASS TEST128 production host parser/ZIP/CRC/SHA/mode/fsync -> exact native proof')
 
 
+def read_probe_adapter(original):
+    """Observe actual read(2) returns; never replace file bytes or an outcome.
+
+    This copy is compiled only for the extra HOST probe. The existing native
+    Green cases still compile the exact installed, uninstrumented production
+    Spool, and production source is not edited by this adapter.
+    """
+    if (original.count(READ_BYTES_ORIGINAL) != 1 or READ_BYTES_OBSERVED in original
+            or b'Handover129ReadProbe' in original or b'NG2_HANDOVER129_READ_PROBE' in original):
+        raise ValueError('TEST129 exact source-only read observer boundary differs')
+    observed = original.replace(READ_BYTES_ORIGINAL, READ_BYTES_OBSERVED)
+    if observed.replace(READ_BYTES_OBSERVED, READ_BYTES_ORIGINAL) != original:
+        raise ValueError('TEST129 read observer changed more than the single syscall wrapper')
+    return observed
+
+
+def run_read_probe(compiler, spool, executed_main, output, *, expect_red=False):
+    original = spool.read_bytes()
+    source_sha = hashlib.sha256(original).hexdigest()
+    if expect_red and source_sha != READ_PROBE_BASELINE_SHA256:
+        raise ValueError('TEST129 semantic Red requires exact shipped build3009 production Spool')
+    observed = read_probe_adapter(original)
+    with tempfile.TemporaryDirectory(prefix='handover129-read-probe-') as temporary:
+        stage = Path(temporary).resolve()
+        observed_path, main = stage/'NG2CycleSpool.read-probe.swift', stage/'main.swift'
+        observed_path.write_bytes(observed); main.write_bytes(executed_main)
+        executable = stage/'fixture'
+        command = [compiler, '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-D', 'NG2_HANDOVER129_READ_PROBE',
+                   str(observed_path), str(main), '-o', str(executable)]
+        result = subprocess.run(command, text=True, capture_output=True, timeout=300)
+        (output/'handover129-read-probe-compile.txt').write_text(result.stdout+result.stderr)
+        if result.returncode:
+            raise SystemExit('Compile failure is not TEST129 semantic Red or Green:\n'+result.stdout+result.stderr)
+        retained = output/'read-probe-inputs'
+        retained.mkdir(mode=0o700)
+        actual_inputs = {str(observed_path): 'NG2CycleSpool.read-probe.swift', str(main): 'main.swift',
+                         str(executable): 'fixture.host'}
+        retained_sources = ((spool, 'NG2CycleSpool.production.swift'),
+            (observed_path, 'NG2CycleSpool.read-probe.swift'), (main, 'main.swift'), (executable, 'fixture.host'),
+            (HERE/'ngg2_handover128_fixture_helpers.swift', 'helpers.swift'),
+            (HERE/'ngg2_handover128_spool_tests.swift', 'fixture.swift'),
+            (Path(__file__).resolve(), 'checker.py'))
+        for source, name in retained_sources:
+            shutil.copy2(source, retained/name)
+        manifest = dict(schema='test129-read-probe-inputs-v1', actual_command=command,
+            actual_path_to_retained_name=actual_inputs,
+            files={name: dict(bytes=(retained/name).stat().st_size, sha256=sha(retained/name))
+                   for _, name in retained_sources})
+        atomic(retained/'manifest.json', canonical(manifest))
+        root = stage/'originals'
+        argv = [str(executable), READ_PROBE_CASE, str(root), sys.executable, str(Path(__file__).resolve())]
+        result = subprocess.run(argv, text=True, capture_output=True, timeout=900)
+        (output/'handover129-read-probe.txt').write_text(result.stdout+result.stderr)
+        lines = result.stdout.splitlines()
+        failures = [line for line in lines if line.startswith('FAIL ')]
+        positives = lines.count(READ_PROBE_POSITIVE)
+        observations = [json.loads(line.split('=', 1)[1]) for line in lines
+                        if line.startswith('EVIDENCE HANDOVER129 read_bytes=')]
+        if expect_red:
+            qualified = (result.returncode == 1 and failures == [READ_PROBE_FAILURE] and positives == 1
+                and len(observations) == 1 and observations[0]['all_sibling_bytes'] > 0
+                and observations[0]['selected_bytes'] >= observations[0]['expected_full_file_bytes'])
+        else:
+            qualified = (result.returncode == 0 and not failures and positives == 7 and len(observations) == 7
+                and lines[-1:] == ['PASS TEST128 Spool '+READ_PROBE_CASE]
+                and all(row['all_sibling_bytes'] == 0 and row['selected_bytes'] == row['expected_full_file_bytes']
+                        for row in observations))
+        receipt = dict(schema='test129-actual-read-probe-v1', case=READ_PROBE_CASE, expected_red=expect_red,
+            qualified=qualified, returncode=result.returncode, failures=failures,
+            positives_before_performance_assertion=positives, observations=observations,
+            original_production_sha256=source_sha, observed_source_sha256=hashlib.sha256(observed).hexdigest(),
+            exact_single_read_wrapper_adapter=True, adapter_original_sha256=hashlib.sha256(READ_BYTES_ORIGINAL).hexdigest(),
+            adapter_observed_sha256=hashlib.sha256(READ_BYTES_OBSERVED).hexdigest(),
+            compiler=subprocess.check_output([compiler, '--version'], text=True).strip(), compile_command=command,
+            compiled_source_sha256={str(observed_path): sha(observed_path), str(main): sha(main)},
+            retained_input_manifest='read-probe-inputs/manifest.json',
+            retained_input_manifest_sha256=sha(retained/'manifest.json'),
+            helper_sha256=sha(HERE/'ngg2_handover128_fixture_helpers.swift'),
+            fixture_sha256=sha(HERE/'ngg2_handover128_spool_tests.swift'), checker_sha256=sha(Path(__file__).resolve()),
+            production_source_unchanged=spool.read_bytes() == original, syscall_bytes_replaced=False,
+            timing_threshold_used=False, phone_tested=False)
+        (output/'handover129-read-probe-evidence.json').write_text(json.dumps(receipt, indent=2)+'\n')
+        print(result.stdout, end='')
+        if not qualified:
+            raise SystemExit('Wrong TEST129 native read-volume outcome:\n'+result.stdout+result.stderr)
+        return receipt
+
+
 def main():
     if len(sys.argv) == 5 and sys.argv[1] in ('--make-production-proof', '--verify-production-proof'):
         production_proof(*(Path(value) for value in sys.argv[2:]), verify=sys.argv[1] == '--verify-production-proof')
@@ -326,6 +440,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--expect-latency-red', action='store_true')
     args = parser.parse_args()
     compiler = shutil.which('swiftc')
     if compiler is None:
@@ -336,6 +451,10 @@ def main():
     helper = HERE/'ngg2_handover128_fixture_helpers.swift'
     fixture = HERE/'ngg2_handover128_spool_tests.swift'
     output = args.output.resolve(); output.mkdir(parents=True, exist_ok=True)
+    if args.expect_latency_red:
+        run_read_probe(compiler, spool, helper.read_bytes()+b'\n'+fixture.read_bytes(), output, expect_red=True)
+        print('PASS TEST129 qualified shipped-source sibling-read assertion Red')
+        return
     rows = {}
     with tempfile.TemporaryDirectory(prefix='handover128-spool-') as temporary:
         stage = Path(temporary).resolve()
@@ -431,7 +550,8 @@ def main():
             root = stage/fault
             execute('durability_A', root, fault)
             execute('durability_B', root, fault)
-    receipt = dict(schema='test128-spool-handover-v1', cases=rows,
+    latency_probe = run_read_probe(compiler, spool, executed_main, output)
+    receipt = dict(schema='test128-spool-handover-v1', cases=rows, latency_probe=latency_probe,
         compiler=subprocess.check_output([compiler, '--version'], text=True).strip(), compile_command=command,
         compiled_source_sha256=compiled_source_sha256, executed_main_sha256=executed_main_sha256,
         source_sha256=sha(spool), helper_sha256=sha(helper), fixture_sha256=sha(fixture),
