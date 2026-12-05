@@ -35,3 +35,13 @@ metadata Red原artifact15386035279（1138996B、SHA `8df75b837077a336b25fb16fbb8
 CODE `28d75fe` / CI `46433301130/#4` はcompile成功、新Spoolのpublished_keep/full_namespace/unknown_preservedが成功。次のcampaign fixtureはparentを先にpublishedへ移してからchildを作り、既存のsealed predecessor必須guardが正しく拒否した。fixtureのparent公開をchild作成後へ移し、製品/guard/assertは変更しない。metadata Redの選択caseと共有helperは不変。Red全fixtureは元Git/原compiled bytesへ、Green全fixtureは新CODEへそれぞれ照合し、両者は未使用s131Campaign関数以外の全bytes一致を要求する。
 
 検証工程は、37sourceの適用・照合・保存が成功した後の直接関連4群を独立実行へ変更した。個別fixture失敗でも残りのRuntime/旧storageの結果を得るが、IPA作成は全成功が前提。キャンセル時は実行しない。selector内の期待を追加してRed→5 Greenを確認。試験を削除・skipして成功に変える変更はしていない。
+
+## 2026-12-05 再開: Runtime保存検査のパス表記
+
+CODE `c60f36a` / CI `46434100089/#5` はhost11/実Py3.9の44、新Spool37、旧Spool73/Runtime17が成功。新Runtime coreとgate最初のcaseだけが保持後のpath prefix検査に失敗し、IPA未作成。続く9 gateは未実行として扱う。
+
+製品不変の診断branch `cd4f5c0` / CI `47486353106` で、before16→after8・old不存在/keep存在・全remaining SHA一致・changed_keys空を確認。相対名の先頭だけがUUID末尾7文字になり、macOSの`/var`/`/private/var`差を単純dropしていたと確定。原artifact15918392355（402516B/SHA `20606d75297cc2a7a17d73eddd15b08360222237012c595b04e347928f3d8e66`）を全bytes/CRC照合した。TMPDIRだけの試行 `0fcb626` / CI `47486554671` はFoundationの保存先を変えず、未改善として保存する。
+
+共有helperの末尾` t131Originals`だけをPOSIX realpathによる同一表記と明示領域内検査へ変更。既存lstat/SHA/read/assertは保持し、新helper先頭4126bytes、core fixture/checker/製品は不変。SHA `49fff714b1b09a5f1db7d72f6dc4e8f5afab461e9071155ea22ea8a3742a7c02`。元のdefault一時領域・同case・同assertの診断 `969632b` / CI `47487043171` でPASSと全8SHA一致/prefix正常を確認。artifact15917804953（405176B/SHA `8231edfc5fd59c4f0dafa0cde2e3478e7ffa8e1afb77f417b9db3c2ac91c42f0`）。正式138件/IPAは次工程。
+
+独立delivery差分レビューは、元Redの全helper/mainを元Gitへ、新Green全helper/mainを新CODEへ結び、c479→49fffの厳密な末尾関数literal置換と先頭完全一致だけを許すことを確認した。両Redの意味assertや他source照合を弱めていない。元readerは別保存し、CODE/CI差替え前のartifact gateは未実行。
