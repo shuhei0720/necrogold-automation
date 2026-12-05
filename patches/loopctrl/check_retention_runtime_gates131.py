@@ -14,8 +14,7 @@ HERE = Path(__file__).resolve().parent
 BASELINE = {'NG2Runtime.swift': '123b005955af9fb9b0b0707fed186e551c6c96337411ab1dfc4c95f4c3940b07',
     'NG2CycleSpool.swift': '1766551391936c304be87ff2d1780e5770c81d5252bf6050ee3d1587e60e50e4',
     'NG2CycleExport.swift': 'd9316101dd16e912bc74cef417aea02207423de5073a426a1b8377f33b671ba6'}
-CASES = ('stream_busy', 'legacy_return', 'reader_return', 'exclusive_return', 'capture_return', 'exporter_return',
-    'current_published', 'current_unpublished', 'multi_publication', 'resolver_close')
+CASES = ('stream_busy',)
 
 
 def sha(path):

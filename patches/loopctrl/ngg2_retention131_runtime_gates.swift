@@ -280,6 +280,19 @@ if r131Case == "stream_busy" {
     t131Check(try t131Originals(root116) == r131Before, "unknown_resolver_keeps_every_original")
 } else { t131Check(false, "unknown_gate_case") }
 let g131After = try t131Originals(root116)
+let g131Diagnostic: [String: Any] = [
+    "root": root116.path, "canonical_root": root116.resolvingSymlinksInPath().path,
+    "old_exists": FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Cycles/" + r131Old.id).path),
+    "keep_exists": FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Cycles/" + r131Keep.id).path),
+    "before_count": r131Before.count, "after_count": g131After.count,
+    "after_nonempty": !g131After.isEmpty,
+    "remaining_hashes_equal": g131After.allSatisfy { r131Before[$0.key] == $0.value },
+    "all_remaining_have_keep_prefix": g131After.keys.allSatisfy { $0.hasPrefix("NGG2Cycles/" + r131Keep.id + "/") },
+    "before_keys": r131Before.keys.sorted().prefix(64).map { $0 },
+    "after_keys": g131After.keys.sorted().prefix(64).map { $0 },
+    "changed_keys": g131After.keys.filter { r131Before[$0] != g131After[$0] }.sorted().prefix(64).map { $0 }
+]
+print("DIAG RETENTION131 keep " + String(data: try t131Canonical(g131Diagnostic), encoding: .utf8)!)
 if g131RetiresOld {
     t131Check(!g131After.isEmpty && g131After.filter { $0.key.hasPrefix("NGG2Cycles/" + r131Keep.id + "/") }.allSatisfy { r131Before[$0.key] == $0.value }
         && g131After.keys.allSatisfy { $0.hasPrefix("NGG2Cycles/" + r131Keep.id + "/") },

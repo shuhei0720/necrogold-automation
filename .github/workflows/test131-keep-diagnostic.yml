@@ -1,0 +1,57 @@
+name: TEST131 kept-original path diagnostic
+
+on:
+  push:
+    branches: [work/test131-keep-diagnostic]
+    paths:
+      - '.github/workflows/test131-keep-diagnostic.yml'
+      - 'patches/loopctrl/check_retention_runtime_gates131.py'
+      - 'patches/loopctrl/ngg2_retention131_runtime_gates.swift'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test131-keep-diagnostic:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c60f36ac36bec9a519daf303b2bd1e2a8b717de0
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Apply immutable CI5 native baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/test131-keep-diagnostic"
+          python3 baseline/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/test131-keep-diagnostic/g1-applied.txt"
+          python3 baseline/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/test131-keep-diagnostic/g2-applied.txt"
+          test "$(git -C baseline rev-parse HEAD)" = c60f36ac36bec9a519daf303b2bd1e2a8b717de0
+      - name: Run one real Runtime case and preserve the original failure with diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_runtime_gates131.py upstream "$RUNNER_TEMP/test131-keep-diagnostic" 2>&1 | tee "$RUNNER_TEMP/test131-keep-diagnostic/command.txt"
+      - name: Preserve real compiler inputs and bounded path diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test131-keep-diagnostic
+          path: ${{ runner.temp }}/test131-keep-diagnostic/
+          if-no-files-found: error
+          retention-days: 30
