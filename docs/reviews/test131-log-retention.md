@@ -51,3 +51,5 @@ CODE `c60f36a` / CI `46434100089/#5` はhost11/実Py3.9の44、新Spool37、旧S
 CODE `8984d78` / CI `47487497248/#6` はhost11/実Py3.9の44、新Spool37＋Runtime1/10＋旧73/17＝138とIPA build5006が成功。cold起動P1が残るため、この版は公開しない。後続のclient差分は厳密なprepare falseのみの追加許可、真正認証済み-32094の待機、ready待ちと保守で300秒を共有する変更に限定した。cleanup再送・通知許可要求・native変更はない。
 
 startup新反例を含む36methodは旧製品でfailures24/errors0の意味Red→修正後host/実CPython3.9で36 Green。旧44＋追加8＝52の関連一式も実3.9で成功し、追加のsleep非負clampは関連3件で確認した。旧method/assert削除0。独立差分・selectorレビューの残P0/P1なし。client SHA `08e793939a8566af5b02f049456dde92c8e4694e76c950d476ddd14462d22e9d`、tests SHA `188cc65ed2d10e2227aee5096434119360c151409938c2f5954dbc93fbdf99ab`、閉selector52/SOURCE65は保持。最終CODEの正式CI/全artifact照合/実機は後続へ分ける。
+
+CODE `8de233f` / CI #7は実Py3.9のstartup fixtureで停止。手動作成した2個所のbase directoryが既定umaskに依存し、runnerの022では0755となって製品の0700必須guardに拒否された。umask022・実Py3.9で36methodのfailures4/errors1を再現し、fixtureのmkdirへmode0700を明示した。製品・private guard・既存assert・selectorは不変で、この失敗を製品の意味Redに数えない。修正後は同umask022の実Py3.9で関連52件が全成功、独立差分レビューP0/P1なし。新tests SHA `bb3146d4a51ac24867463e52217057736ff735fd8c67d09bd9bdc51c5f3c0516`、client SHAは上記から不変。正式CI再実行と実機受入は後続で確認する。

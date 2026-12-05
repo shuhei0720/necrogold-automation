@@ -233,7 +233,7 @@ class RetentionProtocol131Tests(unittest.TestCase):
                 self.assertTrue(all(p['request_authorization'] is False for p in server.prepare_calls))
 
     def test_scan_wait_preserves_unknown_journal_then_queries_same_operation(self):
-        helper = subject(); base = self.root/'storage-retention'; base.mkdir()
+        helper = subject(); base = self.root/'storage-retention'; base.mkdir(mode=0o700)
         helper._save(base/'active-operation.json', OPERATION, RUN, 'unknown')
         before = (base/'active-operation.json').read_bytes()
         def prepare(params):
@@ -250,7 +250,7 @@ class RetentionProtocol131Tests(unittest.TestCase):
         for outcome in ('retention_cancelled', 'retention_deadline'):
             for legacy_pending in (False, True):
                 with self.subTest(outcome=outcome, legacy_pending=legacy_pending):
-                    base = self.root/('wait-'+outcome+str(legacy_pending)); base.mkdir()
+                    base = self.root/('wait-'+outcome+str(legacy_pending)); base.mkdir(mode=0o700)
                     helper._save(base/'active-operation.json', OPERATION, RUN, 'unknown')
                     paths = [base/'active-operation.json']; options = {}; stopped = [False]
                     if legacy_pending:
