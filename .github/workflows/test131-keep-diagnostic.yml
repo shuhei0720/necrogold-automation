@@ -44,6 +44,8 @@ jobs:
           test "$(git -C baseline rev-parse HEAD)" = c60f36ac36bec9a519daf303b2bd1e2a8b717de0
       - name: Run one real Runtime case and preserve the original failure with diagnostics
         shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_retention_runtime_gates131.py upstream "$RUNNER_TEMP/test131-keep-diagnostic" 2>&1 | tee "$RUNNER_TEMP/test131-keep-diagnostic/command.txt"
