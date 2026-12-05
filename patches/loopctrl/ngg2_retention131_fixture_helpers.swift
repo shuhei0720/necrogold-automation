@@ -61,6 +61,17 @@ func t131Create(_ root: URL, id: String, published: Bool = true, diagnostic: Boo
     return RetentionFixture131(id: id, exportID: t131ID(8000), manifestSHA: String(repeating: "b", count: 64), archiveSHA: String(repeating: "a", count: 64))
 }
 func t131Originals(_ root: URL) throws -> [String: String] {
+    // Foundation may expose /var and /private/var for the same fixture root.
+    // Use the same POSIX representation for both sides of the containment test.
+    func physicalPath(_ url: URL) throws -> String {
+        guard let pointer = realpath(url.path, nil) else {
+            throw NSError(domain: "retention131-original-realpath", code: Int(errno), userInfo: nil)
+        }
+        defer { free(pointer) }
+        return String(cString: pointer)
+    }
+    let physicalRoot = try physicalPath(root)
+    let rootPrefix = physicalRoot.hasSuffix("/") ? physicalRoot : physicalRoot + "/"
     var result: [String: String] = [:]
     for kind in ["NGG2Cycles", "NGG2RecoveryExports"] {
         let directory = root.appendingPathComponent(kind)
@@ -69,7 +80,9 @@ func t131Originals(_ root: URL) throws -> [String: String] {
             var attributes = stat()
             t131Check(lstat(path.path, &attributes) == 0, "original_stat")
             if attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) {
-                result[String(path.path.dropFirst(root.path.count + 1))] = t131SHA(try Data(contentsOf: path))
+                let physicalFile = try physicalPath(path)
+                t131Check(physicalFile.hasPrefix(rootPrefix), "original_physical_containment")
+                result[String(physicalFile.dropFirst(rootPrefix.count))] = t131SHA(try Data(contentsOf: path))
             }
         }
     }
