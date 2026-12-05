@@ -12,22 +12,30 @@ import sys
 HERE = Path(__file__).resolve().parent
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
-EXPECTED_SELECTED_METHOD_COUNT = 44
+EXPECTED_SELECTED_METHOD_COUNT = 52
 CASES = (
     ('tests.test_log_retention131', 'RetentionTransport131Tests', frozenset({
         'test_authenticated_retention_reply_preserves_mac_id_limits_and_single_request',
         'test_cleanup_accepts_only_the_new_storage_retention_request',
         'test_new_capability_is_required_by_actual_schema_gate_before_cleanup',
+        'test_readonly_prepare_accepts_false_only_and_preserves_two_second_rpc_limit',
         'test_storage_only_allowlist_refuses_game_path_ids_and_unknown_actions',
     }), True),
     ('tests.test_log_retention131', 'RetentionProtocol131Tests', frozenset({
         'test_changed_keep_waits_for_old_terminal_before_new_cleanup',
         'test_cleanup_once_then_status_poll_preserves_keep_and_durable_intent',
         'test_closed_payload_rejects_extra_keys_wrong_ids_types_and_count_overflow',
+        'test_cold_first_request_waits_for_scan_in_both_restart_flag_regimes',
+        'test_failed_or_malformed_prepare_never_sends_maintenance',
         'test_legacy_accepted_intent_uses_only_bounded_sameproof_status_before_cap131',
         'test_legacy_intent_resolves_even_when_new_capability_gate_then_rejects_old_ipa',
         'test_legacy_unaccepted_copy_is_not_resumed_and_no_existing_volume_is_changed',
         'test_legacy_unknown_failure_blocks_cap131_gate_and_new_cleanup',
+        'test_prepare_retries_only_authenticated_storage_busy',
+        'test_real_restart_requirement_is_preserved_after_scan_ready',
+        'test_scan_and_maintenance_share_one_deadline_including_legacy',
+        'test_scan_wait_cancel_and_deadline_preserve_current_and_legacy_journals',
+        'test_scan_wait_preserves_unknown_journal_then_queries_same_operation',
         'test_uncertain_cleanup_resumes_same_operation_without_resending',
         'test_unknown_unaccepted_operation_is_closed_before_fresh_operation',
         'test_unresolved_or_cancelled_operation_never_creates_another_cleanup',
@@ -200,7 +208,7 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     import PIL
     evidence = dict(schema='test131-python39-scope-v1',driver_commit=code,
-        scope='retention38 plus6 directly related entry/custody cases; normal TEST126 source unchanged',
+        scope='retention46 plus6 directly related entry/custody cases; normal TEST126 source unchanged',
         python_version=list(sys.version_info[:3]),interpreter=platform.python_implementation(),interpreter_version=sys.version,
         interpreter_executable_sha256=hashlib.sha256(Path(sys.executable).resolve().read_bytes()).hexdigest(),
         pillow_version=PIL.__version__,source_sha256=before,

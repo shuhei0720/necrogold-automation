@@ -44,6 +44,10 @@ class RetentionClient(cycle.CycleClient):
         code = 'method_not_allowed'
         require(method == self.protocol_spec.query and type(params) is dict
             and cycle.identifier(params.get('run_id')), code)
+        if params.get('mode') == 'prepare':
+            require(set(params) == {'run_id', 'mode', 'request_authorization'}
+                and params['request_authorization'] is False, code)
+            return
         if params.get('mode') == MODE:
             require(set(params) == {'run_id', 'mode', 'action', 'keep_run_id'}
                 and params['action'] in ('cleanup', 'status', 'resolve') and _keep(params['keep_run_id']), code)
@@ -128,7 +132,34 @@ def _load(path):
     return value
 
 
-def resolve_legacy(client, base, *, cancelled, clock, sleep, notice):
+def _wait_scan(client, *, cancelled, clock, sleep, notice, deadline):
+    """Wait for startup metadata recovery without requesting permission or input."""
+    request_id = uuid.uuid4().hex
+    announced = False
+    while True:
+        _check(cancelled, clock, deadline)
+        try:
+            value = cycle._call(client, cycle.IRREGULAR_PROTOCOL.query,
+                dict(run_id=request_id, mode='prepare', request_authorization=False))
+        except cycle.RemoteRpcError as error:
+            # Only the authenticated storage-not-ready response can wait.
+            # No maintenance intent has been sent or replayed here.
+            if error.rpc_code != -32094 or error.error_shape_valid is not True:
+                raise
+        else:
+            _check(cancelled, clock, deadline)
+            current = cycle.prepare(value, request_id, protocol_spec=cycle.IRREGULAR_PROTOCOL)
+            require(current['recovery_scan'] != 'failed', 'retention_recovery_scan_failed')
+            if current['recovery_scan'] == 'ready':
+                return
+        _check(cancelled, clock, deadline)
+        if not announced:
+            notice('保存記録の確認が完了するのを待っています。')
+            announced = True
+        sleep(max(0, min(.25, (deadline-clock())/1_000_000_000)))
+
+
+def resolve_legacy(client, base, *, cancelled, clock, sleep, notice, deadline):
     """Resolve an already-sent128 intent without opening any custody volume."""
     base = Path(base)
     selector = base/'active-operation.json'
@@ -144,14 +175,16 @@ def resolve_legacy(client, base, *, cancelled, clock, sleep, notice):
     journal = legacy._load_journal(directory, operation)
     if not journal['retire_intent'] or journal['phase'] in ('completed', 'closed'):
         return None
+    _check(cancelled, clock, deadline)
     client.check_legacy_schema()
+    _wait_scan(client, cancelled=cancelled, clock=clock, sleep=sleep, notice=notice, deadline=deadline)
     notice('前の整理要求の結果だけを確認しています。追加コピーは行いません。')
     proof = journal['proof']
-    deadline = clock()+300_000_000_000
     while True:
         _check(cancelled, clock, deadline)
         current = legacy.read_status(cycle._call(client, cycle.IRREGULAR_PROTOCOL.query,
             dict(run_id=operation, mode=legacy.MODE, action='status', proof=proof)), operation)
+        _check(cancelled, clock, deadline)
         require(all(current[key] == proof[key] for key in
             ('inventory_sha256', 'source_count', 'file_count', 'byte_count')), 'handover_receipt_changed')
         if current['restart_required']:
@@ -168,9 +201,9 @@ def resolve_legacy(client, base, *, cancelled, clock, sleep, notice):
         sleep(.25)
 
 
-def _settle(client, path, journal, value, *, cancelled, clock, sleep, notice):
+def _settle(client, path, journal, value, *, cancelled, clock, sleep, notice, deadline):
     operation = journal['operation_id']; keep = journal['keep_run_id']
-    deadline = clock()+300_000_000_000; resolved = False
+    resolved = False
     while True:
         _check(cancelled, clock, deadline)
         current = read_status(value, operation, keep)
@@ -197,11 +230,16 @@ def run(client, base, *, keep_run_id=None, legacy_base=None, cancelled=lambda: F
     require(_keep(keep_run_id), 'retention_keep_invalid')
     base = legacy.ensure_directory(base)
     with nullcontext() if _lease_held else cycle.device_lock():
+        deadline = clock()+300_000_000_000
+        _check(cancelled, clock, deadline)
         if legacy_base is not None:
-            old = resolve_legacy(client, legacy_base, cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
+            old = resolve_legacy(client, legacy_base, cancelled=cancelled, clock=clock, sleep=sleep,
+                notice=notice, deadline=deadline)
             if old is not None:
                 return old
+        _check(cancelled, clock, deadline)
         client.check_schema()
+        _wait_scan(client, cancelled=cancelled, clock=clock, sleep=sleep, notice=notice, deadline=deadline)
         path = base/'active-operation.json'
         journal = _load(path) if path.exists() or path.is_symlink() else None
         if journal is not None and journal['phase'] == 'unknown':
@@ -209,13 +247,12 @@ def run(client, base, *, keep_run_id=None, legacy_base=None, cancelled=lambda: F
             # when the invoking command now asks for another retention set.
             value = _request(client, journal['operation_id'], journal['keep_run_id'], 'status')
             current = _settle(client, path, journal, value,
-                cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
+                cancelled=cancelled, clock=clock, sleep=sleep, notice=notice, deadline=deadline)
             if current['restart_required'] or (current['state'] == 'completed'
                     and current['keep_run_id'] == keep_run_id):
                 return current
             # Only a durable terminal result releases the previous operation.
             require(current['state'] in ('completed', 'closed'), 'retention_unconfirmed')
-        deadline = clock()+300_000_000_000
         _check(cancelled, clock, deadline)
         operation = uuid.uuid4().hex
         _save(path, operation, keep_run_id, 'unknown')
@@ -223,7 +260,7 @@ def run(client, base, *, keep_run_id=None, legacy_base=None, cancelled=lambda: F
         _check(cancelled, clock, deadline)
         value = _request(client, operation, keep_run_id, 'cleanup')
         return _settle(client, path, journal, value,
-            cancelled=cancelled, clock=clock, sleep=sleep, notice=notice)
+            cancelled=cancelled, clock=clock, sleep=sleep, notice=notice, deadline=deadline)
 
 
 def _continuous_ledger(base):

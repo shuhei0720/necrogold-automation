@@ -33,6 +33,30 @@ def subject():
 
 
 class RetentionTransport131Tests(unittest.TestCase):
+    def test_readonly_prepare_accepts_false_only_and_preserves_two_second_rpc_limit(self):
+        helper = subject(); validator = object.__new__(helper.RetentionClient)
+        params = dict(run_id=OPERATION, mode='prepare', request_authorization=False)
+        try:
+            accepted = validator._validate(cycle.IRREGULAR_PROTOCOL.query, params)
+        except ProbeError as error:
+            self.fail('Read-only scan preparation must be accepted: '+error.code)
+        self.assertIsNone(accepted)
+        for change in ({'request_authorization': True}, {'request_authorization': 0},
+                {'keep_run_id': None}, {'action': 'cleanup'}, {'mode': 'status'}):
+            with self.subTest(change=change), self.assertRaisesRegex(ProbeError, 'method_not_allowed'):
+                validator._validate(cycle.IRREGULAR_PROTOCOL.query, dict(params, **change))
+        calls = []
+        def transport(body, seconds):
+            _nonce, request = decode_request(body); calls.append((request, seconds))
+            return seal(body, dict(result=prepared(OPERATION)))
+        with OwnedRpcTimer() as timer:
+            client = helper.RetentionClient(transport, KEY, TOK, timeout=8,
+                crypto=Crypto(native=False), deadline_owner=timer)
+            value = cycle._call(client, cycle.IRREGULAR_PROTOCOL.query, params)
+            self.assertEqual('ready', cycle.prepare(value, OPERATION,
+                protocol_spec=cycle.IRREGULAR_PROTOCOL)['recovery_scan'])
+        self.assertEqual([(params, 2)], [(request['params'], seconds) for request, seconds in calls])
+
     def test_cleanup_accepts_only_the_new_storage_retention_request(self):
         helper = subject()
         client_type = helper.RetentionClient if helper else cycle.IrregularCycleClient
@@ -116,6 +140,14 @@ def envelope(payload, mode='storage_retention'):
         profile=cycle.IRREGULAR_PROTOCOL.profile, mode=mode, payload=payload)
 
 
+def prepared(operation, scan='ready', **changes):
+    payload = dict(ready=False, notification_authorization='denied', recovery_scan=scan,
+        unpublished_run_ids=[RUN], reason='unpublished_cycle' if scan == 'ready' else 'recovery_scan_'+scan)
+    payload.update(changes)
+    return dict(schema=cycle.IRREGULAR_PROTOCOL.schema, run_id=operation,
+        profile=cycle.IRREGULAR_PROTOCOL.profile, mode='prepare', payload=payload)
+
+
 class Clock:
     def __init__(self):
         self.ns = 1
@@ -128,20 +160,30 @@ class Clock:
 
 
 class Server:
-    def __init__(self, responder=None):
+    def __init__(self, responder=None, prepare_responder=None):
         self.calls = []; self.events = []; self.responder = responder
+        self.prepare_calls = []; self.trace = []; self.prepare_responder = prepare_responder
 
     def check_schema(self):
         self.events.append('cap131')
+        self.trace.append('cap131')
 
     def check_legacy_schema(self):
         self.events.append('cap128')
+        self.trace.append('cap128')
 
     def call(self, method, params):
-        self.events.append(params['mode']+':'+params['action'])
-        self.calls.append(copy.deepcopy(params))
         validator = object.__new__(subject().RetentionClient)
         validator._validate(method, params)
+        if params['mode'] == 'prepare':
+            self.prepare_calls.append(copy.deepcopy(params)); self.trace.append('prepare')
+            result = self.prepare_responder(params) if self.prepare_responder is not None else None
+            if isinstance(result, Exception):
+                raise result
+            return prepared(params['run_id']) if result is None else result
+        self.events.append(params['mode']+':'+params['action'])
+        self.trace.append(params['mode']+':'+params['action'])
+        self.calls.append(copy.deepcopy(params))
         if self.responder is not None:
             result = self.responder(params)
             if isinstance(result, Exception):
@@ -162,6 +204,140 @@ class RetentionProtocol131Tests(unittest.TestCase):
     def run_retention(self, server, **options):
         return subject().run(server, self.root/'storage-retention', clock=self.clock,
             sleep=self.clock.sleep, **options)
+
+    def test_cold_first_request_waits_for_scan_in_both_restart_flag_regimes(self):
+        for initial_restart in (False, True):
+            with self.subTest(initial_restart=initial_restart):
+                waiting = [True]; notices = []
+                base = self.root/('cold-'+str(initial_restart))
+                def prepare(params):
+                    self.assertFalse((base/'active-operation.json').exists())
+                    if len(server.prepare_calls) < 3:
+                        return prepared(params['run_id'], 'pending')
+                    waiting[0] = False
+                    return prepared(params['run_id'])
+                def storage(params):
+                    if waiting[0]:
+                        return envelope(retention_status(params['run_id'], params['keep_run_id'],
+                            state='blocked', phase='scan', reason='busy', restart_required=initial_restart))
+                server = Server(storage, prepare)
+                try:
+                    result = subject().run(server, base, clock=self.clock, sleep=self.clock.sleep,
+                        notice=notices.append)
+                except ProbeError as error:
+                    self.fail('Cold first request must wait and complete: '+error.code)
+                self.assertEqual('completed', result['state'])
+                self.assertEqual(['cap131', 'prepare', 'prepare', 'prepare', 'storage_retention:cleanup'], server.trace)
+                self.assertEqual(['cleanup'], [p['action'] for p in server.calls])
+                self.assertEqual(['保存記録の確認が完了するのを待っています。'], notices)
+                self.assertTrue(all(p['request_authorization'] is False for p in server.prepare_calls))
+
+    def test_scan_wait_preserves_unknown_journal_then_queries_same_operation(self):
+        helper = subject(); base = self.root/'storage-retention'; base.mkdir()
+        helper._save(base/'active-operation.json', OPERATION, RUN, 'unknown')
+        before = (base/'active-operation.json').read_bytes()
+        def prepare(params):
+            self.assertEqual(before, (base/'active-operation.json').read_bytes())
+            return prepared(params['run_id'], 'pending' if len(server.prepare_calls) == 1 else 'ready')
+        server = Server(prepare_responder=prepare)
+        result = self.run_retention(server, keep_run_id=RUN)
+        self.assertEqual(OPERATION, result['operation_id'])
+        self.assertEqual(['cap131', 'prepare', 'prepare', 'storage_retention:status'], server.trace)
+        self.assertEqual([OPERATION], [p['run_id'] for p in server.calls])
+
+    def test_scan_wait_cancel_and_deadline_preserve_current_and_legacy_journals(self):
+        helper = subject()
+        for outcome in ('retention_cancelled', 'retention_deadline'):
+            for legacy_pending in (False, True):
+                with self.subTest(outcome=outcome, legacy_pending=legacy_pending):
+                    base = self.root/('wait-'+outcome+str(legacy_pending)); base.mkdir()
+                    helper._save(base/'active-operation.json', OPERATION, RUN, 'unknown')
+                    paths = [base/'active-operation.json']; options = {}; stopped = [False]
+                    if legacy_pending:
+                        legacy_base, directory, _proof = self.legacy_intent()
+                        paths.extend(p for p in directory.iterdir()); options['legacy_base'] = legacy_base
+                    before = {p: p.read_bytes() for p in paths}
+                    def prepare(params):
+                        self.assertEqual(before, {p: p.read_bytes() for p in paths})
+                        if outcome == 'retention_cancelled':
+                            stopped[0] = True
+                        else:
+                            self.clock.ns += 300_000_000_000
+                        return prepared(params['run_id'], 'pending')
+                    server = Server(lambda _p: self.fail('Maintenance sent before scan wait ended'), prepare)
+                    with self.assertRaisesRegex(ProbeError, outcome):
+                        helper.run(server, base, clock=self.clock, sleep=self.clock.sleep,
+                            cancelled=lambda: stopped[0], **options)
+                    self.assertEqual([], server.calls)
+                    self.assertEqual(before, {p: p.read_bytes() for p in paths})
+
+    def test_failed_or_malformed_prepare_never_sends_maintenance(self):
+        for change in ({'recovery_scan': 'failed'}, {'extra': 1}, {'ready': 1},
+                {'unpublished_run_ids': [RUN, RUN]}, {'recovery_scan': 'closed'}):
+            with self.subTest(change=change):
+                server = Server(prepare_responder=lambda p: prepared(p['run_id'], **change))
+                with self.assertRaises(ProbeError):
+                    self.run_retention(server)
+                self.assertEqual([], server.calls)
+                self.assertFalse((self.root/'storage-retention/active-operation.json').exists())
+        server = Server(prepare_responder=lambda _p: prepared(OPERATION))
+        with self.assertRaises(ProbeError):
+            self.run_retention(server)
+        self.assertEqual([], server.calls)
+
+    def test_prepare_retries_only_authenticated_storage_busy(self):
+        forged = ProbeError('rpc_error'); forged.rpc_code = -32094; forged.error_shape_valid = True
+        errors = [cycle.RemoteRpcError(-32094, 'unclassified', True),
+            cycle.RemoteRpcError(-32094, 'malformed_remote_error', False),
+            cycle.RemoteRpcError(-32004, 'unclassified', True), forged,
+            ProbeError('rpc_deadline'), ProbeError('response_mac_mismatch')]
+        for index, error in enumerate(errors):
+            with self.subTest(error=index):
+                server = Server(prepare_responder=lambda p: error if len(server.prepare_calls) == 1 else prepared(p['run_id']))
+                base = self.root/('error-'+str(index))
+                if index == 0:
+                    result = subject().run(server, base, clock=self.clock, sleep=self.clock.sleep)
+                    self.assertEqual('completed', result['state'])
+                    self.assertEqual(2, len(server.prepare_calls))
+                    self.assertEqual(['cleanup'], [p['action'] for p in server.calls])
+                else:
+                    with self.assertRaises(ProbeError) as caught:
+                        subject().run(server, base, clock=self.clock, sleep=self.clock.sleep)
+                    self.assertIs(error, caught.exception)
+                    self.assertEqual(1, len(server.prepare_calls)); self.assertEqual([], server.calls)
+
+    def test_scan_and_maintenance_share_one_deadline_including_legacy(self):
+        for legacy_pending in (False, True):
+            with self.subTest(legacy_pending=legacy_pending):
+                self.clock = Clock(); options = {}
+                if legacy_pending:
+                    legacy_base, directory, _proof = self.legacy_intent(); options['legacy_base'] = legacy_base
+                    before = (directory/'journal.json').read_bytes()
+                def prepare(params):
+                    return prepared(params['run_id'], 'pending' if len(server.prepare_calls) == 1 else 'ready')
+                def storage(params):
+                    if params['mode'] == 'storage_handover':
+                        from test_evidence_handover128 import status as old_status
+                        return envelope(old_status(state='queued', phase='verify'), 'storage_handover')
+                    return envelope(retention_status(params['run_id'], params['keep_run_id'], state='running', phase='scan'))
+                server = Server(storage, prepare)
+                def sleep(_seconds):
+                    self.clock.ns += 200_000_000_000
+                with self.assertRaisesRegex(ProbeError, 'retention_deadline'):
+                    subject().run(server, self.root/('shared-'+str(legacy_pending)), clock=self.clock,
+                        sleep=sleep, **options)
+                self.assertEqual(1, len(server.calls))
+                if legacy_pending:
+                    self.assertEqual(before, (directory/'journal.json').read_bytes())
+                    self.assertNotIn('cap131', server.trace)
+
+    def test_real_restart_requirement_is_preserved_after_scan_ready(self):
+        server = Server(lambda p: envelope(retention_status(p['run_id'], p['keep_run_id'],
+            state='blocked', phase='scan', reason='busy', restart_required=True)))
+        current = self.run_retention(server)
+        self.assertEqual(['cap131', 'prepare', 'storage_retention:cleanup'], server.trace)
+        self.assertTrue(current['restart_required'])
+        self.assertEqual(['cleanup'], [p['action'] for p in server.calls])
 
     def test_closed_payload_rejects_extra_keys_wrong_ids_types_and_count_overflow(self):
         helper = subject()
@@ -282,6 +458,8 @@ class RetentionProtocol131Tests(unittest.TestCase):
                 patch.object(legacy, '_resume_custody', side_effect=AssertionError('volume reopened')):
             self.run_retention(server, legacy_base=base)
         self.assertEqual(['cap128', 'storage_handover:status', 'cap131', 'storage_retention:cleanup'], server.events)
+        self.assertEqual(['cap128', 'prepare', 'storage_handover:status', 'cap131', 'prepare',
+            'storage_retention:cleanup'], server.trace)
         self.assertEqual('completed', legacy._load_journal(directory, OPERATION)['phase'])
         self.assertEqual(before, {p.name: p.read_bytes() for p in directory.iterdir() if p.name.startswith('volume-')})
 

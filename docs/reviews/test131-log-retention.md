@@ -45,3 +45,9 @@ CODE `c60f36a` / CI `46434100089/#5` はhost11/実Py3.9の44、新Spool37、旧S
 共有helperの末尾` t131Originals`だけをPOSIX realpathによる同一表記と明示領域内検査へ変更。既存lstat/SHA/read/assertは保持し、新helper先頭4126bytes、core fixture/checker/製品は不変。SHA `49fff714b1b09a5f1db7d72f6dc4e8f5afab461e9071155ea22ea8a3742a7c02`。元のdefault一時領域・同case・同assertの診断 `969632b` / CI `47487043171` でPASSと全8SHA一致/prefix正常を確認。artifact15917804953（405176B/SHA `8231edfc5fd59c4f0dafa0cde2e3478e7ffa8e1afb77f417b9db3c2ac91c42f0`）。正式138件/IPAは次工程。
 
 独立delivery差分レビューは、元Redの全helper/mainを元Gitへ、新Green全helper/mainを新CODEへ結び、c479→49fffの厳密な末尾関数literal置換と先頭完全一致だけを許すことを確認した。両Redの意味assertや他source照合を弱めていない。元readerは別保存し、CODE/CI差替え前のartifact gateは未実行。
+
+再開時の起動経路監査で別P1を確認。実upstream `/schema`は静的registryだけでRuntimeを初期化せず、初回cleanupのlease checkでRuntime生成→非同期scan→即handleとなり得る。現helperを一時directoryで実行し、scan中はcleanup→resolveがbusyでunconfirmed、旧handover/retention保存がある場合は起動中のrestart flagを返す2経路を再現。既存Runtime試験はscan readyを先に待つため対象外だった。読取専用prepareによる有界scan待機をclientの新規/UNKNOWN保守前と旧accepted128 status前へ追加する。製品native変更は不要。新反例のRed/Green・実Py3.9と正式SOURCE/IPAの確認は進行中。
+
+CODE `8984d78` / CI `47487497248/#6` はhost11/実Py3.9の44、新Spool37＋Runtime1/10＋旧73/17＝138とIPA build5006が成功。cold起動P1が残るため、この版は公開しない。後続のclient差分は厳密なprepare falseのみの追加許可、真正認証済み-32094の待機、ready待ちと保守で300秒を共有する変更に限定した。cleanup再送・通知許可要求・native変更はない。
+
+startup新反例を含む36methodは旧製品でfailures24/errors0の意味Red→修正後host/実CPython3.9で36 Green。旧44＋追加8＝52の関連一式も実3.9で成功し、追加のsleep非負clampは関連3件で確認した。旧method/assert削除0。独立差分・selectorレビューの残P0/P1なし。client SHA `08e793939a8566af5b02f049456dde92c8e4694e76c950d476ddd14462d22e9d`、tests SHA `188cc65ed2d10e2227aee5096434119360c151409938c2f5954dbc93fbdf99ab`、閉selector52/SOURCE65は保持。最終CODEの正式CI/全artifact照合/実機は後続へ分ける。

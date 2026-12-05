@@ -25,6 +25,7 @@
 - 新payloadは厳密な13key: `schema,operation_id,keep_run_id,state,phase,reason,retired_runs,retired_directories,retired_bytes,preserved_runs,preserved_unpublished,preserved_unknown,restart_required`。schema `ngg2-storage-retention-v1`。state `queued/running/completed/blocked/failed/unavailable/closed`、phase `scan/commit/reclaim/done/none`、reason `none/busy/owner_inactive/changed/integrity/storage/conflict/not_found/not_accepted`。counts/bytesは非boolの有界非負整数。
 - 旧campaign通常開始は前回の全ZIPを再SHAし、selectorだけの退避では履歴から復元する。新入口の通常`--until-target`だけはnative整理の確定と厳密な回収済みledgerを確認し、既存save順序で新しいprepared/start_intent=false ledgerを耐久作成して新開始へ進む。古い履歴・ZIP・未完selectorは保持し、入力権限は作らない。明示回復の旧検証を弱めず、旧ZIPの未存在/再読なしで新開始できる反例と途中保存の復旧を検査する。
 - UNKNOWNは同operation status/resolveだけ。resolveの未accepted closeを耐久化し、遅延cleanupを拒否する。旧publication retry ACKを維持する。
+- 2026-12-05にcold起動境界を追加確認。`/schema`はRuntimeを生成せず、初回cleanup時の非同期scan未完了でbusy/restart要求となる。clientは既存の読取専用`prepare(request_authorization=false)`だけを追加許可し、取消/保守期限と通常RPC2秒の範囲で`recovery_scan=ready`を待ってから保守RPCを行う。通知readyや未回収件数を待機条件にせず、scan失敗/他のRPCエラーは保持して終了。旧accepted128のschema確認→scan待機→同proof解決→cap131確認の順を保つ。UNKNOWN operationのcleanupを再送しない。
 
 ## 4. 試験影響範囲
 
