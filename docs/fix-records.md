@@ -942,3 +942,10 @@ TEST130固定公開: SOURCE49c0e5399590858f6afd81190f2087352283f786はCODEの直
 ## TEST131: 公開済み過去ログを通常開始から分離（2026-11-30）
 
 FR-131-PUBLISHED-RETENTION。公開済みの過去回も内部RAWを保持する設計を、全原本の再退避で解決しようとしたため、今回の自動化前に約5GBの転送・照合が発生した。TEST130後も5分以上継続する実画面を受領。旧rpc_deadline再発とは断定せず、利用者が必要としない過去原本の追加保存が開始条件になっていた設計を改める。[計画](plans/test131-log-retention.md): 既存の照合後publication ACKを根拠に過去内部ログを整理し、今回campaign・未回収・不明を保持。host ZIPと旧控えを維持、件数128拡張なし。意味Red/実装/関連回帰・新IPA・実機の整理完了と開始時間は進行中。改善済み/再発0とは記録しない。
+
+
+TEST131ソフトウェア確認: CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8` / app5008。host11、実CPython3.9の52、新Runtime1/gates10/Spool37＋旧73/17＝138が成功。公開4003の意味Redとcanonical session変更の意味Redを、それぞれ元compiler入力・fixture・全artifactへ照合し、修正後のGreenは最終CODEへ別々に結合した。実IPAと完全CODE 1371 source/native37/profile3/全9Mach-Oの五項目を照合（SHA `23ba97c7e3f4bf5015f5e1520046408fb343c5123d117c055e1f2724e083a579`）。今回campaignと未回収保持、公開済み過去整理、通常開始の全原本追加コピー除去はソフトウェア範囲の確認。iPhoneの整理完了・商品到達・実効速度・再発数は未受入。
+
+FR-131-COLD-FIRST（2026-12-05）。事象: 起動直後の整理がbusy反復または一時的restart_requiredで開始できない。原因: schema取得はRuntimeを初期化せず、最初の保守要求で非同期scanとhandleが同時に進む。対策: request_authorization=falseだけを許す読取専用prepareでreadyを待つ。RPC2秒、scanと保守の共有300秒、取消と旧UNKNOWN同operationを維持。確認: 意味Red36method/failures24/errors0→host/実3.9の36 Green。旧44＋新8＝52を確認。最終CI/SOURCE/IPAは上記。native不変、実機未受入。再発記録: 作成中1件（配布前の起動境界。実機再発数は未集計）。
+
+CI7 `47489186893` の新UNKNOWN保存fixtureは、既定umask022で作るdirectoryが0700ではなく、既存のprivate journal guardに拒否された。新fixture二箇所のmkdirだけmode=0700を明示した。製品の権限検査・assert・選択52/全source65は変更しない。CI8の正式Greenは上記で確認する。このfixture不整合を製品の意味Redや端末改善へ数えない。

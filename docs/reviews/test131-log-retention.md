@@ -53,3 +53,18 @@ CODE `8984d78` / CI `47487497248/#6` はhost11/実Py3.9の44、新Spool37＋Runt
 startup新反例を含む36methodは旧製品でfailures24/errors0の意味Red→修正後host/実CPython3.9で36 Green。旧44＋追加8＝52の関連一式も実3.9で成功し、追加のsleep非負clampは関連3件で確認した。旧method/assert削除0。独立差分・selectorレビューの残P0/P1なし。client SHA `08e793939a8566af5b02f049456dde92c8e4694e76c950d476ddd14462d22e9d`、tests SHA `188cc65ed2d10e2227aee5096434119360c151409938c2f5954dbc93fbdf99ab`、閉selector52/SOURCE65は保持。最終CODEの正式CI/全artifact照合/実機は後続へ分ける。
 
 CODE `8de233f` / CI #7は実Py3.9のstartup fixtureで停止。手動作成した2個所のbase directoryが既定umaskに依存し、runnerの022では0755となって製品の0700必須guardに拒否された。umask022・実Py3.9で36methodのfailures4/errors1を再現し、fixtureのmkdirへmode0700を明示した。製品・private guard・既存assert・selectorは不変で、この失敗を製品の意味Redに数えない。修正後は同umask022の実Py3.9で関連52件が全成功、独立差分レビューP0/P1なし。新tests SHA `bb3146d4a51ac24867463e52217057736ff735fd8c67d09bd9bdc51c5f3c0516`、client SHAは上記から不変。正式CI再実行と実機受入は後続で確認する。
+
+
+## 最終正式CIと配布照合（2026-12-05）
+
+CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8` はhost11・実CPython3.9の52、新Spool37＋Runtime core1/gates10＋旧Spool73/Runtime17＝138をskipなしで通過し、IPA build5008を作成した。CI7 `47489186893/#7` は新journal fixtureのprivate directoryがumask022で0700にならず停止した。新fixture二箇所だけ0700を明示し、製品・権限guard・assert・選択scopeを維持した。先行CI6の成功build5006はcold起動P1が残るため配布しない。
+
+独立した読取専用readerで、元CIのrun/jobs/artifact JSONと三つの原ZIP全bytes/digest/CRC、完全CODE source 1371 Git blob/mode、native37の3変更34保持、元Red二件の全compiled input、HOST source inventory216/marker818、実IPA/profile3/response file/実compiler入力、全9Mach-Oを照合した。実行scopeはhost11/Py3.9の52/全source65/native138へ固定し、world集合は追加しない。五項目証跡SHA `23ba97c7e3f4bf5015f5e1520046408fb343c5123d117c055e1f2724e083a579`。reader自身はcompiler・製品test・network・IPAを実行していない。
+
+元Redは元Gitのhelper/main/fixtureへ、Greenは最終CODEの各全bytesへ別々に結合した。metadata Redの未使用campaign helper移動と、originals helperの末尾関数c479→49fffだけを、whole SHA・変更外全bytes・厳密literal再構成で限定許可した。元の意味assert、全compiler入力照合、native保持検査を弱めていない。
+
+公式SOURCEの直接親・文書限定差分・完全Git blob/mode/CRC、publisherと匿名固定assetの照合は後工程とし、公開後のmainへ追記する。SOURCE内へ自身のcommit/SHAを埋め込まない。
+
+iSHの直接取得手順は、build4003で実際にdownload/extract/引数を確認したurllib方式から作成した。固定Releaseのsource全SHAを確認して新しい専用directoryへ展開し、既存directoryがあれば変更せず停止する。pairingと原本spoolはHOMEにあり、既存runtime/ZIPを移動・削除しない。最終コマンドの実source取得と起動引数確認は配布SHA確定後に行い、実iSH/端末の起動成功とは区別する。
+
+実機の通常1-1からの商品到達・RS/次回、今回保持と次回の過去整理、所要時間は未受入。ソフトウェア合格や固定公開を端末での改善完了として扱わない。

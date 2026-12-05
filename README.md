@@ -6,11 +6,59 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST131: 回収済み過去ログの自動整理（配布準備中）
+## TEST131: 回収済み過去ログの自動整理（TEST126 build5008）
 
-今回の連続周回と未回収の記録を残し、結果ZIPの保存・照合が済んだ過去の内部ログを開始前・終了後に整理します。過去全原本約5GBの追加コピーを通常開始の条件から外します。iSHの結果ZIPと既存の控えは保持します。[計画](docs/plans/test131-log-retention.md)・[検証](docs/reviews/test131-log-retention.md)。
+今回の連続周回と未回収・判定不能の記録を残し、結果ZIPの保存・照合が済んだ過去のLoopCtrl内部ログを開始前・終了後に整理します。過去全原本約5GBの追加コピーを通常開始の条件から外しました。iSHの既存結果ZIPと途中の控えは保持します。起動直後は記録の確認完了を待ってから整理へ進みます。[計画](docs/plans/test131-log-retention.md)・[検証](docs/reviews/test131-log-retention.md)。
 
-更新版の入口は `sh test_126_retained.sh --until-target` です。新cap対応IPAの実build・照合・固定公開は準備中であり、現行4003へこの入口だけを組み合わせても開始しません。公開後のIPA/sourceと手順は[最新状態](docs/status.md)に記録します。
+[新IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5008/LoopCtrl.ipa)と[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5008/source.zip)を両方更新してください。[SHA表](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5008/SHA256SUMS.txt)も同じ固定Releaseにあります。IPAをSideStoreで上書きした後、LoopCtrlを完全終了→開き直してStart Server、いつものVPNを使います。pairing、iSHの既存runtime、保存済みZIPと控えは削除しません。
+
+ゲームをケイデンス・通常オールゾーン1-1でポーズし、いつもの向き・画面端0から、iSHで次の一つのコマンドを実行します。固定ReleaseからsourceとSHA表を直接取得し、全sourceのSHA一致を確認して、新しい `~/necro-test131-build5008/` へ展開・開始します。フォルダ選択は不要です。同名フォルダがすでにある場合は変更せず停止します。
+
+```sh
+python3 -B - <<'PY'
+import hashlib, io, os, re, urllib.request, zipfile
+from pathlib import Path
+print('ソースを取得しています…', flush=True)
+try:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5008/source.zip', timeout=60) as response:
+        data = response.read(16*1024*1024+1)
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5008/SHA256SUMS.txt', timeout=60) as response:
+        checks = response.read(4097)
+    rows = checks.decode('ascii').splitlines()
+    if (len(checks) > 4096 or len(rows) != 2
+            or re.fullmatch(r'[0-9a-f]{64}  LoopCtrl\.ipa', rows[0]) is None
+            or re.fullmatch(r'[0-9a-f]{64}  source\.zip', rows[1]) is None):
+        raise ValueError()
+    source_sha = rows[1].split('  ', 1)[0]
+    if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
+        raise ValueError()
+    dst = Path.home()/'necro-test131-build5008'
+    dst.mkdir(mode=0o700)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        archive.extractall(dst)
+    scripts = list(dst.glob('*/test_126_retained.sh'))
+    if len(scripts) != 1:
+        raise ValueError()
+    os.chdir(scripts[0].parent)
+    fd = os.open('/dev/tty', os.O_RDONLY)
+    os.dup2(fd, 0)
+    os.close(fd)
+except Exception:
+    raise SystemExit('取得内容または保存先を確認できません。既存の記録を変更せず、ゲームは開始していません。') from None
+print('取得完了。今回と未回収の記録を保護して開始します。', flush=True)
+os.execvp('sh', ['sh', 'test_126_retained.sh', '--until-target'])
+PY
+```
+
+次回は再ダウンロードせず、次で同じsourceを起動します。
+
+```sh
+cd "$HOME"/necro-test131-build5008/necrogold-automation-* && sh test_126_retained.sh --until-target
+```
+
+未回収の記録があれば回収だけで停止します。その完了表示を確認した後に、上の次回コマンドで通常試験を開始してください。通常1-1ポーズから「初回RS→金壁・通路候補→商店→全商品確認→RS・次回」を確認し、終了後は表示された返却用ZIPと今回の `runtime/test-126-*.zip` をすべて返してください。今回の記録が残ることと、次の通常開始で保存済み過去分が整理されることも確認します。商品到達・速度・端末内整理の実機受入は継続中です。
+
+CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8`。host11、実Python3.9の52、実Macの新48＋旧90＝138が成功。実IPA・完全CODE source・native37の3変更34保持・実compiler/profile3・全9Mach-Oを照合しました（証跡SHA `23ba97c7e3f4bf5015f5e1520046408fb343c5123d117c055e1f2724e083a579`）。固定公開・匿名全取得の確認は[最新状態](docs/status.md)へ記録します。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
