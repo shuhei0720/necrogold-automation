@@ -6,4 +6,4 @@
 
 [IPA・完全source・iSH手順](../README.md)。両方更新→LoopCtrl完全終了→再起動→Start Server。入口は `sh test_126_retained.sh --until-target`。
 
-host11／実Py3.9の52／native138、完全source/native37/profile3/全9Mach-Oを照合済み。公式SOURCEと固定公開の確認は次工程。実機の整理・起動・全商品確認→RS/次回・速度は未受入。今回の `runtime/test-126` 全ZIPを返却。
+host11／実Py3.9の52／native138、完全source/native37/profile3/全9Mach-Oを照合済み。SOURCE `d1e0ea3`、release470103367/publisher47492008262。固定3assetの匿名全GET・全bytes/SHA/CRC・tag一致を確認。実機の整理・起動・全商品確認→RS/次回・速度は未受入。今回の `runtime/test-126` 全ZIPを返却。

@@ -68,3 +68,7 @@ CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8` はhost11�
 iSHの直接取得手順は、build4003で実際にdownload/extract/引数を確認したurllib方式から作成した。固定Releaseのsource全SHAを確認して新しい専用directoryへ展開し、既存directoryがあれば変更せず停止する。pairingと原本spoolはHOMEにあり、既存runtime/ZIPを移動・削除しない。最終コマンドの実source取得と起動引数確認は配布SHA確定後に行い、実iSH/端末の起動成功とは区別する。
 
 実機の通常1-1からの商品到達・RS/次回、今回保持と次回の過去整理、所要時間は未受入。ソフトウェア合格や固定公開を端末での改善完了として扱わない。
+
+TEST131固定公開確認（2026-12-05）: CODEf61c34dから文書4件だけの直接子SOURCE `d1e0ea38eb59c1c310021190c32e3be029df8163`。公式完全source11,427,826B/SHA `e6e7e58ed590ca92a3f311d8349259fbacb75f5d1c1a449b9da6063eb5464098`、1371 Git blob/mode/CRC一致（source proof SHA `a2f70fcff2de874b00e7efdddc24c45c1a406e8c2e300c0dac83cc169cac2543`）。publisher47492008262のubuntu1jobが元artifact15919899213を再ビルドせずrelease470103367/tagtest126-build5008へ保存した。IPA18,933,468B/SHA `ad3b4b91230ebd16f2af6ed2aaba30f1615b57173f73b3b9cb6336b812a8b2d1`。固定3assetを匿名全GET200・原本全bytes/size/GitHub digest・両ZIP CRC・lightweight tag→SOURCEまで照合（public proof SHA `1616f33bf744e4269f52dc5a1806664eccdebf2bd498201c585b2c941e358fba`）。公開後asset/tagを更新しない。実機の商品到達・RS/次回・整理時間・再発数は未受入。
+
+公式SOURCEの実ZIP bytesを使い、READMEの固定SHA表方式と手渡し用literalSHA方式の両方で、取得読取を差し替えた展開・entry/cwd/argv照合と既存directory衝突拒否の計4経路を確認した。tty/execは実行直前で捕捉し、外部通信・端末RPC・ゲーム開始0。実iSH/端末での起動受入ではない（bootstrap receipt SHA `a7ae32077261867dfd4526b49a2c565e6499985d057c0d0066ce620d39868ec6`）。初回は直接HTTPS取得、次回は保存したsourceで起動し、mountのフォルダ選択を必要としない。

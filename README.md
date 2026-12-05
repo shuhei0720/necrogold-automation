@@ -58,7 +58,7 @@ cd "$HOME"/necro-test131-build5008/necrogold-automation-* && sh test_126_retaine
 
 未回収の記録があれば回収だけで停止します。その完了表示を確認した後に、上の次回コマンドで通常試験を開始してください。通常1-1ポーズから「初回RS→金壁・通路候補→商店→全商品確認→RS・次回」を確認し、終了後は表示された返却用ZIPと今回の `runtime/test-126-*.zip` をすべて返してください。今回の記録が残ることと、次の通常開始で保存済み過去分が整理されることも確認します。商品到達・速度・端末内整理の実機受入は継続中です。
 
-CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8`。host11、実Python3.9の52、実Macの新48＋旧90＝138が成功。実IPA・完全CODE source・native37の3変更34保持・実compiler/profile3・全9Mach-Oを照合しました（証跡SHA `23ba97c7e3f4bf5015f5e1520046408fb343c5123d117c055e1f2724e083a579`）。固定公開・匿名全取得の確認は[最新状態](docs/status.md)へ記録します。
+CODE `f61c34d453788a9bef51db905de7935fcc596df6` / CI `47489735278/#8`。host11、実Python3.9の52、実Macの新48＋旧90＝138が成功。実IPA・完全CODE source・native37の3変更34保持・実compiler/profile3・全9Mach-Oを照合しました（証跡SHA `23ba97c7e3f4bf5015f5e1520046408fb343c5123d117c055e1f2724e083a579`）。固定公開・匿名全取得済み。SOURCEと配布同一性は[最新状態](docs/status.md)・[検証](docs/reviews/test131-log-retention.md)へ記録しました。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
