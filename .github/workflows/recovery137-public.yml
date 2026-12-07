@@ -1,0 +1,52 @@
+name: TEST137 accepted retention and cold restart
+on:
+  push:
+    branches: [work/test137-recovery-red]
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8ae86b74ab3f27593b52d158805a656139ea696d
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Build exact runtime and real filesystem fixture
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/results"
+          mkdir "$out"
+          python3 candidate/patches/loopctrl/apply_patch.py upstream > "$out/upstream.json"
+          python3 candidate/patches/loopctrl/apply_ngg2.py upstream > "$out/seal.json"
+          python3 tools/recovery137-host/build.py candidate upstream "$RUNNER_TEMP/test" 
+          cp "$RUNNER_TEMP/test/runtime-provenance.json" "$out/"
+      - name: Live finalizer plus independent fresh processes
+        run: |
+          set -euo pipefail
+          mode=red
+          out="$RUNNER_TEMP/results"
+          tester="$RUNNER_TEMP/test/runtime137.host"
+          "$tester" live-transient "$RUNNER_TEMP/live" "$mode" | tee "$out/live-transient.log"
+          "$tester" live-persistent "$RUNNER_TEMP/cold" "$mode" | tee "$out/live-persistent.log"
+          "$tester" cold-transient "$RUNNER_TEMP/cold" "$mode" | tee "$out/cold-transient.log"
+          if [ "$mode" = red ]; then
+            "$tester" cold-clean "$RUNNER_TEMP/cold" "$mode" | tee "$out/cold-clean.log"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test137-live-red
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
