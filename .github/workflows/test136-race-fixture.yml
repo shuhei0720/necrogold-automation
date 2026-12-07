@@ -32,6 +32,24 @@ jobs:
           import check_retention_spool131 as r
           out = Path(os.environ['RUNNER_TEMP'])/'fixtures'
           fixture = out/'compiled-source/fixture.host'
+          fixture.chmod(0o700)
           for case in ('race_read_receipt', 'race_read_raw', 'race_unlink_raw', 'race_active_receipt', 'race_unlink_size'):
               r.volume_case(fixture, out/case, out, case, case != 'race_unlink_size')
           PY
+      - name: Check six proof and refusal cases against the proposed repair
+        if: always()
+        run: |
+          cp test136-fixture/candidate.swift patches/loopctrl/ngg2/NG2CycleSpool.swift
+          cp test136-fixture/candidate.swift upstream/LoopCtrlUITests/NG2CycleSpool.swift
+          python3 patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/green" --diagnostic-only
+          python3 - <<'PYEND'
+          import os,sys
+          from pathlib import Path
+          sys.path.insert(0,'patches/loopctrl')
+          import check_retention_spool131 as r
+          out=Path(os.environ['RUNNER_TEMP'])/'green'
+          fixture=out/'compiled-source/fixture.host'
+          fixture.chmod(0o700)
+          for case in r.RACE_CASES:
+              r.volume_case(fixture, out/case, out, case, False)
+          PYEND
