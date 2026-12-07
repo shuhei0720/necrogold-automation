@@ -8,7 +8,7 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST136　過去ログの照合中に変化があった場合の起動
 
-[実機試験用IPA（build5014）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/SHA256SUMS.txt)
+[実機試験用IPA（build5015）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5015/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5015/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5015/SHA256SUMS.txt)
 
 build5013では、過去の回収済みログを確認している最中に記録の状態が変わると、ゲームを開始できませんでした。修正版では、元の回とファイルの対応を確認し、照合が追いつかなくなったフォルダの残りは端末に保管して、次の起動準備へ進みます。[修正と試験条件](docs/plans/test136-retention-read-changes.md)
 
