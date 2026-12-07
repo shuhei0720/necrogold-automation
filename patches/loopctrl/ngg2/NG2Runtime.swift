@@ -3424,10 +3424,10 @@ final class NG2Runtime {
             do {
                 let pending: [String]
                 #if NG2_RUNTIME_HOST_TEST
-                if let root = NG2RuntimeCycleTestHooks.spoolRoot { pending = try NG2CycleSpool.testUnpublishedRunIDs(rootURL: root) }
-                else { pending = try NG2CycleSpool.unpublishedRunIDs() }
+                if let root = NG2RuntimeCycleTestHooks.spoolRoot { pending = try NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: root) }
+                else { pending = try NG2CycleSpool.startupUnpublishedRunIDs() }
                 #else
-                pending = try NG2CycleSpool.unpublishedRunIDs()
+                pending = try NG2CycleSpool.startupUnpublishedRunIDs()
                 #endif
                 self.persistenceQueue.async {
                     self.lock.ng2Locked {

@@ -2874,6 +2874,57 @@ final class NG2CycleSpool {
         try unpublished(rootURL: applicationSupport())
     }
     private static func unpublished(rootURL: URL) throws -> [String] {
+        let support = open(rootURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard support >= 0 else { throw Failure.io("support") }
+        defer { close(support) }
+        let root = openat(support, "NGG2Cycles", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        if root < 0 && errno == ENOENT { return [] }
+        guard root >= 0 else { throw Failure.io("root") }
+        defer { close(root) }
+        try validateDirectory(root)
+        let duplicate = dup(root)
+        guard duplicate >= 0, let directory = fdopendir(duplicate) else {
+            if duplicate >= 0 { close(duplicate) }; throw Failure.io("enumerate")
+        }
+        defer { closedir(directory) }
+        rewinddir(directory)
+        var ids: [String] = []
+        while true {
+            errno = 0
+            guard let entry = readdir(directory) else {
+                if errno != 0 { throw Failure.io("enumerate-read") }
+                break
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            guard isHex(name, count: 32), ids.count < 128 else { throw Failure.invalid("session-entry") }
+            let descriptor = openat(root, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard descriptor >= 0 else { throw Failure.invalid("session-entry") }
+            do { try validateDirectory(descriptor); close(descriptor) } catch { close(descriptor); throw error }
+            ids.append(name)
+        }
+        let scan=try recoveryScan(rootURL:rootURL,ids:ids.sorted())
+        var pending: [String] = []
+        for id in ids.sorted() {
+            let unpublished=try releasingTemporaries { () throws -> Bool in
+                let spool = try NG2CycleSpool(rootURL: rootURL, runID: id, owner: "read-only-scan", recover: true,
+                    verifyRasters: false,recoveryScan:scan)
+                if !spool.diagnosticInterrupted && spool.recordList.last?.kind == "published" {
+                    if spool.campaignQuota == nil && spool.continuousProvenance == nil { return false }
+                    if try spool.verifiedOwnPublication() { return false }
+                }
+                return try !spool.hasRecoveryPublication()
+            }
+            if unpublished { pending.append(id) }
+        }
+        return pending
+    }
+    static func startupUnpublishedRunIDs() throws -> [String] {
+        try startupUnpublished(rootURL: applicationSupport())
+    }
+    private static func startupUnpublished(rootURL: URL) throws -> [String] {
         // Startup needs publication disposition only. Retention's initializer is
         // side-effect free: this metadata reader never creates an operation,
         // attaches a campaign quota, rebuilds a full snapshot, or writes files.
@@ -2929,6 +2980,9 @@ final class NG2CycleSpool {
     }
     static func testUnpublishedRunIDs(rootURL: URL) throws -> [String] {
         try unpublished(rootURL: rootURL)
+    }
+    static func testStartupUnpublishedRunIDs(rootURL: URL) throws -> [String] {
+        try startupUnpublished(rootURL: rootURL)
     }
     func testIrregularCredits() -> [String: Int] {
         gate.lock(); defer { gate.unlock() }

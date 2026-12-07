@@ -105,7 +105,9 @@ def main():
             objects.append(obj)
         compiler = subprocess.check_output(['swiftc', '--version'], text=True).strip()
         clang_version = subprocess.check_output(['clang', '--version'], text=True).strip()
-        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native),
+        startup_flags = ([] if args.expect_startup_red or args.expect_metadata_red
+                         else ['-D', 'NG2_STARTUP_DISPOSITION132_GREEN'])
+        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', *startup_flags, '-Xcc', '-I' + str(native),
                    '-import-objc-header', str(stage / 'Bridge.h'), *map(str, sources), *map(str, objects), '-o', str(stage / 'fixture')]
         commands.append(command)
         result = subprocess.run(command, text=True, capture_output=True, timeout=600)
@@ -155,6 +157,8 @@ def main():
             run('stage_resume', root, cut, label='stage-resume-' + cut)
     receipt = dict(schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
         metadata_assertion_red=args.expect_metadata_red, startup_assertion_red=args.expect_startup_red, startup_only=args.startup_only,
+        startup_disposition_green=bool(startup_flags),
+        startup_probe_entrypoint=('testStartupUnpublishedRunIDs' if startup_flags else 'testUnpublishedRunIDs'),
         c_source_sha256=c_source_sha256, header_sha256=header_sha256,
         declared_cases=list(CASES), fresh_process_cuts=list(CUTS), unaccepted_process_cuts=list(STAGE_CUTS), native_sha256={name: sha(native / name) for name in ('NG2CycleWire.swift', 'NG2CycleSpool.swift')},
         startup_declared_cases=list(STARTUP_CASES), startup_red_case=STARTUP_RED_CASE if args.expect_startup_red else None,

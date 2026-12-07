@@ -82,7 +82,11 @@ func s132StartupProbe() -> (pending: [String]?, rawReads: Int, pngReads: Int) {
         return true
     }
     defer { NG2CycleSpoolTestHooks.beforeContentRead = nil }
+    #if NG2_STARTUP_DISPOSITION132_GREEN
+    let pending = try? NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: s131Root)
+    #else
     let pending = try? NG2CycleSpool.testUnpublishedRunIDs(rootURL: s131Root)
+    #endif
     return (pending, rawReads, pngReads)
 }
 func s132RewriteJSON(_ path: URL, _ change: (inout [String: Any]) -> Void) throws {
