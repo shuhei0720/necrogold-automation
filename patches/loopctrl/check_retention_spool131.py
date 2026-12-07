@@ -53,6 +53,10 @@ CTIME_PUBLICATION_REPLACEMENTS = {
 }
 
 
+RACE_CASES = ('race_read_receipt', 'race_read_raw', 'race_unlink_raw', 'race_before_unlink', 'race_active_receipt', 'race_unlink_size')
+RACE_PROGRESS = RACE_CASES[:-1]
+
+
 def volume_case(fixture, root, output, case, expect_red):
     import stat
 
@@ -62,6 +66,8 @@ def volume_case(fixture, root, output, case, expect_red):
         partial = True
     if partial or case in CTIME_PUBLICATION_REPLACEMENTS or case in ('ctime_verified_payloads', 'ctime_refuse_size'):
         quarantined = True
+    if case in RACE_CASES:
+        quarantined = case != 'race_active_receipt'
     recovery = case == 'volume_recovery'
 
     cut = 'retention_after_directory_rename' if quarantined else 'retention_after_intent_sync'
@@ -191,6 +197,28 @@ def volume_case(fixture, root, output, case, expect_red):
                 expected_mask |= 8
             assert delta == expected_mask
             ctime_masks[name] = format(delta, '02x')
+    race_args = []
+    if case in RACE_CASES:
+        if case == 'race_before_unlink':
+            # With a complete directory and both authentic publications, the
+            # manifest is the last unlink. Mutate the first other planned file
+            # precisely at its before-unlink boundary.
+            target = src / next(f['name'] for f in plan['files'] if not f['name'].startswith('export-'))
+        elif case in ('race_read_receipt', 'race_active_receipt'):
+            target, = src.glob('record-*-published.json')
+        else:
+            target, = src.glob('*.rgba')
+        original_bytes = target.read_bytes()
+        changed_bytes = (original_bytes + b'X' if case == 'race_unlink_size'
+                         else bytes([original_bytes[0] ^ 1]) + original_bytes[1:])
+        changed_hash = hashlib.sha256(changed_bytes).hexdigest()
+        target_key = (cur_dev, target.stat().st_ino)
+        assert sha(target) != changed_hash
+        if case.startswith('race_read') or case == 'race_active_receipt':
+            # Force authentication on the old-device path. Swift will then
+            # change actual bytes on the same inode between stat and read.
+            existing[target.name]['attributes']['ctime_s'] -= 1
+        race_args = [case, str(target)]
     for f in plan['files']:
         f['attributes']['dev'] = old_dev
     plan['attributes']['dev'] = old_dev
@@ -242,7 +270,7 @@ def volume_case(fixture, root, output, case, expect_red):
             marker, = held.parent.glob('hold-*')
             assert marker.is_dir() and not list(marker.iterdir()) and marker.name.startswith('hold-' + str(held_bytes) + '-')
             assert (held.is_dir(), retired.is_dir()) == ((True, False) if was_renamed else (False, True))
-    result = subprocess.run([str(fixture), 'volume_resume', str(root), 'progress' if case in VOLUME_PROGRESS + CTIME_PROGRESS else 'refuse'], text=True, capture_output=True, timeout=180)
+    result = subprocess.run([str(fixture), 'volume_resume', str(root), 'progress' if case in VOLUME_PROGRESS + CTIME_PROGRESS + RACE_PROGRESS else 'refuse', *race_args], text=True, capture_output=True, timeout=180)
     (output / (case + '-resume.txt')).write_text(result.stdout + result.stderr)
     prefix = 'EVIDENCE RETENTION134 '
     evidence, = [json.loads(line[len(prefix):]) for line in result.stdout.splitlines() if line.startswith(prefix)]
@@ -260,7 +288,22 @@ def volume_case(fixture, root, output, case, expect_red):
     journal_preserved = journal_path.exists() and sha(journal_path) == journal_hash
     progressed = evidence['reason'] == 'none' and evidence['completed'] and evidence['admitted']
     refused = evidence['reason'] != 'none' and not evidence['completed'] and not evidence['admitted']
-    if case in CTIME_PROGRESS:
+    if case in RACE_CASES:
+        assert result.stdout.splitlines().count('EVIDENCE RETENTION136 injected=' + case) == 1
+        # The writer operates on the existing inode only. Check its new digest
+        # offline, not just the fixture's success marker or the original bytes.
+        changed_preserved = all_files.get(target_key) == changed_hash
+        if case in RACE_PROGRESS:
+            held_inventory = inventory(held) if held.is_dir() else {}
+            held_bytes = sum(p.stat().st_size for p in held.iterdir()) if held.is_dir() else 0
+            correct = (progressed and not journal_path.exists() and not active.exists() and not retired.exists()
+                       and changed_preserved and held_inventory.get(target_key) == changed_hash
+                       and all(before.get(key) == digest for key, digest in held_inventory.items() if key != target_key)
+                       and evidence['retired_directories'] == 0 and evidence['retired_runs'] == 1
+                       and evidence['retired_bytes'] == journal['status']['retired_bytes'] - held_bytes)
+        else:
+            correct = (refused and journal_preserved and changed_preserved and (retired / target.name).is_file())
+    elif case in CTIME_PROGRESS:
         held_inventory = inventory(held) if held.is_dir() else {}
         held_names = {p.name for p in held.iterdir()} if held.is_dir() else set()
         held_bytes = sum(p.stat().st_size for p in held.iterdir()) if held.is_dir() else 0
@@ -283,12 +326,17 @@ def volume_case(fixture, root, output, case, expect_red):
         correct = refused and journal_preserved and surviving == before.keys()
     actual_red = (case in VOLUME_PROGRESS and refused and journal_preserved and surviving == before.keys()
                   and evidence['reason'] == ('retention_quarantine_diff_01' if quarantined else 'retention_active_diff_01'))
+    if case in RACE_PROGRESS:
+        actual_red = (refused and journal_preserved and changed_preserved
+                      and evidence['reason'] == 'retention-remount-file-changed')
     qualified = (not correct and actual_red) if expect_red else correct
     summary = dict(case=case, fresh_process=True, cut=cut, legacy_device_modeled=True,
                    old_dev_differs=True, keep_preserved=True, file_count=file_count, surviving=len(surviving),
                    journal_preserved=journal_preserved, semantic_expectation_met=correct, interrupted_at=point, held_bytes=held_bytes, **evidence)
     if case in CTIME_CASES:
         summary.update(file_masks=ctime_masks, protected_payload=protect_payload)
+    if case in RACE_CASES:
+        summary.update(changed_inode_preserved=changed_preserved, changed_sha256=changed_hash)
     print('EVIDENCE RETENTION134 ' + json.dumps(summary, sort_keys=True))
     if not qualified:
         raise ValueError('Unexpected TEST134 semantic outcome: ' + json.dumps(summary))
@@ -476,7 +524,7 @@ def main():
             for case in (VOLUME_RED_CASES if args.expect_volume_red else VOLUME_CASES):
                 rows[case] = volume_case(stage / 'fixture', stage / case, output, case, args.expect_volume_red)
         if not (args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only):
-            for case in CTIME_CASES:
+            for case in CTIME_CASES + RACE_CASES:
                 rows[case] = volume_case(stage / 'fixture', stage / case, output, case, False)
         if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only and not args.volume_only):
             for index, case in enumerate(DIAGNOSTIC_CASES):
@@ -489,7 +537,7 @@ def main():
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
+    receipt = dict(race_declared_cases=list(RACE_CASES), ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
         volume_declared_cases=list(VOLUME_CASES), volume_baseline_spool_sha256=VOLUME_BASELINE, diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
         diagnostic_declared_cases=list(DIAGNOSTIC_CASES), diagnostic_baseline_spool_sha256=DIAGNOSTIC_BASELINE_SPOOL_SHA,
         schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,

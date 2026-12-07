@@ -1,7 +1,5 @@
 # 最新状態
 
-2026-12-07（日本時間）。TEST135。22:51にbuild5012の実機が `retention_file_diff_31` で停止した。残存ファイルで保存先番号とctimeが異なり、通常のゲーム開始は未到達。[修正条件と検証](plans/test135-retention-file-time.md)・[実機手順](../README.md)。
+2026-12-07（日本時間）。TEST136。23:24のbuild5013実機で、過去ログの照合中に `retention_remount_file_changed` で停止し、ゲーム開始前に終了した。[修正と試験条件](plans/test136-retention-read-changes.md)・[実機手順](../README.md)
 
-旧版で同じAPFSボリュームを再マウントして再現した。内容が同じRAWと、同じサイズで1バイト変更したRAWの両方が同じ理由で拒否された。修正版では公開済みの記録と内容を照合し、不明分を保管する。iPhoneでの初回リスタート、商店到達は未受入。
-
-修正版build5013を固定公開。Macで旧版の記録から整理を再開し、保管したデータの内容と、通常起動要求の受付を確認した。[実機手順](../README.md)・[ビルドと回帰試験](https://github.com/shuhei0720/necrogold-automation/actions/runs/47836554199)・[同一APFSの再マウント試験](https://github.com/shuhei0720/necrogold-automation/actions/runs/47836847786)
+同じAPFSボリュームを再マウントし、回収記録の読取り中または削除の途中で同一ファイルの内容を変更すると、旧版で実機と同じ理由が返った。修正版は残存分を端末に保管する。iPhoneでの通常起動・商店での商品確認・次周回は未受入。[旧版の再現](https://github.com/shuhei0720/necrogold-automation/actions/runs/47842275507)

@@ -6,11 +6,11 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST135　過去ログを整理して通常の実機テストを開始する
+## TEST136　過去ログの照合中に変化があった場合の起動
 
-[修正版IPA（build5013）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/SHA256SUMS.txt)
+[実機試験用IPA（build5014）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5014/SHA256SUMS.txt)
 
-build5012の実機では、保存先番号に加えてファイルの変更時刻も以前の記録と異なり、ゲームを始める前に停止しました。今回の修正は、対象の画像などを同じ回の結果ZIPを保存したときの記録と照合します。内容を確認できないファイルは端末に残します。[修正範囲と確認条件](docs/plans/test135-retention-file-time.md)
+build5013では、過去の回収済みログを確認している最中に記録の状態が変わると、ゲームを開始できませんでした。修正版では、元の回とファイルの対応を確認し、照合が追いつかなくなったフォルダの残りは端末に保管して、次の起動準備へ進みます。[修正と試験条件](docs/plans/test136-retention-read-changes.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
 2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次の1行を実行します。build5010のフォルダをそのまま使えます。

@@ -580,6 +580,42 @@ if s131Case == "diagnostic_seed" {
     try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
     t131Check(false, "volume134_requested_cut_missing")
 } else if s131Case == "volume_resume" {
+    if CommandLine.arguments.count == 6 {
+        let scenario = CommandLine.arguments[4]
+        let target = URL(fileURLWithPath: CommandLine.arguments[5])
+        var injected = false
+        func mutateOnce() {
+            guard !injected else { return }
+            injected = true
+            do {
+                let file = try FileHandle(forUpdating: target)
+                defer { file.closeFile() }
+                if scenario == "race_unlink_size" {
+                    file.seekToEndOfFile()
+                    file.write(Data([88]))
+                } else {
+                    let first = file.readData(ofLength: 1)
+                    guard let byte = first.first else { t131Check(false, "race136_original_nonempty"); return }
+                    file.seek(toFileOffset: 0)
+                    file.write(Data([byte ^ 1]))
+                }
+                file.synchronizeFile()
+                print("EVIDENCE RETENTION136 injected=" + scenario)
+            } catch { t131Check(false, "race136_mutation_succeeded") }
+        }
+        if scenario.hasPrefix("race_read_") || scenario == "race_active_receipt" {
+            NG2CycleSpoolTestHooks.beforeContentRead = { name in
+                if name == target.lastPathComponent { mutateOnce() }
+                return true
+            }
+        } else {
+            let boundary = scenario == "race_before_unlink" ? "retention_before_unlink" : "retention_after_unlink"
+            NG2CycleSpoolTestHooks.beforeBoundary = { point in
+                if point == boundary { mutateOnce() }
+                return true
+            }
+        }
+    }
     var reason = "none", completed = false, admitted = false
     var retiredBytes = -1, retiredDirectories = -1, retiredRuns = -1
     do {
