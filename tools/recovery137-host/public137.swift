@@ -77,7 +77,12 @@ if scan == "failed" {
     t131Check(fs.fileExists(atPath: journal.path), "fault_preserved_accepted_journal")
     let refused = request("necro_native_start", ["run_id": .string(run), "profile":.string("normal-1-1-irregular-v1"),"initial_restart":.bool(true),"continuous_campaign":.bool(true)])
     t131Check(refused.0?["state"] != .string("accepted"), "unresolved_no_game")
-    if mode == "red" {
+    if scenario == "cold-format" {
+        t131Check(reason == (mode == "red" ? "recovery_scan_failed" : "recovery_scan_failed_reconcile_cocoa_3840"),
+            "stable_unreadable_metadata_has_specific_reason")
+        t131Check(try Data(contentsOf: journal) == Data("{".utf8) && count() == 0,
+            "unreadable_accepted_metadata_untouched")
+    } else if mode == "red" {
         t131Check(live ? reason == "recovery_scan_failed" : reason.hasPrefix("recovery_scan_failed_io_"), "old_reason_qualified")
         t131Check(live ? count() == 2 : count() == 1,"old_order")
     } else {

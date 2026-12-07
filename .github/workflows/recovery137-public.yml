@@ -40,6 +40,11 @@ jobs:
           tester="$RUNNER_TEMP/test/runtime137.host"
           "$tester" live-transient "$RUNNER_TEMP/live" "$mode" | tee "$out/live-transient.log"
           "$tester" live-persistent "$RUNNER_TEMP/cold" "$mode" | tee "$out/live-persistent.log"
+          journal="$RUNNER_TEMP/cold/NGG2Retention/journal.json"
+          cp "$journal" "$RUNNER_TEMP/intact-journal.json"
+          python3 -c 'import sys,os; f=open(sys.argv[1],"wb"); f.write(b"{"); f.flush(); os.fsync(f.fileno()); f.close()' "$journal"
+          "$tester" cold-format "$RUNNER_TEMP/cold" "$mode" | tee "$out/cold-format.log"
+          cat "$RUNNER_TEMP/intact-journal.json" > "$journal"
           "$tester" cold-transient "$RUNNER_TEMP/cold" "$mode" | tee "$out/cold-transient.log"
           if [ "$mode" = red ]; then
             "$tester" cold-clean "$RUNNER_TEMP/cold" "$mode" | tee "$out/cold-clean.log"
