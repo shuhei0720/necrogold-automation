@@ -118,9 +118,16 @@ def report(case):
             assert len(retained)>1 and any(k.startswith('export-') or k.endswith('-published.json') for k in retained)
         else:
             assert not retained, "All changed files have verified published digests."
+        receipt=root/'NGG2RetentionOps'/j['operation_id'][:2]/(j['operation_id']+'.json')
+        stored=json.loads(receipt.read_bytes())['status']
+        held_bytes=sum((held/name).stat().st_size for name in retained)
+        assert stored['retired_bytes']==j['status']['retired_bytes']-held_bytes
+        assert stored['retired_directories']==len(j['directories'])-int(bool(retained))
+        assert len(j['directories'])==2
+        receipt_digest=digest(receipt)
         again=invoke('again',root)
         assert 'scan=ready' in again and not journal.exists() and (inventory(held) if held.is_dir() else {})==retained
-        assert (root/'NGG2Cycles'/format(700137,'032x')/'session.json').is_file()
+        assert (root/'NGG2Cycles'/format(700137,'032x')/'session.json').is_file() and digest(receipt)==receipt_digest
     assert inventory(keep)==keep_before
     return dict(case=case,mask=f'{diff:02x}',target_hash_before_drift=original,target_hash_after_drift=before[target_name][1],
         published_two_run_chain=True,remaining_projected_files=len(retained),original_files=len(before),protected_inode_hashes=len(keep_before),
