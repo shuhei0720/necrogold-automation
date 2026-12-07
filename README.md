@@ -8,7 +8,7 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST132: 起動確認と失敗理由の表示（TEST126 build5010）
 
-CI・配布物の確認結果: host11・実Python3.9の52・native148成功 / 原CI IPA・CODE全1373file・native37・実compiler/profile3・全9Mach-O照合済み / 固定Releaseへ配布し、公開後の照合を最新statusへ記録。配布先は以下の固定Releaseです。
+host11・実Python3.9の52・native148が成功。実IPA・完全sourceの照合、固定Release公開、3assetの匿名全取得確認まで完了しました。
 
 起動時の記録確認を、照合済みpublication ACKと小さなmetadataだけで行うようにしました。過去RAW/PNGの全再読とquota復元を通常起動から外します。また、保存確認の失敗が先行guardに隠れて5分待つ経路を直し、失敗時は具体的な条件を表示して停止します。[計画](docs/plans/test132-startup-disposition.md)・[検証](docs/reviews/test132-startup-disposition.md)。
 
@@ -62,7 +62,7 @@ cd "$HOME"/necro-test132-build5010/necrogold-automation-* && sh test_126_retaine
 
 未回収の記録があれば回収だけで停止します。その完了表示を確認した後に、上の次回コマンドで通常試験を開始してください。通常1-1ポーズから「初回RS→金壁・通路候補→商店→全商品確認→RS・次回」を確認し、終了後は表示された返却用ZIPと今回の `runtime/test-126-*.zip` をすべて返してください。開始前に失敗した場合は、表示された具体的な理由を返してください。今回の記録保持と次の開始時の過去分整理、商品到達・速度は実機で確認します。
 
-CODE `afd5d62ff1d1c672c18684ca2ef950dce3432a7b` / CI `47782037416/#10`、build5010。正式結果は host11・実Python3.9の52・native148成功、実IPA・native37/profile3/全9Mach-Oと完全sourceの照合は 原CI IPA・CODE全1373file・native37・実compiler/profile3・全9Mach-O照合済み。SOURCE `CODEの文書4件のみの直接子` とし、source自身と公開後の照合結果は最新statusへ記録します。固定Release・匿名全取得は 固定Releaseへ配布し、公開後の照合を最新statusへ記録。旧APIはf61のbytesへ復元し、明示回復・export・削除前検証を維持しました。未配布CI9の回帰と修正は[検証記録](docs/reviews/test132-startup-disposition.md)に分けて記録します。
+CODE `afd5d62ff1d1c672c18684ca2ef950dce3432a7b` / CI `47782037416/#10`、build5010。原CI IPA・全1373 source/native37・実compiler/profile3・全9Mach-Oを照合しました（証跡SHA `b151c43dd16b254fce2347b4fb47cab26ea9861c47137867db29fa743705070a`）。SOURCE `5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6` は文書4件だけの直接子です。固定3assetの匿名全取得・原本全bytes/SHA/CRC・tag一致を確認済み。実機の整理完了・商品到達・RS/次回は未受入です。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
@@ -94,3 +94,5 @@ CODE241de5e / 実CI46401080664/#3、host11・実Python3.9の99・新native10＋�
 `legacy/r12/` の40ファイルは [元manifest](docs/r12-source-manifest.json) のまま保存しています。`analysis/` は提供動画の出典・計測・ラベル、`docs/device-tests/` は版ごとの計画・結果です。生動画・実行ZIP・秘密値はGitへ追加しません。[整理前の4文書](docs/archive/context-pre-refactor/README.md) から以前の説明を完全に確認できます。
 
 既存の第三者ライセンスは [保存文書](legacy/r12/LICENSE-LoopCtrl.txt) を参照してください。プロジェクト全体へ新しいライセンスを付与する判断はしていません。
+
+TEST132公開記録: SOURCE `5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6`、release472047128。IPA・完全source・SHA表の固定3assetを全取得し、原本全bytes/SHA/CRCを照合しました。実機受入は未確認です。
