@@ -954,4 +954,12 @@ TEST131固定公開確認（2026-12-05）: CODEf61c34dから文書4件だけの�
 
 ## TEST132: 再起動後にも起動確認が期限切れ（2026-12-07）
 
-FR-132-STARTUP-DISPOSITION/MASKED-FAILURE。5008の再起動未実施時の停止に続き、正常再起動後もretention_deadlineを1件再観測。読取専用prepareは-32094。起動scanがmetadata指定でもquota復元から過去RAWを再読する経路と、cached failedが先行storage guardに隠れる経路をコードで確認した。今回の個別内部状態は未特定で、旧FR131の改善完了や再発0とは扱わない。[計画](plans/test132-startup-disposition.md)・[検証](reviews/test132-startup-disposition.md)。実Mac immutable5008で各1つの意味FAILを確認後、起動をACK/metadata判定へ替え、明示false prepareのcached照会を許す。明示回復/削除検証・未知保持・ゲーム処理・300秒上限は維持。関連Green/IPA/実機改善は進行中。
+FR-132-STARTUP-DISPOSITION/MASKED-FAILURE。正常再起動後の16:41にも `retention_deadline` を1件再観測し、16:52の読取専用prepareは-32094。metadata指定でもquota復元から過去RAWを再読する経路と、cached failedが先行storage guardに隠れる経路を確認した。固定5008/実Mac CI47776064221で各1つの意味assertion Redを確認し、起動専用ACK/metadata判定と明示false prepareのcached照会へ変更した。旧publication API、明示recover/export・削除前検証、未知保持、ゲーム処理、300秒上限は維持する。[計画](plans/test132-startup-disposition.md)・[検証](reviews/test132-startup-disposition.md)。
+
+Runtimeはscan失敗のio/invalid/limitと固定ソース条件を既存reasonへ保存し、clientは具体的なreasonを表示して従来の `retention_recovery_scan_failed` で停止する。未知/不適合値は従来の `recovery_scan_failed` へ戻す。accepted128件の実機statusは17:08にrunning/commit/none、restart_required true、preserved_unpublished/unknown0だった。これはaccepted journalの初期statusで、実削除数や現在の停止位置を意味しない。どのguardで止まるかは未特定で、実機解消・再発0とは扱わない。
+
+未配布CODE4fe5efb/CI47779609269/#9は新Spool43/core1/gate14・host11/実Py3.9の52が成功したが、旧73/17が共通fixtureの `handover128_fixture_all_physical_sources_have_durable_publication` で失敗し、IPA未作成。新しい判定を旧API全体へ適用した影響だった。旧fixture/assertを変えず、旧public/private/HOST入口をf61の完全一致2680bytesへ復元し、新しいstartup入口へ限定した。これは開発中の回帰1件で、配布後の実機再発には数えない。
+
+別の実Mac診断CI47781128729ではimmutable5008のreal producer128件/12,885files・約181MiB RAWを作り、257unlink後の実process終了→新processで残12,628filesを2.818秒でreconcile完了した。artifact16043150102/SHA `bf98106a9e603150d74cbbe6bbb1e299e40821b39bb1f7ec38aa8c856dc8081e`。意味Redではなく、iPhoneの約5GB/負荷/失敗条件の再現でもない。accepted処理に推測の破棄や緩和を加えない。
+
+最終CODE `afd5d62ff1d1c672c18684ca2ef950dce3432a7b` / CI `47782037416/#10` / app5010。正式Green host11・実Python3.9の52・native148成功、実IPA・完全CODE/native37/profile3/全9Mach-O照合 原CI IPA・CODE全1373file・native37・実compiler/profile3・全9Mach-O照合済み。文書4件だけの直接子SOURCE `CODEの文書4件のみの直接子` と固定公開/匿名取得 固定Releaseへ配布し、公開後の照合を最新statusへ記録 の正確なID・公開照合結果は最新statusへ記録する。実機の整理完了・商品到達・実RS/次回・速度・再発数は未受入。

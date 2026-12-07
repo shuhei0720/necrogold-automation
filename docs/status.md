@@ -1,11 +1,9 @@
 # 最新状態
 
-更新: 2026-12-05（日本時間）。TEST126/build5008（TEST131整理）、CODE `f61c34d` / CI `47489735278/#8`。[計画](plans/test131-log-retention.md)・[検証](reviews/test131-log-retention.md)。
+更新: 2026-12-07（日本時間）。TEST126/build5010（TEST132）、CODE `afd5d62` / CI `47782037416/#10`。[計画](plans/test132-startup-disposition.md)・[検証](reviews/test132-startup-disposition.md)。
 
-保存・照合済みの過去内部ログを整理し、今回campaign・未回収・不明、iSHのZIP・控えを保持。約5GBの追加コピーを通常開始から外し、起動時の記録確認を待つ。初回RS・ゲーム処理は不変。
+起動をACK/metadata確認へ限定し、failedが先行guardに隠れる経路を修正。今回・未回収・不明とZIP/控えを保持、過去全RAWの追加コピーなし。実機のaccepted128件の停止条件と改善は未確認。
 
-[IPA・完全source・iSH手順](../README.md)。両方更新→LoopCtrl完全終了→再起動→Start Server。入口は `sh test_126_retained.sh --until-target`。
+[IPA・source・iSH手順](../README.md)。両方更新→LoopCtrl完全終了→再起動→Start Server。新規 `~/necro-test132-build5010/`、入口 `sh test_126_retained.sh --until-target`。
 
-host11／実Py3.9の52／native138、完全source/native37/profile3/全9Mach-Oを照合済み。SOURCE `d1e0ea3`、release470103367/publisher47492008262。固定3assetの匿名全GET・全bytes/SHA/CRC・tag一致を確認。実機の整理・起動・全商品確認→RS/次回・速度は未受入。今回の `runtime/test-126` 全ZIPを返却。
-
-作業中: [TEST132](plans/test132-startup-disposition.md)。再起動後deadlineとprepare-32094を受領。旧5008で二つの意味Redを確認、起動画像再読/失敗隠蔽を修正中。
+host11／実Py3.9の52／native148成功。原IPA・全1373file/native37/profile3/全9Mach-O照合済み。SOURCEは文書4件だけの直接子、固定公開とsource自身の照合は後続記録へ。CI9回帰は旧API復元で修正・未配布。初回RS→全商品→RS/次回・整理時間は未受入。今回の `runtime/test-126-*.zip` 全件を返却。
