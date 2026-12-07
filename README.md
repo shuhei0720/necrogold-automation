@@ -8,6 +8,8 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST135　過去ログを整理して通常の実機テストを開始する
 
+[修正版IPA（build5013）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5013/SHA256SUMS.txt)
+
 build5012の実機では、保存先番号に加えてファイルの変更時刻も以前の記録と異なり、ゲームを始める前に停止しました。今回の修正は、対象の画像などを同じ回の結果ZIPを保存したときの記録と照合します。内容を確認できないファイルは端末に残します。[修正範囲と確認条件](docs/plans/test135-retention-file-time.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。

@@ -987,3 +987,5 @@ TEST133の診断実装: CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47
 ## TEST135　保存先番号とctimeが変わったファイルでゲーム開始前に停止（2026-12-07）
 
 22:51の実機で `retention_file_diff_31` を1件確認。build5012は番号の変化を処理できても、残存ファイルのctimeを元の計画と厳密比較して停止した。前回の再マウント試験ではctimeが一致していた。同じ停止が過去の何件に含まれたかは未確定。[修正条件と検証方法](plans/test135-retention-file-time.md)
+
+修正版build5013を固定公開した。旧版の整理中断時の記録をそのまま使い、同一APFSボリュームを再マウントして変更時刻も異なる条件を再現。実内容が変わったRAWの保管、保護対象の保存、公開prepareから通常の初回リスタート要求の受付をホストで確認した。実機での入力と商店到達は未確認。[旧版](https://github.com/shuhei0720/necrogold-automation/actions/runs/47835675173)・[修正版](https://github.com/shuhei0720/necrogold-automation/actions/runs/47836847786)
