@@ -51,6 +51,7 @@ jobs:
       - name: Recover both real mask 31 cases and verify custody, protected bytes and next run
         run: |
           set -euo pipefail
+          chmod +x "$RUNNER_TEMP/apfs135/build/compiled-source/fixture.host"
           python3 patches/loopctrl/test_ctime_apfs135.py "$RUNNER_TEMP/seed" "$RUNNER_TEMP/apfs135/build/compiled-source/fixture.host" "$RUNNER_TEMP/apfs135" --green
       - name: Exercise the public startup prepare, status and initial restart campaign entry on a second remount
         run: |
