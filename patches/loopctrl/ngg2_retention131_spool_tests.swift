@@ -230,21 +230,7 @@ func s133Resume(_ kind: String) throws {
     t131Check(observed == expected, "diagnostic133_" + kind + "_fixed_condition")
 }
 
-if s131Case == "volume_resume_actual134" {
-    let before = try s133Snapshot()
-    let previousJournal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
-    var condition = "none"
-    do { try NG2CycleSpool.testReconcileRetention(rootURL: s131Root) }
-    catch NG2CycleSpool.Failure.invalid(let code) { condition = code }
-    if condition != "none" {
-        let journal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
-        t131Check(journal == previousJournal, "remount134_keeps_accepted_journal")
-        t131Check(try s133Snapshot() == before, "remount134_keeps_original_bytes")
-        print("EVIDENCE RETENTION134 remounted_accepted_journal=true original_payloads_preserved=true observed=" + condition)
-    }
-    t131Check(condition == "none", "remount134_accepted_cleanly_resumes")
-    s131Done(try s131Status(t131ID(2)), runs: 1)
-} else if s131Case == "diagnostic_seed" {
+if s131Case == "diagnostic_seed" {
     try s133Seed(CommandLine.arguments[3])
 } else if ["diagnostic_active", "diagnostic_quarantine", "diagnostic_file_ctime"].contains(s131Case) {
     try s133Resume(String(s131Case.dropFirst("diagnostic_".count)))
@@ -565,5 +551,28 @@ if s131Case == "volume_resume_actual134" {
     let after = try t131Originals(s131Root)
     t131Check(!s131Exists(t131ID(1)) && s131Exists(t131ID(2)) && after == before, "fresh_process_reconcile_completes_only_accepted_scope")
     t131Check(try NG2CycleSpool.testRetiredIdentity(rootURL: s131Root, id: t131ID(1)) != nil, "fresh_process_disposition_tombstone_preserved")
+// Accepted volume-change recovery. The checker constructs only test data and
+// verifies content, identities and namespace results independently after this exits.
+} else if s131Case == "volume_resume" {
+    var reason = "none", completed = false, admitted = false
+    do {
+        try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
+        let first = try s131Status(t131ID(2))
+        try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
+        let second = try s131Status(t131ID(2))
+        let identical = try t131Canonical(first) == t131Canonical(second)
+        completed = first["state"] as? String == "completed" && identical
+    } catch NG2CycleSpool.Failure.invalid(let code) { reason = code }
+    catch { reason = "unexpected_error" }
+    NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
+    do {
+        _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(55), owner: s131Owner)
+        admitted = true
+    } catch {}
+    let result: [String: Any] = ["reason": reason, "completed": completed, "admitted": admitted]
+    print("EVIDENCE RETENTION134 " + String(data: try t131Canonical(result), encoding: .utf8)!)
+    let progressExpected = CommandLine.arguments.count == 3 || CommandLine.arguments[3] == "progress"
+    t131Check(progressExpected ? (completed && admitted) : (!completed && !admitted && reason != "none"), "volume134_expected_recovery")
+
 } else { t131Check(false, "known_spool_case") }
 print("PASS TEST131 retention Spool " + s131Case)

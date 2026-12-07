@@ -35,6 +35,127 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# TEST134 models a legacy volume number on real v1 accepted journal/plan data.
+# No production read/stat call is replaced. All other attributes are OS values.
+VOLUME_CASES = ('volume_quarantine', 'volume_active', 'volume_partial', 'volume_changed_file', 'volume_extra', 'volume_wrong_publication')
+VOLUME_PROGRESS = VOLUME_CASES[:3]
+VOLUME_BASELINE = '9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d'
+
+
+def volume_case(fixture, root, output, case, expect_red):
+    import os
+    import stat
+
+    quarantined = case in ('volume_quarantine', 'volume_partial')
+    cut = 'retention_after_directory_rename' if quarantined else 'retention_after_intent_sync'
+    seed = subprocess.run([str(fixture), 'crash_seed', str(root), cut], text=True, capture_output=True, timeout=180)
+    (output / (case + '-seed.txt')).write_text(seed.stdout + seed.stderr)
+    if seed.returncode or ('EVIDENCE RETENTION131 accepted_crash_cut=' + cut) not in seed.stdout.splitlines():
+        raise ValueError('A failure to seed accepted TEST134 data is not a behavioral Red')
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+
+    def attrs(path):
+        value = path.lstat()
+        seconds, nanos = divmod(value.st_ctime_ns, 1_000_000_000)
+        return dict(dev=value.st_dev, ino=value.st_ino, mode=stat.S_IMODE(value.st_mode), bytes=value.st_size,
+                    ctime_s=seconds, ctime_ns=nanos, uid=value.st_uid, nlink=value.st_nlink)
+
+    def inventory(directory):
+        return {(p.stat().st_dev, p.stat().st_ino): sha(p) for p in directory.rglob('*') if p.is_file()}
+
+    journal_path = root / 'NGG2Retention/journal.json'
+    journal = json.loads(journal_path.read_bytes())
+    assert canonical(journal) == journal_path.read_bytes()
+    row, = journal['directories']
+    op = journal['operation_id']
+    source = row['source_id']
+    descriptor = root / 'NGG2Retention' / op / (source + '.json')
+    plan = json.loads(descriptor.read_bytes())
+    assert canonical(plan) == descriptor.read_bytes() and sha(descriptor) == row['plan_sha256']
+    active = root / row['root'] / row['directory']
+    retired = root / 'NGG2Retention/quarantine' / op / source
+    src = retired if quarantined else active
+    keep = root / 'NGG2Cycles' / format(2, '032x')
+    keep_bytes = inventory(keep)
+    cur_dev = src.stat().st_dev
+    assert cur_dev == root.stat().st_dev == plan['attributes']['dev']
+    assert all(attrs(src / f['name']) == f['attributes'] for f in plan['files'])
+    old_dev = cur_dev ^ 1
+    existing = {f['name']: f for f in plan['files']}
+    if case == 'volume_partial':
+        # Real unlink ordering may leave only session.json after both
+        # publication witnesses have been consumed.
+        assert sorted(existing)[-1] == 'session.json'
+        for name in sorted(existing)[:-1]:
+            (src / name).unlink()
+    elif case == 'volume_extra':
+        (src / 'unexpected.txt').write_bytes(b'extra owned data')
+        (src / 'unexpected.txt').chmod(0o600)
+    elif case == 'volume_changed_file':
+        # Last file in ordinary order exercises refusal before reclaim touches any candidate.
+        (src / 'session.json').chmod(0o400)
+    elif case == 'volume_wrong_publication':
+        # Other run's authentic publication, under this run's accepted names.
+        # Current-device stat of both candidate anchors can match the modeled
+        # plan perfectly. Only their journal-bound content distinguishes them.
+        for name in existing:
+            if not (name.startswith('export-') or name.endswith('-published.json')):
+                continue
+            pattern = 'export-*.json' if name.startswith('export-') else 'record-*-published.json'
+            other, = keep.glob(pattern)
+            target = src / name
+            old_hash = sha(target)
+            target.write_bytes(other.read_bytes())
+            assert sha(target) != old_hash and target.stat().st_size == existing[name]['attributes']['bytes']
+            existing[name]['attributes'] = attrs(target)
+        assert any(n.startswith('export-') for n in existing) and any(n.endswith('-published.json') for n in existing)
+    for f in plan['files']:
+        f['attributes']['dev'] = old_dev
+    plan['attributes']['dev'] = old_dev
+    descriptor.write_bytes(canonical(plan))
+    row['plan_sha256'] = sha(descriptor)
+    journal_path.write_bytes(canonical(journal))
+    before = inventory(src)
+    file_count = len(before)
+    journal_hash = sha(journal_path)
+    assert old_dev != cur_dev and file_count > 0
+    result = subprocess.run([str(fixture), 'volume_resume', str(root), 'progress' if case in VOLUME_PROGRESS else 'refuse'], text=True, capture_output=True, timeout=180)
+    (output / (case + '-resume.txt')).write_text(result.stdout + result.stderr)
+    prefix = 'EVIDENCE RETENTION134 '
+    evidence, = [json.loads(line[len(prefix):]) for line in result.stdout.splitlines() if line.startswith(prefix)]
+    failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
+    passes = [line for line in result.stdout.splitlines() if line.startswith('PASS ')]
+    if expect_red:
+        process_ok = result.returncode == 1 and failures == ['FAIL retention131_volume134_expected_recovery'] and not passes
+    else:
+        process_ok = result.returncode == 0 and not failures and passes == ['PASS TEST131 retention Spool volume_resume']
+    if not process_ok:
+        raise ValueError('Unexpected TEST134 actual Swift outcome: ' + result.stdout + result.stderr)
+    assert inventory(keep) == keep_bytes
+    all_files = inventory(root)
+    surviving = {key for key, digest in before.items() if all_files.get(key) == digest}
+    journal_preserved = journal_path.exists() and sha(journal_path) == journal_hash
+    progressed = evidence['reason'] == 'none' and evidence['completed'] and evidence['admitted']
+    refused = evidence['reason'] != 'none' and not evidence['completed'] and not evidence['admitted']
+    if case in VOLUME_PROGRESS:
+        correct = (progressed and not journal_path.exists() and not active.exists() and not retired.exists()
+                   and (surviving == before.keys() if case == 'volume_partial' else not surviving))
+    else:
+        correct = refused and journal_preserved and surviving == before.keys()
+    actual_red = (case in VOLUME_PROGRESS and refused and journal_preserved and surviving == before.keys()
+                  and evidence['reason'] == ('retention_quarantine_diff_01' if quarantined else 'retention_active_diff_01'))
+    qualified = (not correct and actual_red) if expect_red else correct
+    summary = dict(case=case, fresh_process=True, cut=cut, legacy_device_modeled=True,
+                   old_dev_differs=True, keep_preserved=True, file_count=file_count, surviving=len(surviving),
+                   journal_preserved=journal_preserved, semantic_expectation_met=correct, **evidence)
+    print('EVIDENCE RETENTION134 ' + json.dumps(summary, sort_keys=True))
+    if not qualified:
+        raise ValueError('Unexpected TEST134 semantic outcome: ' + json.dumps(summary))
+    return dict(returncode=result.returncode, failures=failures, markers=passes, preconditions=[summary], qualified=qualified)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
@@ -44,7 +165,13 @@ def main():
     parser.add_argument('--expect-startup-red', action='store_true', help='Require the one cold-start assertion failure on immutable build5008')
     parser.add_argument('--diagnostic-only', action='store_true')
     parser.add_argument('--expect-diagnostic-red', action='store_true')
+    parser.add_argument('--volume-only', action='store_true')
+    parser.add_argument('--expect-volume-red', action='store_true')
     args = parser.parse_args()
+    if args.expect_volume_red and not args.volume_only:
+        parser.error('--expect-volume-red requires --volume-only')
+    if args.volume_only and any((args.diagnostic_only, args.expect_metadata_red, args.expect_startup_red, args.startup_only, args.expect_diagnostic_red)):
+        parser.error('Volume recovery selector cannot be combined with historical selectors')
     if args.expect_diagnostic_red and not args.diagnostic_only:
         parser.error('--expect-diagnostic-red requires --diagnostic-only')
     if args.diagnostic_only and (args.startup_only or args.expect_startup_red or args.expect_metadata_red):
@@ -191,7 +318,9 @@ def main():
 
         if args.expect_diagnostic_red and sha(native / 'NG2CycleSpool.swift') != DIAGNOSTIC_BASELINE_SPOOL_SHA:
             raise ValueError('Diagnostic assertion Red requires immutable published build5010 Spool')
-        if args.diagnostic_only:
+        if args.expect_volume_red and sha(native / 'NG2CycleSpool.swift') != VOLUME_BASELINE:
+            raise ValueError('Volume assertion Red requires immutable build5011')
+        if args.diagnostic_only or args.volume_only:
             pass
         elif args.expect_startup_red:
             if sha(native / 'NG2CycleSpool.swift') != STARTUP_BASELINE_SPOOL_SHA:
@@ -204,18 +333,22 @@ def main():
         else:
             for case in STARTUP_CASES if args.startup_only else CASES + STARTUP_CASES:
                 run(case)
-        if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only):
+        if args.volume_only or not (args.expect_metadata_red or args.startup_only or args.diagnostic_only):
+            for case in (VOLUME_PROGRESS if args.expect_volume_red else VOLUME_CASES):
+                rows[case] = volume_case(stage / 'fixture', stage / case, output, case, args.expect_volume_red)
+        if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only and not args.volume_only):
             for index, case in enumerate(DIAGNOSTIC_CASES):
                 diagnostic(case, index)
-        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only else CUTS):
+        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only else CUTS):
             root = stage / ('fresh-' + str(index))
             run('crash_seed', root, cut, label='seed-' + cut)
             run('crash_resume', root, cut, label='resume-' + cut)
-        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only else STAGE_CUTS):
+        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only else STAGE_CUTS):
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
+    receipt = dict(volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
+        volume_declared_cases=list(VOLUME_CASES), volume_baseline_spool_sha256=VOLUME_BASELINE, diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
         diagnostic_declared_cases=list(DIAGNOSTIC_CASES), diagnostic_baseline_spool_sha256=DIAGNOSTIC_BASELINE_SPOOL_SHA,
         schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
         metadata_assertion_red=args.expect_metadata_red, startup_assertion_red=args.expect_startup_red, startup_only=args.startup_only,
@@ -228,7 +361,9 @@ def main():
         checker_sha256=sha(Path(__file__).resolve()), compiled_source_sha256=compiled, compile_commands=commands,
         device_test='not_run', historical_world_cases_executed=False,
         limitation='Actual Swift/filesystem procedural publication records; no iPhone acceptance or gameplay input.')
-    receipt_name = ('retention-diagnostic-red133-evidence.json' if args.expect_diagnostic_red else
+    receipt_name = ('retention-volume-red134-evidence.json' if args.expect_volume_red else
+                    'retention-volume-spool134-evidence.json' if args.volume_only else
+                    'retention-diagnostic-red133-evidence.json' if args.expect_diagnostic_red else
                     'retention-diagnostic-spool133-evidence.json' if args.diagnostic_only else
                     'retention-startup-red132-evidence.json' if args.expect_startup_red else
                     'retention-metadata-red131-evidence.json' if args.expect_metadata_red else
