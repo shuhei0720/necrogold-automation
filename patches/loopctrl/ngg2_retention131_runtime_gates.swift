@@ -1,4 +1,174 @@
-// Runs after the immutable public TEST131 fixture's metadata-scan prefix.
+// TEST132 runs the real startup reconciler with an accepted TEST131 journal.
+// Only an empty, exclusively created ApplicationSupport marker triggers init;
+// the existing HOST spoolRoot still supplies every production journal byte.
+final class G132Startup {
+    let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+    let lock = NSLock()
+    var marker: URL?
+    var readerAdmissions = 0, contentReads = 0
+    var boundaryFailed = false
+}
+func g132SeedStartup() throws -> G132Startup? {
+    guard ["startup_failed", "startup_pending", "startup_exclusive", "startup_validation"].contains(r131Case) else { return nil }
+    let state = G132Startup()
+    NG2RuntimeCycleTestHooks.notificationAuthorization = "denied"
+    guard r131Case != "startup_exclusive" else { return state }
+    var accepted = false
+    NG2CycleSpoolTestHooks.beforeBoundary = { point in
+        if point == "retention_after_intent_sync" { accepted = true; return false }; return true
+    }
+    do {
+        _ = try NG2CycleSpool.testRetentionCleanup(rootURL: root116, operationID: t131ID(990132), owner: "fixture-owner",
+            keepRunID: r131Keep.id, deadline: NG2Runtime.now() + 300_000_000_000)
+    } catch {}
+    NG2CycleSpoolTestHooks.beforeBoundary = nil
+    t131Check(accepted && FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Retention/journal.json").path),
+        "startup_actual_accepted_retention_journal")
+    t131Check(try t131Originals(root116) == r131Before, "startup_seed_preserves_all_originals")
+    NG2CycleSpoolTestHooks.beforeBoundary = { point in
+        if point == "retention_after_tombstones_sync" {
+            state.entered.signal()
+            _ = state.release.wait(timeout: .now() + 20)
+            state.lock.lock(); state.boundaryFailed = true; state.lock.unlock()
+            return false
+        }
+        return true
+    }
+    guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        throw NSError(domain: "startup132-support-unavailable", code: 1)
+    }
+    try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+    let marker = support.appendingPathComponent("NGG2Retention")
+    // Existing user/runner storage is never removed or adopted as a fixture.
+    guard mkdir(marker.path, mode_t(0o700)) == 0 else {
+        throw NSError(domain: "startup132-exclusive-empty-marker", code: Int(errno))
+    }
+    state.marker = marker
+    return state
+}
+func g132RemoveStartupMarker(_ state: G132Startup?) throws {
+    guard let marker = state?.marker else { return }
+    guard rmdir(marker.path) == 0 else { throw NSError(domain: "startup132-marker-remove", code: Int(errno)) }
+    state?.marker = nil
+}
+func g132Prepare(_ method: String = "necro_native_irregular", _ changes: [String: JSONValue] = [:],
+                 omitted: Set<String> = []) -> ([String: JSONValue]?, JSONRPCError?) {
+    var params: [String: JSONValue] = ["run_id": .string(t131ID(990130)), "mode": .string("prepare"),
+        "request_authorization": .bool(false), "_necro_owner": .string("fixture-owner")]
+    for (key, value) in changes { params[key] = value }
+    for key in omitted { params.removeValue(forKey: key) }
+    return r131Runtime.handle(method: method, params: params)
+}
+func g132Payload(_ answer: ([String: JSONValue]?, JSONRPCError?), method: String, state: String) {
+    let value = answer.0 ?? [:], payload = value["payload"]?.objectValue ?? [:]
+    let irregular = method == "necro_native_irregular"
+    let reason = payload["reason"]?.stringValue ?? ""
+    t131Check(!reason.isEmpty && reason.utf8.count <= 64
+        && reason.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }),
+        "startup_reason_bounded_source_code")
+    t131Check(answer.1 == nil && Set(value.keys) == ["schema", "run_id", "profile", "mode", "payload"]
+        && value["schema"] == .string(irregular ? "ngg2-irregular-cycle-v1" : "ngg2-cycle-v1")
+        && value["run_id"] == .string(t131ID(990130)) && value["mode"] == .string("prepare")
+        && value["profile"] == .string(irregular ? "normal-1-1-irregular-v1" : "normal-1-1-cycle-v1")
+        && Set(payload.keys) == ["ready", "notification_authorization", "recovery_scan", "unpublished_run_ids", "reason"]
+        && payload["ready"] == .bool(false) && payload["notification_authorization"] == .string("denied")
+        && payload["recovery_scan"] == .string(state) && payload["unpublished_run_ids"] == .array([])
+        && payload["reason"] == .string(state == "failed" ? "recovery_scan_failed_io_injected_retention_after_tombstones_sync"
+            : (state == "pending" ? "recovery_scan_pending" : "need_open_loopctrl_notifications")),
+        "startup_" + state + "_closed_prepare_shape_" + (irregular ? "irregular" : "standard"))
+}
+func g132OrdinaryEntriesRemainBlocked() {
+    t131Check(g132Prepare("necro_native_irregular", ["request_authorization": .bool(true)]).1?.code == -32094,
+        "startup_true_prepare_keeps_storage_guard")
+    t131Check(g132Prepare(omitted: ["request_authorization"]).1?.code == -32094,
+        "startup_omitted_authorization_keeps_storage_guard")
+    let start = r131Runtime.handle(method: "necro_native_start", params: ["run_id": .string(t131ID(990133)),
+        "profile": .string("normal-1-1-irregular-v1"), "continuous_campaign": .bool(true), "_necro_owner": .string("fixture-owner")])
+    t131Check(start.1?.code == -32095, "startup_read_only_cannot_admit_game_start")
+    if r131Case == "startup_exclusive" {
+        t131Check(r131Payload(r131Call("cleanup"))["state"] == .string("queued"),
+            "startup_read_only_keeps_same_active_cleanup")
+    } else { g131Denied(r131Call("cleanup"), "startup_read_only_cannot_admit_new_cleanup") }
+    t131Check(!r131Runtime.registerLegacyStorageWork(DispatchWorkItem {}), "startup_read_only_cannot_admit_legacy_work")
+}
+func g132RunStartup(_ state: G132Startup) throws {
+    if r131Case == "startup_exclusive" {
+        NG2RuntimeHandoverTestHooks.beforeStorageWork = {
+            state.entered.signal(); _ = state.release.wait(timeout: .now() + 20)
+        }
+        t131Check(r131Payload(r131Call("cleanup"))["state"] == .string("queued"), "startup_active_cleanup_queued")
+    }
+    t131Check(g131Wait(state.entered), "startup_actual_reconciler_or_exclusive_worker_entered")
+    if r131Case == "startup_failed" {
+        state.release.signal()
+        // The hook fails the actual durable-reconcile boundary. Poll only the
+        // public RPC until its asynchronous catch has published failed.
+        let end = Date().addingTimeInterval(2)
+        var answer: ([String: JSONValue]?, JSONRPCError?) = (nil, nil)
+        repeat {
+            answer = g132Prepare()
+            if answer.0?["payload"]?.objectValue?["recovery_scan"] == .string("failed") { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.005))
+        } while Date() < end
+        state.lock.lock(); let failed = state.boundaryFailed; state.lock.unlock()
+        let scan = answer.0?["payload"]?.objectValue?["recovery_scan"]?.stringValue ?? "none"
+        print("EVIDENCE STARTUP132 startup_failed accepted_journal=true reconcile_failed=\(failed) rpc_error=\(answer.1?.code ?? 0) state=\(scan)")
+        t131Check(failed, "startup_actual_reconciliation_failure_reached")
+        t131Check(answer.1 == nil && scan == "failed", "startup_failed_prepare_returns_cached_failed")
+    }
+    NG2RuntimeHandoverTestHooks.afterStorageReaderAdmission = {
+        state.lock.lock(); state.readerAdmissions += 1; state.lock.unlock()
+    }
+    NG2CycleSpoolTestHooks.beforeContentRead = { _ in
+        state.lock.lock(); state.contentReads += 1; state.lock.unlock(); return false
+    }
+    let expectedScan = r131Case == "startup_failed" ? "failed" : (r131Case == "startup_exclusive" ? "ready" : "pending")
+    for method in ["necro_native_cycle", "necro_native_irregular"] {
+        let start = Date(), answer = g132Prepare(method)
+        t131Check(Date().timeIntervalSince(start) < 1, "startup_prepare_prompt_" + method)
+        g132Payload(answer, method: method, state: expectedScan)
+    }
+    if r131Case == "startup_validation" {
+        let invalidParameters: [[String: JSONValue]] = [["extra": .bool(false)], ["_necro_owner": .string("unknown-owner")],
+            ["_necro_owner": .string("")], ["run_id": .string("BAD")]]
+        for changes in invalidParameters {
+            t131Check(g132Prepare("necro_native_irregular", changes).1?.code == -32602, "startup_invalid_prepare_rejected")
+        }
+        RemoteSession.shared.paused = true
+        t131Check(g132Prepare().1?.code == -32602, "startup_paused_owner_rejected")
+        RemoteSession.shared.paused = false
+        NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = false; NG2Fake.lock.unlock()
+        t131Check(g132Prepare().1?.code == -32602, "startup_inactive_owner_rejected")
+        NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.lock.unlock()
+        for method in ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results", "unknown"] {
+            let invalid = g132Prepare(method)
+            t131Check(invalid.0 == nil && invalid.1 != nil, "startup_wrong_method_rejected_" + method)
+        }
+        for malformed in [JSONValue.int(0), .string("false"), .null] {
+            t131Check(g132Prepare("necro_native_irregular", ["request_authorization": malformed]).1?.code == -32094,
+                "startup_nonboolean_does_not_take_read_only_path")
+        }
+        t131Check(g132Prepare("necro_native_irregular", ["mode": .string("status")]).1?.code == -32094,
+            "startup_nonprepare_does_not_take_read_only_path")
+    }
+    g132OrdinaryEntriesRemainBlocked()
+    NG2RuntimeHandoverTestHooks.afterStorageReaderAdmission = nil
+    NG2CycleSpoolTestHooks.beforeContentRead = nil
+    t131Check(state.readerAdmissions == 0 && state.contentReads == 0, "startup_probe_no_storage_reader_or_content_read")
+    t131Check(try t131Originals(root116) == r131Before, "startup_probe_preserves_all_originals")
+    t131Check(NG2Fake.requests == 0 && NG2Fake.countTouches() == 0 && NG2Fake.countActivations() == 0 && NG2Fake.paths().isEmpty,
+        "startup_probe_no_capture_activation_touch_or_gesture")
+    // Pending/active workers stay held until every read-only assertion passes.
+    // Reconcile cuts fail rather than manufacture future successful cleanup.
+    state.release.signal()
+    print("PASS TEST131 retention Runtime gates " + r131Case)
+}
+if let state = g132Startup {
+    try g132RunStartup(state)
+    exit(0)
+}
+
+// Existing TEST131 cases run after the immutable metadata-scan prefix.
 func g131Wait(_ semaphore: DispatchSemaphore) -> Bool {
     let end = Date().addingTimeInterval(15)
     repeat {
@@ -66,7 +236,7 @@ if r131Case == "stream_busy" {
     }
     DispatchQueue.global().async {
         _ = r131Runtime.handle(method: "necro_native_irregular", params: ["run_id": .string(t131ID(990130)),
-            "mode": .string("prepare"), "request_authorization": .bool(false), "_necro_owner": .string("fixture-owner")])
+            "mode": .string("prepare"), "_necro_owner": .string("fixture-owner")])
         returned.signal()
     }
     t131Check(g131Wait(entered), "ordinary_storage_reader_admitted")

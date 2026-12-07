@@ -272,12 +272,15 @@ class RetentionProtocol131Tests(unittest.TestCase):
                     self.assertEqual(before, {p: p.read_bytes() for p in paths})
 
     def test_failed_or_malformed_prepare_never_sends_maintenance(self):
-        for change in ({'recovery_scan': 'failed'}, {'extra': 1}, {'ready': 1},
+        for change in ({'recovery_scan': 'failed', 'reason': 'recovery_scan_failed_io_retention_plan'}, {'extra': 1}, {'ready': 1},
                 {'unpublished_run_ids': [RUN, RUN]}, {'recovery_scan': 'closed'}):
             with self.subTest(change=change):
                 server = Server(prepare_responder=lambda p: prepared(p['run_id'], **change))
+                notices = []
                 with self.assertRaises(ProbeError):
-                    self.run_retention(server)
+                    self.run_retention(server, notice=notices.append)
+                if change.get('recovery_scan') == 'failed':
+                    self.assertTrue(any(change['reason'] in text for text in notices))
                 self.assertEqual([], server.calls)
                 self.assertFalse((self.root/'storage-retention/active-operation.json').exists())
         server = Server(prepare_responder=lambda _p: prepared(OPERATION))

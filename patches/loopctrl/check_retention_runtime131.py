@@ -53,7 +53,15 @@ def main():
         if len(types) != 2:
             raise ValueError('Exact RPCTypes auth boundary changed')
         (stage/'RPCTypes.swift').write_text(types[0])
-        (stage/'main.swift').write_bytes(raw.split(boundary)[0]+procedural.read_bytes()+fixture.read_bytes())
+        fixture_source = fixture.read_bytes()
+        if not args.expect_red:
+            # Explicit false observes cached startup state. This ordinary
+            # metadata setup must still start and await the actual scan.
+            scan_request = b'"mode": .string("prepare"), "request_authorization": .bool(false), "_necro_owner"'
+            if fixture_source.count(scan_request) != 1:
+                raise ValueError('Exact TEST131 ordinary metadata-scan request differs')
+            fixture_source = fixture_source.replace(scan_request, b'"mode": .string("prepare"), "_necro_owner"')
+        (stage/'main.swift').write_bytes(raw.split(boundary)[0]+procedural.read_bytes()+fixture_source)
         (stage/'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n')
         (stage/'pause.c').write_text('''#include "NG2Core.h"
 #include "NG2Templates.h"

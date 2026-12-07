@@ -1,0 +1,30 @@
+# TEST132 起動確認の停止
+
+更新: 2026-12-07（日本時間）。公開5008のnative CODE `f61c34d453788a9bef51db905de7935fcc596df6` が基準。[計画](../plans/test132-startup-disposition.md)。
+
+## 実機の観測
+
+最初のretention_deadline画面は利用者が再起動未実施と回答。その後、案内したLoopCtrl完全終了・再起動後にも16:41画面で同じ停止を再観測した。16:52の読取専用prepare一回照会は `rpc_error -32094`。通信不能ではなく、nativeのstorage/retired先行guardがprepareを遮断している。この画面だけではcached scanがpendingかfailedか、旧整理journalのどの状態かは未確定。最初のrestart_requiredの個別flagも未確定。
+
+## 旧版での意味Red
+
+専用driver `3107bad715aba4706b4bba9aa15e76ce832fc357`、実Mac CI `47776064221/#1`、baselineは固定f61、upstreamは固定6e25。driverは製品nativeを一切変更せず、37sourceをbaseline/適用済みsource/driver manifestへ結合した。
+
+- Spool: 実producerによる公開済みcontinuousと空のRecoveryExports rootで、画像本文readを拒否した。旧版はRAW読取を試み、起動scanが失敗。唯一のFAILは `retention131_startup_published_continuous_metadata_only`、child exit1、compile成功。
+- Runtime: 既存producerでaccepted retention journalを作り、実reconcileのtombstone境界で失敗させた。旧版はcached failedを返さずRPC-32094。唯一のFAILは `retention131_startup_failed_prepare_returns_cached_failed`、child exit1、compile成功。
+
+原artifact16040358282は1,638,257B/SHA `9dbd94e62761c98e8d2786403194237dcbce61b1190cb376d2c82609dec1e309`。全ZIP CRC・94fileのbytes/SHA、37native binding、Apple Swift6.3.3実compile、両fixture/checker・固定source SHA・precondition/唯一FAILを確認した。qualified Red receipt SHA `b7131c41e55099d92fa69e749b0d21063fb2ecde1f4d3845b507d629ab533748`。compile失敗や環境失敗をRedに数えない。
+
+## 修正と限定差分
+
+Spoolは起動pending判定だけ、既存RetentionStoreの厳密なmetadata/publication照合へ替える。画像本文・quota復元・full snapshotを読まない。個別不明はpending、namespace不正はfailed。明示recover/exportと削除時の検証は保持する。Runtimeは認証・正しい形の明示false prepareだけを先行disk guard前へ送り、cached状態と通知状態の非prompt照会を返す。新しいscan/reconcileをこの読取経路から起こさず、通常reader/start/cleanupの排他は維持する。cap/API/payload5keyを変更しない。
+
+公開5008から製品はSpool/Runtimeの2sourceだけ変更し、残35を保持する。C/Core・Ring・R12・ゲーム処理は不変。Spool6/Runtime4の新ケースを追加し、既存138を保持、閉じたnative148件。host11と実Py3.9の52件を維持する。
+
+元のRuntime core fixture bytesと旧意味Redは保持する。Green用checkerが生成mainの初期scan要求一箇所だけauthorization省略へ替え、通常reader経路で本当のscanを開始する。Gate側も同じ初期scan/reader_returnの要求選択だけを変更し、元assert/caseを残す。Redの全compiled mainはdriver3107へ、Greenは後続CODEへ別々に結合する。
+
+独立したSpool/Runtimeの限定静的レビューは残P0/P1なし。local cap/source selector11件は成功。実Mac Green、IPA、全source/実compiler/全9Mach-O、固定公開、実機受入は後続で確認する。
+
+17:08のsame-operation statusはrunning/commit/none、restart_required true、retired_runs128、preserved_unpublished/unknown0。これはaccepted journalを読んだ保存値で、executeはreclaimへの遷移をjournalへ書き戻さないため、現在の停止箇所や実削除128件を意味しない。1MiB journalを実機が読めており、128件/約5GB/計12,885filesは静的な件数・サイズ上限内だった。accepted処理のどのguardが失敗したかは未特定で、当該取引へ推測の破棄/緩和を加えない。
+
+診断不足は追加修正する。Runtimeのscan失敗catchでio/invalid/limitの固定ソース条件だけを既存reasonへ保存する。ASCIIと64byte制約を保ち、不明/不適合値はrecovery_scan_failedへ戻す。通知・owner・排他・journalは不変。clientは検証済みreasonを表示してから、従来と同じretention_recovery_scan_failedで停止する。表示保持の新assertは旧clientでfail1/errors0→修正後の関連protocol17件がhostCPython3.12でGreen。最初のtest module import不足は環境失敗でRedに数えない。実Py3.9の52件は正式CIで確認する。

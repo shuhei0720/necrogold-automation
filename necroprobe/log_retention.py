@@ -149,7 +149,9 @@ def _wait_scan(client, *, cancelled, clock, sleep, notice, deadline):
         else:
             _check(cancelled, clock, deadline)
             current = cycle.prepare(value, request_id, protocol_spec=cycle.IRREGULAR_PROTOCOL)
-            require(current['recovery_scan'] != 'failed', 'retention_recovery_scan_failed')
+            if current['recovery_scan'] == 'failed':
+                notice('保存記録の確認に失敗しました: '+current['reason'])
+                raise ProbeError('retention_recovery_scan_failed')
             if current['recovery_scan'] == 'ready':
                 return
         _check(cancelled, clock, deadline)

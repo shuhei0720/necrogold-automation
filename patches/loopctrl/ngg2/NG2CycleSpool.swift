@@ -2874,50 +2874,35 @@ final class NG2CycleSpool {
         try unpublished(rootURL: applicationSupport())
     }
     private static func unpublished(rootURL: URL) throws -> [String] {
-        let support = open(rootURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard support >= 0 else { throw Failure.io("support") }
-        defer { close(support) }
-        let root = openat(support, "NGG2Cycles", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        if root < 0 && errno == ENOENT { return [] }
-        guard root >= 0 else { throw Failure.io("root") }
-        defer { close(root) }
-        try validateDirectory(root)
-        let duplicate = dup(root)
-        guard duplicate >= 0, let directory = fdopendir(duplicate) else {
-            if duplicate >= 0 { close(duplicate) }; throw Failure.io("enumerate")
-        }
-        defer { closedir(directory) }
-        rewinddir(directory)
-        var ids: [String] = []
-        while true {
-            errno = 0
-            guard let entry = readdir(directory) else {
-                if errno != 0 { throw Failure.io("enumerate-read") }
-                break
-            }
-            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
-                pointer.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
-            }
-            if name == "." || name == ".." { continue }
-            guard isHex(name, count: 32), ids.count < 128 else { throw Failure.invalid("session-entry") }
-            let descriptor = openat(root, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard descriptor >= 0 else { throw Failure.invalid("session-entry") }
-            do { try validateDirectory(descriptor); close(descriptor) } catch { close(descriptor); throw error }
-            ids.append(name)
-        }
-        let scan=try recoveryScan(rootURL:rootURL,ids:ids.sorted())
+        // Startup needs publication disposition only. Retention's initializer is
+        // side-effect free: this metadata reader never creates an operation,
+        // attaches a campaign quota, rebuilds a full snapshot, or writes files.
+        let metadata = try RetentionStore(root: rootURL, operation: String(repeating: "0", count: 32),
+            owner: "read-only-startup-disposition", keep: nil)
+        // Namespace failures remain global scan failures. A damaged/unknown
+        // individual source or matching sibling is conservatively pending.
+        let ids = try namespaceIDs(rootURL: rootURL).sorted()
+        let recoveries = try namespaceIDs(rootURL: rootURL, rootName: "NGG2RecoveryExports").sorted()
         var pending: [String] = []
-        for id in ids.sorted() {
-            let unpublished=try releasingTemporaries { () throws -> Bool in
-                let spool = try NG2CycleSpool(rootURL: rootURL, runID: id, owner: "read-only-scan", recover: true,
-                    verifyRasters: false,recoveryScan:scan)
-                if !spool.diagnosticInterrupted && spool.recordList.last?.kind == "published" {
-                    if spool.campaignQuota == nil && spool.continuousProvenance == nil { return false }
-                    if try spool.verifiedOwnPublication() { return false }
-                }
-                return try !spool.hasRecoveryPublication()
+        for id in ids {
+            let published = releasingTemporaries { () -> Bool in
+                do {
+                    let before = sha(try canonical(metadata.descriptor(kind: "NGG2Cycles", name: id)))
+                    let source = try metadata.metadataSpool(id: id)
+                    var descriptors: [String: String] = [:]
+                    let receipts = try metadata.publications(source,
+                        siblings: recoveries.filter { $0.hasPrefix(id + "-") }, descriptors: &descriptors)
+                    let after = sha(try canonical(metadata.descriptor(kind: "NGG2Cycles", name: id)))
+                    return before == after && !receipts.isEmpty
+                } catch { return false }
             }
-            if unpublished { pending.append(id) }
+            if !published { pending.append(id) }
+        }
+        // A newly appearing recovery sibling must not race an empty/ready
+        // result. This recheck reads directory metadata only.
+        guard ids == (try namespaceIDs(rootURL: rootURL).sorted()),
+              recoveries == (try namespaceIDs(rootURL: rootURL, rootName: "NGG2RecoveryExports").sorted()) else {
+            throw Failure.invalid("startup-namespace-changed")
         }
         return pending
     }

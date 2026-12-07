@@ -951,3 +951,7 @@ FR-131-COLD-FIRST（2026-12-05）。事象: 起動直後の整理がbusy反復�
 CI7 `47489186893` の新UNKNOWN保存fixtureは、既定umask022で作るdirectoryが0700ではなく、既存のprivate journal guardに拒否された。新fixture二箇所のmkdirだけmode=0700を明示した。製品の権限検査・assert・選択52/全source65は変更しない。CI8の正式Greenは上記で確認する。このfixture不整合を製品の意味Redや端末改善へ数えない。
 
 TEST131固定公開確認（2026-12-05）: CODEf61c34dから文書4件だけの直接子SOURCE `d1e0ea38eb59c1c310021190c32e3be029df8163`。公式完全source11,427,826B/SHA `e6e7e58ed590ca92a3f311d8349259fbacb75f5d1c1a449b9da6063eb5464098`、1371 Git blob/mode/CRC一致（source proof SHA `a2f70fcff2de874b00e7efdddc24c45c1a406e8c2e300c0dac83cc169cac2543`）。publisher47492008262のubuntu1jobが元artifact15919899213を再ビルドせずrelease470103367/tagtest126-build5008へ保存した。IPA18,933,468B/SHA `ad3b4b91230ebd16f2af6ed2aaba30f1615b57173f73b3b9cb6336b812a8b2d1`。固定3assetを匿名全GET200・原本全bytes/size/GitHub digest・両ZIP CRC・lightweight tag→SOURCEまで照合（public proof SHA `1616f33bf744e4269f52dc5a1806664eccdebf2bd498201c585b2c941e358fba`）。公開後asset/tagを更新しない。実機の商品到達・RS/次回・整理時間・再発数は未受入。
+
+## TEST132: 再起動後にも起動確認が期限切れ（2026-12-07）
+
+FR-132-STARTUP-DISPOSITION/MASKED-FAILURE。5008の再起動未実施時の停止に続き、正常再起動後もretention_deadlineを1件再観測。読取専用prepareは-32094。起動scanがmetadata指定でもquota復元から過去RAWを再読する経路と、cached failedが先行storage guardに隠れる経路をコードで確認した。今回の個別内部状態は未特定で、旧FR131の改善完了や再発0とは扱わない。[計画](plans/test132-startup-disposition.md)・[検証](reviews/test132-startup-disposition.md)。実Mac immutable5008で各1つの意味FAILを確認後、起動をACK/metadata判定へ替え、明示false prepareのcached照会を許す。明示回復/削除検証・未知保持・ゲーム処理・300秒上限は維持。関連Green/IPA/実機改善は進行中。

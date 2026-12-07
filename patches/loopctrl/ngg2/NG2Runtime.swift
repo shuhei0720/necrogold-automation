@@ -655,6 +655,7 @@ final class NG2Runtime {
     private let classificationQueue = DispatchQueue(label: "necro.native.cycle.classification", qos: .userInteractive)
     private let persistenceQueue = DispatchQueue(label: "necro.native.cycle.persistence", qos: .userInitiated)
     private var cycleScanState = "pending"
+    private var cycleScanFailure = "recovery_scan_failed"
     private var cycleScanStarted = false
     private var unpublishedCycles: [String] = []
     private var notificationAuthorization = "pending"
@@ -1591,6 +1592,14 @@ final class NG2Runtime {
         if params?["mode"]?.stringValue == "storage_retention" {
             guard method == "necro_native_irregular" else { return failure("Unsupported retention request.", -32602) }
             return handleRetention(owner: owner, id: id, params: params ?? [:])
+        }
+        // Explicit false prepare observes cached startup state even while
+        // durable storage recovery or maintenance excludes ordinary requests.
+        // handleCycle retains strict parameters and authenticated active owner.
+        if (method == "necro_native_cycle" || method == "necro_native_irregular"),
+           params?["mode"]?.stringValue == "prepare", params?["request_authorization"] == .bool(false) {
+            return handleCycle(owner: owner, id: id, params: params ?? [:],
+                spec: method == "necro_native_irregular" ? .irregular : .standard, cachedPreparation: true)
         }
         guard beginStorageRequest() else {
             if method == "necro_native_start", params?["continuous_campaign"]?.boolValue == true {
@@ -3375,6 +3384,25 @@ final class NG2Runtime {
         #endif
     }
 
+    private static func cycleScanFailureReason(_ error: Error) -> String {
+        let kind: String, code: String
+        // Spool associated strings are source-defined condition codes. Never
+        // expose NSError descriptions, paths, or arbitrary error formatting.
+        switch error {
+        case NG2CycleSpool.Failure.io(let value): kind = "io"; code = value
+        case NG2CycleSpool.Failure.invalid(let value): kind = "invalid"; code = value
+        case NG2CycleSpool.Failure.limit(let value): kind = "limit"; code = value
+        default: return "recovery_scan_failed"
+        }
+        let normalized = code.replacingOccurrences(of: "-", with: "_")
+        let reason = "recovery_scan_failed_" + kind + "_" + normalized
+        guard !normalized.isEmpty, reason.utf8.count <= 64,
+              reason.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }) else {
+            return "recovery_scan_failed"
+        }
+        return reason
+    }
+
     private func beginCycleScan() {
         let start = lock.ng2Locked { () -> Bool in
             guard !cycleScanStarted else { return false }
@@ -3387,7 +3415,10 @@ final class NG2Runtime {
                 // then publication-based retention, before the cycle scan.
                 try self.reconcileStorageRetention()
             } catch {
-                self.lock.ng2Locked { self.cycleScanState = "failed"; self.handoverRecoveryBlocked = true }
+                let reason = Self.cycleScanFailureReason(error)
+                self.lock.ng2Locked {
+                    self.cycleScanState = "failed"; self.cycleScanFailure = reason; self.handoverRecoveryBlocked = true
+                }
                 return
             }
             do {
@@ -3404,7 +3435,10 @@ final class NG2Runtime {
                     }
                 }
             } catch {
-                self.lock.ng2Locked { self.cycleScanState = "failed"; self.handoverRecoveryBlocked = false }
+                let reason = Self.cycleScanFailureReason(error)
+                self.lock.ng2Locked {
+                    self.cycleScanState = "failed"; self.cycleScanFailure = reason; self.handoverRecoveryBlocked = false
+                }
             }
         }
     }
@@ -3776,7 +3810,7 @@ final class NG2Runtime {
         }
     }
 
-    private func handleCycle(owner: String, id: String, params: [String: JSONValue], spec: NG2CycleWire.ProtocolSpec = .standard) -> ([String: JSONValue]?, JSONRPCError?) {
+    private func handleCycle(owner: String, id: String, params: [String: JSONValue], spec: NG2CycleWire.ProtocolSpec = .standard, cachedPreparation: Bool = false) -> ([String: JSONValue]?, JSONRPCError?) {
         let mode = params["mode"]?.stringValue ?? "status"
         let base: Set<String> = ["run_id", "mode", Self.ownerParam]
         let extra: Set<String>
@@ -3815,10 +3849,13 @@ final class NG2Runtime {
             guard params["request_authorization"] == nil || params["request_authorization"]?.boolValue != nil else {
                 return failure("request_authorization must be boolean.", -32602)
             }
-            beginCycleScan(); prepareCycleNotifications(request: params["request_authorization"]?.boolValue ?? false)
+            // Init starts recovery for existing storage. A cached probe must
+            // not enqueue reconciliation during exclusive maintenance.
+            if !cachedPreparation { beginCycleScan() }
+            prepareCycleNotifications(request: params["request_authorization"]?.boolValue ?? false)
             let payload: [String: JSONValue] = lock.ng2Locked {
                 let permitted = notificationAuthorization == "authorized" || notificationAuthorization == "provisional"
-                let reason = cycleScanState == "failed" ? "recovery_scan_failed" : (cycleScanState != "ready" ? "recovery_scan_pending"
+                let reason = cycleScanState == "failed" ? cycleScanFailure : (cycleScanState != "ready" ? "recovery_scan_pending"
                     : (!unpublishedCycles.isEmpty ? "unpublished_cycle" : (permitted ? "none" : "need_open_loopctrl_notifications")))
                 return ["ready": .bool(permitted && cycleScanState == "ready" && unpublishedCycles.isEmpty),
                     "notification_authorization": .string(notificationAuthorization), "recovery_scan": .string(cycleScanState),

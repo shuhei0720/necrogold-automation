@@ -71,6 +71,28 @@ func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool =
     _ = try t131Publish(source, exportID: t131ID(8100))
     return (rootID, childID)
 }
+// A cold-start disposition may inspect metadata and file attributes, but must
+// never attach a recovered campaign quota or open raster content. Denying the
+// reads makes a hidden full snapshot observable on the actual filesystem.
+func s132StartupProbe() -> (pending: [String]?, rawReads: Int, pngReads: Int) {
+    var rawReads = 0, pngReads = 0
+    NG2CycleSpoolTestHooks.beforeContentRead = { name in
+        if name.hasSuffix(".rgba") { rawReads += 1; return false }
+        if name.hasSuffix(".png") { pngReads += 1; return false }
+        return true
+    }
+    defer { NG2CycleSpoolTestHooks.beforeContentRead = nil }
+    let pending = try? NG2CycleSpool.testUnpublishedRunIDs(rootURL: s131Root)
+    return (pending, rawReads, pngReads)
+}
+func s132RewriteJSON(_ path: URL, _ change: (inout [String: Any]) -> Void) throws {
+    var value = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! [String: Any]
+    change(&value)
+    try t131Canonical(value).write(to: path)
+}
+func s132CyclePath(_ id: String, _ name: String) -> URL {
+    s131Root.appendingPathComponent("NGG2Cycles/" + id + "/" + name)
+}
 if s131Case == "published_keep" {
     let old = try t131Create(s131Root, id: t131ID(1))
     let keep = try t131Create(s131Root, id: t131ID(2))
@@ -225,6 +247,112 @@ if s131Case == "published_keep" {
     s131Done(try s131Cleanup(), runs: 1)
     NG2CycleSpoolTestHooks.beforeContentRead = nil
     t131Check(rawReads == 0, "old_raw_and_png_never_opened_for_content_verification")
+} else if s131Case == "startup_published_continuous" {
+    let (root, _) = try s131Campaign(child: false)
+    let recoveryRoot = s131Root.appendingPathComponent("NGG2RecoveryExports")
+    try FileManager.default.createDirectory(at: recoveryRoot, withIntermediateDirectories: false,
+        attributes: [.posixPermissions: NSNumber(value: 0o700)])
+    let header = try JSONSerialization.jsonObject(with: Data(contentsOf: s132CyclePath(root, "session.json"))) as! [String: Any]
+    let names = try FileManager.default.contentsOfDirectory(atPath: s132CyclePath(root, "").path)
+    let continuous = (header["provenance"] as? [String: Any])?["continuous_campaign"] != nil
+    let ownPublication = names.contains { $0.hasSuffix("-published.json") } && names.contains { $0.hasPrefix("export-") }
+    let recoveryRootEmpty = try FileManager.default.contentsOfDirectory(atPath: recoveryRoot.path).isEmpty
+    t131Check(continuous && ownPublication && recoveryRootEmpty,
+        "startup_red_precondition_real_published_continuous_empty_recovery_root")
+    let empty = s132StartupProbe()
+    print("EVIDENCE RETENTION132 startup_published_continuous continuous=\(continuous) own_publication=\(ownPublication) recovery_root_empty=true raster_read_attempted=\(empty.rawReads + empty.pngReads > 0) scan_failed=\(empty.pending == nil)")
+    t131Check(empty.pending == [] && empty.rawReads == 0 && empty.pngReads == 0,
+        "startup_published_continuous_metadata_only")
+    // A real unrelated recovery ledger must not force hashing this campaign.
+    let unrelated = try t131Create(s131Root, id: t131ID(2), published: false)
+    let source = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: unrelated.id, owner: s131Owner)
+    _ = try source.createRecoveryExport(owner: s131Owner, forceFresh: true)
+    let before = try t131Originals(s131Root), unrelatedProbe = s132StartupProbe()
+    t131Check(unrelatedProbe.pending == [unrelated.id] && unrelatedProbe.rawReads == 0 && unrelatedProbe.pngReads == 0,
+        "startup_unrelated_recovery_root_never_rehashes_published_campaign")
+    t131Check(try t131Originals(s131Root) == before, "startup_disposition_never_changes_originals")
+} else if s131Case == "startup_recovery_publication" {
+    let original = try t131Create(s131Root, id: t131ID(1), published: false)
+    _ = try t131AddRecoveryPublication(s131Root, runID: original.id)
+    let before = try t131Originals(s131Root), probe = s132StartupProbe()
+    t131Check(probe.pending == [] && probe.rawReads == 0 && probe.pngReads == 0,
+        "startup_matching_manifest_and_receipt_only_siblings_use_metadata_binding")
+    t131Check(try t131Originals(s131Root) == before, "startup_recovery_publication_keeps_all_original_bytes")
+} else if s131Case == "startup_invalid_metadata" {
+    let badACK = try t131Create(s131Root, id: t131ID(1))
+    let ackName = try FileManager.default.contentsOfDirectory(atPath: s132CyclePath(badACK.id, "").path).first { $0.hasSuffix("-published.json") }!
+    try s132RewriteJSON(s132CyclePath(badACK.id, ackName)) { value in
+        var payload = value["payload"] as! [String: Any]
+        payload["manifest_sha256"] = String(repeating: "f", count: 64)
+        value["payload"] = payload
+    }
+    let changedSession = try t131Create(s131Root, id: t131ID(2))
+    try s132RewriteJSON(s132CyclePath(changedSession.id, "session.json")) { value in
+        var provenance = value["provenance"] as! [String: Any]
+        provenance["clock_id"] = t131ID(7999); value["provenance"] = provenance
+    }
+    let missingTarget = try t131Create(s131Root, id: t131ID(3), published: false)
+    let recovery = try t131AddRecoveryPublication(s131Root, runID: missingTarget.id)
+    try FileManager.default.removeItem(at: s131Root.appendingPathComponent("NGG2RecoveryExports/" + missingTarget.id + "-" + recovery.exportID + "/export-" + recovery.exportID + ".json"))
+    let before = try t131Originals(s131Root), probe = s132StartupProbe()
+    t131Check(probe.pending == [badACK.id, changedSession.id, missingTarget.id] && probe.rawReads == 0 && probe.pngReads == 0,
+        "startup_bad_ack_changed_session_missing_manifest_remain_pending")
+    t131Check(try t131Originals(s131Root) == before, "startup_invalid_publication_never_grants_delete_authority")
+} else if s131Case == "startup_unpublished_unknown" {
+    let unpublished = try t131Create(s131Root, id: t131ID(1), published: false)
+    let unknown = try t131Create(s131Root, id: t131ID(2))
+    try Data("unknown local artifact".utf8).write(to: s132CyclePath(unknown.id, "unexpected.txt"))
+    let broken = try t131Create(s131Root, id: t131ID(3))
+    try Data("invalid local session".utf8).write(to: s132CyclePath(broken.id, "session.json"))
+    let before = try t131Originals(s131Root), probe = s132StartupProbe()
+    t131Check(probe.pending == [unpublished.id, unknown.id, broken.id] && probe.rawReads == 0 && probe.pngReads == 0,
+        "startup_genuinely_unpublished_unknown_and_invalid_local_sources_remain_pending")
+    t131Check(try t131Originals(s131Root) == before, "startup_pending_unknown_originals_untouched")
+} else if s131Case == "startup_namespace_failure" {
+    _ = try t131Create(s131Root, id: t131ID(1))
+    let invalid = s131Root.appendingPathComponent("NGG2RecoveryExports/invalid-namespace")
+    try FileManager.default.createDirectory(at: invalid, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: NSNumber(value: 0o700)])
+    let before = try t131Originals(s131Root), probe = s132StartupProbe()
+    t131Check(probe.pending == nil && probe.rawReads == 0 && probe.pngReads == 0,
+        "startup_global_recovery_namespace_error_fails_instead_of_ready_empty")
+    t131Check(try t131Originals(s131Root) == before, "startup_global_namespace_failure_preserves_originals")
+} else if s131Case == "startup_explicit_recovery" {
+    let original = try t131Create(s131Root, id: t131ID(1), published: false)
+    var rawReads = 0, pngReads = 0
+    NG2CycleSpoolTestHooks.beforeContentRead = { name in
+        if name.hasSuffix(".rgba") { rawReads += 1 }
+        if name.hasSuffix(".png") { pngReads += 1 }
+        return true
+    }
+    let healthy = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: original.id, owner: s131Owner)
+    let frame = try healthy.frames()[0], healthySnapshot = healthy.snapshotSHA256
+    let export = try healthy.createRecoveryExport(owner: s131Owner, forceFresh: true)
+    NG2CycleSpoolTestHooks.beforeContentRead = nil
+    t131Check(rawReads > 0 && pngReads > 0 && !healthy.diagnosticInterrupted && healthySnapshot != nil,
+        "explicit_recover_and_export_still_verify_full_raster_content")
+    let rawPath = s132CyclePath(original.id, String(format: "frame-%016llx.rgba", frame.captureID))
+    var corrupt = try Data(contentsOf: rawPath); corrupt[0] ^= 1; try corrupt.write(to: rawPath)
+    rawReads = 0; pngReads = 0
+    NG2CycleSpoolTestHooks.beforeContentRead = { name in
+        if name.hasSuffix(".rgba") { rawReads += 1 }
+        if name.hasSuffix(".png") { pngReads += 1 }
+        return true
+    }
+    let damaged = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: original.id, owner: s131Owner)
+    let damagedFrames = try damaged.frames()
+    t131Check(rawReads > 0 && damaged.diagnosticInterrupted && damagedFrames.isEmpty
+        && damaged.snapshotSHA256 != healthySnapshot, "explicit_recovery_rejects_same_size_bad_raw_as_valid_frame")
+    do {
+        _ = try healthy.readRGBA(frame)
+        t131Check(false, "explicit_read_rgba_rejects_bad_raw_hash")
+    } catch NG2CycleSpool.Failure.invalid(let reason) {
+        t131Check(reason == "raster-sha", "explicit_read_rgba_rejects_exact_bad_raw_hash")
+    } catch { t131Check(false, "explicit_read_rgba_rejects_exact_bad_raw_hash") }
+    let stale = try damaged.recoveryExports(owner: s131Owner)
+    t131Check(!stale.contains { $0.recoveryExportID == export.recoveryExportID },
+        "explicit_export_never_reuses_pre_corruption_source_snapshot")
+    NG2CycleSpoolTestHooks.beforeContentRead = nil
 } else if s131Case == "legacy_disarmed" {
     _ = try t131Create(s131Root, id: t131ID(1))
     let legacy = t131ID(990128)
