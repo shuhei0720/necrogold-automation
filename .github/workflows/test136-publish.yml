@@ -1,0 +1,96 @@
+name: Publish verified build 5015
+on:
+  push:
+    branches: [work/test136-publish-build5015]
+    paths: [.github/workflows/test136-publish.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: test136-publish-build5015
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'shuhei0720/necrogold-automation' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: shuhei0720/necrogold-automation
+    steps:
+      - name: Upload original verified package assets to the existing draft and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import zipfile
+
+          repo = 'shuhei0720/necrogold-automation'
+          code = '8ae86b74ab3f27593b52d158805a656139ea696d'
+          tag = 'test126-build5015'
+          release_id = 472449495
+          artifact_id = 16071668893
+          run_id = 47843406240
+          package_digest = '971f57472e2d237821b600fcaef2b5ccd4de1393f7cfd1180f46513ceca09b1b'
+          files = {
+              'LoopCtrl.ipa': ('upstream/release/LoopCtrl.ipa', 18986562, '51d64974f40dd19e896ad7f0de6437acee5915959a039231ce80048691d5fea9'),
+              'source.zip': ('upstream/release/code-source.zip', 11356110, '001ebf7bc6f7efbbbf925b2d33995dddc15c6f67d29acbd395db7937fcb63778'),
+          }
+          release = 'releases/' + str(release_id)
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', 'repos/'+repo+'/'+path]))
+
+          def guard():
+              assert api('branches/work%2Ftest131-log-retention')['commit']['sha'] == code
+              ref = api('git/ref/tags/'+tag)
+              assert ref['object']['type'] == 'commit' and ref['object']['sha'] == code
+              view = api(release)
+              assert view['id'] == release_id and view['tag_name'] == tag and view['target_commitish'] == code
+              assert view['draft'] and view['prerelease']
+              return view
+
+          assert os.environ['GITHUB_REF'] == 'refs/heads/work/test136-publish-build5015'
+          guard()
+          run = api('actions/runs/'+str(run_id))
+          assert run['head_sha'] == code and run['status'] == 'completed' and run['conclusion'] == 'success' and run['run_number'] == 15
+          artifact = api('actions/artifacts/'+str(artifact_id))
+          assert artifact['name'] == 'loopctrl-ngg2-unsigned' and not artifact['expired'] and artifact['digest'] == 'sha256:'+package_digest
+          assert artifact['workflow_run']['id'] == run_id and artifact['workflow_run']['head_sha'] == code
+          with open('package.zip', 'wb') as stream:
+              subprocess.run(['gh','api','repos/'+repo+'/actions/artifacts/'+str(artifact_id)+'/zip'],stdout=stream,check=True)
+          assert hashlib.sha256(Path('package.zip').read_bytes()).hexdigest() == package_digest
+          hashes = {}
+          with zipfile.ZipFile('package.zip') as archive:
+              assert archive.testzip() is None and len(set(archive.namelist())) == len(archive.namelist())
+              for name,(origin,size,digest) in files.items():
+                  raw = archive.read(origin)
+                  assert len(raw) == size and hashlib.sha256(raw).hexdigest() == digest
+                  hashes[name] = digest
+                  Path(name).write_bytes(raw)
+          table = ''.join(hashes[name]+'  '+name+'\n' for name in files).encode('ascii')
+          Path('SHA256SUMS.txt').write_bytes(table)
+          hashes['SHA256SUMS.txt'] = hashlib.sha256(table).hexdigest()
+          def assets(view):
+              rows = {r['name']:r for r in view['assets']}
+              assert len(rows) == len(view['assets']) and set(rows) <= set(hashes)
+              for name,row in rows.items():
+                  assert row['state'] == 'uploaded' and row['digest'] == 'sha256:'+hashes[name] and row['size'] == Path(name).stat().st_size
+              return rows
+          for name in hashes:
+              if name not in assets(guard()):
+                  subprocess.run(['gh','release','upload',tag,name,'--repo',repo],check=True)
+          rows = assets(guard())
+          assert set(rows) == set(hashes)
+          output = subprocess.check_output(['gh','api','--method','PATCH','repos/'+repo+'/'+release,'--input','-'],
+              input=b'{"draft":false,"prerelease":true,"make_latest":"false"}')
+          result = json.loads(output)
+          assert result['id'] == release_id and not result['draft'] and result['prerelease'] and result['target_commitish'] == code
+          assert {n:r['id'] for n,r in assets(result).items()} == {n:r['id'] for n,r in rows.items()}
+          print(json.dumps({'release_id':release_id, 'code':code, 'tag':tag, 'artifact_id':artifact_id,
+                            'asset_ids': {n:r['id'] for n,r in rows.items()}}))
+          PY
