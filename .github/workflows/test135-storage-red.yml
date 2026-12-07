@@ -1,0 +1,39 @@
+name: TEST135 accepted 5012 APFS storage regression
+on:
+  push:
+    branches: [work/test135-storage-red]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  apfs:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Retrieve immutable build5012 compiled fixture and verify source/executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apfs135"
+          mkdir -p "$out"
+          gh api repos/shuhei0720/necrogold-automation/actions/artifacts/16057545500/zip > "$RUNNER_TEMP/old.zip"
+          echo "652411dc93873577c42f2e581933fa814597508bb32dfab2836d4821ad369f75  $RUNNER_TEMP/old.zip" | shasum -a 256 -c -
+          unzip -p "$RUNNER_TEMP/old.zip" build/compiled-source/fixture.host > "$RUNNER_TEMP/seed"
+          echo "cb19f239627395dacc9e5d014f39bca446f28f58f93753f93ffe1d3fbe5162bf  $RUNNER_TEMP/seed" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/seed"
+          unzip -p "$RUNNER_TEMP/old.zip" build/compiled-source/NG2CycleSpool.swift | shasum -a 256 | tee "$out/old-spool.sha"
+          test "$(cut -d' ' -f1 "$out/old-spool.sha")" = e557de29c59f82883f2830562816d76d40fb13c93488c53870761731bba9e2cf
+      - name: Reproduce exact mask 31 and require two behavioral failures after actual APFS remount
+        run: |
+          set -euo pipefail
+          python3 patches/loopctrl/test_ctime_apfs135.py "$RUNNER_TEMP/seed" "$RUNNER_TEMP/seed" "$RUNNER_TEMP/apfs135"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test135-apfs-red
+          path: ${{ runner.temp }}/apfs135/
+          if-no-files-found: error
