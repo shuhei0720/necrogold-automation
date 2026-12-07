@@ -10,7 +10,7 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 19:42のbuild5010実機画面で `recovery_scan_failed_invalid_retention_changed` を確認しました。これは保存済みの計画と現在の属性の不一致で停止したことを示しますが、どの対象・属性かはまだ不明です。今回の版は、元フォルダ・隔離フォルダ・残存ファイルと、変わった項目を表示する**診断用**です。整理の修復完了やゲーム開始の成功を示す版ではありません。[計画](docs/plans/test133-retention-witness-diagnostic.md)・[検証](docs/reviews/test133-retention-witness-diagnostic.md)。
 
-検査結果: host11・実Python3.9の52・native151成功。配布物照合: 原IPA・全1375source/native37/profile3/全9Mach-O照合済み。固定公開: 固定Release配布・公開後の照合は最新statusへ記録。CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47807010217/#11`、build5011。完全sourceはこのCODEから文書4件だけを更新した直接子として配布し、正確なsource ID・SHA・公開後の照合結果は最新statusへ記録します。
+検査結果: host11・実Python3.9の52・native151成功。配布物照合: 原IPA・全1375source/native37/profile3/全9Mach-O照合済み。固定公開: 固定公開・匿名全GET照合済み。CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47807010217/#11`、build5011。完全sourceはこのCODEから文書4件だけを更新した直接子として配布し、正確なsource ID・SHA・公開後の照合結果は最新statusへ記録します。
 
 [診断用IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/source.zip)・[SHA表](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/SHA256SUMS.txt)。LoopCtrlの **Stop Server→SideStoreでIPAを上書き→LoopCtrlを完全終了→開き直してStart Server** の順で更新し、いつものVPNを使ってください。
 
@@ -103,3 +103,5 @@ CODE241de5e / 実CI46401080664/#3、host11・実Python3.9の99・新native10＋�
 既存の第三者ライセンスは [保存文書](legacy/r12/LICENSE-LoopCtrl.txt) を参照してください。プロジェクト全体へ新しいライセンスを付与する判断はしていません。
 
 TEST132公開記録: SOURCE `5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6`、release472047128。IPA・完全source・SHA表の固定3assetを全取得し、原本全bytes/SHA/CRCを照合しました。実機受入は未確認です。
+
+TEST133公開記録: SOURCE `9e61245ebcc970f5e26cf978131fe185d4f1a5a5`、release472202158。固定3assetを全取得し原本全bytes/SHA/CRCと照合済み。診断の実機fieldと整理修復は未確認です。
