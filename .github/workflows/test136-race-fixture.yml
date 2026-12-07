@@ -26,7 +26,7 @@ jobs:
       - name: Require the screenshot's reason on each distinct path
         run: |
           python3 - <<'PY'
-          import os, sys
+          import json, os, sys
           from pathlib import Path
           sys.path.insert(0, 'patches/loopctrl')
           import check_retention_spool131 as r
@@ -35,6 +35,17 @@ jobs:
           fixture.chmod(0o700)
           for case in ('race_read_receipt', 'race_read_raw', 'race_unlink_raw', 'race_active_receipt', 'race_unlink_size'):
               r.volume_case(fixture, out/case, out, case, case != 'race_unlink_size')
+          try:
+              r.volume_case(fixture, out/'race_before_unlink', out, 'race_before_unlink', False)
+          except ValueError as error:
+              marker = 'Unexpected TEST134 semantic outcome: '
+              assert str(error).startswith(marker)
+              row = json.loads(str(error)[len(marker):])
+              assert row['completed'] and row['admitted'] and row['reason'] == 'none'
+              assert row['case'] == 'race_before_unlink' and not row['changed_inode_preserved']
+              print('EVIDENCE RETENTION136 old lost exact pre-unlink mutation')
+          else:
+              raise AssertionError('Old baseline unexpectedly preserved the exact target')
           PY
       - name: Check six proof and refusal cases against the proposed repair
         if: always()
