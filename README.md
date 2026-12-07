@@ -8,6 +8,8 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST134　過去ログの整理を再開して通常の実機テストへ進む
 
+[修正版IPA（build5012）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/LoopCtrl.ipa)・[同じコミットの完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/SHA256SUMS.txt)
+
 build5011の20:39の実機画面では、整理中の隔離フォルダで保存先デバイス番号だけが前回の値と異なり、ゲーム開始前に停止しました。修正版は対象のファイル一覧・属性と同じ回の公開記録を照合します。照合材料が既に消えていた隔離フォルダの残りは端末内で保管します。過去ログ約5GBをiSHに再転送する操作は不要です。[修正内容と受入条件](docs/plans/test134-retention-device-number.md)
 
 1. 今回のReleaseの `LoopCtrl.ipa` を使います。LoopCtrlの **Stop Server → SideStoreで上書き → LoopCtrlを完全終了して開き直す → Start Server** の順で更新します。
