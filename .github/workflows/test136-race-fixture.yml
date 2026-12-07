@@ -1,0 +1,37 @@
+name: TEST136 pre-repair races on build5013
+on:
+  push:
+    branches: [work/test136-race-fixture]
+permissions:
+  contents: read
+jobs:
+  race:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Compile unchanged 5013 native sources with filesystem fault hooks
+        run: |
+          python3 patches/loopctrl/apply_patch.py upstream
+          python3 patches/loopctrl/apply_ngg2.py upstream
+          echo "a7a66aa790c32aae43a0306dec533a64407d916fd40fb566eff8db957ad252eb  upstream/LoopCtrlUITests/NG2CycleSpool.swift" | shasum -a 256 -c -
+          python3 patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/fixtures" --diagnostic-only
+      - name: Require the screenshot's reason on each distinct path
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'patches/loopctrl')
+          import check_retention_spool131 as r
+          out = Path(os.environ['RUNNER_TEMP'])/'fixtures'
+          fixture = out/'compiled-source/fixture.host'
+          for case in ('race_read_receipt', 'race_read_raw', 'race_unlink_raw', 'race_active_receipt', 'race_unlink_size'):
+              r.volume_case(fixture, out/case, out, case, case != 'race_unlink_size')
+          PY
