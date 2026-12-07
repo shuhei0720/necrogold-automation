@@ -17,7 +17,9 @@ raw116.withUnsafeMutableBytes { raw in
     for i in stride(from: 3, to: bytes.count, by: 4) { bytes[i] = 255 }
 }
 if live {
-    _ = try t131Create(root, id: old)
+    NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
+    let (rootID, childID) = try s131Campaign(child: true, publishedChild: true)
+    t131Check(rootID != childID, "separate_parent_and_successor")
     _ = try t131Create(root, id: keep)
 } else { t131Check(fs.fileExists(atPath: journal.path), "cold_accepted_operation") }
 func originals(_ id: String) throws -> [String:String] {
@@ -88,7 +90,7 @@ if scan == "failed" {
     t131Check(!permanent && (mode == "green" || scenario == "cold-clean"),"state_expected")
     t131Check(answer["ready"] == .bool(true) && answer["unpublished_run_ids"] == .array([]),"published_scan_ready")
     let status = retention("status")
-    t131Check(status["phase"] == .string("done") && status["state"] == .string("completed") && status["retired_runs"] == .int(1),"same_operation_receipt")
+    t131Check(status["phase"] == .string("done") && status["state"] == .string("completed") && status["retired_runs"] == .int(2),"same_operation_receipt")
     t131Check(!fs.fileExists(atPath: journal.path),"finished_accepted_journal")
     let result = request("necro_native_start", ["run_id":.string(run),"profile":.string("normal-1-1-irregular-v1"),"initial_restart":.bool(true),"continuous_campaign":.bool(true)])
     t131Check(result.1 == nil && result.0?["state"] == .string("accepted") && result.0?["initial_restart"] == .bool(true),"public_normal_start_admitted")

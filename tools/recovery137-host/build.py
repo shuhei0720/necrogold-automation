@@ -24,7 +24,18 @@ def invoke(cmd):
 types = (a.upstream/'LoopCtrlKit/RPCTypes.swift').read_text().split('// MARK: - Auth Types\n',1)
 assert len(types)==2
 (out/'RPCTypes.swift').write_text(types[0])
-(out/'main.swift').write_bytes((here/'ngg2_retention131_fixture_helpers.swift').read_bytes()+Path(__file__).with_name('public137.swift').read_bytes())
+s116=(here/'ngg2_cycle_spool116_tests.swift').read_text()
+s131=(here/'ngg2_retention131_spool_tests.swift').read_text()
+def section(source, start, end):
+    assert source.count(start)==1 and source.count(end)==1
+    return source[source.index(start):source.index(end)]
+campaign=section(s131, 'func s131Campaign(', '// A cold-start disposition')
+campaign = campaign.replace('s131Root','root').replace('s131Owner','owner')
+parts=[(here/'ngg2_retention131_fixture_helpers.swift').read_text(),
+    'let start116: UInt64 = 1000000000, deadline116: UInt64 = 2881000000000',
+    section(s116,'func provenance116(', 'func make116('),section(s116,'func controller116(', 'func original116('),
+    campaign,Path(__file__).with_name('public137.swift').read_text()]
+(out/'main.swift').write_text('\n'.join(parts))
 (out/'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n')
 # Reuse the existing fake capture's C stub and unchanged native source flags.
 gate = ast.parse((here/'check_retention_runtime_gates131.py').read_text())
