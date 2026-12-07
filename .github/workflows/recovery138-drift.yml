@@ -1,7 +1,7 @@
 name: TEST138 same-volume timestamp drift and cold restart
 on:
   push:
-    branches: [work/test138-drift-check-red]
+    branches: [work/test138-public-green-209c1a62]
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 3d3cfc9766c2f2cc0bbf2a10bf99676e83960389
+          ref: 209c1a624cc44130e75d325d4d51d47468359dc6
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,10 +35,10 @@ jobs:
       - name: Seed production two-run publication and verify two cold restarts
         run: |
           set -euo pipefail
-          python3 tools/recovery138-host/exercise.py "$RUNNER_TEMP/test/runtime138.host" "$RUNNER_TEMP" red
+          python3 tools/recovery138-host/exercise.py "$RUNNER_TEMP/test/runtime138.host" "$RUNNER_TEMP" green
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: test138-drift-red
+          name: test138-drift-green
           path: ${{ runner.temp }}/results/
           if-no-files-found: error
