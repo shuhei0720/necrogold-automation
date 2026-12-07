@@ -1111,7 +1111,7 @@ final class NG2Runtime {
         guard stillOwned else {
             let blocked = handoverEmptyStatus(id: work.id, state: "blocked",
                 phase: work.action == "preview" ? "preview" : "verify", reason: "busy")
-            persistenceQueue.async { self.finishStorageHandover(work, result: blocked, unresolved: false) }
+            persistenceQueue.async { self.finishStorageHandover(work, result: blocked, recoveryFailure: nil) }
             return
         }
         let cancelled: () -> Bool = {
@@ -1126,7 +1126,7 @@ final class NG2Runtime {
             let reason = Self.now() >= work.deadline ? "expired" : "owner_inactive"
             let result = handoverEmptyStatus(id: work.id, state: "blocked",
                 phase: work.action == "preview" ? "preview" : "verify", reason: reason)
-            persistenceQueue.async { self.finishStorageHandover(work, result: result, unresolved: false) }
+            persistenceQueue.async { self.finishStorageHandover(work, result: result, recoveryFailure: nil) }
             #if NG2_RUNTIME_HOST_TEST
             NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn?()
             #endif
@@ -1134,7 +1134,7 @@ final class NG2Runtime {
         }
         var result = handoverEmptyStatus(id: work.id, state: "failed", phase: work.action == "preview" ? "preview" : "verify", reason: "storage")
         var obtainedResult = false
-        var unresolved = false
+        var recoveryFailure: String?
         do {
             let raw: [String: Any]
             #if NG2_RUNTIME_HOST_TEST
@@ -1165,8 +1165,8 @@ final class NG2Runtime {
             do {
                 // A lost result after durable authorization cannot abandon a
                 // half-retired pair. Reconciliation restores storage only.
-                try reconcileStorageHandover()
-                let durable = try handoverStoredStatus(owner: work.owner, id: work.id)
+                try Self.retryStorageRecovery { try reconcileStorageHandover() }
+                let durable = try Self.retryStorageRecovery { try handoverStoredStatus(owner: work.owner, id: work.id) }
                 // Only a matching accepted custody can resolve a lost result.
                 // A rejected proof or failed close must keep its own failure;
                 // plain status does not establish that caller's authorization.
@@ -1174,11 +1174,11 @@ final class NG2Runtime {
                 let proofKeys = ["inventory_sha256", "bundle_index_sha256", "bundle_bytes", "volume_count", "source_count", "file_count", "byte_count"]
                 if durable["state"]?.stringValue == "completed", mayResolveAccepted,
                    let proof = work.proof, proofKeys.allSatisfy({ durable[$0] == proof[$0] }) { result = durable }
-                else if durable["state"]?.stringValue == "retiring" { unresolved = true }
-            } catch { unresolved = true }
+                else if durable["state"]?.stringValue == "retiring" { recoveryFailure = "recovery_scan_failed_handover_pending" }
+            } catch { recoveryFailure = Self.cycleScanFailureReason(error, stage: "handover") }
         }
-        let final = result, blocked = unresolved
-        persistenceQueue.async { self.finishStorageHandover(work, result: final, unresolved: blocked) }
+        let final = result, blocked = recoveryFailure
+        persistenceQueue.async { self.finishStorageHandover(work, result: final, recoveryFailure: blocked) }
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn?()
         #endif
@@ -1196,17 +1196,21 @@ final class NG2Runtime {
         return try NG2CycleSpool.handoverRetire(operationID: work.id, owner: work.owner,
             proof: try NG2CycleWire.object(work.proof!), deadline: work.deadline, cancelled: cancelled, progress: progress)
     }
-    private func finishStorageHandover(_ work: NG2HandoverWork, result: [String: JSONValue], unresolved: Bool) {
+    private func finishStorageHandover(_ work: NG2HandoverWork, result: [String: JSONValue], recoveryFailure: String?) {
         lock.ng2Locked {
             guard handoverWork === work else { return }
-            if ["retire", "resolve"].contains(work.action), result["state"]?.stringValue == "completed" || unresolved {
+            if ["retire", "resolve"].contains(work.action), result["state"]?.stringValue == "completed" || recoveryFailure != nil {
                 // Every old run/callback is drained. File descriptors and URL
                 // caches must not survive the pair's one-way retirement.
                 if current?.cycle != nil { current = nil }
                 recoveredCycles.removeAll(); cycleRecoveryFailures.removeAll(); campaigns.removeAll()
                 unpublishedCycles.removeAll(); handoverExporters.removeAll()
             }
-            if unresolved { handoverRecoveryBlocked = true; cycleScanState = "failed" }
+            if let recoveryFailure {
+                handoverRecoveryBlocked = true
+                cycleScanFailure = recoveryFailure
+                cycleScanState = "failed"
+            }
             if ["failed", "blocked", "completed"].contains(result["state"]?.stringValue ?? "") {
                 handoverLastFailure = (work.owner, work.id, result, work.proof)
             }
@@ -1391,7 +1395,7 @@ final class NG2Runtime {
         }
         guard stillOwned else {
             let result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "blocked", phase: "scan", reason: "busy")
-            persistenceQueue.async { self.finishStorageRetention(work, result: result, retiredIDs: [], unresolved: false) }
+            persistenceQueue.async { self.finishStorageRetention(work, result: result, retiredIDs: [], recoveryFailure: nil) }
             return
         }
         let cancelled: () -> Bool = {
@@ -1403,7 +1407,7 @@ final class NG2Runtime {
             self.lock.ng2Locked { if self.handoverWork === work { work.payload = value } }
         }
         var result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "failed", phase: "scan", reason: "storage")
-        var unresolved = false
+        var recoveryFailure: String?
         var retiredIDs: [String] = []
         do {
             if work.action == "cleanup" {
@@ -1427,33 +1431,37 @@ final class NG2Runtime {
         do {
             // Once accepted, owner/clock loss cannot release a half-retired
             // scope. Reconcile only the durable journal; it issues no input.
-            try reconcileStorageRetention()
+            try Self.retryStorageRecovery { try reconcileStorageRetention() }
             do {
-                let durable = try retentionStoredStatus(owner: work.owner, id: work.id, keepRunID: work.keepRunID)
+                let durable = try Self.retryStorageRecovery {
+                    try retentionStoredStatus(owner: work.owner, id: work.id, keepRunID: work.keepRunID)
+                }
                 if ["completed", "closed"].contains(durable["state"]?.stringValue ?? "") { result = durable }
-                else if durable["state"] == .string("running") { unresolved = true }
-                if result["state"] == .string("completed") { retiredIDs = try retentionRetiredIDs(work) }
+                else if durable["state"] == .string("running") { recoveryFailure = "recovery_scan_failed_retention_pending" }
+                if result["state"] == .string("completed") {
+                    retiredIDs = try Self.retryStorageRecovery { try retentionRetiredIDs(work) }
+                }
             } catch {
                 if case NG2CycleSpool.Failure.invalid(let code) = error, code == "retention-conflict" {
                     // The preceding reconciliation returned: there is no
                     // unresolved accepted intent. A mismatching immutable keep
                     // remains a conflict, rather than freezing unrelated work.
                     result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "blocked", phase: "none", reason: "conflict")
-                } else { unresolved = true }
+                } else { recoveryFailure = Self.cycleScanFailureReason(error, stage: "receipt") }
             }
-        } catch { unresolved = true }
-        let final = result, retired = retiredIDs, blocked = unresolved
+        } catch { recoveryFailure = Self.cycleScanFailureReason(error, stage: "retention") }
+        let final = result, retired = retiredIDs, blocked = recoveryFailure
         // Same serial queue: the operation's actual body must return before
         // this finalizer releases the shared storage/UI exclusion.
-        persistenceQueue.async { self.finishStorageRetention(work, result: final, retiredIDs: retired, unresolved: blocked) }
+        persistenceQueue.async { self.finishStorageRetention(work, result: final, retiredIDs: retired, recoveryFailure: blocked) }
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn?()
         #endif
     }
-    private func finishStorageRetention(_ work: NG2HandoverWork, result: [String: JSONValue], retiredIDs: [String], unresolved: Bool) {
+    private func finishStorageRetention(_ work: NG2HandoverWork, result: [String: JSONValue], retiredIDs: [String], recoveryFailure: String?) {
         lock.ng2Locked {
             guard handoverWork === work, work.mode == "storage_retention" else { return }
-            if result["state"] == .string("completed"), !unresolved {
+            if result["state"] == .string("completed"), recoveryFailure == nil {
                 let retired = Set(retiredIDs)
                 if let run = current, run.cycle != nil, retired.contains(run.id) { current = nil }
                 for id in retired { recoveredCycles.removeValue(forKey: id); cycleRecoveryFailures.removeValue(forKey: id) }
@@ -1471,7 +1479,11 @@ final class NG2Runtime {
                 // retired run references above release their FD/cache owners.
                 handoverExporters.removeAll(where: { $0.value == nil })
             }
-            if unresolved { handoverRecoveryBlocked = true; cycleScanState = "failed" }
+            if let recoveryFailure {
+                handoverRecoveryBlocked = true
+                cycleScanFailure = recoveryFailure
+                cycleScanState = "failed"
+            }
             retentionLastResult = (work.owner, work.id, work.keepRunID, result)
             // Input UUID/history bounds and UNKNOWN poison are never reset.
             handoverWork = nil
@@ -3384,7 +3396,22 @@ final class NG2Runtime {
         #endif
     }
 
-    private static func cycleScanFailureReason(_ error: Error) -> String {
+    // Only retry idempotent storage recovery and its read-only checks. The
+    // caller retains the original queue ownership and all journal guards.
+    // A failure starting new work or sending game input never reaches here.
+    private static func retryStorageRecovery<T>(_ recover: () throws -> T) throws -> T {
+        do { return try recover() }
+        catch {
+            if case NG2CycleSpool.Failure.io = error { return try recover() }
+            let failure = error as NSError
+            let posix = failure.domain == NSPOSIXErrorDomain ? failure : failure.userInfo[NSUnderlyingErrorKey] as? NSError
+            guard let posix, posix.domain == NSPOSIXErrorDomain,
+                  [Int(EINTR), Int(EAGAIN), Int(EBUSY)].contains(posix.code) else { throw error }
+            return try recover()
+        }
+    }
+
+    private static func cycleScanFailureReason(_ error: Error, stage: String) -> String {
         let kind: String, code: String
         // Spool associated strings are source-defined condition codes. Never
         // expose NSError descriptions, paths, or arbitrary error formatting.
@@ -3392,13 +3419,26 @@ final class NG2Runtime {
         case NG2CycleSpool.Failure.io(let value): kind = "io"; code = value
         case NG2CycleSpool.Failure.invalid(let value): kind = "invalid"; code = value
         case NG2CycleSpool.Failure.limit(let value): kind = "limit"; code = value
-        default: return "recovery_scan_failed"
+        case NG2CycleSpool.Failure.readOnly: return "recovery_scan_failed_" + stage + "_read_only"
+        case NG2CycleSpool.Failure.collision: return "recovery_scan_failed_" + stage + "_collision"
+        case NG2HandoverRuntimeFailure.invalidStatus: return "recovery_scan_failed_" + stage + "_status_invalid"
+        default:
+            let failure = error as NSError
+            let domain: String
+            switch failure.domain {
+            case NSCocoaErrorDomain: domain = "cocoa"
+            case NSPOSIXErrorDomain: domain = "posix"
+            default: return "recovery_scan_failed_" + stage
+            }
+            guard (0...999999).contains(failure.code) else { return "recovery_scan_failed_" + stage + "_" + domain }
+            return "recovery_scan_failed_" + stage + "_" + domain + "_" + String(failure.code)
         }
-        let normalized = code.replacingOccurrences(of: "-", with: "_")
+        let normalized = code == "retention-publication-anchor-missing"
+            ? "retention_anchor_missing" : code.replacingOccurrences(of: "-", with: "_")
         let reason = "recovery_scan_failed_" + kind + "_" + normalized
         guard !normalized.isEmpty, reason.utf8.count <= 64,
               reason.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }) else {
-            return "recovery_scan_failed"
+            return "recovery_scan_failed_" + stage + "_" + kind
         }
         return reason
     }
@@ -3413,29 +3453,30 @@ final class NG2Runtime {
             do {
                 // The Spool wrapper reconciles accepted legacy128 first,
                 // then publication-based retention, before the cycle scan.
-                try self.reconcileStorageRetention()
+                try Self.retryStorageRecovery { try self.reconcileStorageRetention() }
             } catch {
-                let reason = Self.cycleScanFailureReason(error)
+                let reason = Self.cycleScanFailureReason(error, stage: "reconcile")
                 self.lock.ng2Locked {
                     self.cycleScanState = "failed"; self.cycleScanFailure = reason; self.handoverRecoveryBlocked = true
                 }
                 return
             }
             do {
-                let pending: [String]
-                #if NG2_RUNTIME_HOST_TEST
-                if let root = NG2RuntimeCycleTestHooks.spoolRoot { pending = try NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: root) }
-                else { pending = try NG2CycleSpool.startupUnpublishedRunIDs() }
-                #else
-                pending = try NG2CycleSpool.startupUnpublishedRunIDs()
-                #endif
+                let pending = try Self.retryStorageRecovery {
+                    #if NG2_RUNTIME_HOST_TEST
+                    if let root = NG2RuntimeCycleTestHooks.spoolRoot {
+                        return try NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: root)
+                    }
+                    #endif
+                    return try NG2CycleSpool.startupUnpublishedRunIDs()
+                }
                 self.persistenceQueue.async {
                     self.lock.ng2Locked {
                         self.unpublishedCycles = pending; self.cycleScanState = "ready"; self.handoverRecoveryBlocked = false
                     }
                 }
             } catch {
-                let reason = Self.cycleScanFailureReason(error)
+                let reason = Self.cycleScanFailureReason(error, stage: "inventory")
                 self.lock.ng2Locked {
                     self.cycleScanState = "failed"; self.cycleScanFailure = reason; self.handoverRecoveryBlocked = false
                 }
