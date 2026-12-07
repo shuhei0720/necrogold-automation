@@ -1,7 +1,7 @@
-name: TEST136 real APFS live receipt and RAW races (baseline Red)
+name: TEST136 real APFS live receipt and RAW races (candidate Green)
 on:
   push:
-    branches: [work/test136-race-red]
+    branches: [work/test136-race-green]
 permissions:
   actions: read
   contents: read
@@ -29,7 +29,7 @@ jobs:
           test "$(cut -d' ' -f1 "$out/old-spool.sha")" = a7a66aa790c32aae43a0306dec533a64407d916fd40fb566eff8db957ad252eb
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 7999f7ac062f124ac6ed9aceb82d09e4749df344
+          ref: 5ab31a94c6d29f0c33610fcf25f4b5badbcb5362
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/apfs136"
-          test "$(git -C candidate rev-parse HEAD)" = 7999f7ac062f124ac6ed9aceb82d09e4749df344
+          test "$(git -C candidate rev-parse HEAD)" = 5ab31a94c6d29f0c33610fcf25f4b5badbcb5362
           python3 candidate/patches/loopctrl/apply_patch.py upstream
           python3 candidate/patches/loopctrl/apply_ngg2.py upstream
           shasum -a 256 upstream/LoopCtrlUITests/NG2CycleSpool.swift | tee "$out/new-spool.sha"
@@ -50,10 +50,10 @@ jobs:
           cp "$RUNNER_TEMP/runtime/runtime-provenance.json" "$out/"
       - name: Public startup after genuine APFS remount
         run: |
-          python3 tools/retention136-host/run_race.py "$RUNNER_TEMP/seed" "$RUNNER_TEMP/runtime/runtime135.host" "$RUNNER_TEMP/apfs136" red
+          python3 tools/retention136-host/run_race.py "$RUNNER_TEMP/seed" "$RUNNER_TEMP/runtime/runtime135.host" "$RUNNER_TEMP/apfs136" green
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: test136-apfs-red
+          name: test136-apfs-green
           path: ${{ runner.temp }}/apfs136/
           if-no-files-found: error
