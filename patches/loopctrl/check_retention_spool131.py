@@ -200,10 +200,11 @@ def volume_case(fixture, root, output, case, expect_red):
     race_args = []
     if case in RACE_CASES:
         if case == 'race_before_unlink':
-            # With a complete directory and both authentic publications, the
-            # manifest is the last unlink. Mutate the first other planned file
-            # precisely at its before-unlink boundary.
-            target = src / next(f['name'] for f in plan['files'] if not f['name'].startswith('export-'))
+            # With stable timestamps the receipt is the last unlink. The
+            # sorted plan starts with the manifest, so the first hook targets
+            # the very entry the old code had already authorized for unlink.
+            target = src / plan['files'][0]['name']
+            assert target.name.startswith('export-')
         elif case in ('race_read_receipt', 'race_active_receipt'):
             target, = src.glob('record-*-published.json')
         else:
