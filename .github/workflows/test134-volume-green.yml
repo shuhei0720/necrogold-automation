@@ -1,0 +1,65 @@
+name: TEST134 genuine APFS remount with accepted build5011 data
+on:
+  push:
+    branches: [work/test134-retention-volume-green]
+    paths:
+      - '.github/workflows/test134-volume-green.yml'
+      - 'patches/loopctrl/check_volume_remount_green134.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apfs-remount:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3dd2ed90c38a1b16532ca65c6f74f86f4e90972d
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Retrieve the exact old executable used for the genuine APFS Red
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/test134"
+          mkdir -p "$out"
+          gh api repos/shuhei0720/necrogold-automation/actions/artifacts/16057272311/zip > "$RUNNER_TEMP/old.zip"
+          echo "c42de481c50d8bcee39a074efe4801ab6b3efd300d783f02189e0ef8b1df3640  $RUNNER_TEMP/old.zip" | shasum -a 256 -c -
+          unzip -p "$RUNNER_TEMP/old.zip" build/compiled-source/fixture.host > "$RUNNER_TEMP/seed"
+          chmod +x "$RUNNER_TEMP/seed"
+          shasum -a 256 "$RUNNER_TEMP/seed" > "$out/seed.sha"
+      - name: Compile the fix from the immutable candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/test134"
+          python3 candidate/patches/loopctrl/apply_patch.py upstream
+          python3 candidate/patches/loopctrl/apply_ngg2.py upstream
+          shasum -a 256 upstream/LoopCtrlUITests/NG2CycleSpool.swift | tee "$out/spool.sha"
+          test "$(cut -d' ' -f1 "$out/spool.sha")" = e557de29c59f82883f2830562816d76d40fb13c93488c53870761731bba9e2cf
+          python3 candidate/patches/loopctrl/check_retention_spool131.py upstream "$out/build" --diagnostic-only
+      - name: Cut an old journal after unlink, reassign the APFS device number, recover and admit on the fixed code
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/test134"
+          fixture="$out/build/compiled-source/fixture.host"
+          chmod +x "$fixture"
+          python3 driver/patches/loopctrl/check_volume_remount_green134.py "$RUNNER_TEMP/seed" "$fixture" "$out/remount"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test134-apfs-green
+          path: ${{ runner.temp }}/test134/
+          if-no-files-found: error
