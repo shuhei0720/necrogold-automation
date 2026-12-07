@@ -30,7 +30,8 @@ class SourceSelection131Tests(unittest.TestCase):
         changed, added = host.native_inventory(before,current)
         self.assertEqual(37,len(current))
         self.assertEqual(set(host.EXPECTED_NATIVE_CHANGES),changed)
-        self.assertEqual(34,len(set(current)-changed))
+        self.assertEqual({n:h for n,h in before.items() if n not in host.EXPECTED_NATIVE_CHANGES},
+                         {n:h for n,h in current.items() if n not in changed})
         self.assertEqual(set(),added)
 
     def test_missing_extra_unrelated_or_unchanged_native_source_is_rejected(self):

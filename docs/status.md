@@ -1,5 +1,5 @@
 # 最新状態
 
-2026-12-07（日本時間）のTEST136。23:24のbuild5013実機は過去ログを照合中に停止。修正版build5015を固定公開した。照合中に状態が変わったフォルダの残りは保管し、次の起動準備へ進める。[実機手順とダウンロード](../README.md)・[修正内容](plans/test136-retention-read-changes.md)
+2026-12-08（日本時間）のTEST137。build5015の実機では1回目の商品確認後にリスタートした。2回目は上部扉から一歩進んで3商品が見えたが、画像判定が「不明」のままポーズで停止した。各回のZIPと索引を照合し、画像48枚と記録59件の保存を確認した。[受領結果と修正](plans/test137-interrupted-result-recovery.md)
 
-Macでは旧版と同じ2つの停止条件で、変更したファイルの内容・保護対象8件と、新しい初回リスタート要求の受付・記録を確認。iPhone上の初回リスタート・商品確認・次周回は未受入。[再現と修正の検証](https://github.com/shuhei0720/necrogold-automation/actions/runs/47843439202)・[配布ビルドと関連試験](https://github.com/shuhei0720/necrogold-automation/actions/runs/47843406240)
+保存後の再起動では `recovery_scan_failed` が続いた。受理済みのログ整理が一時的な保存エラーから復旧した後も旧版が開始を拒否する経路をMacで再現した。修正版によるiPhone上の周回継続・次回起動は実機確認待ち。[起動手順と配布先](../README.md)

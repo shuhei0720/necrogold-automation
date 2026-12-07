@@ -12,7 +12,10 @@ on:
       - 'patches/loopctrl/check_retention_spool131.py'
       - 'patches/loopctrl/ngg2-manifest.json'
       - 'patches/loopctrl/ngg2.patch'
+      - 'patches/loopctrl/ngg2/NG2Controller.c'
       - 'patches/loopctrl/ngg2/NG2CycleSpool.swift'
+      - 'patches/loopctrl/ngg2/NG2Ring.c'
+      - 'patches/loopctrl/ngg2/NG2Ring.h'
       - 'patches/loopctrl/ngg2/NG2Runtime.swift'
       - 'patches/loopctrl/ngg2_retention131_fixture_helpers.swift'
       - 'patches/loopctrl/ngg2_retention131_recovery_fixture_helpers.swift'
@@ -26,6 +29,7 @@ on:
       - 'test_126_retained.sh'
       - 'tests/test_log_retention131.py'
       - 'tests/test_log_retention131_source_ci.py'
+      - 'tests/test_native_upper_goods137.py'
       - 'tests/test_retained_entry131.py'
   workflow_dispatch:
     inputs:
@@ -150,6 +154,19 @@ jobs:
         run: |
           set -euo pipefail
           "${{ steps.python39.outputs.python-path }}" driver/patches/loopctrl/run_test131_python39.py driver "$RUNNER_TEMP/test131-host" 2>&1 | tee "$RUNNER_TEMP/test131-host/python39-command.txt"
+      - name: Verify upper-door goods, movement and target precedence
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_upper_goods137 \
+            tests.test_native_upper_entry112.NativeUpperEntry112Tests.test_each_safe_step_tracks_live_model_until_all_goods_then_durable_restart \
+            tests.test_native_upper_postunit_material125.NativeUpperPostunitMaterial125Tests.test_completed_H2_then_DOWN_keep_their_own_sources_until_declared_FULL \
+            tests.test_native_ring094.NativeRing094Tests.test_partial_visible_target_is_retained_when_price_ink_is_occluded \
+            tests.test_native_ring114.NativePhysicalPair114Tests.test_target_in_original_row_or_partial_keeps_priority_over_all_aliases \
+            tests.test_native_offer_coverage104.NativeOfferCoverage104Tests.test_all_strip_templates_and_strong_name_keep_target_priority \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/upper-goods137.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

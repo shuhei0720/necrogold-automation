@@ -3732,7 +3732,8 @@ static int cycle_binary_no_positive(const NG2RingSlot *slot){
 static int cycle_zero_box(const int32_t box[4]){
     return !box[0]&&!box[1]&&!box[2]&&!box[3];
 }
-static int cycle_binary_cell(const NG2RingSlot *slot,int cx,int sy,int index,const int32_t strip[4]){
+static int cycle_binary_cell_domain(const NG2RingSlot *slot,int cx,int sy,int index,
+                                    const int32_t strip[4],int observed_domain){
     const int32_t *domain=slot->non_target_icon_box,*pose=slot->icon_box;
     if(slot->cx!=cx||slot->sy!=sy||slot->slot!=index||slot->kind!=NG2_RING_GENERIC_NON_TARGET
         ||slot->outcome!=NG2_RING_NON_TARGET||slot->non_target_id||slot->ignored_container_id
@@ -3744,7 +3745,7 @@ static int cycle_binary_cell(const NG2RingSlot *slot,int cx,int sy,int index,con
         ||slot->ignored_dark_iou!=0.0||slot->ignored_dark_coverage!=0.0
         ||!cycle_zero_box(slot->non_target_name_box)||!cycle_zero_box(slot->ignored_icon_box)
         ||domain[0]!=cx-18||domain[1]!=sy+24||domain[2]!=36||domain[3]!=67
-        ||!cycle_box(domain)||!cycle_contains(strip,domain)
+        ||(observed_domain&&!cycle_box(domain))||!cycle_contains(strip,domain)
         ||!((pose[2]==32&&pose[3]==28)||(pose[2]==33&&pose[3]==28)
             ||(pose[2]==34&&pose[3]==29))
         ||!cycle_box(pose)||!cycle_contains(strip,pose)
@@ -3752,6 +3753,9 @@ static int cycle_binary_cell(const NG2RingSlot *slot,int cx,int sy,int index,con
     if(slot->word_present){if(!cycle_box(slot->word_box))return 0;}
     else if(slot->word_iou!=0.0||slot->word_coverage!=0.0||!cycle_zero_box(slot->word_box))return 0;
     return 1;
+}
+static int cycle_binary_cell(const NG2RingSlot *slot,int cx,int sy,int index,const int32_t strip[4]){
+    return cycle_binary_cell_domain(slot,cx,sy,index,strip,1);
 }
 static int cycle_binary_witness(const NG2RingResult *result,const NG2RingRow *row){
     const NG2RingCoverage *w=&result->certificate;int i,j,shop=0;
@@ -4450,6 +4454,161 @@ static int cycle_two_sign_numbers123(const NG2RingResult *result) {
     return 1;
 }
 
+/* The scene is owned by the controller at the captured action prefix.
+ * Both orientations require the roof, solid side, open gate, three
+ * projected items and their complete protection mask. No unseen endcap
+ * or floor beyond the far offer contributes to the proof. */
+static int cycle_upper_goods_scene137(const NG2Scene *scene,const NG2RingRow *row,int mirror){
+    int ax,ay;
+    if(scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
+       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
+       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
+       ||!cycle_structural_cell(row->left,448,&ax)||!cycle_structural_cell(row->sy+48,207,&ay)
+       ||ax-2 < -11||ax+4>11||ay-5 < -5||ay+1>4)return 0;
+    for(int i=0;i<NG2_TILE_COUNT;i++){
+        int x=i%23-11,y=i/23-5;
+        int item=y==ay&&x>=ax&&x<=ax+2;
+        int protected=(y==ay&&x>=ax-1&&x<=ax+3)
+            ||((y==ay-1||y==ay+1)&&x>=ax&&x<=ax+2);
+        if((scene->tiles[i]==NG2_TILE_ITEM)!=item||scene->protected_cells[i]!=protected)return 0;
+    }
+    {
+        int dir=mirror?-1:1,solid=ax+(mirror?4:-2),gate=solid+dir*6;
+        int wall=1;
+        for(int y=ay-5;y<=ay+1;y++)wall&=tile(scene,solid,y)==NG2_TILE_GOLD;
+        for(int x=1;x<=5;x++)wall&=tile(scene,solid+dir*x,ay-5)==NG2_TILE_GOLD;
+        if(wall&&tile(scene,gate,ay-4)==NG2_TILE_GOLD&&tile(scene,gate,ay-2)==NG2_TILE_GOLD
+           &&(tile(scene,gate,ay-3)==NG2_TILE_FLOOR||tile(scene,gate,ay-3)==NG2_TILE_DOOR)
+           &&tile(scene,solid+dir,ay)==NG2_TILE_FLOOR
+           &&tile(scene,solid+dir*2,ay+1)==NG2_TILE_FLOOR&&tile(scene,ax+1,ay+1)==NG2_TILE_FLOOR
+           &&tile(scene,gate-dir,ay)==NG2_TILE_UNKNOWN&&tile(scene,gate-2*dir,ay+1)==NG2_TILE_UNKNOWN)return 1;
+    }
+    return 0;
+}
+
+/* Identity evidence complements the independent dense target kernel. Rebuild
+ * its known cell coordinates only after validating the complete stock
+ * witness and preserving the measured target pose, score and word. */
+static int cycle_upper_stock_cell137(const NG2RingSlot *slot,const NG2RingCoverage *w,
+                                      int i,int cx,int sy,const int32_t search[4]){
+    static const uint8_t known_dimensions[][4]={
+        {34,34,48,12},{36,34,36,12},{36,36,84,12},{32,34,36,11},
+        {34,34,84,11},{34,34,84,12},{34,34,72,11},{36,36,48,12}
+    };
+    int32_t domain[4]={cx-18,sy+24,36,67};
+    NG2RingSlot generic=*slot;
+    const int32_t *pose=w->item_boxes[i];
+    if(slot->non_target_conflict||!cycle_box(pose)||!cycle_contains(w->strip_box,pose)
+       ||pose[1]<sy+24||pose[1]>sy+57)return 0;
+    if(slot->kind==1){
+        unsigned id=slot->non_target_id;
+        int iw,ih,nw,nh;
+        if(id>=1&&id<=sizeof(known_dimensions)/sizeof(known_dimensions[0])){
+            const uint8_t *d=known_dimensions[id-1];
+            iw=d[0];ih=d[1];nw=d[2];nh=d[3];
+        }else if(id==12||id==13){
+            iw=ih=36;nw=id==12?83:32;nh=id==12?11:12;
+        }else return 0;
+        const int32_t *name=w->name_boxes[i];
+        if(slot->outcome!=NG2_RING_NON_TARGET||slot->ignored_container_id
+           ||slot->non_target_icon_score>1.0||slot->non_target_name_iou>1.0||slot->non_target_name_coverage>1.0
+           ||!cycle_score(slot->non_target_icon_score,.94)||!cycle_score(slot->non_target_name_iou,.94)
+           ||!cycle_score(slot->non_target_name_coverage,.95)||pose[2]!=iw||pose[3]!=ih
+           ||(id>=12?pose[0]!=cx-18:abs(pose[0]+iw/2-cx)>8)
+           ||memcmp(pose,slot->non_target_icon_box,sizeof(domain))||!cycle_box(name)
+           ||memcmp(name,slot->non_target_name_box,sizeof(domain))||name[2]!=nw||name[3]!=nh
+           ||name[1]<sy-20||name[1]>sy+35||name[1]+nh>pose[1]
+           ||(id>=12?abs(name[0]*2+nw-2*cx)>8:abs(name[0]+nw/2-cx)>18))return 0;
+        generic.non_target_id=0;
+        generic.non_target_icon_score=generic.non_target_name_iou=generic.non_target_name_coverage=0.0;
+        memset(generic.non_target_name_box,0,sizeof(domain));
+    }else if(slot->kind==2&&slot->outcome==NG2_RING_IGNORED_CONTAINER){
+        if(slot->ignored_container_id!=9||slot->non_target_id||!cycle_zero_box(w->name_boxes[i])
+           ||pose[2]!=36||pose[3]!=33||abs(pose[0]+18-cx)>8
+           ||memcmp(pose,slot->ignored_icon_box,sizeof(domain))
+           ||!cycle_zero_box(slot->non_target_icon_box)||slot->ignored_icon_score>1.0
+           ||slot->ignored_gold_iou>1.0||slot->ignored_gold_coverage>1.0
+           ||slot->ignored_dark_iou>1.0||slot->ignored_dark_coverage>1.0
+           ||!cycle_score(slot->ignored_icon_score,.95)||!cycle_score(slot->ignored_gold_iou,.99)
+           ||!cycle_score(slot->ignored_gold_coverage,.99)||!cycle_score(slot->ignored_dark_iou,.99)
+           ||!cycle_score(slot->ignored_dark_coverage,.99))return 0;
+        generic.ignored_container_id=0;
+        generic.ignored_icon_score=generic.ignored_gold_iou=generic.ignored_gold_coverage=0.0;
+        generic.ignored_dark_iou=generic.ignored_dark_coverage=0.0;
+        memset(generic.ignored_icon_box,0,sizeof(domain));
+    }else return 0;
+    generic.kind=NG2_RING_GENERIC_NON_TARGET;
+    generic.outcome=NG2_RING_NON_TARGET;
+    memcpy(generic.non_target_icon_box,domain,sizeof(domain));
+    return cycle_binary_cell(&generic,cx,sy,i,search)&&cycle_price_independent_word122(slot);
+}
+/* The three stock domains are fully outside the HUD. Two adjacent veto
+ * domains can intersect it, but their reported worst poses still may not. */
+static int cycle_upper_goods_witness137(const NG2Controller *p,const NG2RingResult *result){
+    const NG2RingCoverage *w=&result->certificate;
+    const NG2RingRow *row=&result->rows[0];
+    if(p->cycle.partial||p->cycle.candidate_latched||!p->cycle.full_seen
+       ||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
+       ||result->outcome!=NG2_RING_NEGATIVE||result->coverage!=NG2_RING_COVERAGE_COMPLETE
+       ||result->row_count!=1||result->selected_row!=0||result->selected_partial!=-1
+       ||result->partial_safe_no_positive||result->partial_count<2||result->partial_count>3
+       ||w->policy_version!=NG2_RING_UPPER_VISIBLE_OFFERS_POLICY||w->board_mode!=w->policy_version
+       ||w->layout_version!=NG2_RING_UPPER_VISIBLE_OFFERS_LAYOUT||w->failure_flags||w->accepted_rows!=1
+       ||w->row_index||w->observed_items!=3||w->non_target_items<0||w->non_target_items>3
+       ||w->ignored_containers!=3-w->non_target_items
+       ||w->observed_prices!=3||w->unmatched_items||w->unmatched_prices||w->unmatched_boards
+       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||row->word_slot!=-1
+       ||row->left<197||row->left>537||row->sy<21||row->sy>323
+       ||w->row[0]!=row->left||w->row[1]!=row->sy||!cycle_single_sign_merchant(w,row)
+       ||w->merchant_score>1.0||w->merchant_coverage>1.0)return 0;
+    int32_t search[4]={row->left-54,row->sy+24,180,67};
+    int32_t goods[4]={row->left-18,row->sy+24,108,67};
+    if(memcmp(w->strip_box,goods,sizeof(goods))||!cycle_box(goods))return 0;
+    int solid=w->endcaps[0].count==625?0:1,gold=0;
+    if(!cycle_upper_goods_scene137(&p->cycle_anchor,row,solid))return 0;
+    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=p->cycle_anchor.tiles[i]==NG2_TILE_GOLD;
+    if(gold<14||w->actual_gold_cells!=gold)return 0;
+    for(int side=0;side<2;side++){
+        int cx=row->left+72*side;
+        int32_t face[4]={cx-15,row->sy-15,30,30},name[4]={cx-12,row->sy-6,24,11};
+        if(memcmp(face,w->board_boxes[side],sizeof(face))||memcmp(name,w->sign_boxes[side],sizeof(name))
+           ||!cycle_box(face)||w->board_counts[side]<150||w->board_counts[side]>900
+           ||w->sign_iou[side]!=1.0||w->sign_coverage[side]!=1.0||w->board_exterior_count[side])return 0;
+        for(int k=0;k<4;k++)if(w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
+        const NG2RingEndcap *cap=&w->endcaps[side];
+        const int full=side==solid,height=full?25:12,count=25*height;
+        int32_t bounds[4]={row->left+(side?96:-48),row->sy+36,25,height};
+        if(memcmp(cap->box,bounds,sizeof(bounds))||!cycle_box(bounds)||cap->count!=count
+           ||cap->floor_full!=full||cap->floor_upper!=1||cap->floor_lower!=full
+           ||cap->spread!=1||cap->black_count<0||cap->black_count>count/10
+           ||cap->bright_count<0||cap->bright_count>(24*count-1)/625||cap->price_ink_count<0
+           ||(full?cap->price_ink_count>=18:cap->price_ink_count!=0)||!cycle_endcap_floor(cap))return 0;
+        int adjacent=row->left+(side?108:-36);
+        if(!cycle_binary_cell_domain(&result->partial[side],adjacent,row->sy,0,search,0)
+           ||!cycle_price_independent_word122(&result->partial[side]))return 0;
+    }
+    if(result->partial_count==3){
+        const NG2RingSlot *tail=&result->partial[2];
+        if(tail->cx!=row->left+(solid?144:-72)||tail->sy!=row->sy
+           ||!cycle_partial_tail121(tail,row,1)||!cycle_price_independent_word122(tail))return 0;
+    }
+    int named=0;
+    for(int s=0;s<3;s++){
+        int cx=row->left+36*s;
+        int closed=row->slots[s].kind==2;
+        int32_t base[4]={cx-11,row->sy+69,23,closed?21:20};
+        const int32_t *price=w->price_boxes[s];
+        if(!cycle_upper_stock_cell137(&row->slots[s],w,s,cx,row->sy,search)
+           ||!cycle_box(price)||!cycle_contains(base,price)||price[2]*price[3]<18||price[3]>9
+           ||w->item_boxes[s][1]+w->item_boxes[s][3]>price[1])return 0;
+        named+=row->slots[s].kind==1;
+        for(int j=0;j<s;j++)if(cycle_overlap(w->item_boxes[j],w->item_boxes[s])
+            ||(row->slots[s].kind==1&&row->slots[j].kind==1
+               &&!memcmp(w->name_boxes[j],w->name_boxes[s],sizeof(w->name_boxes[s]))))return 0;
+    }
+    return w->non_target_items==named;
+}
+
 static int cycle_two_sign_witness123(const NG2Controller *p,const NG2RingResult *result){
     if(p->cycle.partial||p->cycle.candidate_latched||!p->cycle.full_seen
        ||result->outcome!=NG2_RING_NEGATIVE||!cycle_two_sign_numbers123(result)
@@ -4462,6 +4621,7 @@ static int cycle_two_sign_witness123(const NG2Controller *p,const NG2RingResult 
 
 static int cycle_negative_witness(const NG2Controller *p,const NG2RingResult *result){
     const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row;int i,j,gold=0,named=0,ignored=0;
+    if(w->policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY)return cycle_upper_goods_witness137(p,result);
     if(w->policy_version==NG2_RING_TWO_SIGN_POLICY)return cycle_two_sign_witness123(p,result);
     if(w->policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)return cycle_price_independent_witness122(p,result);
     if(w->policy_version==NG2_RING_RELATIVE_SIGN_POLICY||w->policy_version==NG2_RING_GROUPED_SIGN_POLICY)return cycle_coverage121_witness(p,result);
