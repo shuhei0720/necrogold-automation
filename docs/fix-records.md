@@ -993,3 +993,5 @@ TEST133の診断実装: CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47
 ## TEST136　過去ログの照合中に新たな差異が出て実機の起動前に停止（2026-12-07）
 
 23:24の実機で `retention_remount_file_changed` を1件確認。過去ログの整理がゲームを止める現象は継続。build5013は、最初の属性確認を通った後にファイルが変わると処理を終了する箇所を残していた。どのファイルで、どの比較が実機の停止を引き起こしたかは画面だけでは判別できない。[修正と試験条件](plans/test136-retention-read-changes.md)
+
+修正版build5015、CODE `8ae86b74ab3f27593b52d158805a656139ea696d`。照合中にファイルの状態が変わった場合に、整理途中のフォルダでそれ以上削除せず、残存分を検査して端末内に保管する。保管分は解放バイト数から差し引く。旧版で実機の理由を2条件で再現した。修正版の両条件で変更された実ファイルと保護対象8ファイルを保ち、通常の起動要求を受け付け、初回リスタートを指定した新しい記録ができた。Mac上で検証し、実機入力・商品到達は未確認。[旧版](https://github.com/shuhei0720/necrogold-automation/actions/runs/47842275507)・[修正版](https://github.com/shuhei0720/necrogold-automation/actions/runs/47843439202)・[削除直前の回帰試験](https://github.com/shuhei0720/necrogold-automation/actions/runs/47843131310)・[実機用配布物](https://github.com/shuhei0720/necrogold-automation/releases/tag/test126-build5015)
