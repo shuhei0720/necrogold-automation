@@ -1,0 +1,306 @@
+name: Publish verified startup correction fixed release
+
+on:
+  push:
+    branches: ['work/test132-publish-build5010']
+    paths: ['.github/workflows/test132-fixed-publish.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: test132-fixed-publish-build5010
+  cancel-in-progress: false
+
+jobs:
+  publish-download:
+    if: ${{ github.repository == 'shuhei0720/necrogold-automation' && github.ref == 'refs/heads/work/test132-publish-build5010' && github.event.deleted == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: shuhei0720/necrogold-automation
+      GH_HOST: github.com
+      DOWNLOAD_ARTIFACT_ID: '16043832296'
+      DOWNLOAD_ARCHIVE_SHA256: '0a9fe8e8e09fdc2c71059c30a896b8cccfdcb1f000362518bfbd090f1eb37aef'
+      DOWNLOAD_IPA_SHA256: 'f520e26fe798019ccfade57d5a289a3198d30582c19bc67b023787c20b856aec'
+      DOWNLOAD_SOURCE_COMMIT: '5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6'
+      DOWNLOAD_SOURCE_SHA256: 'c45e09b07997d47d8897138cb2cdc056332a5c8a46cc7f825232f1cc8adec9a2'
+      DOWNLOAD_RELEASE_TAG: 'test126-build5010'
+      VERIFIED_CODE: 'afd5d62ff1d1c672c18684ca2ef950dce3432a7b'
+      VERIFIED_RUN_ID: '47782037416'
+      VERIFIED_RUN_NUMBER: '10'
+      VERIFIED_RUN_ATTEMPT: '1'
+      VERIFIED_APP_BUILD: '5010'
+    steps:
+      - name: Check frozen identities and create only a new tag and empty draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          REPO = 'shuhei0720/necrogold-automation'
+
+          def require(value, message):
+              if not value:
+                  raise ValueError(message)
+
+          def positive(value):
+              return bool(re.fullmatch(r'[1-9][0-9]{0,18}', value)) and int(value) < 2**63
+
+          def frozen(environ):
+              require(environ.get('GH_REPO') == REPO and environ.get('GH_HOST') == 'github.com', 'repository/host mismatch')
+              names = ('DOWNLOAD_ARTIFACT_ID', 'DOWNLOAD_ARCHIVE_SHA256', 'DOWNLOAD_IPA_SHA256',
+                       'DOWNLOAD_SOURCE_COMMIT', 'DOWNLOAD_SOURCE_SHA256',
+                       'DOWNLOAD_RELEASE_TAG', 'VERIFIED_CODE', 'VERIFIED_RUN_ID',
+                       'VERIFIED_RUN_NUMBER', 'VERIFIED_RUN_ATTEMPT', 'VERIFIED_APP_BUILD')
+              value = {name: environ.get(name, '') for name in names}
+              require(all(type(item) is str for item in value.values()), 'invalid frozen input type')
+              for name in ('DOWNLOAD_ARTIFACT_ID', 'VERIFIED_RUN_ID',
+                           'VERIFIED_RUN_NUMBER', 'VERIFIED_RUN_ATTEMPT', 'VERIFIED_APP_BUILD'):
+                  require(positive(value[name]), 'missing or invalid positive frozen input: '+name)
+              for name in ('DOWNLOAD_ARCHIVE_SHA256', 'DOWNLOAD_IPA_SHA256', 'DOWNLOAD_SOURCE_SHA256'):
+                  require(bool(re.fullmatch(r'[0-9a-f]{64}', value[name])), 'missing or invalid frozen digest: '+name)
+              for name in ('DOWNLOAD_SOURCE_COMMIT', 'VERIFIED_CODE'):
+                  require(bool(re.fullmatch(r'[0-9a-f]{40}', value[name])), 'missing or invalid frozen commit: '+name)
+              require(value['DOWNLOAD_RELEASE_TAG'] == 'test126-build5010'
+                      and value['VERIFIED_APP_BUILD'] == '5010'
+                      and value['VERIFIED_RUN_NUMBER'] == '10'
+                      and value['VERIFIED_RUN_ID'] == '47782037416'
+                      and value['VERIFIED_CODE'] == 'afd5d62ff1d1c672c18684ca2ef950dce3432a7b'
+                      and value['DOWNLOAD_RELEASE_TAG'] == 'test126-build'+value['VERIFIED_APP_BUILD'],
+                      'prepared expected build5010 CODE/release/run mismatch')
+              return value
+
+          def api(method, path, payload=None):
+              command = ['gh', 'api', '--method', method, 'repos/'+REPO+'/'+path]
+              if payload is not None:
+                  command += ['--input', '-']
+              result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,
+                                      check=True, capture_output=True, text=True)
+              return json.loads(result.stdout)
+
+          spec = frozen(os.environ)
+          code, source = spec['VERIFIED_CODE'], spec['DOWNLOAD_SOURCE_COMMIT']
+          run = api('GET', 'actions/runs/'+spec['VERIFIED_RUN_ID'])
+          require(run.get('id') == int(spec['VERIFIED_RUN_ID']) and run.get('head_sha') == code
+                  and run.get('status') == 'completed' and run.get('conclusion') == 'success'
+                  and run.get('path') == '.github/workflows/test131-log-retention.yml'
+                  and run.get('head_branch') == 'work/test131-log-retention'
+                  and run.get('event') in ('push', 'workflow_dispatch')
+                  and type(run.get('run_number')) is int and run['run_number'] == int(spec['VERIFIED_RUN_NUMBER'])
+                  and type(run.get('run_attempt')) is int and run['run_attempt'] == int(spec['VERIFIED_RUN_ATTEMPT'])
+                  and int(spec['VERIFIED_APP_BUILD']) == 5000+run['run_number'], 'successful CODE/run/attempt/build mismatch')
+          artifact = api('GET', 'actions/artifacts/'+spec['DOWNLOAD_ARTIFACT_ID'])
+          require(artifact.get('id') == int(spec['DOWNLOAD_ARTIFACT_ID'])
+                  and artifact.get('name') == 'loopctrl-ngg2-unsigned' and artifact.get('expired') is False
+                  and artifact.get('digest') == 'sha256:'+spec['DOWNLOAD_ARCHIVE_SHA256']
+                  and type(artifact.get('size_in_bytes')) is int and artifact['size_in_bytes'] > 0
+                  and artifact.get('workflow_run', {}).get('id') == int(spec['VERIFIED_RUN_ID'])
+                  and artifact.get('workflow_run', {}).get('head_sha') == code, 'verified artifact identity/digest mismatch')
+          comparison = api('GET', 'compare/'+code+'...'+source)
+          files = comparison.get('files')
+          require(comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0
+                  and type(comparison.get('ahead_by')) is int and comparison['ahead_by'] == 1
+                  and comparison.get('total_commits') == 1
+                  and comparison.get('base_commit', {}).get('sha') == code
+                  and comparison.get('merge_base_commit', {}).get('sha') == code
+                  and type(files) is list and 1 <= len(files) <= 100
+                  and all(type(row.get('filename')) is str and row['filename'].endswith('.md')
+                          and row.get('status') in ('added', 'modified') and 'previous_filename' not in row
+                          for row in files), 'SOURCE must add only reviewed documentation to CODE')
+          source_commit = api('GET', 'git/commits/'+source)
+          require(source_commit.get('sha') == source and type(source_commit.get('parents')) is list
+                  and len(source_commit['parents']) == 1 and source_commit['parents'][0].get('sha') == code,
+                  'SOURCE must be one direct documentation-only child of verified CODE')
+          tag = spec['DOWNLOAD_RELEASE_TAG']
+          # POST creates a previously absent tag. Any pre-existing tag fails,
+          # including one already pointing to SOURCE. There is no force/update.
+          ref = api('POST', 'git/refs', {'ref': 'refs/tags/'+tag, 'sha': source})
+          require(ref.get('ref') == 'refs/tags/'+tag and ref.get('object', {}).get('type') == 'commit'
+                  and ref.get('object', {}).get('sha') == source, 'new lightweight tag does not own SOURCE')
+          release = api('POST', 'releases', {'tag_name': tag, 'target_commitish': source,
+              'name': 'TEST126 build'+spec['VERIFIED_APP_BUILD'], 'draft': True, 'prerelease': True,
+              'make_latest': 'false', 'body': '保存済み旧回の起動時確認を公開ACKのmetadataへ限定し、読取専用prepareの状態取得をディスク整理より先に返す修正版IPAと完全sourceです。今回のcampaign・未回収記録・回復経路を保持します。実機の起動・整理・商品到達は確認待ちです。'})
+          require(type(release.get('id')) is int and 0 < release['id'] < 2**63
+                  and release.get('tag_name') == tag and release.get('target_commitish') == source
+                  and release.get('draft') is True and release.get('prerelease') is True
+                  and release.get('assets') == [], 'new empty draft ownership mismatch')
+          print(json.dumps({'schema': 'test131-publish-transport-v1', 'release_id': release['id'],
+              'tag': tag, 'source': source, 'code': code, 'ci_run_id': int(spec['VERIFIED_RUN_ID']),
+              'ci_run_attempt': int(spec['VERIFIED_RUN_ATTEMPT']), 'artifact_id': int(spec['DOWNLOAD_ARTIFACT_ID']),
+              'artifact_archive_bytes': artifact['size_in_bytes'], 'assets_initially_empty': True,
+              'rebuild': False, 'publisher': 'verified artifact and complete SOURCE only'}))
+          with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as output:
+              output.write('DOWNLOAD_RELEASE_ID='+str(release['id'])+'\n')
+              output.write('VERIFIED_ARTIFACT_ARCHIVE_BYTES='+str(artifact['size_in_bytes'])+'\n')
+          PY
+      - name: Publish verified IPA complete SOURCE and SHA table without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import zipfile
+
+          REPO = 'shuhei0720/necrogold-automation'
+          FILES = ('LoopCtrl.ipa', 'source.zip', 'SHA256SUMS.txt')
+          ENV_FIELDS = {key: 'DOWNLOAD_'+key.upper() for key in (
+              'artifact_id', 'archive_sha256', 'ipa_sha256', 'source_commit',
+              'source_sha256', 'release_id', 'release_tag')}
+
+          def require(value, message):
+              if not value:
+                  raise ValueError(message)
+
+          def validated_inputs(environ):
+              require(environ.get('GH_REPO') == REPO and environ.get('GH_HOST') == 'github.com', 'repository/host mismatch')
+              spec = {key: environ.get(name, '') for key, name in ENV_FIELDS.items()}
+              for key, value in spec.items():
+                  require(type(value) is str, 'invalid input: '+key)
+                  if key in ('artifact_id', 'release_id'):
+                      valid = bool(re.fullmatch(r'[1-9][0-9]{0,18}', value)) and int(value) < 2**63
+                  elif key.endswith('_sha256'):
+                      valid = bool(re.fullmatch(r'[0-9a-f]{64}', value))
+                  elif key == 'source_commit':
+                      valid = bool(re.fullmatch(r'[0-9a-f]{40}', value))
+                  else:
+                      valid = value == 'test126-build5010'
+                  require(valid, 'missing or invalid input: '+key)
+              return spec
+
+          def digest(path):
+              sha = hashlib.sha256()
+              with path.open('rb') as handle:
+                  while True:
+                      chunk = handle.read(256*1024)
+                      if not chunk:
+                          break
+                      sha.update(chunk)
+              return sha.hexdigest()
+
+          def api(path, *, method='GET', payload=None):
+              command = ['gh', 'api', '--method', method, 'repos/'+REPO+'/'+path]
+              if payload is not None:
+                  command += ['--input', '-']
+              result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,
+                                      check=True, capture_output=True, text=True)
+              return json.loads(result.stdout)
+
+          def verify_tag(spec):
+              value = api('git/ref/tags/'+spec['release_tag'])
+              require(value.get('ref') == 'refs/tags/'+spec['release_tag']
+                      and value.get('object', {}).get('type') == 'commit'
+                      and value.get('object', {}).get('sha') == spec['source_commit'], 'tag ownership changed')
+
+          def verify_draft(release, spec, *, empty=True):
+              require(type(release) is dict and type(release.get('id')) is int
+                      and release['id'] == int(spec['release_id']) and release.get('draft') is True
+                      and release.get('prerelease') is True
+                      and release.get('tag_name') == spec['release_tag']
+                      and release.get('target_commitish') == spec['source_commit'], 'draft ownership mismatch')
+              require(type(release.get('assets')) is list and (not empty or release['assets'] == []),
+                      'draft must have no assets')
+
+          def verify_assets(release, directory, uploaded_ids):
+              assets = release.get('assets')
+              expected = {name: (digest(directory/name), (directory/name).stat().st_size) for name in FILES}
+              require(type(assets) is list and len(assets) == len(FILES)
+                      and len({row.get('name') for row in assets}) == len(FILES)
+                      and {row.get('name') for row in assets} == set(FILES)
+                      and len(set(uploaded_ids.values())) == len(FILES), 'uploaded asset inventory mismatch')
+              for row in assets:
+                  sha, count = expected[row['name']]
+                  require(type(row.get('id')) is int and 0 < row['id'] < 2**63
+                          and row['id'] == uploaded_ids[row['name']]
+                          and row.get('digest') == 'sha256:'+sha and type(row.get('size')) is int
+                          and row['size'] == count and row.get('state') == 'uploaded', 'uploaded asset digest/size mismatch')
+
+          def upload_asset(spec, path):
+              endpoint = ('https://uploads.github.com/repos/'+REPO+'/releases/'
+                          +spec['release_id']+'/assets?name='+path.name)
+              result = subprocess.run(['gh', 'api', '--method', 'POST', endpoint,
+                  '--header', 'Content-Type: application/octet-stream', '--input', str(path)],
+                  check=True, capture_output=True, text=True)
+              row = json.loads(result.stdout)
+              require(type(row) is dict and type(row.get('id')) is int and 0 < row['id'] < 2**63
+                      and row.get('name') == path.name and row.get('state') == 'uploaded'
+                      and type(row.get('size')) is int and row['size'] == path.stat().st_size
+                      and row.get('digest') == 'sha256:'+digest(path), 'asset upload identity/digest mismatch')
+              return row['id']
+
+          spec = validated_inputs(os.environ)
+          count = os.environ.get('VERIFIED_ARTIFACT_ARCHIVE_BYTES', '')
+          require(bool(re.fullmatch(r'[1-9][0-9]{0,18}', count)) and int(count) < 2**63, 'missing verified artifact byte count')
+          verify_tag(spec)
+          verify_draft(api('releases/'+spec['release_id']), spec)
+          directory = Path(os.environ['RUNNER_TEMP'])/'verified-test131-download'
+          directory.mkdir()
+          archive = directory/'build-artifact.zip'
+          with archive.open('wb') as output:
+              subprocess.run(['gh', 'api', 'repos/'+REPO+'/actions/artifacts/'+spec['artifact_id']+'/zip'],
+                             check=True, stdout=output)
+          require(archive.stat().st_size == int(count) and digest(archive) == spec['archive_sha256'],
+                  'artifact archive SHA/size mismatch')
+          with zipfile.ZipFile(archive) as package:
+              require(len(package.namelist()) == len(set(package.namelist())) and package.testzip() is None,
+                      'artifact ZIP integrity failure')
+              item = package.getinfo('upstream/release/LoopCtrl.ipa')
+              require(0 < item.file_size <= 128*1024*1024 and not item.is_dir(), 'invalid IPA entry')
+              (directory/FILES[0]).write_bytes(package.read(item))
+          require(digest(directory/FILES[0]) == spec['ipa_sha256'], 'IPA SHA mismatch')
+          with zipfile.ZipFile(directory/FILES[0]) as ipa:
+              require(len(ipa.namelist()) == len(set(ipa.namelist())) and ipa.testzip() is None, 'IPA ZIP integrity failure')
+          subprocess.run(['curl', '--fail', '--location', '--silent', '--show-error', '--retry', '2',
+                          '--connect-timeout', '15', '--max-time', '120',
+                          'https://codeload.github.com/'+REPO+'/zip/'+spec['source_commit'],
+                          '--output', str(directory/FILES[1])], check=True)
+          require(digest(directory/FILES[1]) == spec['source_sha256'], 'complete source ZIP SHA mismatch')
+          with zipfile.ZipFile(directory/FILES[1]) as source:
+              names = source.namelist()
+              prefix = 'necrogold-automation-'+spec['source_commit']+'/'
+              require(len(names) == len(set(names)) and source.testzip() is None
+                      and names and all(name.startswith(prefix) for name in names), 'complete source ZIP integrity/root mismatch')
+          (directory/FILES[2]).write_text(spec['ipa_sha256']+'  '+FILES[0]+'\n'
+                                        +spec['source_sha256']+'  '+FILES[1]+'\n', encoding='ascii')
+          verify_tag(spec)
+          verify_draft(api('releases/'+spec['release_id']), spec)
+          # Exact release ID returned by this job; POST never replaces an asset.
+          uploaded_ids = {name: upload_asset(spec, directory/name) for name in FILES}
+          uploaded = api('releases/'+spec['release_id'])
+          verify_draft(uploaded, spec, empty=False)
+          verify_assets(uploaded, directory, uploaded_ids)
+          verify_tag(spec)
+          api('releases/'+spec['release_id'], method='PATCH',
+              payload={'draft': False, 'prerelease': True, 'make_latest': 'false'})
+          final = api('releases/'+spec['release_id'])
+          require(type(final.get('id')) is int and final['id'] == int(spec['release_id'])
+                  and final.get('draft') is False and final.get('prerelease') is True
+                  and final.get('tag_name') == spec['release_tag']
+                  and final.get('target_commitish') == spec['source_commit']
+                  and final.get('html_url') == 'https://github.com/'+REPO+'/releases/tag/'+spec['release_tag'],
+                  'published release identity mismatch')
+          verify_tag(spec)
+          verify_assets(final, directory, uploaded_ids)
+          require(all(row.get('browser_download_url') == 'https://github.com/'+REPO+'/releases/download/'
+                      +spec['release_tag']+'/'+row['name'] for row in final['assets']),
+                  'fixed public asset URL mismatch')
+          print(json.dumps({'schema': 'test131-published-download-v1', 'url': final['html_url'],
+              'release_id': final['id'], 'tag': spec['release_tag'], 'draft': final['draft'], 'rebuild': False,
+              'code': os.environ['VERIFIED_CODE'], 'source': spec['source_commit'],
+              'ci_run_id': int(os.environ['VERIFIED_RUN_ID']),
+              'ci_run_attempt': int(os.environ['VERIFIED_RUN_ATTEMPT']),
+              'assets': [{'id': row['id'], 'name': row['name'], 'size': row['size'], 'digest': row['digest'],
+                          'url': row['browser_download_url']} for row in final['assets']]}, indent=2))
+          PY
