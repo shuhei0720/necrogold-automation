@@ -969,3 +969,9 @@ Runtimeはscan失敗のio/invalid/limitと固定ソース条件を既存reason�
 ## TEST133: accepted回復で属性不一致（2026-12-07）
 
 FR-133-RETENTION-WITNESS-DIAGNOSTIC。19:42のbuild5010実機画面で `recovery_scan_failed_invalid_retention_changed` を1件受領。source取得は成功、ゲーム未開始、整理は未完了。TEST132の理由表示は確認できたが、元directory/隔離directory/残存fileのどのfieldが変わったかは未特定。通常rename後のdirectory時刻は比較対象外で、移送・コピー・file時刻変化を原因と断定しない。[計画](plans/test133-retention-witness-diagnostic.md)に沿い、既存の拒否判断・記録保持を変えず三箇所の対象と差分bitmaskを診断へ出す。診断の意味Red/Greenと実機field取得は作業中。整理修復・再発0とは扱わない。
+
+TEST133の診断実装: CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47807010217/#11` / app5011。Spool一つだけを変更し、残36native・Runtime・全clientモジュール・`test_126_retained.sh` を公開5010と同じbytesで保持する。元directoryと隔離directoryのdev/ino/mode、残存fileのcanonical全属性という拒否判断は維持し、差異の対象・8bit項目だけを固定reasonへ写す。mask00でも元比較が失敗すれば拒否する。
+
+実producerのaccepted journalと実FSのmode/ctime変化による三つの意味Redはimmutable5010/CI47805606713で確認済み。各seed/resumeは別process、原bytes/journal保持と新開始拒否を確認した後の固定理由assertだけが失敗した。正式Green host11・実Python3.9の52・native151成功、実IPA・完全source・native37・実compiler/profile3・全9Mach-O照合 原IPA・全1375source/native37/profile3/全9Mach-O照合済み、固定公開 固定Release配布・公開後の照合は最新statusへ記録。完全sourceはこのCODEの文書4件だけの直接子とし、source自身と公開後の照合結果は後続記録へ残す。
+
+次の実機はStop Server→IPA更新→完全終了・Start Serverの後、既存5010フォルダの同一clientでfalse prepareだけを照会する。表示する対象・差異を取得する診断で、新規cleanupやゲーム開始を要求しない。返却は状態・理由・対象・差異の画面。これは整理修復ではなく、実機のfield取得・原因確定・整理完了・商品到達・再発数は未確認として残す。

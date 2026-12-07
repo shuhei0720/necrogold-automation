@@ -27,3 +27,13 @@ driver `a6322271d179550d4da35cfe53f46be33284c217` / 実Mac CI `47805606713/#1`�
 独立した限定差分レビューでP0/P1/P2指摘なし。比較判断の保持、単一witness、mask00拒否、reason上限、秘密値/権限を確認した。local host/source11件成功。既存43に新3を加えSpool46、全storage native151、実Python3.9の52は正式CIで後続確認する。assert/caseを削除せず、無関係なゲームworld試験を追加しない。
 
 実IPA/完全source/実compiler/profile3/全9Mach-Oと固定配布の照合は後続。次の実機はread-only prepareで対象とfieldを取得し、整理要求・ゲーム・全画像追加退避を開始しない。元の整理失敗のfield、変更の起因、回復策、整理完了とゲーム到達は未確認である。
+
+## 最終CODEと配布準備
+
+CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47807010217/#11`、app5011。正式Green host11・実Python3.9の52・native151成功。対象はhost11、実Python3.9の52、Spool46/core1/gate14/旧Spool73/旧Runtime17のnative151である。原CI IPA・完全CODE source・native37の公開5010比1変更36保持・実compiler/profile3・全9Mach-Oの照合 原IPA・全1375source/native37/profile3/全9Mach-O照合済み。固定Release `test126-build5011` の公開と匿名全取得 固定Release配布・公開後の照合は最新statusへ記録。sourceはこのCODEから文書4件だけを更新した直接子とし、自身のID/SHAと公開後の結果は後続記録へ残す。
+
+全clientモジュールと `test_126_retained.sh` は公開5010とのGit diffが空で、同一bytesを保持している。実機にはIPA更新を依頼し、既存 `~/necro-test132-build5010/` でread-only prepareを送る診断を返す。診断コードは通常shellを呼ばず、`request_authorization=False` のprepareだけをRPC2秒・全体30秒の範囲で照会する。準備中だけ0.5秒間隔で同じrun IDを使い、失敗対象と差異項目を表示する。新しいcleanup・権限prompt・ゲーム開始は送信しない。
+
+受入は「理由が元/隔離folder・残存fileと差分項目へ分かれたか」の画面で確認する。元の整理停止を修復した、画像や記録の差異を無視してよい、初回RS・商品到達へ進めたとは扱わない。実機のどのfieldが変わったかと、その変更の起因・正しい回復策は未確認である。
+
+原3 CI ZIPの全bytes/SHA/CRC、全1375 Git blob/mode、native37・公開5010比1変更36保持、実compiler/profile3/C8/Swift5・全9Mach-Oを照合した。CODE proof SHA `1b58f883ab17c2e9282546f49e36b7398a2eab72aaff20f16d486a94e70d0605`。元132二つの意味Redと新133三つの意味Redを別々の固定Git/実compiler入力へ結合した。HOST marker走査は実compiler入力と組み合わせる隔離確認で、任意コードの意味的不在証明ではない。既存のPBX独立再変換省略P2と、非固有Python名read_response/Rust共有識別子のP2を明示して維持する。
