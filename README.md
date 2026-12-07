@@ -6,20 +6,18 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST134　過去ログの整理を再開して通常の実機テストへ進む
+## TEST135　過去ログを整理して通常の実機テストを開始する
 
-[修正版IPA（build5012）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/LoopCtrl.ipa)・[同じコミットの完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5012/SHA256SUMS.txt)
+build5012の実機では、保存先番号に加えてファイルの変更時刻も以前の記録と異なり、ゲームを始める前に停止しました。今回の修正は、対象の画像などを同じ回の結果ZIPを保存したときの記録と照合します。内容を確認できないファイルは端末に残します。[修正範囲と確認条件](docs/plans/test135-retention-file-time.md)
 
-build5011の20:39の実機画面では、整理中の隔離フォルダで保存先デバイス番号だけが前回の値と異なり、ゲーム開始前に停止しました。修正版は対象のファイル一覧・属性と同じ回の公開記録を照合します。照合材料が既に消えていた隔離フォルダの残りは端末内で保管します。過去ログ約5GBをiSHに再転送する操作は不要です。[修正内容と受入条件](docs/plans/test134-retention-device-number.md)
-
-1. 今回のReleaseの `LoopCtrl.ipa` を使います。LoopCtrlの **Stop Server → SideStoreで上書き → LoopCtrlを完全終了して開き直す → Start Server** の順で更新します。
-2. ゲームをいつもの通常1-1のポーズ画面にして、iSHで下のコマンドを実行します。build5010で使ったフォルダをそのまま使えます。
+1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
+2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次の1行を実行します。build5010のフォルダをそのまま使えます。
 
 ```sh
 cd "$HOME"/necro-test132-build5010/necrogold-automation-* && sh test_126_retained.sh --until-target
 ```
 
-3. 初回リスタート後に商店まで進み、商品がそろって見える位置に移動するか、対象候補で止まるか、対象がなければ次の周回に進むかを確認します。終了時はiSHに表示された今回のZIPを返してください。ゲーム開始前に再び止まった場合は、最後の停止理由が見える画面で確認できます。
+3. 初回リスタートから商店に入り、全商品が見える位置まで進むか、対象がなければ次の周回に入るかを確認してください。終了時は表示された今回のZIPを、起動準備で止まった場合は最後の画面を返してください。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 

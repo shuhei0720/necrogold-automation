@@ -45,11 +45,23 @@ VOLUME_PROGRESS = VOLUME_RED_CASES + ('volume_last_anchor_cut', 'volume_hold_int
 VOLUME_BASELINE = '9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d'
 
 
+CTIME_CASES = ('ctime_active_session', 'ctime_verified_payloads', 'ctime_quarantine_partial', 'ctime_active_altered_raw', 'ctime_partial_rename_cut', 'ctime_altered_raw_cut', 'ctime_changed_manifest', 'ctime_changed_receipt', 'ctime_refuse_size')
+CTIME_PROGRESS = CTIME_CASES[:-1]
+CTIME_PUBLICATION_REPLACEMENTS = {
+    'ctime_changed_manifest': 'export-*.json',
+    'ctime_changed_receipt': 'record-*-published.json',
+}
+
+
 def volume_case(fixture, root, output, case, expect_red):
     import stat
 
     partial = case in ('volume_partial', 'volume_hold_intent_cut', 'volume_hold_rename_cut')
     quarantined = partial or case in ('volume_quarantine', 'volume_quarantine_wrong_manifest', 'volume_last_anchor_cut')
+    if case in ('ctime_quarantine_partial', 'ctime_partial_rename_cut'):
+        partial = True
+    if partial or case in CTIME_PUBLICATION_REPLACEMENTS or case in ('ctime_verified_payloads', 'ctime_refuse_size'):
+        quarantined = True
     recovery = case == 'volume_recovery'
 
     cut = 'retention_after_directory_rename' if quarantined else 'retention_after_intent_sync'
@@ -120,6 +132,65 @@ def volume_case(fixture, root, output, case, expect_red):
             assert sha(target) != old_hash and target.stat().st_size == existing[name]['attributes']['bytes']
             existing[name]['attributes'] = attrs(target)
         assert any(n.startswith('export-') for n in existing) and any(n.endswith('-published.json') for n in existing)
+    # Model the historical timestamps without changing a production stat call.
+    # The separate APFS lane measures genuine second/nanosecond and device drift
+    # against the original accepted descriptor without rewriting any plan.
+    ctime_masks = {}
+    protect_payload = None
+    if case in CTIME_CASES:
+        raw = None
+        if not partial:
+            raw, = src.glob('*.rgba')
+        if case in ('ctime_active_altered_raw', 'ctime_altered_raw_cut'):
+            manifest, = src.glob('export-*.json')
+            published_image, = json.loads(manifest.read_bytes())['images']
+            assert sha(raw) == published_image['raw_sha256']
+            data = bytearray(raw.read_bytes())
+            data[0] ^= 1
+            raw.write_bytes(data)
+            assert raw.stat().st_size == existing[raw.name]['attributes']['bytes']
+            assert sha(raw) == hashlib.sha256(data).hexdigest() != published_image['raw_sha256']
+            protect_payload = raw.name
+        if case in CTIME_PUBLICATION_REPLACEMENTS:
+            pattern = CTIME_PUBLICATION_REPLACEMENTS[case]
+            target, = src.glob(pattern)
+            other, = keep.glob(pattern)
+            expected_digest = sha(target)
+            other_bytes = other.read_bytes()
+            assert len(other_bytes) == existing[target.name]['attributes']['bytes']
+            target.write_bytes(other_bytes)
+            assert sha(target) == sha(other) != expected_digest
+            protect_payload = target.name
+        if case == 'ctime_refuse_size':
+            with raw.open('ab') as out:
+                out.write(b'X')
+        if partial:
+            protect_payload = 'session.json'
+        if case == 'ctime_verified_payloads':
+            altered_names = [p.name for p in src.iterdir() if p.name == 'session.json'
+                or p.suffix in ('.rgba', '.png') or p.name.startswith(('record-', 'frame-', 'export-'))]
+            assert {'session.json', raw.name} <= set(altered_names) and len(altered_names) >= 6
+        elif case == 'ctime_active_session' or partial:
+            altered_names = ['session.json']
+        elif case in CTIME_PUBLICATION_REPLACEMENTS:
+            altered_names = [protect_payload]
+        else:
+            altered_names = [raw.name]
+        for name in altered_names:
+            saved = existing[name]['attributes']
+            now = attrs(src / name)
+            seconds = case != 'ctime_verified_payloads' or name.endswith(('.rgba', '.png'))
+            nanos = case != 'ctime_active_session'
+            saved['ctime_s'] = now['ctime_s'] - int(seconds)
+            saved['ctime_ns'] = (now['ctime_ns'] + int(nanos)) % 1_000_000_000
+            assert saved['ctime_s'] >= 0
+            fields = ('dev', 'ino', 'mode', 'bytes', 'ctime_s', 'ctime_ns', 'uid', 'nlink')
+            delta = 1 | sum(1 << i for i, k in enumerate(fields) if now[k] != saved[k])
+            expected_mask = 1 | (0x10 if seconds else 0) | (0x20 if nanos else 0)
+            if case == 'ctime_refuse_size':
+                expected_mask |= 8
+            assert delta == expected_mask
+            ctime_masks[name] = format(delta, '02x')
     for f in plan['files']:
         f['attributes']['dev'] = old_dev
     plan['attributes']['dev'] = old_dev
@@ -152,6 +223,7 @@ def volume_case(fixture, root, output, case, expect_red):
     held_bytes = sum(p.stat().st_size for p in src.iterdir()) if partial else 0
     points = dict(volume_last_anchor_cut='retention_after_remount_anchor_unlink',
                   volume_hold_intent_cut='retention_after_hold_intent_sync', volume_hold_rename_cut='retention_after_hold_rename')
+    points.update(ctime_partial_rename_cut='retention_after_hold_rename', ctime_altered_raw_cut='retention_after_unlink')
     point = points.get(case)
     if point:
         stopped = subprocess.run([str(fixture), 'volume_interrupt', str(root), point], text=True, capture_output=True, timeout=180)
@@ -161,12 +233,16 @@ def volume_case(fixture, root, output, case, expect_red):
         assert sha(journal_path) == journal_hash and inventory(keep) == keep_bytes
         if case == 'volume_last_anchor_cut':
             assert retired.is_dir() and not list(retired.iterdir()) and not held.exists()
+        elif case == 'ctime_altered_raw_cut':
+            assert retired.is_dir() and (retired / protect_payload).is_file()
+            assert sha(retired / protect_payload) == before[(cur_dev, (retired / protect_payload).stat().st_ino)]
         else:
-            assert inventory(held if case == 'volume_hold_rename_cut' else retired) == before
+            was_renamed = case in ('volume_hold_rename_cut', 'ctime_partial_rename_cut')
+            assert inventory(held if was_renamed else retired) == before
             marker, = held.parent.glob('hold-*')
             assert marker.is_dir() and not list(marker.iterdir()) and marker.name.startswith('hold-' + str(held_bytes) + '-')
-            assert (held.is_dir(), retired.is_dir()) == ((True, False) if case == 'volume_hold_rename_cut' else (False, True))
-    result = subprocess.run([str(fixture), 'volume_resume', str(root), 'progress' if case in VOLUME_PROGRESS else 'refuse'], text=True, capture_output=True, timeout=180)
+            assert (held.is_dir(), retired.is_dir()) == ((True, False) if was_renamed else (False, True))
+    result = subprocess.run([str(fixture), 'volume_resume', str(root), 'progress' if case in VOLUME_PROGRESS + CTIME_PROGRESS else 'refuse'], text=True, capture_output=True, timeout=180)
     (output / (case + '-resume.txt')).write_text(result.stdout + result.stderr)
     prefix = 'EVIDENCE RETENTION134 '
     evidence, = [json.loads(line[len(prefix):]) for line in result.stdout.splitlines() if line.startswith(prefix)]
@@ -184,7 +260,20 @@ def volume_case(fixture, root, output, case, expect_red):
     journal_preserved = journal_path.exists() and sha(journal_path) == journal_hash
     progressed = evidence['reason'] == 'none' and evidence['completed'] and evidence['admitted']
     refused = evidence['reason'] != 'none' and not evidence['completed'] and not evidence['admitted']
-    if case in VOLUME_PROGRESS:
+    if case in CTIME_PROGRESS:
+        held_inventory = inventory(held) if held.is_dir() else {}
+        held_names = {p.name for p in held.iterdir()} if held.is_dir() else set()
+        held_bytes = sum(p.stat().st_size for p in held.iterdir()) if held.is_dir() else 0
+        preserved = (protect_payload in held_names) if protect_payload else not held_names
+        if partial:
+            preserved = held_inventory == before
+        correct = (progressed and not journal_path.exists() and not active.exists() and not retired.exists()
+                   and preserved and set(held_inventory) == surviving
+                   and all(before.get(key) == digest for key, digest in held_inventory.items())
+                   and evidence['retired_runs'] == 1
+                   and evidence['retired_directories'] == int(not held_inventory)
+                   and evidence['retired_bytes'] == journal['status']['retired_bytes'] - held_bytes)
+    elif case in VOLUME_PROGRESS:
         correct = (progressed and not journal_path.exists() and not active.exists() and not retired.exists()
                    and (surviving == before.keys() and held.is_dir() and inventory(held) == before if partial else not surviving)
                    and evidence['retired_runs'] == 1
@@ -198,6 +287,8 @@ def volume_case(fixture, root, output, case, expect_red):
     summary = dict(case=case, fresh_process=True, cut=cut, legacy_device_modeled=True,
                    old_dev_differs=True, keep_preserved=True, file_count=file_count, surviving=len(surviving),
                    journal_preserved=journal_preserved, semantic_expectation_met=correct, interrupted_at=point, held_bytes=held_bytes, **evidence)
+    if case in CTIME_CASES:
+        summary.update(file_masks=ctime_masks, protected_payload=protect_payload)
     print('EVIDENCE RETENTION134 ' + json.dumps(summary, sort_keys=True))
     if not qualified:
         raise ValueError('Unexpected TEST134 semantic outcome: ' + json.dumps(summary))
@@ -384,6 +475,9 @@ def main():
         if args.volume_only or not (args.expect_metadata_red or args.startup_only or args.diagnostic_only):
             for case in (VOLUME_RED_CASES if args.expect_volume_red else VOLUME_CASES):
                 rows[case] = volume_case(stage / 'fixture', stage / case, output, case, args.expect_volume_red)
+        if not (args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only):
+            for case in CTIME_CASES:
+                rows[case] = volume_case(stage / 'fixture', stage / case, output, case, False)
         if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only and not args.volume_only):
             for index, case in enumerate(DIAGNOSTIC_CASES):
                 diagnostic(case, index)
@@ -395,7 +489,7 @@ def main():
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
+    receipt = dict(ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
         volume_declared_cases=list(VOLUME_CASES), volume_baseline_spool_sha256=VOLUME_BASELINE, diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
         diagnostic_declared_cases=list(DIAGNOSTIC_CASES), diagnostic_baseline_spool_sha256=DIAGNOSTIC_BASELINE_SPOOL_SHA,
         schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
