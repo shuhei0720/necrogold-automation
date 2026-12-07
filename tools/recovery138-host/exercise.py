@@ -31,6 +31,7 @@ def inventory(p):
 def report(case):
     root=work/case
     quarantine = not case.startswith('active-')
+    partial = case.startswith('tail-')
     unsafe = case in ('unsafe-mode','unsafe-link')
     invoke('seed-quarantine' if quarantine else 'seed-active', root)
     journal=root/'NGG2Retention'/'journal.json'
@@ -48,7 +49,15 @@ def report(case):
     plan=json.loads(planpath.read_bytes())
     saved={r['name']:r['attributes'] for r in plan['files']}
     assert all(attrs(source/k)==v for k,v in saved.items())
-    target=sorted(source.glob('*.rgba'))[0]
+    if partial:
+        # Model already-unlinked published siblings. This cut leaves session.json
+        # alone, physically inside the accepted and unchanged quarantine inode.
+        for name in saved:
+            if name != 'session.json':
+                (source/name).unlink()
+        target=source/'session.json'
+    else:
+        target=sorted(source.glob('*.rgba'))[0]
     keep=root/'NGG2Cycles'/format(2,'032x')
     keep_before=inventory(keep)
     original=digest(target)
@@ -73,27 +82,52 @@ def report(case):
     attrs2=attrs(target)
     diff=sum(1<<i for i,k in enumerate(('dev','ino','mode','bytes','ctime_s','ctime_ns','uid','nlink')) if attrs2[k]!=saved[target.name][k])
     assert diff==(0x34 if case=='unsafe-mode' else 0xb0 if case=='unsafe-link' else 0x30), (case,diff)
-    assert len(keep_before)>2 and len(before)>2
+    assert len(keep_before)>2 and len(before)>=(1 if partial else 3)
+    initial_dir=source.stat().st_ino
+    target_name=target.name
+    qdir=quarantine_root/row['source_id']
+    def check_refusal():
+        surviving = source if source.is_dir() else qdir
+        assert surviving.is_dir() and surviving.stat().st_ino==initial_dir
+        existing=inventory(surviving)
+        assert existing.get(target_name)==before[target_name]
+        assert all(before.get(k)==v for k,v in existing.items())
+        assert digest(journal)==journal_digest and inventory(keep)==keep_before
+        if case=='unsafe-link':
+            assert digest(root/'guarded-link')==original and (root/'guarded-link').stat().st_ino==before[target_name][0]
+        assert not (root/'NGG2Cycles'/format(700137,'032x')).exists()
+        return existing
     out=invoke('unsafe' if unsafe else 'first', root)
     if mode=='red' or unsafe:
-        assert 'scan=failed' in out and digest(journal)==journal_digest and before==inventory(source)
+        assert 'scan=failed' in out
+        old=check_refusal()
         if not unsafe:
             assert 'reason=recovery_scan_failed_invalid_retention_file_diff_30' in out
-        if case=='unsafe-link':
-            assert digest(root/'guarded-link')==original and (root/'guarded-link').stat().st_ino==target.stat().st_ino
         again=invoke('unsafe' if unsafe else 'again',root)
-        assert 'scan=failed' in again and before==inventory(source) and digest(journal)==journal_digest
-        assert not (root/'NGG2Cycles'/format(700137,'032x')).exists()
+        assert 'scan=failed' in again and check_refusal()==old
+        retained={k:v for k,v in old.items() if k==target_name}
     else:
-        assert 'scan=ready' in out and not journal.exists() and not source.exists()
-        assert inventory(held)==before and inventory(keep)==keep_before
+        assert 'scan=ready' in out and not journal.exists() and not source.exists() and not qdir.exists()
+        assert inventory(keep)==keep_before
+        retained=inventory(held) if held.is_dir() else {}
+        if partial:
+            assert retained==before
+        elif case.endswith('-bytes'):
+            assert retained.get(target_name)==before[target_name]
+            assert all(before.get(k)==v for k,v in retained.items())
+            assert len(retained)>1 and any(k.startswith('export-') or k.endswith('-published.json') for k in retained)
+        else:
+            assert not retained, "All changed files have verified published digests."
         again=invoke('again',root)
-        assert 'scan=ready' in again and inventory(held)==before and not journal.exists()
+        assert 'scan=ready' in again and not journal.exists() and (inventory(held) if held.is_dir() else {})==retained
         assert (root/'NGG2Cycles'/format(700137,'032x')/'session.json').is_file()
     assert inventory(keep)==keep_before
-    return dict(case=case,mask=f'{diff:02x}',matches_original_digest=digest((source if source.exists() else held)/target.name)==original,
-        published_two_run_chain=True,held_inode_hashes=len(before),protected_inode_hashes=len(keep_before),
+    return dict(case=case,mask=f'{diff:02x}',target_hash_before_drift=original,target_hash_after_drift=before[target_name][1],
+        published_two_run_chain=True,remaining_projected_files=len(retained),original_files=len(before),protected_inode_hashes=len(keep_before),
+        target_inode_and_hash_preserved=target_name in retained, matched_published_file_reclaimed=(not retained and mode=='green'),
         fresh_processes=2,new_initial_restart_durable=mode=='green' and not unsafe,unsafe_input_refused=unsafe)
-cases=['quarantine-metadata','quarantine-bytes','active-metadata','active-bytes','unsafe-mode','unsafe-link']
-results=[report(c) for c in cases]
-(work/'results/physical-cases.json').write_text(json.dumps(results,indent=2)+'\n')
+cases=['quarantine-metadata','quarantine-bytes','active-metadata','active-bytes','tail-bytes','unsafe-mode','unsafe-link']
+results=[]
+for c in cases:
+    results.append(report(c))
+    (work/'results/physical-cases.json').write_text(json.dumps(results,indent=2)+'\n')
