@@ -230,7 +230,21 @@ func s133Resume(_ kind: String) throws {
     t131Check(observed == expected, "diagnostic133_" + kind + "_fixed_condition")
 }
 
-if s131Case == "diagnostic_seed" {
+if s131Case == "volume_resume_actual134" {
+    let before = try s133Snapshot()
+    let previousJournal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
+    var condition = "none"
+    do { try NG2CycleSpool.testReconcileRetention(rootURL: s131Root) }
+    catch NG2CycleSpool.Failure.invalid(let code) { condition = code }
+    if condition != "none" {
+        let journal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
+        t131Check(journal == previousJournal, "remount134_keeps_accepted_journal")
+        t131Check(try s133Snapshot() == before, "remount134_keeps_original_bytes")
+        print("EVIDENCE RETENTION134 remounted_accepted_journal=true original_payloads_preserved=true observed=" + condition)
+    }
+    t131Check(condition == "none", "remount134_accepted_cleanly_resumes")
+    s131Done(try s131Status(t131ID(2)), runs: 1)
+} else if s131Case == "diagnostic_seed" {
     try s133Seed(CommandLine.arguments[3])
 } else if ["diagnostic_active", "diagnostic_quarantine", "diagnostic_file_ctime"].contains(s131Case) {
     try s133Resume(String(s131Case.dropFirst("diagnostic_".count)))

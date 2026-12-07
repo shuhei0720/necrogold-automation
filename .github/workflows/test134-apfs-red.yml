@@ -1,0 +1,57 @@
+name: TEST134 remount reproduction on build5011
+on:
+  push:
+    branches: [work/test134-retention-red]
+    paths:
+      - '.github/workflows/test134-apfs-red.yml'
+      - 'patches/loopctrl/check_volume_remount134.py'
+permissions:
+  contents: read
+jobs:
+  apfs-remount:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3cbb04c0c571f9709d47cfbd541b68f4d0f0932d
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Build the published baseline with the Swift reproduction fixture
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/test134"
+          mkdir -p "$out"
+          python3 baseline/patches/loopctrl/apply_patch.py upstream
+          python3 baseline/patches/loopctrl/apply_ngg2.py upstream
+          shasum -a 256 upstream/LoopCtrlUITests/NG2CycleSpool.swift | tee "$out/spool.sha"
+          test "$(cut -d' ' -f1 "$out/spool.sha")" = 9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d
+          python3 driver/patches/loopctrl/check_retention_spool131.py upstream "$out/build" --diagnostic-only
+      - name: Measure real filesystem renumbering and require the specific recovery assertion
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/test134"
+          fixture="$out/build/compiled-source/fixture.host"
+          chmod +x "$fixture"
+          code=0
+          python3 driver/patches/loopctrl/check_volume_remount134.py "$fixture" "$fixture" "$out/remount" --resume-case volume_resume_actual134 || code=$?
+          test "$code" = 1
+          test -f "$out/remount/remount-evidence.json"
+          grep -Fx "EVIDENCE RETENTION134 remounted_accepted_journal=true original_payloads_preserved=true observed=retention_quarantine_diff_01" "$out/remount/resume.txt"
+          test "$(grep '^FAIL ' "$out/remount/resume.txt")" = "FAIL retention131_remount134_accepted_cleanly_resumes"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test134-apfs-red
+          path: ${{ runner.temp }}/test134/
+          if-no-files-found: error
