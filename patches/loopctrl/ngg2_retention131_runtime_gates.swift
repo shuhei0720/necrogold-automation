@@ -7,9 +7,10 @@ final class G132Startup {
     var marker: URL?
     var readerAdmissions = 0, contentReads = 0
     var boundaryFailed = false
+    var recoveryChecks = 0
 }
 func g132SeedStartup() throws -> G132Startup? {
-    guard ["startup_failed", "startup_pending", "startup_exclusive", "startup_validation"].contains(r131Case) else { return nil }
+    guard ["startup_failed", "startup_pending", "startup_exclusive", "startup_validation", "startup_transient"].contains(r131Case) else { return nil }
     let state = G132Startup()
     NG2RuntimeCycleTestHooks.notificationAuthorization = "denied"
     guard r131Case != "startup_exclusive" else { return state }
@@ -27,10 +28,16 @@ func g132SeedStartup() throws -> G132Startup? {
     t131Check(try t131Originals(root116) == r131Before, "startup_seed_preserves_all_originals")
     NG2CycleSpoolTestHooks.beforeBoundary = { point in
         if point == "retention_after_tombstones_sync" {
-            state.entered.signal()
-            _ = state.release.wait(timeout: .now() + 20)
+            state.lock.lock()
+            state.recoveryChecks += 1
+            let first = state.recoveryChecks == 1
+            state.lock.unlock()
+            if first {
+                state.entered.signal()
+                _ = state.release.wait(timeout: .now() + 20)
+            }
             state.lock.lock(); state.boundaryFailed = true; state.lock.unlock()
-            return false
+            return !first && r131Case == "startup_transient"
         }
         return true
     }
@@ -99,6 +106,21 @@ func g132RunStartup(_ state: G132Startup) throws {
         t131Check(r131Payload(r131Call("cleanup"))["state"] == .string("queued"), "startup_active_cleanup_queued")
     }
     t131Check(g131Wait(state.entered), "startup_actual_reconciler_or_exclusive_worker_entered")
+    if r131Case == "startup_transient" {
+        state.release.signal()
+        r131Wait("transient_startup_recovers_from_the_same_accepted_journal") {
+            g132Prepare().0?["payload"]?.objectValue?["recovery_scan"] == .string("ready")
+        }
+        state.lock.lock(); let attempts = state.recoveryChecks; state.lock.unlock()
+        t131Check(attempts == 2, "startup_single_retry")
+        t131Check(!FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Retention/journal.json").path),
+            "startup_retry_closed_accepted_operation")
+        t131Check(try t131Originals(root116) == r131Before.filter { $0.key.hasPrefix("NGG2Cycles/" + r131Keep.id + "/") },
+            "startup_retry_preserves_kept_bytes")
+        t131Check(NG2Fake.requests == 0 && NG2Fake.countTouches() == 0, "startup_retry_issues_no_game_input")
+        print("PASS TEST131 retention Runtime gates " + r131Case)
+        return
+    }
     if r131Case == "startup_failed" {
         state.release.signal()
         // The hook fails the actual durable-reconcile boundary. Poll only the
@@ -206,7 +228,35 @@ func g131Witness(_ id: String) throws -> [String: String] {
 }
 let g131KeepWitness = try g131Witness(r131Keep.id)
 var g131RetiresOld = true
-if r131Case == "stream_busy" {
+if r131Case == "retain_transient" || r131Case == "retain_persistent" {
+    let persistent = r131Case == "retain_persistent"
+    var attempts = 0
+    let faultLock = NSLock()
+    NG2CycleSpoolTestHooks.beforeBoundary = { point in
+        guard point == "retention_before_unlink" else { return true }
+        faultLock.lock(); defer { faultLock.unlock() }
+        if !persistent && attempts >= 2 { return true }
+        attempts += 1
+        return false
+    }
+    t131Check(r131Payload(r131Call("cleanup"))["state"] == .string("queued"), "live_accepted_before_uncertain_io")
+    if persistent {
+        r131Wait("unresolved_status_is_returned") { r131Payload(r131Call("status"))["restart_required"] == .bool(true) }
+        let observed = g132Prepare().0?["payload"]?.objectValue
+        t131Check(observed?["recovery_scan"] == .string("failed")
+            && observed?["reason"] == .string("recovery_scan_failed_io_injected_retention_before_unlink"),
+            "unresolved_preserves_its_specific_public_reason")
+        t131Check(FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Retention/journal.json").path)
+            && (try? g131Witness(r131Keep.id)) == g131KeepWitness, "unresolved_preserves_accepted_journal_and_kept_source")
+        g131RetiresOld = false
+    } else {
+        r131Wait("completed_after_one_bounded_retry") { r131Payload(r131Call("status"))["state"] == .string("completed") }
+        t131Check(r131Payload(r131Call("status"))["restart_required"] == .bool(false)
+            && g132Prepare().0?["payload"]?.objectValue?["recovery_scan"] == .string("ready"), "recovered_retention_ready")
+    }
+    faultLock.lock(); let count = attempts; faultLock.unlock()
+    t131Check(count == (persistent ? 3 : 2), "live_preserves_original_cleanup_and_single_reconcile_retry")
+} else if r131Case == "stream_busy" {
     t131Check(r131Runtime.beginStreamCapture(), "stream_admitted_before_cleanup")
     g131Denied(r131Call("cleanup"), "active_stream_blocks_cleanup")
     t131Check(try t131Originals(root116) == r131Before, "busy_stream_keeps_every_original")
