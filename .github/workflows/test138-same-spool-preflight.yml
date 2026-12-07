@@ -1,0 +1,54 @@
+name: TEST138 same-device Spool preflight
+on:
+  push:
+    branches: [work/test138-same-device-spool-preflight]
+permissions:
+  contents: read
+jobs:
+  same-volume:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: driver
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Stage exact candidate native source
+        run: |
+          git -C driver worktree add --detach "$RUNNER_TEMP/previous" 3d3cfc9766c2f2cc0bbf2a10bf99676e83960389
+          python3 "$RUNNER_TEMP/previous/patches/loopctrl/apply_patch.py" upstream > "$RUNNER_TEMP/g1.txt"
+          python3 "$RUNNER_TEMP/previous/patches/loopctrl/apply_ngg2.py" upstream > "$RUNNER_TEMP/g2.txt"
+          cp driver/patches/loopctrl/ngg2/NG2CycleSpool.swift upstream/LoopCtrlUITests/NG2CycleSpool.swift
+          shasum -a 256 upstream/LoopCtrlUITests/NG2CycleSpool.swift
+      - name: Run diagnostics and same-device direct Spool cases
+        shell: bash
+        run: |
+          export PYTHONPATH="$PWD/driver/patches/loopctrl"
+          python3 driver/patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/evidence" --diagnostic-only
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from check_retention_spool131 import SAME_DEVICE_CASES, same_device_case
+          stage = Path(os.environ['RUNNER_TEMP'])
+          output = stage / 'evidence'
+          fixture = output / 'compiled-source/fixture.host'
+          for case in SAME_DEVICE_CASES:
+              row = same_device_case(fixture, stage/case, output, case)
+              (output / (case+'.json')).write_text(json.dumps(row))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: measured-direct-recovery
+          path: |
+            ${{ runner.temp }}/evidence/*.txt
+            ${{ runner.temp }}/evidence/*.json
+          retention-days: 14
