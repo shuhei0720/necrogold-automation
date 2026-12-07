@@ -201,7 +201,11 @@ func s133Seed(_ kind: String) throws {
     let status = try s131Status(t131ID(2))
     t131Check(status["state"] as? String == "running" && status["phase"] as? String == "commit"
         && status["retired_runs"] as? Int == 1, "diagnostic133_accepted_durable_journal")
+    let keepPrefix = "NGG2Cycles/" + t131ID(2) + "/"
+    let keepFiles = try t131Originals(s131Root).filter { $0.key.hasPrefix(keepPrefix) }
+    t131Check(!keepFiles.isEmpty, "diagnostic133_has_protected_files")
     let expectation: [String: Any] = ["kind": kind, "cut": cut, "mask": mask, "expected_code": s133Expected(kind, mask: mask),
+        "keep_files": keepFiles, "source_id": id, "retired_bytes": status["retired_bytes"]!,
         "before": before, "after": after, "journal_sha256": t131SHA(journalBytes), "source_snapshot_sha256": try s133Snapshot()]
     try t131Canonical(expectation).write(to: s131Root.appendingPathComponent("diagnostic133-expectation.json"))
     try s133Evidence(["phase": "seed", "kind": kind, "cut": cut, "mask": mask, "before": before, "after": after,
@@ -220,6 +224,25 @@ func s133Resume(_ kind: String) throws {
     var blocked = false
     do { _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(55), owner: s131Owner) }
     catch { blocked = true }
+    if kind == "file_ctime" && !CommandLine.arguments.contains("--legacy-diagnostic") {
+        let journalPath = s131Root.appendingPathComponent("NGG2Retention/journal.json")
+        let protected = expectation["keep_files"] as! [String: String]
+        let keepPrefix = "NGG2Cycles/" + t131ID(2) + "/"
+        let after = try t131Originals(s131Root).filter { $0.key.hasPrefix(keepPrefix) }
+        let status = try s131Status(t131ID(2))
+        let id = expectation["source_id"] as! String
+        let held = s131Root.appendingPathComponent("NGG2RetentionHeld/" + s131Operation + "/" + id + "/payload")
+        let reclaimed = status["state"] as? String == "completed" && status["retired_runs"] as? Int == 1
+            && status["retired_directories"] as? Int == 1 && status["retired_bytes"] as? Int == expectation["retired_bytes"] as? Int
+            && !s131Exists(t131ID(1)) && !FileManager.default.fileExists(atPath: held.path)
+        let journalPresent = FileManager.default.fileExists(atPath: journalPath.path)
+        try s133Evidence(["phase": "resume", "kind": kind, "mask": mask, "expected_code": expected,
+            "observed_code": observed, "new_source_blocked": blocked, "keep_preserved": after == protected,
+            "accepted_journal_preserved": journalPresent, "reclaimed_verified_unchanged_source": reclaimed])
+        t131Check(observed == "no_error" && !blocked && !journalPresent && after == protected && reclaimed,
+            "same_device_ctime_verified_cleanup_and_new_source")
+        return
+    }
     t131Check(blocked, "diagnostic133_failed_reconcile_still_blocks_new_source")
     let journal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
     let snapshot = try s133Snapshot()
@@ -590,7 +613,7 @@ if s131Case == "diagnostic_seed" {
             do {
                 let file = try FileHandle(forUpdating: target)
                 defer { file.closeFile() }
-                if scenario == "race_unlink_size" {
+                if scenario == "race_unlink_size" || scenario == "same_device_hold_size" {
                     file.seekToEndOfFile()
                     file.write(Data([88]))
                 } else {
@@ -609,7 +632,12 @@ if s131Case == "diagnostic_seed" {
                 return true
             }
         } else {
-            let boundary = scenario == "race_before_unlink" ? "retention_before_unlink" : "retention_after_unlink"
+            let boundary: String
+            switch scenario {
+            case "race_before_unlink": boundary = "retention_before_unlink"
+            case "same_device_hold_size": boundary = "retention_after_hold_rename"
+            default: boundary = "retention_after_unlink"
+            }
             NG2CycleSpoolTestHooks.beforeBoundary = { point in
                 if point == boundary { mutateOnce() }
                 return true

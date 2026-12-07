@@ -774,14 +774,17 @@ final class NG2CycleSpool {
             }
             return value
         }
+        static func changeTime(_ value: stat) -> (Int, Int) {
+            #if canImport(Darwin)
+            return (value.st_ctimespec.tv_sec, value.st_ctimespec.tv_nsec)
+            #else
+            return (value.st_ctim.tv_sec, value.st_ctim.tv_nsec)
+            #endif
+        }
         static func witness(_ fd: Int32) throws -> [String: Any] {
             var value = stat()
             guard fstat(fd, &value) == 0 else { throw Failure.io("handover-stat") }
-            #if canImport(Darwin)
-            let seconds = value.st_ctimespec.tv_sec, nanos = value.st_ctimespec.tv_nsec
-            #else
-            let seconds = value.st_ctim.tv_sec, nanos = value.st_ctim.tv_nsec
-            #endif
+            let (seconds, nanos) = changeTime(value)
             guard value.st_dev >= 0, value.st_ino <= UInt64(Int64.max), value.st_size >= 0, seconds >= 0 else { throw Failure.invalid("handover-stat-range") }
             return ["dev": UInt64(value.st_dev), "ino": UInt64(value.st_ino), "mode": Int(value.st_mode & 0o7777),
                 "bytes": UInt64(value.st_size), "ctime_s": Int64(seconds), "ctime_ns": Int64(nanos)]
@@ -2121,43 +2124,55 @@ final class NG2CycleSpool {
             }
             return String(format: "%02x", Int(mask))
         }
-        private struct DeviceChange {
+        private struct DeviceBinding {
             let previous: UInt64
             let current: UInt64
+            var remounted: Bool { previous != current }
         }
-        private static func deviceChange(_ fd: Int32, expected: [String: Any], parent: Int32, support: Int32,
-                                         location: DirectoryLocation) throws -> DeviceChange? {
+        private static func deviceBinding(_ fd: Int32, expected: [String: Any], parent: Int32, support: Int32,
+                                          location: DirectoryLocation) throws -> DeviceBinding {
             let actual = try HandoverStore.witness(fd)
             let difference = attributeDifferenceCode(actual, expected, file: false)
-            if difference == "00" { return nil }
-            guard difference == "01", let old = HandoverStore.numeric(expected["dev"]),
+            guard difference == "00" || difference == "01", let old = HandoverStore.numeric(expected["dev"]),
                   let now = HandoverStore.numeric(actual["dev"]),
                   HandoverStore.numeric(try HandoverStore.witness(parent)["dev"]) == now,
                   HandoverStore.numeric(try HandoverStore.witness(support)["dev"]) == now else {
                 throw Failure.invalid("retention_" + location.rawValue + "_diff_" + difference)
             }
-            return DeviceChange(previous: old, current: now)
+            return DeviceBinding(previous: old, current: now)
         }
-        // A timestamp mismatch is an observation, never an unlink authorization.
-        // Only a remapped, otherwise identical entry may take the content-check path.
+        // Cheap preflight before any names (including the publication manifest) are
+        // removed. A changed timestamp requests content verification. The subsequent
+        // no-follow FD checks still establish identity immediately before each unlink.
+        private static func hasChangedFileTime(_ directory: Int32, files: [[String: Any]]) throws -> Bool {
+            for file in files {
+                let name = file["name"] as! String, expected = file["attributes"] as! [String: Any]
+                var value = stat()
+                if fstatat(directory, name, &value, AT_SYMLINK_NOFOLLOW) != 0 {
+                    if errno == ENOENT { continue } // an earlier accepted unlink
+                    throw Failure.io("retention-entry-stat")
+                }
+                let (seconds, nanos) = HandoverStore.changeTime(value)
+                if seconds != HandoverStore.integer(expected["ctime_s"]) || nanos != HandoverStore.integer(expected["ctime_ns"]) { return true }
+            }
+            return false
+        }
+        // Return the live witness only when ctime is the sole remaining difference.
+        // This permits a content check or preservation, never deletion by timestamp.
         private static func changedFile(_ parent: Int32, name: String, expected: [String: Any],
-                                        change: DeviceChange?) throws -> [String: Any]? {
+                                        binding: DeviceBinding) throws -> [String: Any]? {
             let actual = try namedAttributes(parent, name: name, directory: false)
+            guard HandoverStore.numeric(expected["dev"]) == binding.previous,
+                  HandoverStore.numeric(actual["dev"]) == binding.current else { throw Failure.invalid("retention-remount-source") }
             var compared = actual
-            if let change {
-                guard HandoverStore.numeric(expected["dev"]) == change.previous,
-                      HandoverStore.numeric(actual["dev"]) == change.current else { throw Failure.invalid("retention-remount-source") }
-                compared["dev"] = expected["dev"]
-            }
+            compared["dev"] = expected["dev"]
             if HandoverStore.equal(compared, expected) { return nil }
-            if change != nil {
-                compared["ctime_s"] = expected["ctime_s"]
-                compared["ctime_ns"] = expected["ctime_ns"]
-                if HandoverStore.equal(compared, expected) { return actual }
-            }
+            compared["ctime_s"] = expected["ctime_s"]
+            compared["ctime_ns"] = expected["ctime_ns"]
+            if HandoverStore.equal(compared, expected) { return actual }
             throw Failure.invalid("retention_file_diff_" + attributeDifferenceCode(actual, expected, file: true))
         }
-        private struct RemountAssessment {
+        private struct PublicationAssessment {
             var anchor: String?
             var verified = [String: [String: Any]]()
             var held = Set<String>()
@@ -2302,9 +2317,9 @@ final class NG2CycleSpool {
         // Preflight the entire live set before mutating the active namespace.
         // Large contents are read only in quarantine when a changed timestamp
         // and an independently authenticated per-file digest both exist.
-        private static func assessRemount(_ directory: Int32, files: [[String: Any]], change: DeviceChange,
+        private static func assessPublication(_ directory: Int32, files: [[String: Any]], binding: DeviceBinding,
                                           active: Bool, kind: String, run: String, support: Int32,
-                                          siblings: [[String: Any]], publications: [[String: Any]]) throws -> RemountAssessment {
+                                          siblings: [[String: Any]], publications: [[String: Any]]) throws -> PublicationAssessment {
             let names = Set(try HandoverStore.entries(directory, maximum: 1024))
             let planned = Set(files.map { $0["name"] as! String })
             guard names.isSubset(of: planned), !active || names == planned else { throw Failure.invalid("retention-remount-names") }
@@ -2312,13 +2327,13 @@ final class NG2CycleSpool {
             var witnesses = [String: [String: Any]](), anchorPlans = [String: [String: Any]]()
             for file in files {
                 let attributes = file["attributes"] as! [String: Any], name = file["name"] as! String
-                guard HandoverStore.numeric(attributes["dev"]) == change.previous else { throw Failure.invalid("retention-remount-source") }
+                guard HandoverStore.numeric(attributes["dev"]) == binding.previous else { throw Failure.invalid("retention-remount-source") }
                 if names.contains(name) {
-                    changed[name] = try changedFile(directory, name: name, expected: attributes, change: change)
+                    changed[name] = try changedFile(directory, name: name, expected: attributes, binding: binding)
                     sizes[name] = HandoverStore.integer(attributes["bytes"])!
                     if name == "session.json" || name.hasPrefix("export-") || name.hasSuffix("-published.json") {
                         var live = changed[name] ?? attributes
-                        live["dev"] = change.current
+                        live["dev"] = binding.current
                         witnesses[name] = live
                         anchorPlans[name] = attributes
                     }
@@ -2327,11 +2342,11 @@ final class NG2CycleSpool {
             func anchorChanged(_ name: String) throws -> Bool {
                 if changed[name] != nil { return true }
                 guard let plan = anchorPlans[name] else { throw Failure.invalid("retention-publication-witness") }
-                return try changedFile(directory, name: name, expected: plan, change: change) != nil
+                return try changedFile(directory, name: name, expected: plan, binding: binding) != nil
             }
             let direct = try directAnchor(directory, names: names, run: run, publications: publications,
                                           witnesses: witnesses, active: active, changed: anchorChanged)
-            var result = RemountAssessment(anchor: direct.anchor)
+            var result = PublicationAssessment(anchor: direct.anchor)
             var manifest = direct.manifest
             if result.anchor == nil, kind == "NGG2Cycles", names.contains("session.json") {
                 do {
@@ -2380,10 +2395,10 @@ final class NG2CycleSpool {
             }
             return result
         }
-        private static func checkRemountedName(_ parent: Int32, name: String, expected: [String: Any], change: DeviceChange) throws {
+        private static func checkDirectoryName(_ parent: Int32, name: String, expected: [String: Any], binding: DeviceBinding) throws {
             let actual = try namedAttributes(parent, name: name, directory: true)
             var live = expected
-            live["dev"] = change.current
+            live["dev"] = binding.current
             guard attributeDifferenceCode(actual, live, file: false) == "00" else { throw Failure.invalid("retention-remount-directory") }
         }
         // An accepted legacy transaction can have already unlinked its last
@@ -2422,27 +2437,29 @@ final class NG2CycleSpool {
                   HandoverStore.numeric(witness["mode"]) == HandoverStore.numeric(expected["mode"]) else {
                 throw Failure.invalid("retention-held-directory")
             }
-            let names = try HandoverStore.entries(directory, maximum: 1024)
             let planned = Dictionary(uniqueKeysWithValues: files.map { ($0["name"] as! String, $0["attributes"] as! [String: Any]) })
-            guard !names.isEmpty else { throw Failure.invalid("retention-held-empty") }
-            var bytes = 0
-            for name in names {
-                guard let recorded = planned[name], HandoverStore.numeric(recorded["dev"]) == oldDevice,
-                      let size = HandoverStore.integer(recorded["bytes"], maximum: UInt64(CampaignQuota.slotBytes)) else {
-                    throw Failure.invalid("retention-held-entry")
+            let binding = DeviceBinding(previous: oldDevice, current: device)
+            func survivingFiles() throws -> (names: [String], bytes: Int, timeChanged: Bool) {
+                let names = try HandoverStore.entries(directory, maximum: 1024)
+                guard !names.isEmpty else { throw Failure.invalid("retention-held-empty") }
+                var bytes = 0, timeChanged = false
+                for name in names {
+                    guard let recorded = planned[name],
+                          let size = HandoverStore.integer(recorded["bytes"], maximum: UInt64(CampaignQuota.slotBytes)) else {
+                        throw Failure.invalid("retention-held-entry")
+                    }
+                    if try Self.changedFile(directory, name: name, expected: recorded, binding: binding) != nil { timeChanged = true }
+                    bytes += size
                 }
-                // A held payload is never unlinked. Keep even a changed-time
-                // survivor while still requiring identity, type, mode, size and owner.
-                _ = try Self.changedFile(directory, name: name, expected: recorded,
-                                         change: DeviceChange(previous: oldDevice, current: device))
-                bytes += size
+                return (names, bytes, timeChanged)
             }
+            let observed = try survivingFiles(), names = observed.names, bytes = observed.bytes
             let claim: [String: Any] = ["schema": "ngg2-retention-held-v1", "operation_id": operation,
                 "owner_sha256": ownerHash, "source_id": id, "plan_sha256": planHash,
                 "surviving_names": names, "retained_bytes": bytes]
             let markerName = "hold-" + String(bytes) + "-" + NG2CycleSpool.sha(try NG2CycleSpool.canonical(claim))
             let existing: Set<String> = saved == nil ? [markerName] : [markerName, "payload"]
-            let newIntent = entries.isEmpty && create && pending != nil && oldDevice != device
+            let newIntent = entries.isEmpty && create && pending != nil && (binding.remounted || observed.timeChanged)
             guard (entries == existing || newIntent), requestedBytes.map({ $0 == bytes }) ?? true,
                   let marker = try HandoverStore.directory(slot, markerName, create: newIntent) else {
                 throw Failure.invalid("retention-held-marker")
@@ -2462,6 +2479,10 @@ final class NG2CycleSpool {
                 }
                 try HandoverStore.renameExclusive(quarantine, id, slot, "payload")
                 try HandoverStore.point("retention_after_hold_rename")
+                // A concurrent change to the directory contents must not produce a
+                // completed receipt for an outdated set or byte count.
+                let moved = try survivingFiles()
+                guard moved.names == names, moved.bytes == bytes else { throw Failure.invalid("retention-held-marker") }
             }
             let destination = try Self.namedAttributes(slot, name: "payload", directory: true)
             guard HandoverStore.numeric(destination["dev"]) == device,
@@ -2901,7 +2922,7 @@ final class NG2CycleSpool {
             return closed
         }
         private static func unlinkProvenFiles(_ directory: Int32, files: [[String: Any]],
-                                              change: DeviceChange?, proof: RemountAssessment) throws {
+                                              binding: DeviceBinding, proof: PublicationAssessment) throws {
             let anchor = proof.anchor
             let names = Set(files.map { $0["name"] as! String })
             guard Set(try HandoverStore.entries(directory, maximum: 1024)).isSubset(of: names) else { throw Failure.invalid("retention-extra-file") }
@@ -2921,7 +2942,7 @@ final class NG2CycleSpool {
                     }
                 }
                 try HandoverStore.point("retention_before_unlink")
-                let observed = try Self.changedFile(directory, name: fileName, expected: file["attributes"] as! [String: Any], change: change)
+                let observed = try Self.changedFile(directory, name: fileName, expected: file["attributes"] as! [String: Any], binding: binding)
                 if let verified = proof.verified[fileName] {
                     guard let observed, HandoverStore.equal(verified, observed) else { throw Failure.invalid("retention-remount-file-changed") }
                 } else if observed != nil { throw Failure.invalid("retention-remount-file-changed") }
@@ -3020,11 +3041,12 @@ final class NG2CycleSpool {
                     return
                 }
                 if let active, let original {
-                    if let change = try Self.deviceChange(active, expected: expected, parent: original, support: support, location: .active) {
-                        _ = try Self.assessRemount(active, files: files, change: change, active: true, kind: kind,
-                                                   run: run, support: support, siblings: siblings, publications: publications)
-                        try Self.checkRemountedName(original, name: name, expected: expected, change: change)
+                    let binding = try Self.deviceBinding(active, expected: expected, parent: original, support: support, location: .active)
+                    if binding.remounted {
+                        _ = try Self.assessPublication(active, files: files, binding: binding, active: true, kind: kind,
+                                                       run: run, support: support, siblings: siblings, publications: publications)
                     }
+                    try Self.checkDirectoryName(original, name: name, expected: expected, binding: binding)
                     try HandoverStore.renameExclusive(original, name, operationDirectory, id)
                     try HandoverStore.point("retention_after_directory_rename")
                 }
@@ -3033,16 +3055,16 @@ final class NG2CycleSpool {
                           HandoverStore.equal(done, reclaimed) else { throw Failure.invalid("retention-directory-missing") }; return
                 }
                 defer { close(directory) }
-                let change = try Self.deviceChange(directory, expected: expected, parent: operationDirectory, support: support, location: .quarantine)
-                var proof = RemountAssessment()
+                let binding = try Self.deviceBinding(directory, expected: expected, parent: operationDirectory, support: support, location: .quarantine)
+                var proof = PublicationAssessment()
                 var holdAllRemaining = false
                 do {
-                    if let change {
-                        proof = try Self.assessRemount(directory, files: files, change: change, active: false, kind: kind,
-                                                       run: run, support: support, siblings: siblings, publications: publications)
+                    if try binding.remounted || Self.hasChangedFileTime(directory, files: files) {
+                        proof = try Self.assessPublication(directory, files: files, binding: binding, active: false, kind: kind,
+                                                           run: run, support: support, siblings: siblings, publications: publications)
                     }
-                    try Self.unlinkProvenFiles(directory, files: files, change: change, proof: proof)
-                } catch Failure.invalid("retention-remount-file-changed") where change != nil {
+                    try Self.unlinkProvenFiles(directory, files: files, binding: binding, proof: proof)
+                } catch Failure.invalid("retention-remount-file-changed") {
                     // Authority for a pending unlink expired. Stop here, including if a
                     // preceding unlink succeeded. The hold checks every surviving entry
                     // against the accepted plan and durably records its actual byte count.
@@ -3050,13 +3072,12 @@ final class NG2CycleSpool {
                 }
                 guard fsync(directory) == 0 else { throw Failure.io("retention-directory-sync") }
                 if holdAllRemaining || !proof.held.isEmpty {
-                    guard let change else { throw Failure.invalid("retention-remount-hold-set") }
                     if !holdAllRemaining {
                         guard Set(try HandoverStore.entries(directory, maximum: 1024)) == proof.held else {
                             throw Failure.invalid("retention-remount-hold-set")
                         }
                     }
-                    try Self.checkRemountedName(operationDirectory, name: id, expected: expected, change: change)
+                    try Self.checkDirectoryName(operationDirectory, name: id, expected: expected, binding: binding)
                     let held = try holdResidual(support: support, quarantine: operationDirectory, id: id, planHash: planHash,
                                                 expected: expected, files: files, bytes: holdAllRemaining ? nil : proof.heldBytes)
                     try accountForHeld(held)
@@ -3064,7 +3085,7 @@ final class NG2CycleSpool {
                 }
                 try HandoverStore.atomic(reclaimed, at: stage, name: "done-" + id + ".json")
                 try HandoverStore.point("retention_before_directory_unlink")
-                if let change { try Self.checkRemountedName(operationDirectory, name: id, expected: expected, change: change) }
+                try Self.checkDirectoryName(operationDirectory, name: id, expected: expected, binding: binding)
                 guard unlinkat(operationDirectory, id, AT_REMOVEDIR) == 0, fsync(operationDirectory) == 0 else { throw Failure.io("retention-directory-unlink") }
                 try HandoverStore.point("retention_after_directory_unlink")
                 }

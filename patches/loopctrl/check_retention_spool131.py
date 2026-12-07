@@ -55,6 +55,7 @@ CTIME_PUBLICATION_REPLACEMENTS = {
 
 RACE_CASES = ('race_read_receipt', 'race_read_raw', 'race_unlink_raw', 'race_before_unlink', 'race_active_receipt', 'race_unlink_size')
 RACE_PROGRESS = RACE_CASES[:-1]
+SAME_DEVICE_CASES = ('same_device_held_resume', 'same_device_before_unlink', 'same_device_hold_size')
 
 
 def volume_case(fixture, root, output, case, expect_red):
@@ -344,6 +345,95 @@ def volume_case(fixture, root, output, case, expect_red):
     return dict(returncode=result.returncode, failures=failures, markers=passes, preconditions=[summary], qualified=qualified)
 
 
+
+def same_device_case(fixture, root, output, case):
+    """Use the original signed-off plan and real in-place changes on its own volume."""
+    def run(label, *arguments):
+        process = subprocess.run([str(fixture), *map(str, arguments)], text=True, capture_output=True, timeout=180)
+        (output / (case + '-' + label + '.txt')).write_text(process.stdout + process.stderr)
+        if process.returncode:
+            raise ValueError(case + ' ' + label + ': ' + process.stdout + process.stderr)
+        return process.stdout.splitlines()
+
+    def files(path):
+        return {f.name: (f.stat().st_ino, f.stat().st_size, sha(f)) for f in path.iterdir()}
+
+    cut = 'retention_after_directory_rename'
+    seed = run('seed', 'crash_seed', root, cut)
+    assert 'EVIDENCE RETENTION131 accepted_crash_cut=' + cut in seed
+    journal_path = root / 'NGG2Retention/journal.json'
+    journal_hash = sha(journal_path)
+    journal = json.loads(journal_path.read_bytes())
+    row, = journal['directories']
+    op, source = journal['operation_id'], row['source_id']
+    retired = root / 'NGG2Retention/quarantine' / op / source
+    held = root / 'NGG2RetentionHeld' / op / source / 'payload'
+    descriptor = root / 'NGG2Retention' / op / (source + '.json')
+    assert sha(descriptor) == row['plan_sha256']
+    plan = json.loads(descriptor.read_bytes())
+    device = retired.stat().st_dev
+    assert device == plan['attributes']['dev'] == root.stat().st_dev
+    assert all(f['attributes']['dev'] == device for f in plan['files'])
+    keep = root / 'NGG2Cycles' / format(2, '032x')
+    protected = files(keep)
+    assert protected
+    before = files(retired)
+    manifest, = retired.glob('export-*.json')
+    receipt, = retired.glob('record-*-published.json')
+    raw, = retired.glob('*.rgba')
+    published, = json.loads(manifest.read_bytes())['images']
+    assert published['raw_sha256'] == sha(raw)
+    arguments = []
+    expected = dict(before)
+    if case == 'same_device_before_unlink':
+        name = plan['files'][0]['name']
+        target = retired / name
+        arguments = ['race_before_unlink', target]
+    else:
+        target = raw
+        name = raw.name
+        expected = {n: before[n] for n in (name, manifest.name, receipt.name)}
+    original = target.read_bytes()
+    modified = bytes([original[0] ^ 1]) + original[1:]
+    if case != 'same_device_before_unlink':
+        target.write_bytes(modified)
+        assert target.stat().st_ino == before[name][0]
+        observed = target.stat()
+        witness, = (f['attributes'] for f in plan['files'] if f['name'] == name)
+        assert divmod(observed.st_ctime_ns, 1000000000) != (witness['ctime_s'], witness['ctime_ns'])
+    if case == 'same_device_held_resume':
+        cut = 'retention_after_hold_rename'
+        lines = run('interrupt', 'volume_interrupt', root, cut)
+        assert lines[-2:] == ['EVIDENCE RETENTION134 cut=' + cut, 'PASS TEST131 retention Spool volume_interrupt']
+        assert sha(journal_path) == journal_hash and files(keep) == protected
+    if case == 'same_device_hold_size':
+        arguments = [case, held / name]
+        modified += b'X'
+    expected[name] = (before[name][0], len(modified), hashlib.sha256(modified).hexdigest())
+    progress = case != 'same_device_hold_size'
+    lines = run('resume', 'volume_resume', root, 'progress' if progress else 'refuse', *arguments)
+    assert lines[-1] == 'PASS TEST131 retention Spool volume_resume'
+    if arguments:
+        assert lines.count('EVIDENCE RETENTION136 injected=' + arguments[0]) == 1
+    prefix = 'EVIDENCE RETENTION134 '
+    outcome, = [json.loads(line[len(prefix):]) for line in lines if line.startswith(prefix)]
+    actual = files(held)
+    assert actual == expected and files(keep) == protected and not retired.exists()
+    assert outcome['completed'] is progress and outcome['admitted'] is progress
+    kept_bytes = sum(entry[1] for entry in actual.values())
+    if progress:
+        assert outcome['reason'] == 'none' and not journal_path.exists()
+        assert outcome['retired_bytes'] == journal['status']['retired_bytes'] - kept_bytes
+        assert outcome['retired_runs'] == 1 and outcome['retired_directories'] == 0
+    else:
+        assert outcome['reason'] != 'none' and sha(journal_path) == journal_hash
+    evidence = dict(case=case, same_device=True, fresh_process=True, interrupted_at=cut, keep_preserved=True,
+                    expected_survivors=len(expected), actual_survivors=len(actual), held_bytes=kept_bytes,
+                    changed_inode_and_bytes_preserved=True, journal_preserved=journal_path.exists(), **outcome)
+    print('EVIDENCE RETENTION138 ' + json.dumps(evidence, sort_keys=True))
+    return dict(returncode=0, failures=[], markers=[lines[-1]], preconditions=[evidence], qualified=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
@@ -486,14 +576,20 @@ def main():
                 and evidence['cut'] == ('retention_after_intent_sync' if kind == 'active' else 'retention_after_directory_rename'))
             if not seed_ok:
                 raise SystemExit('TEST133 seed setup failure is not assertion Red:\n'+seed_result.stdout+seed_result.stderr)
-            result, resume = phase('resume', [case, root])
+            result, resume = phase('resume', [case, root] + (['--legacy-diagnostic'] if args.expect_diagnostic_red else []))
             current = resume['evidence']
-            preserved = (current['phase'] == 'resume' and current['kind'] == kind and current['mask'] == expected_mask
-                and current['expected_code'] == expected_code and current['new_source_blocked'] is True
-                and current['originals_preserved'] is True and current['accepted_journal_preserved'] is True)
+            matched = (current['phase'] == 'resume' and current['kind'] == kind
+                       and current['mask'] == expected_mask and current['expected_code'] == expected_code)
+            preserved = (matched and current['new_source_blocked'] is True and current.get('originals_preserved') is True
+                         and current['accepted_journal_preserved'] is True)
             if args.expect_diagnostic_red:
                 qualified = (preserved and result.returncode == 1 and resume['failures'] == ['FAIL retention131_diagnostic133_'+kind+'_fixed_condition']
                     and not resume['markers'] and current['observed_code'] == 'retention-changed')
+            elif kind == 'file_ctime':
+                qualified = (matched and result.returncode == 0 and not resume['failures']
+                    and resume['markers'] == ['PASS TEST131 retention Spool '+case] and current['observed_code'] == 'no_error'
+                    and current['new_source_blocked'] is False and current['accepted_journal_preserved'] is False
+                    and current['keep_preserved'] is True and current['reclaimed_verified_unchanged_source'] is True)
             else:
                 qualified = (preserved and result.returncode == 0 and not resume['failures']
                     and resume['markers'] == ['PASS TEST131 retention Spool '+case] and current['observed_code'] == expected_code)
@@ -527,6 +623,8 @@ def main():
         if not (args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only):
             for case in CTIME_CASES + RACE_CASES:
                 rows[case] = volume_case(stage / 'fixture', stage / case, output, case, False)
+            for case in SAME_DEVICE_CASES:
+                rows[case] = same_device_case(stage / 'fixture', stage / case, output, case)
         if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only and not args.volume_only):
             for index, case in enumerate(DIAGNOSTIC_CASES):
                 diagnostic(case, index)
@@ -538,7 +636,7 @@ def main():
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(race_declared_cases=list(RACE_CASES), ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
+    receipt = dict(same_device_declared_cases=list(SAME_DEVICE_CASES), race_declared_cases=list(RACE_CASES), ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
         volume_declared_cases=list(VOLUME_CASES), volume_baseline_spool_sha256=VOLUME_BASELINE, diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
         diagnostic_declared_cases=list(DIAGNOSTIC_CASES), diagnostic_baseline_spool_sha256=DIAGNOSTIC_BASELINE_SPOOL_SHA,
         schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,

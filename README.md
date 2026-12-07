@@ -6,11 +6,11 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST137　結果の保存後にもう一度周回する
+## TEST138　回収済みログの状態変更時刻が変わった後の起動
 
-[実機試験用IPA（build5016）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5016/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5016/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5016/SHA256SUMS.txt)
+[実機試験用IPA（build5017）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/SHA256SUMS.txt)
 
-build5015の実機で1回目のリスタートと2回分のZIP保存を確認しました。次の試験では、上部扉から3商品が見えた回が対象なしの判定から次の周回に進めるかと、保存後の再起動を確認します。[受領結果と修正の根拠](docs/plans/test137-interrupted-result-recovery.md)
+build5016を上書きした実機で、以前のログの整理中に `retention_file_diff_30` となり、ゲームの開始前に停止しました。次の試験では、同じ端末の記録を引き継ぎ、通常のコマンドから初回リスタート、商店の商品確認、次の周回まで進むかを確認します。[停止理由と今回の検証](docs/plans/test138-same-device-file-time.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
 2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次の1行を実行します。build5010のフォルダをそのまま使えます。
