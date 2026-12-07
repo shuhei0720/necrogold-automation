@@ -66,7 +66,7 @@ def exercise(root,point,case,changed_dev):
                 chosen_inode_stable=True,kept_hashes=len(protected),reason=out.split('REVIEW138 inject failed ')[1].splitlines()[0])
 def one(case,point):
     with tempfile.TemporaryDirectory(prefix='ct-retain138-') as temp:
-        top=Path(temp)
+        top=Path(temp).resolve()
         if case=='same':
             root=top/'root'; run('seed-quarantine',root); return exercise(root,point,case,False)
         disk,spacer=top/'data.sparseimage',top/'spacer.sparseimage'
