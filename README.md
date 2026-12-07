@@ -6,70 +6,18 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST133: 整理停止の対象・属性を読む診断（TEST126 build5011）
+## TEST134　過去ログの整理を再開して通常の実機テストへ進む
 
-19:42のbuild5010実機画面で `recovery_scan_failed_invalid_retention_changed` を確認しました。これは保存済みの計画と現在の属性の不一致で停止したことを示しますが、どの対象・属性かはまだ不明です。今回の版は、元フォルダ・隔離フォルダ・残存ファイルと、変わった項目を表示する**診断用**です。整理の修復完了やゲーム開始の成功を示す版ではありません。[計画](docs/plans/test133-retention-witness-diagnostic.md)・[検証](docs/reviews/test133-retention-witness-diagnostic.md)。
+build5011の20:39の実機画面では、整理中の隔離フォルダで保存先デバイス番号だけが前回の値と異なり、ゲーム開始前に停止しました。修正版は対象のファイル一覧・属性と同じ回の公開記録を照合します。照合材料が既に消えていた隔離フォルダの残りは端末内で保管します。過去ログ約5GBをiSHに再転送する操作は不要です。[修正内容と受入条件](docs/plans/test134-retention-device-number.md)
 
-検査結果: host11・実Python3.9の52・native151成功。配布物照合: 原IPA・全1375source/native37/profile3/全9Mach-O照合済み。固定公開: 固定公開・匿名全GET照合済み。CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47807010217/#11`、build5011。完全sourceはこのCODEから文書4件だけを更新した直接子として配布し、正確なsource ID・SHA・公開後の照合結果は最新statusへ記録します。
-
-[診断用IPA](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/LoopCtrl.ipa)・[完全source](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/source.zip)・[SHA表](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5011/SHA256SUMS.txt)。LoopCtrlの **Stop Server→SideStoreでIPAを上書き→LoopCtrlを完全終了→開き直してStart Server** の順で更新し、いつものVPNを使ってください。
-
-診断は、すでに取得済みの `~/necro-test132-build5010/` から行えます。clientモジュールと `test_126_retained.sh` は5010と同じbytesです。次のコマンドは読取専用prepareだけを送信し、新しい整理要求・権限要求・ゲーム開始を送信しません。起動時の既存回復で止まった状態を、最長30秒だけ照会します。今回の診断では通常周回用shellを実行せず、既存フォルダへ以下を貼り付けてください。
+1. 今回のReleaseの `LoopCtrl.ipa` を使います。LoopCtrlの **Stop Server → SideStoreで上書き → LoopCtrlを完全終了して開き直す → Start Server** の順で更新します。
+2. ゲームをいつもの通常1-1のポーズ画面にして、iSHで下のコマンドを実行します。build5010で使ったフォルダをそのまま使えます。
 
 ```sh
-cd "$HOME"/necro-test132-build5010/necrogold-automation-* && python3 -B - <<'PY'
-"""Read the cached startup state; no cleanup, authorization prompt or game call."""
-import re
-import time
-import uuid
-from pathlib import Path
-from necroprobe import native_cycle as cycle
-from necroprobe.log_retention import RetentionClient
-from necroprobe.protocol import HttpTransport, load_pairing
-from necroprobe.crypto import Crypto
-from necroprobe.deadlines import OwnedRpcTimer
-from necroprobe.validation import ProbeError
-
-try:
-    with OwnedRpcTimer() as timer:
-        key, token = load_pairing(Path.home()/'.loopctrl/token.json')
-        client = RetentionClient(HttpTransport(), key, token, timeout=2,
-            crypto=Crypto(native=False), deadline_owner=timer)
-        run_id = uuid.uuid4().hex
-        deadline = time.monotonic_ns() + 30_000_000_000
-        print('保存記録の状態だけを確認します。', flush=True)
-        while time.monotonic_ns() < deadline:
-            value = cycle._call(client, cycle.IRREGULAR_PROTOCOL.query,
-                dict(run_id=run_id, mode='prepare', request_authorization=False),
-                deadline=deadline)
-            state = cycle.prepare(value, run_id, protocol_spec=cycle.IRREGULAR_PROTOCOL)
-            if state['recovery_scan'] == 'pending':
-                time.sleep(.5)
-                continue
-            print('状態:', state['recovery_scan'])
-            print('理由:', state['reason'])
-            match = re.fullmatch(r'recovery_scan_failed_invalid_retention_(active|quarantine|file)_diff_([0-9a-f]{2})', state['reason'])
-            if match:
-                kind, text = match.groups()
-                mask = int(text, 16)
-                labels = ('保存先のデバイス番号', 'inode（識別番号）', '権限', 'サイズ',
-                    '変更時刻の秒', '変更時刻の細部', '所有者', 'リンク数')
-                print('対象:', {'active':'元フォルダ','quarantine':'隔離フォルダ','file':'残存ファイル'}[kind])
-                print('差異:', '、'.join(name for bit,name in enumerate(labels) if mask & (1 << bit)) or '数値項目では特定できない全属性の不一致')
-            print('この表示を送ってください。')
-            break
-        else:
-            print('まだ確認中です。30秒で状態照会を終了しました。')
-except ProbeError as error:
-    print('状態照会:', error.code, getattr(error, 'rpc_code', ''))
-except Exception:
-    print('状態照会を完了できませんでした。')
-PY
+cd "$HOME"/necro-test132-build5010/necrogold-automation-* && sh test_126_retained.sh --until-target
 ```
 
-表示された「状態・理由・対象・差異」が見える画面を返してください。30秒で「まだ確認中」と出た場合も、その画面を返してください。診断結果を基に、publicationと元の計画へ結び付く回復方法を決めます。現在の記録・未回収・不明と保存済みZIPを保持し、差異を無視して削除する処理は加えていません。
-
-以前の通常周回手順は[公開5010 sourceのREADME](https://github.com/shuhei0720/necrogold-automation/blob/5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6/README.md)へ保存されています。今回は上の状態照会結果を確認します。
+3. 初回リスタート後に商店まで進み、商品がそろって見える位置に移動するか、対象候補で止まるか、対象がなければ次の周回に進むかを確認します。終了時はiSHに表示された今回のZIPを返してください。ゲーム開始前に再び止まった場合は、最後の停止理由が見える画面で確認できます。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 

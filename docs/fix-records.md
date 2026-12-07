@@ -977,3 +977,7 @@ TEST133の診断実装: CODE `3cbb04c0c571f9709d47cfbd541b68f4d0f0932d` / CI `47
 次の実機はStop Server→IPA更新→完全終了・Start Serverの後、既存5010フォルダの同一clientでfalse prepareだけを照会する。表示する対象・差異を取得する診断で、新規cleanupやゲーム開始を要求しない。返却は状態・理由・対象・差異の画面。これは整理修復ではなく、実機のfield取得・原因確定・整理完了・商品到達・再発数は未確認として残す。
 
 診断版固定公開（2026-12-07）: SOURCE `9e61245ebcc970f5e26cf978131fe185d4f1a5a5` はCODEの文書4件のみの直接子。全1375 Git blob/mode/CRCを照合。release472202158/test126-build5011、publisher47810850119が元artifact16055620324を再ビルドせず保存。IPA18943260B/SHA `0b1f6b8acea193ab550bd81292aa2472367ffab37f063497ca97793393b5e552`、source11456745B/SHA `31bc0a8d7389f8c0e93522e786c9a7863c2995aee9d3c7d4ba33e98debeda5d9`。固定3assetを匿名全GET200・原本全bytes/SHA/size・GitHub digest・両ZIP CRC・tag→SOURCEまで照合（public proof SHA `29d1e3da02664134ffad56d785d3b87a07e5b2040f45ba7de414a4804a10bbeb`）。公開後asset/tagを変更しない。今回の変更は差異診断だけで、実機のfield、整理修復・完了・ゲーム到達は未確認。
+
+## TEST134　回収済みの過去ログの整理中、隔離先のデバイス番号が不一致（2026-12-07）
+
+20:39のbuild5011実機で、整理計画と比較した最初の隔離フォルダはinode・モードが一致し、デバイス番号だけが異なった。TEST132・133から続く同じ整理要求でゲーム開始前に停止。今回の診断表示を1件確認した。以前の停止のうち同じ属性が原因だった件数は不明。[修復と実機の合格条件](plans/test134-retention-device-number.md)

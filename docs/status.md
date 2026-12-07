@@ -1,9 +1,5 @@
 # 最新状態
 
-更新: 2026-12-07（日本時間）。TEST133・診断用TEST126/build5011。CODE `3cbb04c` / CI `47807010217/#11`。[計画](plans/test133-retention-witness-diagnostic.md)・[検証](reviews/test133-retention-witness-diagnostic.md)。
+2026-12-07（日本時間）。TEST134。build5011の実機で、整理中の隔離フォルダのデバイス番号だけが保存計画の値と異なり起動前に止まった。番号が変わった契機は未確定。[計画](plans/test134-retention-device-number.md)・[実機手順](../README.md)。
 
-5010実機はretention_changedで停止。元/隔離folder・残存fileと差分fieldを表示する診断を追加。拒否判断・記録保持は同じ。整理の修復は未完了、実機field未取得。
-
-[IPA・source・照会手順](../README.md)。Stop Server→IPA上書き→LoopCtrl完全終了→開き直してStart Server。既存 `~/necro-test132-build5010/` でread-only prepareを照会し、結果画面を返却。client114file同一、今回はゲームを開始しない。
-
-host11／実Py3.9の52／native151成功。原IPA・全1375source/native37/profile3/全9Mach-O照合済み。SOURCE `9e61245`、release472202158/publisher47810850119。固定3assetの匿名全GET・原本全bytes/SHA/CRC・tag一致を確認。診断結果・整理完了・ゲーム到達は実機未受入。
+同一APFSボリュームの再マウントで旧版の停止を再現。修正版は各回の公開記録と残存ファイルの属性を照合する。既に隔離されて照合材料が消えている残りは保管する。実機での整理完了、初回リスタート、商品確認は未受入。
