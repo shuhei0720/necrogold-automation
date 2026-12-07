@@ -1,0 +1,108 @@
+name: TEST132 startup assertions on immutable build5008
+
+on:
+  push:
+    branches: [work/test132-startup-red]
+    paths:
+      - '.github/workflows/test132-startup-red.yml'
+      - 'patches/loopctrl/check_retention_spool131.py'
+      - 'patches/loopctrl/check_retention_runtime_gates131.py'
+      - 'patches/loopctrl/ngg2_retention131_spool_tests.swift'
+      - 'patches/loopctrl/ngg2_retention131_runtime_gates.swift'
+
+permissions:
+  contents: read
+
+jobs:
+  startup-red:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f61c34d453788a9bef51db905de7935fcc596df6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Apply and bind immutable published build5008 native sources
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/test132-startup-red"
+          python3 baseline/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/test132-startup-red/g1-applied.txt"
+          python3 baseline/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/test132-startup-red/g2-applied.txt"
+          test "$(git -C baseline rev-parse HEAD)" = f61c34d453788a9bef51db905de7935fcc596df6
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          manifest = json.loads(Path('baseline/patches/loopctrl/ngg2-manifest.json').read_bytes())
+          current = json.loads(Path('driver/patches/loopctrl/ngg2-manifest.json').read_bytes())
+          def sources(value):
+              return {**{name: row['patched_sha256'] for name,row in value['files'].items()},
+                  **{name: row['sha256'] for name,row in value['additions'].items()}}
+          expected = sources(manifest)
+          if len(expected) != 37 or sources(current) != expected:
+              raise SystemExit('Red driver must retain immutable all37 production source identities')
+          actual = {name:sha((Path('upstream')/name).read_bytes()) for name in expected}
+          if actual != expected:
+              raise SystemExit('Applied Red source differs from immutable published build5008')
+          output = Path(os.environ['RUNNER_TEMP'])/'test132-startup-red'
+          (output/'baseline-source-binding.json').write_text(json.dumps(dict(
+              schema='test132-startup-red-source-v1',
+              baseline_code='f61c34d453788a9bef51db905de7935fcc596df6',
+              driver_commit=os.environ['GITHUB_SHA'],ci_run_id=int(os.environ['GITHUB_RUN_ID']),
+              ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
+              upstream_commit=subprocess.check_output(['git','-C','upstream','rev-parse','HEAD'],text=True).strip(),
+              native_source_sha256=actual,production_build_executed=False),indent=2)+'\n')
+          PY
+      - name: Require the actual Swift Spool startup assertion Red
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/test132-startup-red/spool" --startup-only --expect-startup-red 2>&1 | tee "$RUNNER_TEMP/test132-startup-red/spool-command.txt"
+      - name: Require the actual Swift Runtime startup assertion Red
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_runtime_gates131.py upstream "$RUNNER_TEMP/test132-startup-red/runtime" --startup-only --expect-startup-red 2>&1 | tee "$RUNNER_TEMP/test132-startup-red/runtime-command.txt"
+      - name: Inventory the actual compiler inputs and both qualified outcomes
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          output = Path(os.environ['RUNNER_TEMP'])/'test132-startup-red'
+          output.mkdir(parents=True,exist_ok=True)
+          files = {p.relative_to(output).as_posix():dict(bytes=p.stat().st_size,
+              sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+              for p in sorted(output.rglob('*')) if p.is_file() and not p.is_symlink()
+              and p.name != 'artifact-file-manifest.json'}
+          (output/'artifact-file-manifest.json').write_text(json.dumps(dict(
+              schema='test132-startup-red-artifact-v1',driver_commit=os.environ['GITHUB_SHA'],
+              ci_run_id=int(os.environ['GITHUB_RUN_ID']),ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
+              files=files),indent=2)+'\n')
+          PY
+      - name: Save assertion Red logs and every actual compiler input
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test132-startup-red
+          path: ${{ runner.temp }}/test132-startup-red/
+          if-no-files-found: error
+          retention-days: 30
