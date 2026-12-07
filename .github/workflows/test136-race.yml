@@ -1,0 +1,59 @@
+name: TEST136 real APFS live receipt and RAW races (baseline Red)
+on:
+  push:
+    branches: [work/test136-race-red]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  apfs:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Retrieve immutable build5013 compiled fixture and verify source/executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apfs136"
+          mkdir -p "$out"
+          gh api repos/shuhei0720/necrogold-automation/actions/artifacts/16067107053/zip > "$RUNNER_TEMP/old.zip"
+          echo "b2d973939882926157202d8a38e1367e5b552c28c25b9715ae2d8f7963287b38  $RUNNER_TEMP/old.zip" | shasum -a 256 -c -
+          unzip -p "$RUNNER_TEMP/old.zip" build/compiled-source/fixture.host > "$RUNNER_TEMP/seed"
+          echo "a85db7dd2cde872ebc2590a925029010ec2624a0d9122e1c30200fee8edd7c7c  $RUNNER_TEMP/seed" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/seed"
+          unzip -p "$RUNNER_TEMP/old.zip" build/compiled-source/NG2CycleSpool.swift | shasum -a 256 | tee "$out/old-spool.sha"
+          test "$(cut -d' ' -f1 "$out/old-spool.sha")" = a7a66aa790c32aae43a0306dec533a64407d916fd40fb566eff8db957ad252eb
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7999f7ac062f124ac6ed9aceb82d09e4749df344
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Compile the exact repaired candidate from Git
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apfs136"
+          test "$(git -C candidate rev-parse HEAD)" = 7999f7ac062f124ac6ed9aceb82d09e4749df344
+          python3 candidate/patches/loopctrl/apply_patch.py upstream
+          python3 candidate/patches/loopctrl/apply_ngg2.py upstream
+          shasum -a 256 upstream/LoopCtrlUITests/NG2CycleSpool.swift | tee "$out/new-spool.sha"
+          python3 tools/retention136-host/build_runtime135.py candidate upstream "$RUNNER_TEMP/runtime"
+          cp "$RUNNER_TEMP/runtime/runtime-provenance.json" "$out/"
+      - name: Public startup after genuine APFS remount
+        run: |
+          python3 tools/retention136-host/run_race.py "$RUNNER_TEMP/seed" "$RUNNER_TEMP/runtime/runtime135.host" "$RUNNER_TEMP/apfs136" red
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test136-apfs-red
+          path: ${{ runner.temp }}/apfs136/
+          if-no-files-found: error
