@@ -1,0 +1,75 @@
+name: Private TEST132 accepted retention scale diagnostic on immutable5008
+
+on:
+  push:
+    branches: [work/test132-retention-scale]
+    paths:
+      - '.github/workflows/test132-retention-scale.yml'
+      - 'patches/loopctrl/private_test132_scale/**'
+
+permissions:
+  contents: read
+
+jobs:
+  retention-scale:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f61c34d453788a9bef51db905de7935fcc596df6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Apply immutable published build5008 native sources
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/test132-retention-scale"
+          python3 baseline/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/test132-retention-scale/g1-applied.txt"
+          python3 baseline/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/test132-retention-scale/g2-applied.txt"
+      - name: Diagnose actual accepted cleanup and fresh-process reconcile at 12885 files
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/private_test132_scale/check_retention_scale132.py baseline upstream "$RUNNER_TEMP/test132-retention-scale/spool" 2>&1 | tee "$RUNNER_TEMP/test132-retention-scale/command.txt"
+      - name: Inventory compiler inputs and diagnostic metrics without raster artifacts
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          output = Path(os.environ['RUNNER_TEMP'])/'test132-retention-scale'
+          output.mkdir(parents=True,exist_ok=True)
+          if any(p.suffix in ('.rgba','.png') for p in output.rglob('*')):
+              raise SystemExit('RAW/PNG artifact forbidden')
+          files = {p.relative_to(output).as_posix():dict(bytes=p.stat().st_size,
+              sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+              for p in sorted(output.rglob('*')) if p.is_file() and not p.is_symlink()
+              and p.name != 'artifact-file-manifest.json'}
+          (output/'artifact-file-manifest.json').write_text(json.dumps(dict(
+              schema='test132-private-retention-scale-artifact-v1',driver_commit=os.environ['GITHUB_SHA'],
+              ci_run_id=int(os.environ['GITHUB_RUN_ID']),ci_run_number=int(os.environ['GITHUB_RUN_NUMBER']),
+              expected_red=False,device_test='not_run',files=files),indent=2)+'\n')
+          PY
+      - name: Save only source inputs, compiler logs, and scale metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test132-retention-scale5008
+          path: ${{ runner.temp }}/test132-retention-scale/
+          if-no-files-found: error
+          retention-days: 30
