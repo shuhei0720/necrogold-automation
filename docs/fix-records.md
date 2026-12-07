@@ -965,3 +965,7 @@ Runtimeはscan失敗のio/invalid/limitと固定ソース条件を既存reason�
 最終CODE `afd5d62ff1d1c672c18684ca2ef950dce3432a7b` / CI `47782037416/#10` / app5010。正式Green host11・実Python3.9の52・native148成功、実IPA・完全CODE/native37/profile3/全9Mach-O照合 原CI IPA・CODE全1373file・native37・実compiler/profile3・全9Mach-O照合済み。文書4件だけの直接子SOURCE `CODEの文書4件のみの直接子` と固定公開/匿名取得 固定Releaseへ配布し、公開後の照合を最新statusへ記録 の正確なID・公開照合結果は最新statusへ記録する。実機の整理完了・商品到達・実RS/次回・速度・再発数は未受入。
 
 固定公開確認（2026-12-07）: SOURCE `5ed9f5b43fb22e49762f95c59fbea4a4805ca3b6` はCODEの文書4件だけの直接子。全1373 Git blob/mode/ZIP CRCを照合。release472047128/tagtest126-build5010、publisher47788372158は元artifact16043832296を再ビルドせず配布した。IPA18940776B/SHA `f520e26fe798019ccfade57d5a289a3198d30582c19bc67b023787c20b856aec`、source11445507B/SHA `c45e09b07997d47d8897138cb2cdc056332a5c8a46cc7f825232f1cc8adec9a2`。固定3assetを匿名全GET200・原本全bytes/SHA/size・GitHub digest・両ZIP CRC・tag→SOURCEまで照合（public proof SHA `36db7ea9962d882e410f93849173d7d545275bee78702e5b33fc810ca688bc2d`）。公開後asset/tagを更新しない。実機の整理完了・商品到達・RS/次回・速度は未受入。
+
+## TEST133: accepted回復で属性不一致（2026-12-07）
+
+FR-133-RETENTION-WITNESS-DIAGNOSTIC。19:42のbuild5010実機画面で `recovery_scan_failed_invalid_retention_changed` を1件受領。source取得は成功、ゲーム未開始、整理は未完了。TEST132の理由表示は確認できたが、元directory/隔離directory/残存fileのどのfieldが変わったかは未特定。通常rename後のdirectory時刻は比較対象外で、移送・コピー・file時刻変化を原因と断定しない。[計画](plans/test133-retention-witness-diagnostic.md)に沿い、既存の拒否判断・記録保持を変えず三箇所の対象と差分bitmaskを診断へ出す。診断の意味Red/Greenと実機field取得は作業中。整理修復・再発0とは扱わない。

@@ -2108,6 +2108,30 @@ final class NG2CycleSpool {
                 guard value["owner_sha256"] as? String == ownerHash, Self.keepEqual(value["keep_run_id"], keep) else { throw Failure.invalid("retention-conflict") }
             }
         }
+        private enum DirectoryLocation: String { case active, quarantine }
+        // Diagnostic bits only. This does not change the existing decision or
+        // authorize a replacement identity, changed file, or expanded cleanup.
+        static func attributeDifferenceCode(_ actual: [String: Any], _ expected: [String: Any], file: Bool) -> String {
+            let names = ["dev", "ino", "mode", "bytes", "ctime_s", "ctime_ns", "uid", "nlink"]
+            var mask: UInt8 = 0
+            for (index, name) in names.prefix(file ? 8 : 3).enumerated() {
+                if HandoverStore.numeric(actual[name]) != HandoverStore.numeric(expected[name]) {
+                    mask |= UInt8(1 << index)
+                }
+            }
+            return String(format: "%02x", Int(mask))
+        }
+        private static func requireSameDirectory(_ fd: Int32, _ expected: [String: Any], location: DirectoryLocation) throws {
+            // Exactly one witness, as in HandoverStore.sameDirectory. Directory
+            // ctime/size/nlink remain excluded from this identity decision.
+            let actual = try HandoverStore.witness(fd)
+            let same = HandoverStore.numeric(actual["dev"]) == HandoverStore.numeric(expected["dev"])
+                && HandoverStore.numeric(actual["ino"]) == HandoverStore.numeric(expected["ino"])
+                && HandoverStore.numeric(actual["mode"]) == HandoverStore.numeric(expected["mode"])
+            guard same else {
+                throw Failure.invalid("retention_" + location.rawValue + "_diff_" + attributeDifferenceCode(actual, expected, file: false))
+            }
+        }
         static func attributes(_ fd: Int32) throws -> [String: Any] {
             var result = try HandoverStore.witness(fd), value = stat()
             guard fstat(fd, &value) == 0, value.st_uid == getuid(), value.st_nlink >= 1 else { throw Failure.invalid("retention-attributes") }
@@ -2593,7 +2617,7 @@ final class NG2CycleSpool {
                 try Self.validateDescriptor(plan, kind: kind, name: name)
                 let expected = plan["attributes"] as! [String: Any]
                 if let active, let original {
-                    guard try HandoverStore.sameDirectory(active, expected) else { throw Failure.invalid("retention-changed") }
+                    try Self.requireSameDirectory(active, expected, location: .active)
                     try HandoverStore.renameExclusive(original, name, operationDirectory, id)
                     try HandoverStore.point("retention_after_directory_rename")
                 }
@@ -2604,14 +2628,18 @@ final class NG2CycleSpool {
                           HandoverStore.equal(done, reclaimed) else { throw Failure.invalid("retention-directory-missing") }; return
                 }
                 defer { close(directory) }
-                guard try HandoverStore.sameDirectory(directory, expected) else { throw Failure.invalid("retention-changed") }
+                try Self.requireSameDirectory(directory, expected, location: .quarantine)
                 let files = plan["files"] as! [[String: Any]], names = Set(files.map { $0["name"] as! String })
                 guard Set(try HandoverStore.entries(directory, maximum: 1024)).isSubset(of: names) else { throw Failure.invalid("retention-extra-file") }
                 for file in files {
                     let fileName = file["name"] as! String
                     var info = stat()
                     if fstatat(directory, fileName, &info, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT { continue }
-                    guard HandoverStore.equal(try Self.namedAttributes(directory, name: fileName, directory: false), file["attributes"] as! [String: Any]) else { throw Failure.invalid("retention-changed") }
+                    let actual = try Self.namedAttributes(directory, name: fileName, directory: false)
+                    let expectedFile = file["attributes"] as! [String: Any]
+                    guard HandoverStore.equal(actual, expectedFile) else {
+                        throw Failure.invalid("retention_file_diff_" + Self.attributeDifferenceCode(actual, expectedFile, file: true))
+                    }
                     try HandoverStore.point("retention_before_unlink")
                     guard unlinkat(directory, fileName, 0) == 0 else { throw Failure.io("retention-unlink") }
                     try HandoverStore.point("retention_after_unlink")

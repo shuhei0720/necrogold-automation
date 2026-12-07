@@ -83,7 +83,7 @@
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
-      "sha256": "9f0a3244fc21a763b35ea2d67893e0d55bac7ac5f5f44fcf8e9a80708ae72156"
+      "sha256": "9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d"
     },
     "LoopCtrlUITests/NG2CycleWire.swift": {
       "source": "NG2CycleWire.swift",

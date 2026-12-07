@@ -97,7 +97,144 @@ func s132RewriteJSON(_ path: URL, _ change: (inout [String: Any]) -> Void) throw
 func s132CyclePath(_ id: String, _ name: String) -> URL {
     s131Root.appendingPathComponent("NGG2Cycles/" + id + "/" + name)
 }
-if s131Case == "published_keep" {
+// TEST133: characterize accepted witness refusal without relaxing any guard.
+let s133Keys = ["dev", "ino", "mode", "bytes", "ctime_s", "ctime_ns", "uid", "nlink"]
+func s133Attributes(_ path: URL) -> [String: UInt64] {
+    var value = stat()
+    t131Check(lstat(path.path, &value) == 0 && value.st_dev >= 0 && value.st_size >= 0, "diagnostic133_stat")
+    #if canImport(Darwin)
+    let seconds = value.st_ctimespec.tv_sec, nanos = value.st_ctimespec.tv_nsec
+    #else
+    let seconds = value.st_ctim.tv_sec, nanos = value.st_ctim.tv_nsec
+    #endif
+    t131Check(seconds >= 0 && nanos >= 0, "diagnostic133_stat_time")
+    return ["dev": UInt64(value.st_dev), "ino": UInt64(value.st_ino), "mode": UInt64(value.st_mode & 0o7777),
+        "bytes": UInt64(value.st_size), "ctime_s": UInt64(seconds), "ctime_ns": UInt64(nanos),
+        "uid": UInt64(value.st_uid), "nlink": UInt64(value.st_nlink)]
+}
+func s133Mask(_ before: [String: UInt64], _ after: [String: UInt64], directory: Bool) -> Int {
+    var mask = 0
+    for (index, key) in s133Keys.enumerated() where !directory || index < 3 {
+        if before[key] != after[key] { mask |= 1 << index }
+    }
+    return mask
+}
+func s133Evidence(_ value: [String: Any]) throws {
+    print("EVIDENCE RETENTION133 " + String(data: try t131Canonical(value), encoding: .utf8)!)
+}
+func s133JSON(_ path: URL) throws -> [String: Any] {
+    try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! [String: Any]
+}
+func s133Snapshot() throws -> String {
+    var rows: [String: Any] = [:]
+    for kind in ["NGG2Cycles", "NGG2RecoveryExports", "NGG2Retention/quarantine/" + s131Operation] {
+        let base = s131Root.appendingPathComponent(kind)
+        guard FileManager.default.fileExists(atPath: base.path) else { continue }
+        for case let relative as String in FileManager.default.enumerator(atPath: base.path)! {
+            let path = base.appendingPathComponent(relative)
+            var value = stat()
+            t131Check(lstat(path.path, &value) == 0, "diagnostic133_snapshot_stat")
+            let regular = value.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+            t131Check(regular || value.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), "diagnostic133_snapshot_known_type")
+            var row: [String: Any] = ["attributes": s133Attributes(path), "regular": regular]
+            if regular { row["sha256"] = t131SHA(try Data(contentsOf: path)) }
+            rows[kind + "/" + relative] = row
+        }
+    }
+    return t131SHA(try t131Canonical(rows))
+}
+func s133Expected(_ kind: String, mask: Int) -> String {
+    let stage = kind == "file_ctime" ? "file" : kind
+    return "retention_" + stage + "_diff_" + String(format: "%02x", mask)
+}
+func s133Seed(_ kind: String) throws {
+    t131Check(["active", "quarantine", "file_ctime"].contains(kind), "diagnostic133_known_seed")
+    _ = try t131Create(s131Root, id: t131ID(1))
+    _ = try t131Create(s131Root, id: t131ID(2))
+    let cut = kind == "active" ? "retention_after_intent_sync" : "retention_after_directory_rename"
+    var reached = 0
+    NG2CycleSpoolTestHooks.beforeBoundary = { point in
+        if point == cut && reached == 0 { reached += 1; return false }
+        return true
+    }
+    do { _ = try s131Cleanup(t131ID(2)) } catch {}
+    NG2CycleSpoolTestHooks.beforeBoundary = nil
+    t131Check(reached == 1, "diagnostic133_requested_accepted_cut")
+    let journalPath = s131Root.appendingPathComponent("NGG2Retention/journal.json")
+    let journalBytes = try Data(contentsOf: journalPath), journal = try s133JSON(journalPath)
+    let rows = journal["directories"] as! [[String: Any]]
+    t131Check(rows.count == 1 && rows[0]["root"] as? String == "NGG2Cycles"
+        && rows[0]["directory"] as? String == t131ID(1), "diagnostic133_one_exact_published_source")
+    let id = rows[0]["source_id"] as! String
+    let plan = try s133JSON(s131Root.appendingPathComponent("NGG2Retention/" + s131Operation + "/" + id + ".json"))
+    let files = plan["files"] as! [[String: Any]]
+    t131Check(!files.isEmpty, "diagnostic133_plan_has_files")
+    let source = kind == "active" ? s131Root.appendingPathComponent("NGG2Cycles/" + t131ID(1))
+        : s131Root.appendingPathComponent("NGG2Retention/quarantine/" + s131Operation + "/" + id)
+    let target = kind == "file_ctime" ? source.appendingPathComponent(files[0]["name"] as! String) : source
+    let before = s133Attributes(target)
+    let contents: Data
+    if kind == "file_ctime" { contents = try Data(contentsOf: target) } else { contents = Data() }
+    t131Check(before["mode"] == (kind == "file_ctime" ? 0o600 : 0o700), "diagnostic133_original_private_mode")
+    let access: Int32 = kind == "file_ctime" ? O_RDWR : O_RDONLY
+    let fd = open(target.path, access | O_NOFOLLOW | O_CLOEXEC)
+    t131Check(fd >= 0, "diagnostic133_mutation_open")
+    if kind == "file_ctime" {
+        for _ in 0..<32 {
+            t131Check(fchmod(fd, 0o400) == 0 && fchmod(fd, 0o600) == 0, "diagnostic133_ctime_chmod")
+            if s133Mask(before, s133Attributes(target), directory: false) != 0 { break }
+        }
+    } else {
+        t131Check(fchmod(fd, 0o500) == 0, "diagnostic133_directory_chmod")
+    }
+    t131Check(fsync(fd) == 0, "diagnostic133_mutation_sync")
+    close(fd)
+    let after = s133Attributes(target), mask = s133Mask(before, after, directory: kind != "file_ctime")
+    if kind == "file_ctime" {
+        let afterContents = try Data(contentsOf: target)
+        t131Check([0x10, 0x20, 0x30].contains(mask) && before["dev"] == after["dev"] && before["ino"] == after["ino"]
+            && before["mode"] == after["mode"] && before["bytes"] == after["bytes"]
+            && contents == afterContents, "diagnostic133_measured_ctime_only_same_payload")
+    } else {
+        t131Check(mask == 0x04, "diagnostic133_measured_mode_only")
+    }
+    let status = try s131Status(t131ID(2))
+    t131Check(status["state"] as? String == "running" && status["phase"] as? String == "commit"
+        && status["retired_runs"] as? Int == 1, "diagnostic133_accepted_durable_journal")
+    let expectation: [String: Any] = ["kind": kind, "cut": cut, "mask": mask, "expected_code": s133Expected(kind, mask: mask),
+        "before": before, "after": after, "journal_sha256": t131SHA(journalBytes), "source_snapshot_sha256": try s133Snapshot()]
+    try t131Canonical(expectation).write(to: s131Root.appendingPathComponent("diagnostic133-expectation.json"))
+    try s133Evidence(["phase": "seed", "kind": kind, "cut": cut, "mask": mask, "before": before, "after": after,
+        "accepted": true, "payload_unchanged": true, "expected_code": s133Expected(kind, mask: mask)])
+}
+func s133Resume(_ kind: String) throws {
+    let expectation = try s133JSON(s131Root.appendingPathComponent("diagnostic133-expectation.json"))
+    let mask = (expectation["mask"] as! NSNumber).intValue
+    let expected = s133Expected(kind, mask: mask)
+    t131Check(expectation["kind"] as? String == kind && expectation["expected_code"] as? String == expected
+        && (kind == "file_ctime" ? [0x10, 0x20, 0x30].contains(mask) : mask == 0x04), "diagnostic133_expected_shape")
+    var observed = "no_error"
+    do { try NG2CycleSpool.testReconcileRetention(rootURL: s131Root) }
+    catch NG2CycleSpool.Failure.invalid(let code) { observed = code }
+    catch { observed = "unexpected_error" }
+    var blocked = false
+    do { _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(55), owner: s131Owner) }
+    catch { blocked = true }
+    t131Check(blocked, "diagnostic133_failed_reconcile_still_blocks_new_source")
+    let journal = try Data(contentsOf: s131Root.appendingPathComponent("NGG2Retention/journal.json"))
+    let snapshot = try s133Snapshot()
+    t131Check(t131SHA(journal) == expectation["journal_sha256"] as? String
+        && snapshot == expectation["source_snapshot_sha256"] as? String, "diagnostic133_failure_preserves_exact_source_and_journal")
+    try s133Evidence(["phase": "resume", "kind": kind, "mask": mask, "expected_code": expected, "observed_code": observed,
+        "new_source_blocked": blocked, "originals_preserved": true, "accepted_journal_preserved": true])
+    t131Check(observed == expected, "diagnostic133_" + kind + "_fixed_condition")
+}
+
+if s131Case == "diagnostic_seed" {
+    try s133Seed(CommandLine.arguments[3])
+} else if ["diagnostic_active", "diagnostic_quarantine", "diagnostic_file_ctime"].contains(s131Case) {
+    try s133Resume(String(s131Case.dropFirst("diagnostic_".count)))
+} else if s131Case == "published_keep" {
     let old = try t131Create(s131Root, id: t131ID(1))
     let keep = try t131Create(s131Root, id: t131ID(2))
     let diagnostic = try t131Create(s131Root, id: t131ID(3), diagnostic: true)
