@@ -1,0 +1,54 @@
+name: TEST138 partial unlink and all-file ctime drift (R138-01)
+on:
+  push:
+    branches: [work/test138-partial-drift]
+    paths: ['.github/workflows/partial138-drift.yml', 'tools/recovery138-host/**']
+permissions:
+  contents: read
+jobs:
+  partial:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: red
+            ref: 3d3cfc9766c2f2cc0bbf2a10bf99676e83960389
+          - mode: green
+            ref: 209c1a624cc44130e75d325d4d51d47468359dc6
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.ref }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - name: Build exact runtime and real filesystem fixture
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/results"
+          mkdir -p "$out"
+          test "$(git -C candidate rev-parse HEAD)" = "${{ matrix.ref }}"
+          python3 candidate/patches/loopctrl/apply_patch.py upstream > "$out/upstream.json"
+          python3 candidate/patches/loopctrl/apply_ngg2.py upstream > "$out/seal.json"
+          python3 tools/recovery138-host/build.py candidate upstream "$RUNNER_TEMP/test"
+          cp "$RUNNER_TEMP/test/runtime-provenance.json" "$out/"
+      - name: Partial in-order unlink and all-file ctime drift through two cold restarts
+        run: |
+          set -euo pipefail
+          python3 tools/recovery138-host/exercise_partial.py "$RUNNER_TEMP/test/runtime138.host" "$RUNNER_TEMP" "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: test138-partial-${{ matrix.mode }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
