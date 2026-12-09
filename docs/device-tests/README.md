@@ -3415,3 +3415,11 @@ cd /mnt/necro_test126storage && sh test_126.sh --until-target
 ```
 
 拒否なら新たな「保存予約の詳細」「保存件数」と停止理由が見える画面を送る。未到達の数値は未計測と表示し、予約後に測った別の値で補完しない。ゲームが始まった場合は通常1-1ポーズから初回RS→候補/通路→開扉→全3商品→対象外の実RS/次周回を確認。終了後の全test-126 run/campaign ZIPを返す。回収済みrunの追加再実行は行わない。
+
+### TEST138導入エラー確認（2026-12-10 日本時間）
+
+ユーザー提供のSideStore「Error Log」画面（IMG_8759.png、02:02表示）。02:01と02:02の2回、`Install LoopCtrl Failed` / `NSURLErrorDomain -1001` / `The request timed out.`。同じ画面の12/7 19:00・19:01・22:47・22:48の `SideSign.Archive.Error 1` / `Archive appears to be corrupt: LoopCtrl.ipa` は過去の試行で、その後のTEST137・TEST138の実機は導入済みの版で実行されている。画像本体はGit外。
+
+公開中のbuild5017 IPAを認証なしで再取得し、HTTP 200・19,007,100 bytes・SHA `0f24a536387efeeaefbe65dd7a73ad0a9cf50482622b8533f2add2bd9e593398`（`SHA256SUMS.txt` と一致）・ZIP全CRC正常・44 entry・`CFBundleVersion` 5017を確認した。-1001はSideStore内の通信の時間切れで、IPAの破損を示す表示ではない。署名に使うApple IDの認証（Anisetteサーバー・Appleのサーバー）、またはURL経由の取得のどこで止まったかは画面から特定できない。SideStore公式資料はこの環境から取得できず、原因を断定しない。再ビルド・asset差替えは行わない。
+
+案内: Wi-FiとLocalDevVPNの接続を確認し、SafariでIPAをこのiPhone内へ保存してSideStoreの＋から選ぶ。数分おいて再試行し、続く場合はSideStoreの設定でAnisetteサーバーを切り替える。LoopCtrlの削除・設定初期化・ペアリング再作成は既定の対処にしない（LoopCtrl内の記録が消え、TEST138の整理経路を確認できなくなる）。導入の成否とTEST138の実機結果は返答待ち。
