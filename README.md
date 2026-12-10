@@ -8,18 +8,58 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST139　商品が見えた直後の画面の揺れで止まる問題の修正
 
-[実機試験用IPA（build5019）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/SHA256SUMS.txt)
+[実機試験用IPA（build5019）](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/SHA256SUMS.txt)
 
 build5017のリセマラでは、1周目・2周目とも全商品が見えた後にリスタートせず止まりました。2件とも、店に入った直後の画面がまだ揺れていたことが原因です。1周目は移動確認の途中で拍の推定が消え、2周目は最初の画像で価格欄が1か所だけ判定できず、次の画像で揃っていました。どちらも、揺れが収まった画像で商品を判定し直してから、対象なしならリスタートに進むように修正しました。[停止理由と検証](docs/plans/test139-settling-first-full.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次の1行を実行します。build5010のフォルダをそのまま使えます。
+2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test139-build5019/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
-cd "$HOME"/necro-test132-build5010/necrogold-automation-* && sh test_126_retained.sh --until-target
+python3 -B - <<'PY'
+import hashlib, io, os, re, urllib.request, zipfile
+from pathlib import Path
+print('ソースを取得しています…', flush=True)
+try:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/source.zip', timeout=60) as response:
+        data = response.read(16*1024*1024+1)
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/SHA256SUMS.txt', timeout=60) as response:
+        checks = response.read(4097)
+    rows = checks.decode('ascii').splitlines()
+    if (len(checks) > 4096 or len(rows) != 2
+            or re.fullmatch(r'[0-9a-f]{64}  LoopCtrl\.ipa', rows[0]) is None
+            or re.fullmatch(r'[0-9a-f]{64}  source\.zip', rows[1]) is None):
+        raise ValueError()
+    source_sha = rows[1].split('  ', 1)[0]
+    if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
+        raise ValueError()
+    dst = Path.home()/'necro-test139-build5019'
+    dst.mkdir(mode=0o700)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        archive.extractall(dst)
+    scripts = list(dst.glob('*/test_126_retained.sh'))
+    if len(scripts) != 1:
+        raise ValueError()
+    os.chdir(scripts[0].parent)
+    fd = os.open('/dev/tty', os.O_RDONLY)
+    os.dup2(fd, 0)
+    os.close(fd)
+except Exception:
+    raise SystemExit('取得内容または保存先を確認できません。既存の記録を変更せず、ゲームは開始していません。') from None
+print('取得完了。今回と未回収の記録を保護して開始します。', flush=True)
+os.execvp('sh', ['sh', 'test_126_retained.sh', '--until-target'])
+PY
 ```
 
-3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test132-build5010」→「necrogold-automation-5ed9…」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
+2回目以降は次の1行で開始します。
+
+```sh
+cd "$HOME"/necro-test139-build5019/necrogold-automation && sh test_126_retained.sh --until-target
+```
+
+3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test139-build5019」→「necrogold-automation」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
+
+`test_126_retained.sh` と `test-126-*.zip` の「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。変えるにはiSH側とLoopCtrl側のプログラムと、保存済みの記録の置き場所を変える必要があるため、今回は変えていません。以前の `~/necro-test132-build5010/` は消さずに残してかまいません（中のプログラムは今回と同じです）。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
