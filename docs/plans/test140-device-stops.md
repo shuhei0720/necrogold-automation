@@ -116,6 +116,8 @@ TEST097の正式な条件は、上へ一歩進んだときに、古い画像で�
 - 移動の証明に関係する4モジュール（hud_unit090・terrain_axis091・single_gold086・wait_entry087）は、ソースが8個であることを求める古い検査で、試験を始める前にエラーになる。この検査だけを外した写しをスクラッチで実行し、変更後と修正前の両方で全件合格した（5・4・6・3件）。
 - importの形でエラーになる移動系の2モジュールは、`tests/` を読み込み先に加えて実行した。`test_native_motion_references`（18件）と `test_native_walk` は合格。`test_native_navigation` の失敗23件は修正前と同じ試験IDである。
 
+レビュー後に競合の最低重なりを足した後、移動の判定を使い、上の全体実行で合格していた75モジュールを再実行し、全て合格した。
+
 CIでは、TEST139の手順に加えて、新しい試験と直接関係する8モジュール（passage_motion082・first_gold083・singleton_dependency122・revealed_domain113・partial_remote109・partial_continuation125・partial_entry097・partial_framing097）をPython 3.9.25で実行する。
 
 ## 独立差分レビュー
