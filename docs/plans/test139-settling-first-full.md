@@ -50,6 +50,8 @@ ZIPは5個。原本・画像・記録はGit外に置いた。3回分とも記録
 
 最初のCI（#18、[run 48456157859](https://github.com/shuhei0720/necrogold-automation/actions/runs/48456157859)）では、追加したTEST139の手順で新試験12件と関連の試験はすべて合格した。その後、既存の `test_native_goods113` のうち、今回は対象外の上方向の観測の試験（`NativeGoodsUpView113Tests`）が、Python 3.9.25でsegmentation faultになった。CIと同じPython 3.9.25とPillowを手元に入れて確かめると、build5017のソース（`209c1a6`）でも同じように落ちた。原因は試験側にある。このクラスが使う `ng2_controller_create_cycle` に戻り値の型（pointer）が設定されておらず、ctypesが64bitのアドレスを32bitに切り詰める。製品のnativeの不具合ではない。既存の試験ファイルを変えると配布物の照合（変更してよいファイルの一覧）から外れるため、CIの手順は今回の変更が依存する `NativeGoodsDataRetry113Tests` に絞った。手元のPython 3.9.25で、絞った手順全体の合格を確認した（約1分36秒）。試験側の修正は別の作業として扱う。そのため配布版の番号はbuild5019になる。
 
+試験側の修正（2026-12-10、[FR-139-GOODS113-RESTYPE](../fix-records.md)）: `Goods113Base.setUpClass` に `ng2_controller_create_cycle` の型宣言（引数 `c_uint64`、戻り値pointer）を加えた。assertは変えていない。配布物の照合に `tests/test_native_goods113.py` を加え、TEST139の手順を `tests.test_native_goods113` 全体の実行に戻した。手元のPython 3.9.25で、同module 18件と手順全体（6module、65件、約1分46秒）が合格した。nativeのソースは変わらない。この変更を作業branchへ入れるとCIの番号が進むため、その後に作るIPAの番号はbuild5019ではなく、そのrunの番号（5000＋run番号）になる。
+
 ## 独立差分レビュー
 
 P0は0件、P1は1件、P2は3件。

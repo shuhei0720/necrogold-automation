@@ -38,6 +38,7 @@ EXPECTED_REPOSITORY_CHANGES = frozenset({
     'patches/loopctrl/ngg2/NG2Ring.h',
     'patches/loopctrl/ngg2/NG2Runtime.swift',
     'patches/loopctrl/verify_package.py',
+    'tests/test_native_goods113.py',
 })
 NEW_PATHS = frozenset({
     '.github/workflows/test131-log-retention.yml',
