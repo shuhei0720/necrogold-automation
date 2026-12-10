@@ -3425,3 +3425,13 @@ cd /mnt/necro_test126storage && sh test_126.sh --until-target
 案内: Wi-FiとLocalDevVPNの接続を確認し、SafariでIPAをこのiPhone内へ保存してSideStoreの＋から選ぶ。数分おいて再試行し、続く場合はSideStoreの設定でAnisetteサーバーを切り替える。LoopCtrlの削除・設定初期化・ペアリング再作成は既定の対処にしない（LoopCtrl内の記録が消え、TEST138の整理経路を確認できなくなる）。導入の成否とTEST138の実機結果は返答待ち。
 
 追加確認（同日）: ユーザーからは、このエラーはこれまで出たことがないとの返答があった。過去の台帳にも-1001の記録はない。公開中のbuild5016とbuild5017のIPAを匿名で取得して比べると、44 entryの名前・権限・圧縮方式は同じで、差は全Info.plistの `CFBundleVersion`（5016→5017）と実行ファイルの中身（xctest本体 +1,216 bytes など）だけだった。bundle ID（`top.ebato.loopctrl`、`.broadcast`、`.live`）と拡張の構成は変わっていないため、SideStoreが行う署名の手順は前回と同じと判断した。SideStoreのGitHubでは2026-11以降、Anisetteサーバーへの要求がすべて-1001で時間切れになる報告（SideStore/SideStore#1738、0.7.0）と、サインイン時の503報告（SideStore/SideStore discussion 1741）がある。今回の-1001もこれと同種である可能性が高いが、端末の詳細ログはなく確定していない。導入に失敗した場合は既存のLoopCtrl（build5016）とその記録はそのまま残る。案内: 時間をおいて再試行し、続く場合はSideStoreの設定 → Anisette Serversで別のサーバー（報告で動作したのは「SideStore (New)」）を選び、自動切替を切って再試行する。On-Device Anisetteの切替・adi.pbの初期化・再サインインは、Apple IDの署名状態が変わるため最初の手段にしない。
+
+### TEST139受領（2026-12-10 日本時間）
+
+build5017を上書きしてリセマラを開始。ユーザー報告は「1周目1回目、商品が見える場所まで歩いたがリスタートしない」「2周目1回目、商品が見えているがリスタートしない」。3件目はゲームが落ちた回とユーザーが申告した。受領したZIPは5個（原本・画像・記録はGit外）。3回分とも `runtime_instance_id` は `2cd95075dedb4d0ea531456afab7cd99`、generation 1、初回リスタートあり、`normal-1-1-irregular-v1`。前のテストの記録は含まれていない。
+
+- `test-126-df877032757d47a2aab58b447fbd64c4.zip`：6,519,334 bytes、SHA `9d5ddf846ba9c449f4f923318ae27ffc3f971336f9c49c0b65bc9010d4357145`。画像24・記録28。初回RS1回・7歩・`screen`。この回の索引ZIPは未受領。
+- `test-126-75265e9e441e4fdab0c2d2906b662e12.zip`：5,476,661 bytes、SHA `668351d1522cd63daa7571b86812bd62a0e364ee955155d204a20234234d9abe`。画像24・記録28。RS7回・8歩・`screen`。索引r60（5,470,289 bytes、SHA `4e81e20e5771e530111c15de6db908203a05dcbf7732386a39053cf5c38abc13`）は回収完了・検証済みで、SHAとサイズが一致。
+- `test-126-ad6d0dbe00504e48bf13f1818279cd9d.zip`：906,639 bytes、SHA `c1d81487f32b4043f7ce45bd481213f537f2fbd766c584a4c02377cfe50bfe96`。画像24・記録27。初回RSの直後に画面が黒いまま約2秒で `geometry`、0歩。ゲームが落ちた回（ユーザー申告）で、原因の調査対象にしない。索引r15（885,666 bytes、SHA `86567edb9b46347cb19f840cc2d1d52007e50c36b6c3a6da39ddb633656625cf`）は回収完了・検証済みで、SHAとサイズが一致。
+
+停止理由と修正は [TEST139の記録](../plans/test139-settling-first-full.md) に記した。今回の3回とも、build5017の起動準備は止まらずゲームを開始した。

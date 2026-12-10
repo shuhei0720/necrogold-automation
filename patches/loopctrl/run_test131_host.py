@@ -15,8 +15,8 @@ import unittest
 HERE = Path(__file__).resolve().parent
 NATIVE_BASELINE = '7d2713b682611677b1aa454111bc0df1a1fed65a'
 REPOSITORY_BASELINE = NATIVE_BASELINE
-BUILD5016 = '3d3cfc9766c2f2cc0bbf2a10bf99676e83960389'
-EXPECTED_CHANGES_SINCE_5016 = frozenset({'LoopCtrlUITests/NG2CycleSpool.swift'})
+BUILD5017 = '209c1a624cc44130e75d325d4d51d47468359dc6'
+EXPECTED_CHANGES_SINCE_5017 = frozenset({'LoopCtrlUITests/NG2Controller.c'})
 CAPABILITY = 'necrogold_native_storage_retention131_v1'
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
@@ -56,6 +56,7 @@ NEW_PATHS = frozenset({
     'test_126_retained.sh',
     'tests/test_log_retention131.py',
     'tests/test_log_retention131_source_ci.py',
+    'tests/test_native_settle139.py',
     'tests/test_native_upper_goods137.py',
     'tests/test_retained_entry131.py',
 })
@@ -145,10 +146,10 @@ def source_identity(driver, sealed, upstream):
     before_manifest = json.loads(git(driver,'show',NATIVE_BASELINE+':'+path))
     current = sealed['native_source_sha256'];before = manifest_sources(before_manifest)
     changed,added_native = native_inventory(before,current)
-    build5016 = manifest_sources(json.loads(git(driver,'show',BUILD5016+':'+path)))
-    delta = {name for name in current if current[name] != build5016.get(name)}
-    if set(build5016) != set(current) or delta != EXPECTED_CHANGES_SINCE_5016:
-        raise ValueError('TEST138 native source changes differ from the reviewed build5016 comparison')
+    build5017 = manifest_sources(json.loads(git(driver,'show',BUILD5017+':'+path)))
+    delta = {name for name in current if current[name] != build5017.get(name)}
+    if set(build5017) != set(current) or delta != EXPECTED_CHANGES_SINCE_5017:
+        raise ValueError('TEST139 native source changes differ from the reviewed build5017 comparison')
     ordinary = set(before_manifest)-{'patch_sha256','files','additions'}
     if (set(manifest) != set(before_manifest)|{'storage_retention131_capability'}
             or any(manifest[key] != before_manifest[key] for key in ordinary)
@@ -198,8 +199,8 @@ def source_identity(driver, sealed, upstream):
         fixture_compile_source_binding=additions,preserved_source_sha256=preserved,
         changed_repository_paths=sorted(existing),new_repository_paths=sorted(added),
         mac_case_groups=[dict(checker=checker,cases=list(cases)) for checker,cases in MAC_CASE_GROUPS],
-        previous_release_source=BUILD5016,changed_native_since_5016=sorted(delta),
-        preserved_native_since_5016_sha256={name:current[name] for name in sorted(set(current)-delta)},
+        previous_release_source=BUILD5017,changed_native_since_5017=sorted(delta),
+        preserved_native_since_5017_sha256={name:current[name] for name in sorted(set(current)-delta)},
         limitation='Actual phone cleanup, complete result custody and gameplay remain separate acceptance.')
 
 

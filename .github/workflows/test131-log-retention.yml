@@ -29,6 +29,7 @@ on:
       - 'test_126_retained.sh'
       - 'tests/test_log_retention131.py'
       - 'tests/test_log_retention131_source_ci.py'
+      - 'tests/test_native_settle139.py'
       - 'tests/test_native_upper_goods137.py'
       - 'tests/test_retained_entry131.py'
   workflow_dispatch:
@@ -167,6 +168,19 @@ jobs:
             tests.test_native_ring114.NativePhysicalPair114Tests.test_target_in_original_row_or_partial_keeps_priority_over_all_aliases \
             tests.test_native_offer_coverage104.NativeOfferCoverage104Tests.test_all_strip_templates_and_strong_name_keep_target_priority \
             2>&1 | tee "$RUNNER_TEMP/test131-host/upper-goods137.txt"
+      - name: Verify settling first FULL image keeps the entered move and current goods data
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_settle139 \
+            tests.test_native_entered_current119 \
+            tests.test_native_current_data118 \
+            tests.test_native_current_view114 \
+            tests.test_native_full_halo_data122 \
+            tests.test_native_goods113 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/settle139.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

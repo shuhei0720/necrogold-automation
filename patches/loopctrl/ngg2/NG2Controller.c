@@ -5651,9 +5651,18 @@ static int cycle_full_entered_refresh(NG2Controller *p,const NG2Scene *scene,uin
     /* Reuse the original movement accounting and primary/reference trace.
      * No input state is reopened, and all resulting old slot candidates
      * are revoked by the data bind before any caller can request a ticket. */
-    resolve_move(p,scene,id,start,end);
-    if(p->finish_requested||p->s.terminal||p->s.moves!=moves+1
-        ||e->motion!=NG2_MOVED||e->dx!=dx[d]||e->dy)return 1;
+    {
+        int unfitted=!ng2_beat_model_valid(&p->model),failed=p->beat_failed;
+        resolve_move(p,scene,id,start,end);
+        if(p->finish_requested||p->s.terminal||p->s.moves!=moves+1
+            ||e->motion!=NG2_MOVED||e->dx!=dx[d]||e->dy)return 1;
+        /* TEST139: a waitable early-FULL comparison had already discarded
+         * the old fit for the later observation. The original MOVED then
+         * has no next slot to schedule; that is this earlier discard, not a
+         * missed beat. The data bind below discards the fit again, and any
+         * later input still needs a new stationary proof and fit. */
+        if(unfitted&&!failed)p->beat_failed=0;
+    }
     if(!revealed){
         NG2EnteredCurrent *t=&p->cycle_entered;
         memset(t,0,sizeof(*t));t->active=1;t->inputs=p->s.inputs;t->moves=p->s.moves;t->restarts=p->s.restarts;
@@ -6362,6 +6371,35 @@ static int cycle_current_data_pair(const NG2Scene *a,const NG2Scene *b){
     }
     return 1;
 }
+/* TEST139: the first post-ACK FULL may still be settling. One offer's price
+ * cell can then be unclassified (the existing red_slot shape) and become
+ * positive FLOOR in the next, complete image. Like the same-shop pair above,
+ * this grants only a new DATA epoch on that later image; no MOVE, zero or
+ * old certificate is inherited from the earlier one. */
+static int cycle_current_reveal_pair139(const NG2Scene *a,const NG2Scene *b){
+    NG2RingRow row;int i,left=12,ay=6,reveal=-1;
+    if(!cycle_current_data_scene(b)||!cycle_retry_source_qualified(a)
+        ||a->gold_state!=b->gold_state)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(b->tiles[i]==NG2_TILE_ITEM){
+        int x=i%23-11;ay=i/23-5;if(x<left)left=x;
+    }
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int old=a->tiles[i],latest=b->tiles[i],x=i%23-11,y=i/23-5;
+        if(a->protected_cells[i]!=b->protected_cells[i])return 0;
+        if(old==latest)continue;
+        if(abs(x)+abs(y)<=1)return 0;
+        if(a->protected_cells[i]){
+            if(old!=NG2_TILE_UNKNOWN||latest!=NG2_TILE_FLOOR||y!=ay+1
+                ||x<left||x>left+2||reveal>=0)return 0;
+            reveal=x-left;
+        }else if((old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)
+            ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE
+                &&latest!=NG2_TILE_DIRT&&latest!=NG2_TILE_GOLD))return 0;
+    }
+    if(reveal<0)return 0;
+    memset(&row,0,sizeof(row));row.left=448+36*left;row.sy=159+36*ay;
+    return cycle_observed_shop_scene(a,&row,reveal);
+}
 static int cycle_current_data_unissued(const NG2Controller *p){
     return p->cycle_full_spent&&p->cycle_full_framing==1&&p->cycle_full_source_valid
         &&!p->cycle_full_data_active&&(p->cycle_full_choice.direction==NG2_LEFT
@@ -6447,6 +6485,7 @@ static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result
         ||now<p->s.last_capture_end_ns||now>p->s.last_capture_start_ns+CYCLE_CAPTURE_BUDGET
         ||!p->cycle.continuation_deadline_ns||now>=p->cycle.continuation_deadline_ns
         ||(!cycle_current_data_pair(&p->cycle_anchor,&p->scene)
+            &&!cycle_current_reveal_pair139(&p->cycle_anchor,&p->scene)
             &&(!unissued||!cycle_current_halo_data122(&p->cycle_anchor,&p->scene,
                 p->cycle_full_choice.direction))))return 0;
     if(result){

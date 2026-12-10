@@ -6,11 +6,11 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST138　回収済みログの状態変更時刻が変わった後の起動
+## TEST139　商品が見えた直後の画面の揺れで止まる問題の修正
 
-[実機試験用IPA（build5017）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5017/SHA256SUMS.txt)
+[実機試験用IPA（build5018）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/SHA256SUMS.txt)
 
-build5016を上書きした実機で、以前のログの整理中に `retention_file_diff_30` となり、ゲームの開始前に停止しました。次の試験では、同じ端末の記録を引き継ぎ、通常のコマンドから初回リスタート、商店の商品確認、次の周回まで進むかを確認します。[停止理由と今回の検証](docs/plans/test138-same-device-file-time.md)
+build5017のリセマラでは、1周目・2周目とも全商品が見えた後にリスタートせず止まりました。2件とも、店に入った直後の画面がまだ揺れていたことが原因です。1周目は移動確認の途中で拍の推定が消え、2周目は最初の画像で価格欄が1か所だけ判定できず、次の画像で揃っていました。どちらも、揺れが収まった画像で商品を判定し直してから、対象なしならリスタートに進むように修正しました。[停止理由と検証](docs/plans/test139-settling-first-full.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
 2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次の1行を実行します。build5010のフォルダをそのまま使えます。
@@ -19,7 +19,7 @@ build5016を上書きした実機で、以前のログの整理中に `retention
 cd "$HOME"/necro-test132-build5010/necrogold-automation-* && sh test_126_retained.sh --until-target
 ```
 
-3. 初回リスタートから商品確認までを見てください。上部扉は全商品が見えた時点で判定し、一部だけなら内側の金壁に沿って下へ進みます。対象なしのときは次の周回、候補のときはポーズと通知を確認してください。終了時に表示された今回のZIPを返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test132-build5010」→「necrogold-automation-5ed9…」→「runtime」です。保存後の次回起動でエラーが出た場合は最後の画面を返してください。
+3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test132-build5010」→「necrogold-automation-5ed9…」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
