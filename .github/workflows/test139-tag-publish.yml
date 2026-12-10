@@ -1,0 +1,152 @@
+name: Publish verified build 5019 as TEST139
+on:
+  push:
+    branches: [work/test139-publish-tag5019]
+    paths: [.github/workflows/test139-tag-publish.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: test139-publish-tag5019
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'shuhei0720/necrogold-automation' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: shuhei0720/necrogold-automation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the original package, create the tag and draft, upload and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import plistlib
+          import subprocess
+          import zipfile
+
+          repo = 'shuhei0720/necrogold-automation'
+          code = 'f1219ca784723bf3a9b7385fabd4bff12bb76888'
+          tag = 'test139-build5019'
+          artifact_id = 16361446408
+          run_id = 48457321524
+          run_number = 19
+          build_number = 5019
+          package_digest = '7fb91dddd1421684c1a28e62c82e8e579056e49112e96e017ac911d191147a34'
+          notes = Path('.github/release-notes/test139-build5019.md').read_text()
+          # Release asset name -> path inside the unsigned package and its key in the
+          # package's own artifact-file-manifest.json written by the build job.
+          files = {
+              'LoopCtrl.ipa': ('upstream/release/LoopCtrl.ipa', 'LoopCtrl.ipa'),
+              'source.zip': ('upstream/release/code-source.zip', 'code-source.zip'),
+          }
+          def api(path, method='GET', body=None, missing_ok=False):
+              cmd = ['gh', 'api', 'repos/'+repo+'/'+path]
+              if method != 'GET':
+                  cmd[2:2] = ['--method', method, '--input', '-']
+              p = subprocess.run(cmd, input=(json.dumps(body).encode() if body is not None else None), capture_output=True)
+              if p.returncode:
+                  if missing_ok and b'Not Found' in (p.stdout + p.stderr):
+                      return None
+                  raise RuntimeError(path + ': ' + (p.stdout + p.stderr).decode(errors='replace')[-800:])
+              return json.loads(p.stdout)
+
+          assert os.environ['GITHUB_REF'] == 'refs/heads/work/test139-publish-tag5019'
+          def code_is_branch_base():
+              # The build branch may only have documentation commits after CODE.
+              head = api('branches/work%2Ftest131-log-retention')['commit']['sha']
+              if head == code:
+                  return
+              cmp = api('compare/'+code+'...'+head)
+              assert cmp['status'] == 'ahead' and cmp['behind_by'] == 0, cmp['status']
+              assert cmp['files'] and all(f['filename'] == 'README.md' or f['filename'].startswith('docs/')
+                                          for f in cmp['files']), [f['filename'] for f in cmp['files']]
+          code_is_branch_base()
+          run = api('actions/runs/'+str(run_id))
+          assert run['head_sha'] == code and run['status'] == 'completed' and run['conclusion'] == 'success' and run['run_number'] == run_number
+          jobs = {j['name']: j['conclusion'] for j in api('actions/runs/'+str(run_id)+'/jobs')['jobs']}
+          assert jobs.get('test131-host') == 'success' and jobs.get('test131-build') == 'success', jobs
+          artifact = api('actions/artifacts/'+str(artifact_id))
+          assert artifact['name'] == 'loopctrl-ngg2-unsigned' and not artifact['expired'] and artifact['digest'] == 'sha256:'+package_digest
+          assert artifact['workflow_run']['id'] == run_id and artifact['workflow_run']['head_sha'] == code
+          with open('package.zip', 'wb') as stream:
+              subprocess.run(['gh','api','repos/'+repo+'/actions/artifacts/'+str(artifact_id)+'/zip'],stdout=stream,check=True)
+          assert hashlib.sha256(Path('package.zip').read_bytes()).hexdigest() == package_digest
+          hashes = {}
+          sizes = {}
+          with zipfile.ZipFile('package.zip') as archive:
+              assert archive.testzip() is None and len(set(archive.namelist())) == len(archive.namelist())
+              manifest = json.loads(archive.read('upstream/release/artifact-file-manifest.json'))
+              assert manifest['schema'] == 'test131-artifact-file-manifest-v1'
+              assert manifest['artifact'] == 'loopctrl-ngg2-unsigned' and manifest['driver_commit'] == code
+              assert manifest['ci_run_id'] == run_id and manifest['ci_run_number'] == run_number
+              assert manifest['app_build_number'] == build_number
+              for name,(origin,key) in files.items():
+                  raw = archive.read(origin)
+                  digest = hashlib.sha256(raw).hexdigest()
+                  row = manifest['files'][key]
+                  assert len(raw) == row['bytes'] and digest == row['sha256'], (name, len(raw), digest, row)
+                  hashes[name] = digest
+                  sizes[name] = len(raw)
+                  Path(name).write_bytes(raw)
+          with zipfile.ZipFile('LoopCtrl.ipa') as ipa:
+              plists = [n for n in ipa.namelist() if n.count('/') == 2 and n.startswith('Payload/') and n.endswith('.app/Info.plist')]
+              assert len(plists) == 1, plists
+              info = plistlib.loads(ipa.read(plists[0]))
+              print(json.dumps({'info_plist': plists[0], 'CFBundleVersion': info.get('CFBundleVersion'),
+                                'CFBundleShortVersionString': info.get('CFBundleShortVersionString')}))
+          table = ''.join(hashes[name]+'  '+name+'\n' for name in files).encode('ascii')
+          Path('SHA256SUMS.txt').write_bytes(table)
+          hashes['SHA256SUMS.txt'] = hashlib.sha256(table).hexdigest()
+          sizes['SHA256SUMS.txt'] = len(table)
+
+          # The package is verified. Create only a new lightweight tag on CODE, or
+          # reuse one that already names exactly CODE.
+          ref = api('git/ref/tags/'+tag, missing_ok=True)
+          if ref is None:
+              ref = api('git/refs', 'POST', {'ref': 'refs/tags/'+tag, 'sha': code})
+          assert ref['ref'] == 'refs/tags/'+tag and ref['object']['type'] == 'commit' and ref['object']['sha'] == code, ref
+          # Create a single draft prerelease for the tag, or reuse that exact draft.
+          matches = [r for r in api('releases?per_page=100') if r['tag_name'] == tag]
+          assert len(matches) <= 1, [r['id'] for r in matches]
+          if not matches:
+              matches = [api('releases', 'POST', {'tag_name': tag, 'target_commitish': code, 'name': tag,
+                                                  'body': notes, 'draft': True, 'prerelease': True})]
+          release_id = matches[0]['id']
+          release = 'releases/' + str(release_id)
+
+          def guard():
+              code_is_branch_base()
+              ref = api('git/ref/tags/'+tag)
+              assert ref['object']['type'] == 'commit' and ref['object']['sha'] == code
+              view = api(release)
+              assert view['id'] == release_id and view['tag_name'] == tag and view['target_commitish'] == code
+              assert view['draft'] and view['prerelease']
+              return view
+          def assets(view):
+              rows = {r['name']:r for r in view['assets']}
+              assert len(rows) == len(view['assets']) and set(rows) <= set(hashes)
+              for name,row in rows.items():
+                  assert row['state'] == 'uploaded' and row['digest'] == 'sha256:'+hashes[name] and row['size'] == Path(name).stat().st_size
+              return rows
+          for name in hashes:
+              if name not in assets(guard()):
+                  subprocess.run(['gh','release','upload',tag,name,'--repo',repo],check=True)
+          rows = assets(guard())
+          assert set(rows) == set(hashes)
+          result = api(release, 'PATCH', {'draft': False, 'prerelease': True, 'make_latest': 'false'})
+          assert result['id'] == release_id and not result['draft'] and result['prerelease'] and result['target_commitish'] == code
+          assert {n:r['id'] for n,r in assets(result).items()} == {n:r['id'] for n,r in rows.items()}
+          print(json.dumps({'release_id':release_id, 'code':code, 'tag':tag, 'artifact_id':artifact_id,
+                            'build_number':build_number, 'sha256':hashes, 'bytes':sizes,
+                            'asset_ids': {n:r['id'] for n,r in rows.items()}}))
+          PY
