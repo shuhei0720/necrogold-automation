@@ -1025,3 +1025,5 @@ CI #18では、既存の `NativeGoodsUpView113Tests` が、試験側で `ng2_con
 独立差分レビューはP0 0件・P1 1件・P2 3件。P1（新しい関係が入店確認の未発行段階にも及び、元の一歩を数えないまま新しいMOVEの予約へ進めた）は修正した。P2のうち周囲の反例は修正、拍の失敗の条件は理由を記録、重複検査は維持。[レビューの内容](plans/test139-settling-first-full.md#独立差分レビュー)
 
 関連回帰では、full_footprint102の2件とgoods111の2件が失敗した。修正前のソースとTEST137より前のコミット `6c590ed` でも同じく失敗するため、今回の変更による回帰ではない。失敗が始まった版は未特定。
+
+build5019（CODE `f1219ca784723bf3a9b7385fabd4bff12bb76888`、CI `48457321524`/#19）を固定配布した。build5017から変わったnativeは `NG2Controller.c` だけ。CIのhostでTEST139の新試験12件と関連の試験が合格し、IPAのビルド・compiler profile・来歴・Mach-Oの照合も合格した。公開後に認証なしで取得し、HTTP 200、IPA 19,007,845 bytes・SHA `a636b9f568a2f826a2110644c735541458248270d71c49b75ad9bd17fae418f5`、source.zip 11,400,022 bytes・SHA `e1733c81436420734b3e2c23d386f4e85a703cee4df8c9941ac43fd833b0db63`（`SHA256SUMS.txt` と一致）を確認した。IPAは44 entry・全4か所の `CFBundleVersion` 5019・bundle ID不変。sourceの `NG2Controller.c` はmanifestのSHAと一致する。iPhone上の改善は未確認。[ビルドと検証](https://github.com/shuhei0720/necrogold-automation/actions/runs/48457321524)・[公開](https://github.com/shuhei0720/necrogold-automation/actions/runs/48478871218)・[配布物](https://github.com/shuhei0720/necrogold-automation/releases/tag/test126-build5019)
