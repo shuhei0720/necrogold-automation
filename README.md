@@ -6,14 +6,14 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST139　商品が見えた直後の画面の揺れで止まる問題の修正
+## TEST140　通路の移動確認と、扉を開けた直後に止まる問題の修正
 
-[実機試験用IPA（build5019）](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/SHA256SUMS.txt)
+[実機試験用IPA（build5020）](https://github.com/shuhei0720/necrogold-automation/releases/download/test140-build5020/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test140-build5020/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test140-build5020/SHA256SUMS.txt)
 
-build5017のリセマラでは、1周目・2周目とも全商品が見えた後にリスタートせず止まりました。2件とも、店に入った直後の画面がまだ揺れていたことが原因です。1周目は移動確認の途中で拍の推定が消え、2周目は最初の画像で価格欄が1か所だけ判定できず、次の画像で揃っていました。どちらも、揺れが収まった画像で商品を判定し直してから、対象なしならリスタートに進むように修正しました。[停止理由と検証](docs/plans/test139-settling-first-full.md)
+build5019のリセマラでは、3周目の1回目・2回目はリスタートできましたが、通路（1周目）と扉を開けた直後（2周目、3周目3回目）の3件で止まりました。3件とも敵の移動は直接の原因ではありませんでした。1周目は通路で実際に一歩進んだのに、照明の変化と石が1個しかないことで移動と確認できませんでした。2周目は扉を開けた直後、画面下端の行を拍のマーカーが横切ったことで止まりました。3周目3回目は扉の先の商品の列が右寄りで、上へ一歩だけ観測する条件を満たしませんでした。過去の修正の試験を変えずに、それぞれに限った条件を追加しました。[停止理由と検証](docs/plans/test140-device-stops.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test139-build5019/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
+2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test140-build5020/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
 python3 -B - <<'PY'
@@ -21,9 +21,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test140-build5020/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test139-build5019/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test140-build5020/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -33,7 +33,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test139-build5019'
+    dst = Path.home()/'necro-test140-build5020'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -54,12 +54,12 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test139-build5019/necrogold-automation && sh test_126_retained.sh --until-target
+cd "$HOME"/necro-test140-build5020/necrogold-automation && sh test_126_retained.sh --until-target
 ```
 
-3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test139-build5019」→「necrogold-automation」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
+3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test140-build5020」→「necrogold-automation」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
 
-`test_126_retained.sh` と `test-126-*.zip` の「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。変えるにはiSH側とLoopCtrl側のプログラムと、保存済みの記録の置き場所を変える必要があるため、今回は変えていません。以前の `~/necro-test132-build5010/` は消さずに残してかまいません（中のプログラムは今回と同じです）。
+`test_126_retained.sh` と `test-126-*.zip` の「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。変えるにはiSH側とLoopCtrl側のプログラムと、保存済みの記録の置き場所を変える必要があるため、今回は変えていません。以前の `~/necro-test139-build5019/` などのフォルダは消さずに残してかまいません（iSH側のプログラムは今回と同じです）。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
