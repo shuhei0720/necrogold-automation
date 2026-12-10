@@ -72,6 +72,8 @@ TEST118の限定例外は[最後D3](../plans/test118-upper-last-slot.md)から[�
 
 090の追加proofだけは、元可視STONEちょうど1個が投影先の心臓HUDでUNKNOWNとなる場合を扱う。残る可視STONE≥2/非共線DIRT≥9・9候補唯一・旧raw/band/world95%/axis75%/全73差を全て要求する。HUD外消失や既知矛盾は許可せず、旧16段の判定/閾値を変更しない。
 
+[140](../plans/test140-device-stops.md)の追加proofは、全旧proofがUNKNOWNの金なし通路で元可視STONEが2個未満の場合だけを扱う。地形ラベルの一歩分一致95%以上（既知矛盾は5%まで）・他の0〜2セル平行移動は24セル以上重なり25%超不一致・非共線DIRT≥9、旧raw.45/差.08/全73有限・band/独立位相/world95%/axis75%/全73差を全て要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
+
 ## 9. 元画像fallback
 
 入力権限は最新Scene。immutable元Scene/capture・start・prefix/元ticket・period・期限/完全Decision/位置・visits・entranceはlead確認済/moves>0のcontinuous safe-floor logical MOVEだけ保持。資格付き未送信更新が必須。

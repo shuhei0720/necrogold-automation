@@ -79,6 +79,49 @@ def hud_hidden(x, y):
                                       (866, 45, 896, 290)))
 
 
+def material_stats(a, b, tx, ty, mask=True):
+    """Python copy of material_translation140 used to show which guard decides."""
+    known = disagree = dirt = 0
+    points = []
+    for i in range(230):
+        x, y = i % 23 - 11, i // 23 - 5
+        old = a.tiles[i]
+        if old not in (1, 3, 4) or not (-11 <= x + tx <= 11 and -5 <= y + ty <= 4):
+            continue
+        if mask and (hud_hidden(x, y) or hud_hidden(x + tx, y + ty)):
+            continue
+        latest = b.tiles[cell(x + tx, y + ty)]
+        if latest not in (1, 3, 4):
+            continue
+        known += 1
+        if latest != old:
+            disagree += 1
+        elif old == 4:
+            dirt += 1
+            points.append((x, y))
+    noncollinear = any((points[1][0] - points[0][0]) * (q[1] - points[0][1])
+                       != (points[1][1] - points[0][1]) * (q[0] - points[0][0]) for q in points[2:])
+    return known, disagree, dirt, noncollinear
+
+
+def block_pair(direction, keep, dirt):
+    """Visible cells chosen by keep, DIRT at dirt, FLOOR elsewhere, moved one unit."""
+    dx, dy = DIRS[direction]
+    scenes = material_pair(direction)
+    for scene in scenes:
+        scene.tiles[:] = [0] * 230
+    for i in range(230):
+        x, y = i % 23 - 11, i // 23 - 5
+        if keep(x, y) and not hud_hidden(x, y):
+            scenes[0].tiles[i] = 4 if (x, y) in dirt else 1
+            if not hud_hidden(x - dx, y - dy):
+                scenes[1].tiles[cell(x - dx, y - dy)] = scenes[0].tiles[i]
+    return scenes
+
+
+COMPETITORS = ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0), (0, -2), (0, 2))
+
+
 SHIM = r'''
 static void test140_candidates(const NG2Scene*a,const NG2Scene*b,View v[2],Candidate c[73]){
     int n=1,amount,d;view(a->signature,v);view(b->signature,v+1);
@@ -125,10 +168,20 @@ void test140_proof(const NG2Scene*a,const NG2Scene*b,int d,double score,double g
     if(other==1)c[72].score=NAN;
     if(other==2)c[72].score=-INFINITY;
     if(other==3)c[72].score=INFINITY;
-    /* Remove one independent image plane while the finite raw winner stays. */
+    /* Remove one independent image plane while the finite raw winner stays:
+     * 1 world blur, 2 normalized phase bands, 3 the after-frame axis signs
+     * (views keep the original signature, so only the axis plane changes). */
     if(blank==1){memset(v[0].blur,0,N);memset(v[1].blur,0,N);}
+    if(blank==2){memset(v[0].normalized,0,N);memset(v[1].normalized,0,N);}
 #if TEST140_PRESENT
-    clear_material_unit_motion140(a,b,d,v,c,out);
+    if(blank==3){
+        NG2Scene *inverted=(NG2Scene*)malloc(sizeof(*inverted));
+        if(inverted){
+            *inverted=*b;
+            for(k=0;k<NG2_SIGNATURE_LENGTH;++k)inverted->signature[k]=(uint8_t)(255-b->signature[k]);
+            clear_material_unit_motion140(a,inverted,d,v,c,out);free(inverted);
+        }
+    }else clear_material_unit_motion140(a,b,d,v,c,out);
 #else
     (void)d;(void)out;
 #endif
@@ -270,6 +323,56 @@ class NativeMaterialUnit140Tests(unittest.TestCase):
             self.assertGreaterEqual(sum(kind in (1, 3, 4) for kind in scenes[0].tiles), 24)
             self.assertEqual(0, lib.test140_unique(C.byref(scenes[0]), C.byref(scenes[1]), 0, 9))
 
+    def assert_only(self, scenes, unit, failing):
+        """Each label guard except `failing` passes in the Python copy."""
+        known, disagree, dirt, noncollinear = material_stats(scenes[0], scenes[1], *unit)
+        checks = {'known': known >= 24, 'agree': 20 * disagree <= known,
+                  'dirt': dirt >= 9, 'noncollinear': noncollinear}
+        for shift in COMPETITORS:
+            if shift != unit:
+                count, wrong, _, _ = material_stats(scenes[0], scenes[1], *shift)
+                checks['competitor%r' % (shift,)] = count >= 24 and 4 * wrong > count
+        self.assertEqual({name for name, ok in checks.items() if not ok}, {failing}, checks)
+
+    def test_each_label_guard_alone_refuses_a_unit(self):
+        for profile, lib in self.libraries.items():
+            # Only the HUD mask keeps the evidence below 95%: the hidden cells
+            # agree, so ignoring the mask would accept the visible contradictions.
+            scenes = material_pair(1)
+            for i in range(230):
+                x, y = i % 23 - 11, i // 23 - 5
+                if not hud_hidden(x, y) and not (-3 <= x <= 3 and -3 <= y <= 2):
+                    scenes[0].tiles[i] = 0
+            scenes[1].tiles[:] = [0] * 230
+            for i in range(230):
+                x, y = i % 23 - 11, i // 23 - 5
+                if x + 1 <= 11:
+                    scenes[1].tiles[cell(x + 1, y)] = scenes[0].tiles[i]
+            for point in ((2, -3), (-1, 0), (3, 2)):
+                scenes[1].tiles[cell(*point)] = 4 if scenes[1].tiles[cell(*point)] == 1 else 1
+            unmasked = material_stats(scenes[0], scenes[1], 1, 0, mask=False)
+            self.assertLessEqual(20 * unmasked[1], unmasked[0], 'hidden pairs would dilute the contradictions')
+            cases = [('agree', scenes, (1, 0))]
+            # A competitor that overlaps fewer than 24 known cells is not excluded.
+            scenes = material_pair(3)
+            for i in range(230):
+                y = i // 23 - 5
+                if not -3 <= y <= 0:
+                    scenes[0].tiles[i] = 0
+                if not -2 <= y <= 1:
+                    scenes[1].tiles[i] = 0
+            cases.append(('competitor(0, -2)', scenes, (0, 1)))
+            # Eight DIRT cells: every translation is excluded and only DIRT>=9
+            # refuses. (A single line of nine DIRT is always kept by one
+            # competitor or crosses a HUD cell in this grid, so the collinear
+            # guard stays as an extra condition; see the TEST140 plan.)
+            dirt = {(-3, 2), (-2, 2), (-1, -1), (-1, 0), (0, -2), (1, -1), (2, -1), (3, -1)}
+            cases.append(('dirt', block_pair(3, lambda x, y: -3 <= x <= 3 and -3 <= y <= 3, dirt), (0, 1)))
+            for failing, scenes, unit in cases:
+                with self.subTest(profile=profile, guard=failing):
+                    self.assert_only(scenes, unit, failing)
+                    self.assertEqual(0, lib.test140_unique(C.byref(scenes[0]), C.byref(scenes[1]), 9 * unit[0], 9 * unit[1]))
+
     def test_finite_unit_scope_guards_and_initial_results_are_preserved(self):
         for profile, lib in self.libraries.items():
             direction = 3
@@ -281,8 +384,10 @@ class NativeMaterialUnit140Tests(unittest.TestCase):
                         self.proof(lib, material_pair(direction), direction, score=score, gap=gap, other=other))
             for shift in ((0, 0), (0, 8), (0, 18), (0, -9), (9, 0)):
                 self.assertEqual((0, 0, 0), self.proof(lib, material_pair(direction), direction, shift=shift))
-            self.assertEqual((0, 0, 0), self.proof(lib, material_pair(direction), direction, blank=1),
-                             'a missing independent blur plane cannot be replaced by labels')
+            for blank, plane in ((1, 'world blur'), (2, 'phase band'), (3, 'closed gate axis')):
+                with self.subTest(profile=profile, plane=plane):
+                    self.assertEqual((0, 0, 0), self.proof(lib, material_pair(direction), direction, blank=blank),
+                                     'a failing independent image plane cannot be replaced by labels')
             for side in (0, 1):
                 for field, values in (('state', (0, 1, 3)), ('gold_state', (0, 2, 3)), ('goods', (1, 2))):
                     for value in values:
@@ -435,24 +540,56 @@ class NativeExactFraming140Tests(framing.NativePartialFraming097Tests):
                 self.assertEqual((4, 3), (command.kind, command.direction))
                 self.assertGreater(command.id, self.h.prefix)
 
+    def refused(self, terrain):
+        # held() alone also passes for an admitted credit (state 3 sends
+        # nothing yet). Refusal must hold through an independent frame too.
+        self.assertNotIn(self.q.cycle().state, (0, 3), 'no one-input framing credit')
+        self.p.observe(terrain)
+        self.assertNotEqual(0, self.q.cycle().state)
+        ready, command = self.h.tick()
+        self.assertFalse(ready and command.kind == 4, 'no framing MOVE after an independent frame')
+        self.assertEqual(0, self.h.status().restarts)
+
     def test_unexplained_low_or_changed_offset_rows_stay_held(self):
-        for fault in ('unexplained', 'low_item', 'low_protection', 'no_top_item', 'item_change'):
+        for fault in ('unexplained', 'low_item', 'low_protection', 'low_exact_item', 'no_top_item', 'item_change'):
             with self.subTest(fault=fault):
                 self.setUp()
                 items = self.offset_items(1)
                 if fault == 'no_top_item':
                     items = {(x, -4) for x in range(0, 5)}
+                if fault == 'low_exact_item':
+                    # Exactly explained, so only the row limits can refuse it.
+                    items = items | {(2, -3)}
                 extra = {(2, -3): 'item'} if fault == 'low_item' else None
                 protected_extra = {(7, -5)} if fault == 'unexplained' else {(2, -2)} if fault == 'low_protection' else ()
                 terrain, _ = self.pending(items=items, extra=extra, protected_extra=protected_extra)
                 if fault != 'item_change':
                     self.held()
+                    self.refused(terrain)
                     continue
                 self.admitted()
                 changed = deepcopy(terrain)
                 changed.tiles[(4, -5)] = 'dirt'
                 self.p.observe(changed)
                 self.held()
+
+
+    def test_test097_witness_and_fringe_refusals_hold_through_an_independent_frame(self):
+        # The TEST097 cases with the stronger refusal check. Their own held()
+        # asserts stay unchanged in tests/test_native_partial_framing097.py.
+        cases = [('no_top_item', {'items': {(x, -4) for x in range(-3, 2)}}),
+                 ('no_item', {'items': set()}),
+                 ('unprotected_item', {'remove_protected': {(-3, -5)}}),
+                 ('low_item', {'extra': {(-3, -3): 'item'}}),
+                 ('low_protection', {'protected_extra': {(-3, -2)}}),
+                 ('fringe_left', {'protected_extra': {(-6, -5)}}),
+                 ('fringe_right', {'protected_extra': {(4, -5)}})]
+        for fault, options in cases:
+            with self.subTest(fault=fault):
+                self.setUp()
+                terrain, _ = self.pending(**options)
+                self.held()
+                self.refused(terrain)
 
 
 for _name in dir(remote.NativePartialRemote109Tests):

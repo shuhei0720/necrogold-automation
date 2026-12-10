@@ -2819,7 +2819,8 @@ static int unique_material_translation140(const NG2Scene *a,const NG2Scene *b,in
         int x=amount*ddx[d],y=amount*ddy[d];
         if(9*x==sx&&9*y==sy)continue;
         material_translation140(a,b,x,y,&known,&disagree,&dirt,&noncollinear);
-        if(!(4*disagree>known))return 0;
+        /* A competitor is excluded only by the same minimum overlap. */
+        if(known<24||!(4*disagree>known))return 0;
     }
     return 1;
 }
