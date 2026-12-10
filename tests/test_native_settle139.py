@@ -123,7 +123,9 @@ class CurrentRevealSettle139Tests(goods.NativeGoodsDataRetry113Tests):
         elif fault == 'price_hidden': value.tiles.pop((-3, -1))
         elif fault == 'halo': value.tiles.pop((-3, -3))
         elif fault == 'origin': value.tiles[(0, 0)] = 'dirt'
-        elif fault == 'neighbor': value.tiles[(0, -1)] = 'stone'
+        # (-1,0) is unprotected FLOOR; FLOOR->DIRT is otherwise allowed, so
+        # only the player's five-cell neighbourhood rule can refuse it.
+        elif fault == 'neighbor': value.tiles[(-1, 0)] = 'dirt'
         return value
 
     def assert_unproved_zero(self, value):
@@ -208,10 +210,56 @@ class CurrentRevealSettle139Tests(goods.NativeGoodsDataRetry113Tests):
                 self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
 
 
+class UnissuedReveal139Tests(entered.NativeEnteredCurrent119Tests):
+    """Review P1: the revealed price cell never consumes an unissued TEST119/124 ACK."""
+
+    def red_pending(self):
+        original_source = full.NativeFullFraming101Tests.full_source
+
+        def red_source():
+            value = original_source()
+            value.tiles.pop((-3, -1), None)  # the middle offer's price cell
+            return value
+
+        full.NativeFullFraming101Tests.full_source = staticmethod(red_source)
+        try:
+            return self.pending()
+        finally:
+            full.NativeFullFraming101Tests.full_source = staticmethod(original_source)
+
+    def test_unissued_reveal_keeps_original_ack_unconsumed_and_grants_no_data(self):
+        for yield_enabled in (False, True):
+            with self.subTest(restart_yield=yield_enabled):
+                self.fresh(yield_enabled=yield_enabled)
+                original = self.red_pending()
+                self.assertEqual(3, original.state)
+                revealed = deepcopy(self.early)
+                revealed.tiles[(-3, -1)] = 'floor'
+                self.assertEqual((0, 0, 0), self.h.motion(self.before, revealed, 1),
+                                 'the revealed image cannot prove the original move')
+                self.frame(revealed)
+                state = self.q.cycle()
+                event = next(value for value in self.h.events() if value.command.id == self.old.id)
+                self.assertEqual((original.job_id, 0), (state.job_id, state.pending),
+                                 'no DATA epoch while the original ACK is unissued')
+                self.assertEqual((self.moves, self.inputs, 0),
+                                 (self.h.status().moves, self.h.status().inputs, event.motion),
+                                 'the original ACK is neither MOVED nor consumed as DATA')
+                self.assertNotIn(self.h.tick()[1].kind, (3, 4),
+                                 'no RESTART or MOVE ticket; the stop may only PAUSE')
+                # Unchanged fail-closed result of this combined, device-unobserved case.
+                self.assertEqual(1, stop_detail(self.lib, self.h.engine).valid)
+                self.assertEqual(17, self.h.status().reason)
+
+
 # The inherited non-campaign TEST113 cases run in their own module.
 for _name in dir(goods.NativeGoodsDataRetry113Tests):
     if _name.startswith('test_') and _name not in CurrentRevealSettle139Tests.__dict__:
         setattr(CurrentRevealSettle139Tests, _name, None)
+# The inherited TEST119 lifecycles already run in EnteredSettle139Tests.
+for _name in dir(entered.NativeEnteredCurrent119Tests):
+    if _name.startswith('test_') and _name not in UnissuedReveal139Tests.__dict__:
+        setattr(UnissuedReveal139Tests, _name, None)
 
 if __name__ == '__main__':
     unittest.main()

@@ -5657,10 +5657,12 @@ static int cycle_full_entered_refresh(NG2Controller *p,const NG2Scene *scene,uin
         if(p->finish_requested||p->s.terminal||p->s.moves!=moves+1
             ||e->motion!=NG2_MOVED||e->dx!=dx[d]||e->dy)return 1;
         /* TEST139: a waitable early-FULL comparison had already discarded
-         * the old fit for the later observation. The original MOVED then
-         * has no next slot to schedule; that is this earlier discard, not a
-         * missed beat. The data bind below discards the fit again, and any
-         * later input still needs a new stationary proof and fit. */
+         * the old fit for the later observation. resolve_move neither fits
+         * nor samples; its only beat failure is the next-slot candidate,
+         * which cannot exist without a fit. That failure is therefore this
+         * earlier discard, not a missed beat. With a valid fit a real slot
+         * failure still stops. The data bind below discards the fit again,
+         * and any later input still needs a new stationary proof and fit. */
         if(unfitted&&!failed)p->beat_failed=0;
     }
     if(!revealed){
@@ -6465,7 +6467,7 @@ static NG2TransferredView124 cycle_transferred_capture124(const NG2Controller *p
     return t;
 }
 static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result,uint64_t now){
-    NG2Scene source;NG2TransferredView124 transferred;int unissued=cycle_current_data_unissued(p);
+    NG2Scene source;NG2TransferredView124 transferred;int unissued=cycle_current_data_unissued(p),reveal=0;
     if(!p->restart_yield.s.enabled||p->cycle_current_used||p->cycle_current_active||p->cycle.pending
         ||p->cycle_retry_used>=2||p->cycle.partial||!p->cycle.full_seen
         ||(p->cycle_retry_only&&(p->cycle_retry_prefix!=p->cycle.prefix
@@ -6485,7 +6487,7 @@ static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result
         ||now<p->s.last_capture_end_ns||now>p->s.last_capture_start_ns+CYCLE_CAPTURE_BUDGET
         ||!p->cycle.continuation_deadline_ns||now>=p->cycle.continuation_deadline_ns
         ||(!cycle_current_data_pair(&p->cycle_anchor,&p->scene)
-            &&!cycle_current_reveal_pair139(&p->cycle_anchor,&p->scene)
+            &&!(reveal=!unissued&&cycle_current_reveal_pair139(&p->cycle_anchor,&p->scene))
             &&(!unissued||!cycle_current_halo_data122(&p->cycle_anchor,&p->scene,
                 p->cycle_full_choice.direction))))return 0;
     if(result){
@@ -6496,6 +6498,10 @@ static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result
         ||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle.status!=NG2_RING_OK
         ||p->cycle.outcome!=NG2_RING_UNKNOWN)return 0;
     transferred=cycle_transferred_capture124(p,result,unissued,now);
+    /* TEST139: the revealed price cell only re-reads goods. An original ACK
+     * that may still prove its move, and the one observation that TEST124
+     * hands over, are not consumed by this DATA-only relation. */
+    if(reveal&&transferred.stage)return 0;
     if(transferred.stage)p->cycle_full_spent=1;
     source=p->scene;
     cycle_current_bind(p,&source,p->s.last_capture_id,p->s.last_capture_start_ns,
