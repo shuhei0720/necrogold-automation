@@ -2,7 +2,7 @@
 
 ## 1. 目的と範囲
 
-既上部routeの同じ安全証明をV2の実unit後へ統合する。H1/H2/D1/D2の正常MOVEDを受けた後、次のH2/D1/D2/D3だけが対象となる。初回H1、開扉、V1、他route/profile、入力・DATA回数・元allocated Pは拡張しない。既定の50ms準備で選ぶslotと、既Runtimeの実AX/送信guardは維持する。
+既上部routeの同じ安全証明をV2の実unit後へ統合する。H1/H2/D1/D2の正常MOVEDを受けた後、次のH2/D1/D2/D3だけが対象となる。初回H1、開扉、V1、他route/profile、入力・DATA回数・元allocated Pは拡張しない（元allocated Pは、campaignの構成でだけ[TEST141](test141-device-stops.md)で実機の速さに合わせて変更した）。既定の50ms準備で選ぶslotと、既Runtimeの実AX/送信guardは維持する。
 
 ## 2. 原因と前の限定修正との差
 

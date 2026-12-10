@@ -3447,3 +3447,16 @@ build5019を上書きしてリセマラを開始。ユーザー報告は「1周�
 - `test-126-a717cc274d3f4bc9a24a44f5e3764d70.zip`：5,995,335 bytes、SHA `361e107a898746bf23441787d748e9eb514e9bb1a24ad8d59335fbab6111ff13`。画像24・記録28。5歩・扉1・`goods`。3周目の索引r108（5,989,960 bytes、SHA `651290d2e70b6d63344ab67c96ca16dd490f40ecef7fbaca83699989c94ae756`）は回収完了・検証済みで、3回分のSHAとサイズが一致。
 
 停止理由と修正は [TEST140の記録](../plans/test140-device-stops.md) に記した。停止3件とも、敵の移動は直接の原因ではなかった。
+
+### TEST141受領（2026-12-10 日本時間）
+
+build5020を上書きしてリセマラを開始。ユーザー報告は「1周目1回目、一歩歩いて停止」「2周目3回目まで、リスタートオッケー」「2周目4回目、商品見えてるけど停止」「3周目1回目、商店上部に扉パターン。金壁に沿って下に商品を見に行かないといけないけど行かずに停止」。受領したZIPは9個（原本・画像・記録はGit外）。6回分とも `runtime_instance_id` が `1bb79949b6d246438e93abe603857def` で、generation 1。
+
+- `test-126-370077dc58914a89a458e04b52822450.zip`：6,053,837 bytes、SHA `14c7834586db1fda3e3d67ba071a1c5560a4feb90b457fed2724e14a3c1c8751`。画像24・記録27。RS1回・2歩・`screen`。索引r25（6,048,442 bytes、SHA `0b2084388fbeb572741706fd3df97d102cbd366141bac426a98500d1d5f3c90b`）は回収完了・検証済みで、SHAが一致。
+- `test-126-0f24cef2a05e46dba3d2541f60d2b0e2.zip`：3,777,937 bytes、SHA `03ba1b5a14aac8915dfd71b7acaffd72a9854b4fcb96d93fe579e57d59898870`。画像24・記録31。RS3回・5歩・扉1・`limit`。
+- `test-126-132fc346ff9b4e5d89295c91ba426293.zip`：4,479,527 bytes、SHA `042c57cf7fbe8852e1a3c9add54accf83359737d70b49ed92ea4d449c7488d2c`。画像24・記録31。RS2回・7歩・扉1・`limit`。
+- `test-126-3a66132dd9ba48af909a0fd7637cc744.zip`：3,347,172 bytes、SHA `264cd4637860846fe817ea5fabb2dec038101196d29a5ec7f62e2e51ad38a12a`。画像24・記録31。RS2回・7歩・扉1・`limit`。
+- `test-126-5bd055a074ed461388e95f3db88202a1.zip`：6,342,363 bytes、SHA `74ef6975e7edd8eb04cdbc8429870db41a679714c62882e3e84aa0042142c3de`。画像24・記録28。7歩・扉1・`screen`。2周目の索引r136（6,337,118 bytes、SHA `4d790e1589c9e6fc7382b9c64b8e4f40fbd5681bada50dd6ec000dd8a232a5f2`）は回収完了・検証済みで、4回分のSHAが一致。
+- `test-126-8e4398ed871049e293e36253183fd61f.zip`：7,717,722 bytes、SHA `dfb22405e8bc09f671da1ab2d85be9355db2ff8fe3ebbf0850b497ffa3bfc3b9`。画像24・記録28。RS3回・6歩・扉1・`goods`。索引r44（7,712,527 bytes、SHA `c7e26bd15b4cd0623649569e860fe53d726cb75c905968a8e97e5f67377daf41`）は回収完了・検証済みで、SHAが一致。
+
+停止理由と修正は [TEST141の記録](../plans/test141-device-stops.md) に記した。

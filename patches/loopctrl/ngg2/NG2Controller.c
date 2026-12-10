@@ -24,6 +24,8 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #define CONTINUOUS_SOURCE UINT64_C(200000000)
 #define CYCLE_CAPTURE_BUDGET UINT64_C(150000000)
 #define CYCLE_WORKER_BUDGET UINT64_C(100000000)
+/* V2 upper route allocation in beats from its first target (TEST141). */
+#define UPPER_CADENCE_BEATS UINT64_C(10)
 static const uint64_t leads[7]={150000000,75000000,225000000,300000000,375000000,450000000,25000000};
 static const int dx[5]={0,-1,1,0,0},dy[5]={0,0,0,-1,1};
 enum { NG2_CONTINUOUS_NONE=0, NG2_CONTINUOUS_SAME=1, NG2_CONTINUOUS_FRESH=2 };
@@ -1541,7 +1543,9 @@ static int begin_refined_passage_data124(NG2Controller *p,const NG2Scene *scene,
             ||a!=NG2_TILE_DIRT||(b!=NG2_TILE_STONE&&b!=NG2_TILE_FLOOR))return 0;
         floors+=b==NG2_TILE_FLOOR;stones+=b==NG2_TILE_STONE;
     }
-    if(!floors||!stones||!ng2_motion(&p->before,scene,d,&zero)
+    /* TEST141: a label-equal pair (lighting drift only) may also retire.
+     * Any material change still needs both remote DIRT->FLOOR and ->STONE. */
+    if(((floors||stones)&&(!floors||!stones))||!ng2_motion(&p->before,scene,d,&zero)
         ||zero.kind!=NG2_BLOCKED||zero.dx||zero.dy
         ||!old->period||old->period>=(NS_LIMIT-old->ticket.source_start_ns)/2)return 0;
     parent=minimum(old->visual,sync_deadline(p));
@@ -4977,11 +4981,45 @@ static int cycle_full_opening_footprint(const NG2Scene *scene,int d){
         &&tile(scene,dx[d],0)==NG2_TILE_FLOOR&&!protected_at(scene,0,0)
         &&!protected_at(scene,dx[d],0);
 }
+/* TEST141: inside the shop an unlit floor cell can be classified as DIRT,
+ * but the shop interior has no dirt wall. From the door bracket, the
+ * destination row must be closed by the opposite GOLD wall with only
+ * FLOOR/DIRT between, and every ITEM must lie between the door and that
+ * wall. Origin/destination protection and the exact goods halo are kept. */
+static int cycle_full_shop_dirt141(const NG2Scene *scene,int d){
+    int i,x,wall=0,items=0;
+    if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE||!actual_gold(scene)
+        ||(d!=NG2_LEFT&&d!=NG2_RIGHT)||tile(scene,0,-1)!=NG2_TILE_GOLD
+        ||tile(scene,0,1)!=NG2_TILE_GOLD||tile(scene,0,0)!=NG2_TILE_FLOOR
+        ||tile(scene,dx[d],0)!=NG2_TILE_DIRT||protected_at(scene,0,0)
+        ||protected_at(scene,dx[d],0))return 0;
+    for(x=2*dx[d];x>=-11&&x<=11;x+=dx[d]){
+        int t=tile(scene,x,0);
+        if(t==NG2_TILE_GOLD){wall=x;break;}
+        if(t!=NG2_TILE_FLOOR&&t!=NG2_TILE_DIRT)return 0;
+    }
+    if(!wall)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(scene->tiles[i]==NG2_TILE_ITEM){
+        int side=(i%23-11)*dx[d];
+        if(side<=0||side>=wall*dx[d])return 0;
+        ++items;
+    }
+    return items>0;
+}
 static int cycle_full_local_proof(const NG2Scene *scene,int d){
     int old=cycle_full_local(scene,d);
     if(d==NG2_UP)return cycle_full_up_local(scene);
     return cycle_exact_item_protection(scene)
         &&(old||cycle_full_footprint(scene,d)||cycle_full_opening_footprint(scene,d));
+}
+/* TEST141: only the one-use FULL observation (its admission, stationary
+ * ticket and remote DATA relation) also accepts the unlit shop floor. The
+ * entered/transferred refresh paths keep the shared proof unchanged: in
+ * TEST139 df877032 the same unlit cell flickered FLOOR/DIRT while the
+ * original step was still being confirmed. */
+static int cycle_full_observation_proof141(const NG2Scene *scene,int d){
+    return cycle_full_local_proof(scene,d)
+        ||(d!=NG2_UP&&cycle_exact_item_protection(scene)&&cycle_full_shop_dirt141(scene,d));
 }
 static int cycle_full_roi(int left,int top,int right,int bottom,int d){
     int shift=-36*dx[d];
@@ -5092,9 +5130,10 @@ static int cycle_full_admit(const NG2Controller *p,const NG2RingResult *result,N
         ||p->cycle.candidate_latched||p->cycle_restart_unproved||p->cycle_pause_attempted||p->cycle_storage_error
         ||p->s.input_state||p->finish_requested||p->s.terminal||!p->cycle.capture_id
         ||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
-        ||!cycle_full_local_proof(&p->cycle_anchor,d)
+        ||!cycle_full_observation_proof141(&p->cycle_anchor,d)
         ||(direct?!cycle_full_opening_footprint(&p->cycle_anchor,d):
-            !(cycle_full_local(&p->cycle_anchor,d)||cycle_full_footprint(&p->cycle_anchor,d)))
+            !(cycle_full_local(&p->cycle_anchor,d)||cycle_full_footprint(&p->cycle_anchor,d)
+                ||cycle_full_shop_dirt141(&p->cycle_anchor,d)))
         ||result->outcome!=NG2_RING_UNKNOWN||result->coverage!=NG2_RING_COVERAGE_INCOMPLETE
         ||result->row_count<1||result->partial_safe_no_positive)return 0;
     for(r=0;r<result->row_count;++r){
@@ -5123,7 +5162,7 @@ static int cycle_full_static(const NG2Controller *p,const NG2Scene *scene,NG2Mot
     const NG2Scene *a=p->cycle_full_source_valid?&p->cycle_full_source:&p->cycle_anchor;
     int local=p->cycle_current_partial&&p->cycle_current_active?
         (p->cycle_full_choice.direction==NG2_UP&&cycle_current_partial_local(p,scene)):
-        cycle_full_local_proof(scene,p->cycle_full_choice.direction);
+        cycle_full_observation_proof141(scene,p->cycle_full_choice.direction);
     if(!local
         ||((memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT)
             ||memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))
@@ -5176,7 +5215,7 @@ static int cycle_full_data_relation(const NG2Controller *p,const NG2Scene *scene
         ||p->cycle.partial||!p->cycle.full_seen
         ||p->cycle.prefix!=p->cycle_full_source_prefix
         ||p->s.last_completed_id!=p->cycle.prefix||p->last_observed_prefix!=p->cycle.prefix
-        ||scene->gold_state!=a->gold_state||!cycle_full_local_proof(scene,d))return 0;
+        ||scene->gold_state!=a->gold_state||!cycle_full_observation_proof141(scene,d))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
@@ -7352,8 +7391,9 @@ static int upper_observation_result125(const NG2Controller *p,const NG2RingResul
         &&p->cycle.partial&&!p->cycle.full_seen&&!p->cycle.pending&&!p->cycle.candidate_latched
         &&!p->s.input_state&&!p->s.current_command_id&&!p->finish_requested&&!p->s.terminal
         &&p->cycle.hold_started_ns==p->upper.hold
-        &&p->cycle.continuation_deadline_ns==p->upper.parent
-        &&p->cycle.assessment_ns&&p->cycle.assessment_ns<=p->upper.parent
+        /* TEST141: a rebound job may shorten, never renew, the route parent. */
+        &&p->cycle.continuation_deadline_ns<=p->upper.parent
+        &&p->cycle.assessment_ns&&p->cycle.assessment_ns<=p->cycle.continuation_deadline_ns
         &&upper_floor(p,&p->cycle_anchor)
         &&result->abi==NG2_RING_ABI&&result->size==sizeof(*result)&&result->status==NG2_RING_OK
         &&result->outcome==NG2_RING_UNKNOWN&&result->coverage==NG2_RING_COVERAGE_INCOMPLETE
@@ -7458,7 +7498,7 @@ static int upper_budget(const NG2Controller *p,uint64_t now,uint64_t target){
     return p->upper.parent>=80000000&&last<=p->upper.parent-80000000;
 }
 static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now){
-    NG2Decision choice;int i,variant;uint64_t base,allocated,period=0,independent;
+    NG2Decision choice;int i,variant;uint64_t base,allocated,period=0,independent,first;
     if(p->upper.active||p->entry.active||p->lower.active||p->cycle_full_spent||p->cycle_full_framing
         ||!p->cycle.partial||p->cycle.full_seen||!entry_result_safe(result)
         ||result->reason>NG2_RING_EXPOSED_TARGET_ABSENT
@@ -7485,8 +7525,23 @@ static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now
             ||now<p->model.last_ns||now-p->model.last_ns>FRESH)return 0;
         period=p->model.period_ns;
         if(!base||!period||base>=NS_LIMIT-period)return 0;
+        allocated=base+period;
+        if(p->campaign.enabled){
+            /* TEST141: on the phone each post-unit step returns its MOVED
+             * frame, Ring job and static frame after the next beat's lead,
+             * so H2..D3 take two beats each. In the campaign profile size
+             * the one frozen allocation for that cadence from the first
+             * forecast target: four two-beat steps after H1 plus two beats
+             * for the last visual response and assessment. It is never
+             * smaller than base+period, is never renewed, and keeps every
+             * independent sync/session/walk clamp below. Other profiles keep
+             * base+period unchanged. */
+            first=ng2_next_target(&p->model,now,p->s.lead_ns+INITIAL_PREPARATION);
+            if(!first||first>=NS_LIMIT||period>(NS_LIMIT-first)/UPPER_CADENCE_BEATS)return 0;
+            allocated=maximum(allocated,first+UPPER_CADENCE_BEATS*period);
+        }
         independent=sync_deadline(p);
-        allocated=minimum(base+period,minimum(independent,p->cycle_sync_deadline));
+        allocated=minimum(allocated,minimum(independent,p->cycle_sync_deadline));
         allocated=minimum(allocated,session_bound(p));
         if(p->s.walk_started_ns)allocated=minimum(allocated,p->s.walk_started_ns+45*SECOND);
         if(now>allocated)return 0;
@@ -7617,11 +7672,11 @@ static int upper_postunit_material125(const NG2Controller *p,const NG2Scene *sce
         ||!p->cycle.partial||p->cycle.full_seen||p->cycle.status!=NG2_RING_OK
         ||p->cycle.outcome!=NG2_RING_UNKNOWN||p->cycle.coverage!=NG2_RING_COVERAGE_INCOMPLETE
         ||p->cycle.hold_started_ns!=p->upper.hold
-        ||p->cycle.continuation_deadline_ns!=p->upper.parent
+        ||p->cycle.continuation_deadline_ns>p->upper.parent
         ||!p->upper.anchor_end||p->upper.anchor_end<p->cycle.capture_start_ns
         ||p->cycle.worker_started_ns<p->upper.anchor_end
         ||p->cycle.assessment_ns<p->cycle.worker_started_ns
-        ||p->cycle.assessment_ns>p->upper.parent||p->finish_requested||p->s.terminal
+        ||p->cycle.assessment_ns>p->cycle.continuation_deadline_ns||p->finish_requested||p->s.terminal
         ||p->s.input_state>1||d<1||d>4||!upper_floor(p,scene))return 0;
     for(n=0;n<p->event_count;++n)
         if(p->events[n].command.id==p->cycle.prefix)unit=&p->events[n];

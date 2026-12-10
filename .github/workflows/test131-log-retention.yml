@@ -31,7 +31,10 @@ on:
       - 'tests/test_log_retention131.py'
       - 'tests/test_log_retention131_source_ci.py'
       - 'tests/test_native_device_stops140.py'
+      - 'tests/test_native_full_shop_dirt141.py'
+      - 'tests/test_native_refined_lighting141.py'
       - 'tests/test_native_settle139.py'
+      - 'tests/test_native_upper_cadence141.py'
       - 'tests/test_native_upper_goods137.py'
       - 'tests/test_retained_entry131.py'
   workflow_dispatch:
@@ -199,6 +202,23 @@ jobs:
             tests.test_native_partial_entry097 \
             tests.test_native_partial_framing097 \
             2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops140.txt"
+      - name: Verify the lighting-only refined retire, unlit shop floor step and phone-cadence V2 route
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_refined_lighting141 \
+            tests.test_native_full_shop_dirt141 \
+            tests.test_native_upper_cadence141 \
+            tests.test_native_refined_data124 \
+            tests.test_native_full_framing101 \
+            tests.test_native_upper_snapshot118 \
+            tests.test_native_upper_postunit118 \
+            tests.test_native_upper_last_slot118 \
+            tests.test_native_upper_observation125 \
+            tests.test_native_upper_projection124 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops141.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash
