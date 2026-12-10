@@ -179,7 +179,7 @@ jobs:
             tests.test_native_current_data118 \
             tests.test_native_current_view114 \
             tests.test_native_full_halo_data122 \
-            tests.test_native_goods113 \
+            tests.test_native_goods113.NativeGoodsDataRetry113Tests \
             2>&1 | tee "$RUNNER_TEMP/test131-host/settle139.txt"
       - name: Inventory TEST131 host evidence
         if: always()

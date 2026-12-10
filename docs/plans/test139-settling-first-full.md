@@ -48,6 +48,8 @@ ZIPは5個。原本・画像・記録はGit外に置いた。3回分とも記録
 
 修正前の実行では、1周目が18件、2周目が2件、assertionで失敗した。修正後は12件とも合格。関連17モジュール（178件）のうち、失敗は既存の4件だけ（full_footprint102の2件、goods111の2件）。この4件は修正前のソースでも、TEST137より前のコミット `6c590ed` でも同じく失敗し、今回の変更とは関係しない。iPhoneでの改善は未確認。
 
+最初のCI（#18、[run 48456157859](https://github.com/shuhei0720/necrogold-automation/actions/runs/48456157859)）では、追加したTEST139の手順で新試験12件と関連の試験はすべて合格した。その後、既存の `test_native_goods113` のうち、今回は対象外の上方向の観測の試験（`NativeGoodsUpView113Tests`）が、Python 3.9.25でsegmentation faultになった。CIと同じPython 3.9.25とPillowを手元に入れて確かめると、build5017のソース（`209c1a6`）でも同じように落ちた。原因は試験側にある。このクラスが使う `ng2_controller_create_cycle` に戻り値の型（pointer）が設定されておらず、ctypesが64bitのアドレスを32bitに切り詰める。製品のnativeの不具合ではない。既存の試験ファイルを変えると配布物の照合（変更してよいファイルの一覧）から外れるため、CIの手順は今回の変更が依存する `NativeGoodsDataRetry113Tests` に絞った。手元のPython 3.9.25で、絞った手順全体の合格を確認した（約1分36秒）。試験側の修正は別の作業として扱う。そのため配布版の番号はbuild5019になる。
+
 ## 独立差分レビュー
 
 P0は0件、P1は1件、P2は3件。

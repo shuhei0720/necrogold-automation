@@ -8,7 +8,7 @@ AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全�
 
 ## TEST139　商品が見えた直後の画面の揺れで止まる問題の修正
 
-[実機試験用IPA（build5018）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5018/SHA256SUMS.txt)
+[実機試験用IPA（build5019）](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test126-build5019/SHA256SUMS.txt)
 
 build5017のリセマラでは、1周目・2周目とも全商品が見えた後にリスタートせず止まりました。2件とも、店に入った直後の画面がまだ揺れていたことが原因です。1周目は移動確認の途中で拍の推定が消え、2周目は最初の画像で価格欄が1か所だけ判定できず、次の画像で揃っていました。どちらも、揺れが収まった画像で商品を判定し直してから、対象なしならリスタートに進むように修正しました。[停止理由と検証](docs/plans/test139-settling-first-full.md)
 
