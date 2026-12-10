@@ -14,6 +14,7 @@ on:
       - 'patches/loopctrl/ngg2.patch'
       - 'patches/loopctrl/ngg2/NG2Controller.c'
       - 'patches/loopctrl/ngg2/NG2CycleSpool.swift'
+      - 'patches/loopctrl/ngg2/NG2Navigation.c'
       - 'patches/loopctrl/ngg2/NG2Ring.c'
       - 'patches/loopctrl/ngg2/NG2Ring.h'
       - 'patches/loopctrl/ngg2/NG2Runtime.swift'
@@ -29,6 +30,7 @@ on:
       - 'test_126_retained.sh'
       - 'tests/test_log_retention131.py'
       - 'tests/test_log_retention131_source_ci.py'
+      - 'tests/test_native_device_stops140.py'
       - 'tests/test_native_settle139.py'
       - 'tests/test_native_upper_goods137.py'
       - 'tests/test_retained_entry131.py'
@@ -181,6 +183,22 @@ jobs:
             tests.test_native_full_halo_data122 \
             tests.test_native_goods113.NativeGoodsDataRetry113Tests \
             2>&1 | tee "$RUNNER_TEMP/test131-host/settle139.txt"
+      - name: Verify the clear passage unit, side beat row and offset UP framing keep earlier proofs
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_device_stops140 \
+            tests.test_native_passage_motion082 \
+            tests.test_native_first_gold083 \
+            tests.test_native_singleton_dependency122 \
+            tests.test_native_revealed_domain113 \
+            tests.test_native_partial_remote109 \
+            tests.test_native_partial_continuation125 \
+            tests.test_native_partial_entry097 \
+            tests.test_native_partial_framing097 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops140.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

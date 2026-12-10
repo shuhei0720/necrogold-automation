@@ -2782,6 +2782,92 @@ static void first_gold_supported_phase_motion(const NG2Scene *before,const NG2Sc
     out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
 
+/* TEST140: a clear passage may expose only one STONE anchor while the old
+ * start-room text fades and the room light follows the player. The finite
+ * raw winner then stays above .45 although every independent image plane
+ * selects the same unit. Old visible DIRT/STONE/FLOOR labels replace the
+ * missing second STONE only when the unit agrees on at least 95% of the
+ * mutually visible known cells and every other 0/1/2-cell translation
+ * disagrees on more than 25%. No previous stage or threshold changes. */
+static void material_translation140(const NG2Scene *a,const NG2Scene *b,int tx,int ty,
+                                    int *known,int *disagree,int *dirt,int *noncollinear){
+    int i,first=-1,second=-1;
+    *known=*disagree=*dirt=*noncollinear=0;
+    for(i=0;i<CELLS;++i){
+        int old=a->tiles[i],x=px(i),y=py(i),latest;
+        if(old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)continue;
+        if(index_of(x+tx,y+ty)<0||hud_sample_hidden(x,y)||hud_sample_hidden(x+tx,y+ty))continue;
+        latest=tile(b,x+tx,y+ty);
+        if(latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT)continue;
+        ++*known;
+        if(latest!=old){++*disagree;continue;}
+        if(old!=NG2_TILE_DIRT)continue;
+        ++*dirt;
+        if(first<0)first=i;
+        else if(second<0)second=i;
+        else if((px(second)-px(first))*(y-py(first))!=(py(second)-py(first))*(x-px(first)))*noncollinear=1;
+    }
+}
+static int unique_material_translation140(const NG2Scene *a,const NG2Scene *b,int sx,int sy){
+    int amount,d,i,stones=0,known,disagree,dirt,noncollinear;
+    if(sx%9||sy%9||abs(sx)+abs(sy)!=9)return 0;
+    for(i=0;i<CELLS;++i)if(a->tiles[i]==NG2_TILE_STONE&&!hud_sample_hidden(px(i),py(i)))++stones;
+    if(stones>=2)return 0;
+    material_translation140(a,b,sx/9,sy/9,&known,&disagree,&dirt,&noncollinear);
+    if(known<24||20*disagree>known||dirt<9||!noncollinear)return 0;
+    for(amount=0;amount<=2;++amount)for(d=1;d<=(amount?4:1);++d){
+        int x=amount*ddx[d],y=amount*ddy[d];
+        if(9*x==sx&&9*y==sy)continue;
+        material_translation140(a,b,x,y,&known,&disagree,&dirt,&noncollinear);
+        if(!(4*disagree>known))return 0;
+    }
+    return 1;
+}
+static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene *after,int direction,
+                                          const View views[2],const Candidate candidates[73],NG2Motion *out){
+    ClosedGateAxisCache *cache;
+    int dx,dy,i,band,support,bad,regions[2];
+    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4)return;
+    dx=ddx[direction];dy=ddy[direction];
+    if(before->state!=NG2_FLOOR||after->state!=NG2_FLOOR
+        ||before->gold_state!=NG2_GOLD_CLEAR||after->gold_state!=NG2_GOLD_CLEAR
+        ||before->goods!=NG2_GOODS_UNKNOWN||after->goods!=NG2_GOODS_UNKNOWN
+        ||tile(before,0,0)!=NG2_TILE_FLOOR||tile(before,dx,dy)!=NG2_TILE_FLOOR
+        ||tile(after,0,0)!=NG2_TILE_FLOOR||!isfinite(candidates[0].score)
+        ||!(candidates[0].score>.45)||!isfinite(candidates[1].score)
+        ||!(candidates[1].score-candidates[0].score>=.08)
+        ||candidates[0].sx!=-9*dx||candidates[0].sy!=-9*dy)return;
+    for(i=0;i<73;++i)if(!isfinite(candidates[i].score))return;
+    for(i=0;i<CELLS;++i)if(before->protected_cells[i]||after->protected_cells[i]
+        ||before->tiles[i]==NG2_TILE_GOLD||after->tiles[i]==NG2_TILE_GOLD
+        ||before->tiles[i]==NG2_TILE_DOOR||after->tiles[i]==NG2_TILE_DOOR
+        ||before->tiles[i]==NG2_TILE_ITEM||after->tiles[i]==NG2_TILE_ITEM)return;
+    if(!unique_material_translation140(before,after,candidates[0].sx,candidates[0].sy))return;
+    for(band=0;band<2;++band){
+        double first=phase_band_intensity(&views[0],&views[1],candidates[0].sx,candidates[0].sy,band);
+        double second=phase_band_intensity(&views[0],&views[1],candidates[1].sx,candidates[1].sy,band);
+        if(!isfinite(first)||!isfinite(second)||!(second-first>=.08))return;
+    }
+    if(!independent_phase(views,candidates))return;
+    world_blur_texture(before,after,views,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
+    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
+    for(i=1;i<73;++i){
+        int count,opposite;
+        world_blur_texture(before,after,views,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
+        if(!texture_lead(support,bad,count,opposite))return;
+    }
+    cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
+    closed_gate_axis_features(before,cache->before,cache->indices,&cache->count);
+    closed_gate_axis_features(after,cache->after,NULL,NULL);
+    closed_gate_axis_texture(cache,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
+    if(!texture_strength(support,bad,75)||regions[0]<100||regions[1]<100){free(cache);return;}
+    for(i=1;i<73;++i){
+        int count,opposite;
+        closed_gate_axis_texture(cache,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
+        if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
+    }
+    free(cache);out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
+}
 static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out,int32_t *zero,int gold_dirt) {
     View *views;
     Candidate candidates[73];
@@ -2824,6 +2910,7 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
     revealed_dependency_unit_motion(before,after,direction,views,candidates,out);
     revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
     singleton_dependency_motion122(before,after,direction,views,candidates,out);
+    clear_material_unit_motion140(before,after,direction,views,candidates,out);
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
             unlocalized_passage_zero_scene(before,after,direction))){

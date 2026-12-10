@@ -4788,8 +4788,33 @@ static int cycle_corridor_scene(const NG2Scene *scene){
     }
     return left>=143&&right<=663&&bottom>0&&bottom+36<=315;
 }
+/* TEST140: a shop row offset to one side may put its conservative ITEM
+ * projection past the old x143..663 sufficient bound. That bound is not
+ * needed by T((E&V)\H) <= V\H for an UP step: every top/side HUD preimage
+ * inside the old viewport is already HUD, and the lower HUD preimages start
+ * at y279, excluded by bottom+36<=315. Only an exactly ITEM-explained mask
+ * may use this; an unexplained fringe keeps the old bounds. */
+static int cycle_exact_framing_scene140(const NG2Scene *scene){
+    int i,d,top=0,left=896,right=0,bottom=0;
+    if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_PARTIAL
+        ||scene->gold_state!=NG2_GOLD_CANDIDATE||!actual_gold(scene)
+        ||!cycle_exact_item_protection(scene))return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int x=i%23-11,y=i/23-5;
+        if(scene->tiles[i]==NG2_TILE_ITEM){
+            if(!scene->protected_cells[i]||y> -4)return 0;
+            if(y== -5)top=1;
+            cycle_framing_bounds(x,y,&left,&right,&bottom);
+        }
+        if(scene->protected_cells[i]){
+            if(y> -3)return 0;
+            for(d=0;d<5;++d)cycle_framing_bounds(x+dx[d],y+dy[d],&left,&right,&bottom);
+        }
+    }
+    return top&&bottom>0&&bottom+36<=315;
+}
 static int cycle_framing_scene_proof(const NG2Scene *scene){
-    return cycle_framing_scene(scene)||cycle_corridor_scene(scene);
+    return cycle_framing_scene(scene)||cycle_corridor_scene(scene)||cycle_exact_framing_scene140(scene);
 }
 static int cycle_framing_admit(const NG2Controller *p,const NG2RingResult *result){
     const NG2Decision *choice=&p->cycle_choice;
@@ -5228,7 +5253,15 @@ static int cycle_partial_quiet_cell(const NG2Controller *p,const NG2Scene *sourc
             ||(opened&&(p->cycle_refresh_safe||p->cycle_framing_credit)
                 &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
                 &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
-                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_FLOOR));
+                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_FLOOR)
+            /* TEST140: the moving beat markers cross the lower part of the
+             * bottom cell row (y354..386). After a same-side opening, that
+             * remote row may resolve from UNKNOWN to DIRT. UP framing and
+             * every other row keep their old material domain. */
+            ||(opened&&p->cycle_refresh_safe&&(d==NG2_LEFT||d==NG2_RIGHT)&&y==4
+                &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
+                &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
+                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_DIRT));
 }
 static int cycle_partial_distant_dirt(const NG2Controller *p,const NG2Scene *source,
                                      const NG2Scene *scene,int d){

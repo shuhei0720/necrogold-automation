@@ -15,8 +15,8 @@ import unittest
 HERE = Path(__file__).resolve().parent
 NATIVE_BASELINE = '7d2713b682611677b1aa454111bc0df1a1fed65a'
 REPOSITORY_BASELINE = NATIVE_BASELINE
-BUILD5017 = '209c1a624cc44130e75d325d4d51d47468359dc6'
-EXPECTED_CHANGES_SINCE_5017 = frozenset({'LoopCtrlUITests/NG2Controller.c'})
+BUILD5019 = 'f1219ca784723bf3a9b7385fabd4bff12bb76888'
+EXPECTED_CHANGES_SINCE_5019 = frozenset({'LoopCtrlUITests/NG2Controller.c', 'LoopCtrlUITests/NG2Navigation.c'})
 CAPABILITY = 'necrogold_native_storage_retention131_v1'
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
@@ -24,6 +24,7 @@ EXPECTED_NATIVE_CHANGES = frozenset({
     'LoopCtrlKit/RPCMethod.swift',
     'LoopCtrlUITests/NG2Controller.c',
     'LoopCtrlUITests/NG2CycleSpool.swift',
+    'LoopCtrlUITests/NG2Navigation.c',
     'LoopCtrlUITests/NG2Ring.c',
     'LoopCtrlUITests/NG2Ring.h',
     'LoopCtrlUITests/NG2Runtime.swift',
@@ -34,6 +35,7 @@ EXPECTED_REPOSITORY_CHANGES = frozenset({
     'patches/loopctrl/ngg2.patch',
     'patches/loopctrl/ngg2/NG2Controller.c',
     'patches/loopctrl/ngg2/NG2CycleSpool.swift',
+    'patches/loopctrl/ngg2/NG2Navigation.c',
     'patches/loopctrl/ngg2/NG2Ring.c',
     'patches/loopctrl/ngg2/NG2Ring.h',
     'patches/loopctrl/ngg2/NG2Runtime.swift',
@@ -56,6 +58,7 @@ NEW_PATHS = frozenset({
     'test_126_retained.sh',
     'tests/test_log_retention131.py',
     'tests/test_log_retention131_source_ci.py',
+    'tests/test_native_device_stops140.py',
     'tests/test_native_settle139.py',
     'tests/test_native_upper_goods137.py',
     'tests/test_retained_entry131.py',
@@ -146,10 +149,10 @@ def source_identity(driver, sealed, upstream):
     before_manifest = json.loads(git(driver,'show',NATIVE_BASELINE+':'+path))
     current = sealed['native_source_sha256'];before = manifest_sources(before_manifest)
     changed,added_native = native_inventory(before,current)
-    build5017 = manifest_sources(json.loads(git(driver,'show',BUILD5017+':'+path)))
-    delta = {name for name in current if current[name] != build5017.get(name)}
-    if set(build5017) != set(current) or delta != EXPECTED_CHANGES_SINCE_5017:
-        raise ValueError('TEST139 native source changes differ from the reviewed build5017 comparison')
+    build5019 = manifest_sources(json.loads(git(driver,'show',BUILD5019+':'+path)))
+    delta = {name for name in current if current[name] != build5019.get(name)}
+    if set(build5019) != set(current) or delta != EXPECTED_CHANGES_SINCE_5019:
+        raise ValueError('TEST140 native source changes differ from the reviewed build5019 comparison')
     ordinary = set(before_manifest)-{'patch_sha256','files','additions'}
     if (set(manifest) != set(before_manifest)|{'storage_retention131_capability'}
             or any(manifest[key] != before_manifest[key] for key in ordinary)
@@ -199,8 +202,8 @@ def source_identity(driver, sealed, upstream):
         fixture_compile_source_binding=additions,preserved_source_sha256=preserved,
         changed_repository_paths=sorted(existing),new_repository_paths=sorted(added),
         mac_case_groups=[dict(checker=checker,cases=list(cases)) for checker,cases in MAC_CASE_GROUPS],
-        previous_release_source=BUILD5017,changed_native_since_5017=sorted(delta),
-        preserved_native_since_5017_sha256={name:current[name] for name in sorted(set(current)-delta)},
+        previous_release_source=BUILD5019,changed_native_since_5019=sorted(delta),
+        preserved_native_since_5019_sha256={name:current[name] for name in sorted(set(current)-delta)},
         limitation='Actual phone cleanup, complete result custody and gameplay remain separate acceptance.')
 
 

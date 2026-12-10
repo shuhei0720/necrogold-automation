@@ -3435,3 +3435,15 @@ build5017を上書きしてリセマラを開始。ユーザー報告は「1周�
 - `test-126-ad6d0dbe00504e48bf13f1818279cd9d.zip`：906,639 bytes、SHA `c1d81487f32b4043f7ce45bd481213f537f2fbd766c584a4c02377cfe50bfe96`。画像24・記録27。初回RSの直後に画面が黒いまま約2秒で `geometry`、0歩。ゲームが落ちた回（ユーザー申告）で、原因の調査対象にしない。索引r15（885,666 bytes、SHA `86567edb9b46347cb19f840cc2d1d52007e50c36b6c3a6da39ddb633656625cf`）は回収完了・検証済みで、SHAとサイズが一致。
 
 停止理由と修正は [TEST139の記録](../plans/test139-settling-first-full.md) に記した。今回の3回とも、build5017の起動準備は止まらずゲームを開始した。
+
+### TEST140受領（2026-12-10 日本時間）
+
+build5019を上書きしてリセマラを開始。ユーザー報告は「1周目1回目、金壁候補で商店に向かう途中の通路で停止」「2周目1回目、商店の扉を開けて停止」「3周目1回目・2回目、リスタートできた」「3周目3回目、商店の扉を開けて停止」。敵の移動の影響ではないかとの指摘もあった。受領したZIPは8個（原本・画像・記録はGit外）。5回分とも `runtime_instance_id` が `75040e71d66049e19565e911e6aba950` で、generation 1。
+
+- `test-126-dc8138177eb4420f9b921b91a482ffae.zip`：5,942,667 bytes、SHA `a68d2e7be6b465d93858c1cd9f49899ba436ee76ae1821da7b55cacc3ac0cf92`。画像24・記録27。RS5回・4歩・`movement`。索引r46（5,937,189 bytes、SHA `e8cd1a1711a689ffc4a3fdb695331a387318d795a6e83e556022326c9d51ac9c`）は回収完了・検証済みで、SHAとサイズが一致。
+- `test-126-3d4071ca7e524a7dae20082ff9d64f34.zip`：6,103,524 bytes、SHA `08b2a163ea07f1309ef67c59018918c827f84174d6062372b810bb3b9b0708e6`。画像24・記録28。RS3回・5歩・扉1・`screen`。索引r38（6,097,715 bytes、SHA `3459b95685da5df48ea9a50909dbd1a9fc83f28da32c63e16c1b6081be52fb13`）は回収完了・検証済みで、SHAとサイズが一致。
+- `test-126-4bbc695446724a71a4d76b79bb4f65e5.zip`：3,795,286 bytes、SHA `f4ef6ed4baf8f978b70fe802263ddbc561a72eec63534c4e042504c3f48ef534`。画像24・記録31。RS2回・6歩・扉1・`limit`。
+- `test-126-574d16dc459844db95c42dd1ed184bcb.zip`：4,023,559 bytes、SHA `976ba1f85831af0891c9f6c469db18f5dbf645060e7ee4133fbde1f5db6c2103`。画像25・記録32。RS5回・6歩・扉1・`limit`。
+- `test-126-a717cc274d3f4bc9a24a44f5e3764d70.zip`：5,995,335 bytes、SHA `361e107a898746bf23441787d748e9eb514e9bb1a24ad8d59335fbab6111ff13`。画像24・記録28。5歩・扉1・`goods`。3周目の索引r108（5,989,960 bytes、SHA `651290d2e70b6d63344ab67c96ca16dd490f40ecef7fbaca83699989c94ae756`）は回収完了・検証済みで、3回分のSHAとサイズが一致。
+
+停止理由と修正は [TEST140の記録](../plans/test140-device-stops.md) に記した。停止3件とも、敵の移動は直接の原因ではなかった。
