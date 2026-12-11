@@ -83,7 +83,9 @@ Navigationの移動判定・通路候補、Controllerの票の取消、Ringの�
 
 旧規則の試験には、その規則だけでは決めない盤面（ガードの否定）が多い。一般規則がそれらの一部を盤面全体から決めるため、旧規則の試験は一般規則を外したコアのコピーで実行する（`tests/native_layers.py`、マクロ `NG2_TEST_EARLIER_RULES_ONLY`、製品は定義しない）。fixtureとassertは変えない。分離したのは較正上の否定だけで、状態・金・商品・保護・入口の壁/扉/アイテムの否定は一般規則にも適用した（[試験の規則](../rules/testing.md)）。
 
-分離したモジュール: 移動8（motion067・motion074・revealed_domain113・singleton_dependency122・singleton_stationary095・static075・stationary_texture085・clear_stationary095）、移動の前提が必要な制御2（refined_data124・route_observation120、refined_lighting141は継承）、通路5（left_observation106・navigation120・navigation121・observed_mouth104・occluded_corner097）。一般規則で結果が変わる代表の盤面（左右反転・転置・上下反転した同じ通路、屋根の端や店内床が1つ欠けた通路、TEST120の暗い入口）は、`tests/test_native_passage_rule142.py` に旧規則だけでは0、一般規則で通路のビットになることとして残した。
+分離したモジュール: 移動8（motion067・motion074・revealed_domain113・singleton_dependency122・singleton_stationary095・static075・stationary_texture085・clear_stationary095）、移動の前提が必要な制御2（refined_data124・route_observation120、refined_lighting141は継承）、通路5（left_observation106・navigation120・navigation121・observed_mouth104・occluded_corner097）。
+
+「静止を2回つないで離れた画像どうしを静止と見なさない」制御の安全確認（closed_refresh081・side_opening098・vantage_replan108・current_view114）は、一様ノイズを4〜5割混ぜた合成画像を旧規則では不明になる対として使う。合議判定は相関0.6以上を一致とするためこの対を静止と読む。実画像では0.6が必要（0.7や0.8では1周目の223→224、4周目2回目の104→112などの改善が失われる）。そのため、この4つのクラス自身だけを分離したコピーで実行し（クラス属性 `EARLIER_RULES_ONLY`、setUpClassを流用するclosed_floor113・unissued111は製品のまま）、`tests/test_native_nontransitive142.py` で4つの試験群を製品のコアでも全部実行する。各群の橋渡しの試験1件だけは、製品の規則でも不明になる強いノイズ（40%→70%、114は50%→80%）で同じ制御の確認に置き換えた。一般規則で結果が変わる代表の盤面（左右反転・転置・上下反転した同じ通路、屋根の端や店内床が1つ欠けた通路、TEST120の暗い入口）は、`tests/test_native_passage_rule142.py` に旧規則だけでは0、一般規則で通路のビットになることとして残した。
 
 ## 6. 実装順
 
@@ -106,7 +108,8 @@ Navigationの移動判定・通路候補、Controllerの票の取消、Ringの�
 - 通路の特例の置き換えの測定: 通路の特例9個（shadow・split_shadow・occluded_corner・observed_upper・split_roof・observed_left・dark_side_mouth・split_left・lower_fringe）を外しても、床の状態の受領画像335枚の候補は全く同じ（候補のある19枚すべて一致）。移動と同じく、特例の較正画像を加えて測ってから別の段階で整理する。
 - 移動の処理時間（開発機）: 平均4.6→4.9ms、p95 5.0→約6ms。最大81msは変更前から。
 - 単体: TEST142の新試験（移動13件・通路12件・コーパス道具18件）はRedを確認してからGreen。実際のPython 3.9でも合格。
-- 回帰: 移動・通路の関連121モジュールは変更前と同じ失敗だけ（下記の既知の失敗）。native全体の結果は別に記録する。
+- native全体の回帰（実際のPython 3.9、244モジュール）: 失敗したのは58モジュールで、54はTEST141の全体回帰（`6457600`）と失敗した試験の名前まで同じ（`test_native_goods113` は以前と同じく異常終了）。新しい失敗4モジュールは上の非推移の試験で、分離と製品コアの試験を加えた後は合格した。TEST142の新試験2モジュールも合格。
+- 製品コアでの非推移: `test_native_nontransitive142`（4群の継承試験と置き換えの4件）、分離した4モジュール、流用先のclosed_floor113が合格。unissued111は以前と同じ7件だけ失敗。
 
 ## 8. スコープ外
 

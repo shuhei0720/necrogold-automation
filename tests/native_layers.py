@@ -32,8 +32,12 @@ def earlier_rules_core(core):
         shutil.copytree(core, target)
         source = target / 'NG2Navigation.c'
         text = source.read_text(encoding='utf-8')
-        if text.count('#ifdef %s\n' % MACRO) != 1:
-            raise RuntimeError('NG2Navigation.c no longer has exactly one %s switch' % MACRO)
-        source.write_text('#define %s 1\n%s' % (MACRO, text), encoding='utf-8')
+        switches = text.count('#ifdef %s\n' % MACRO)
+        if switches > 1 or (not switches and MACRO in text):
+            raise RuntimeError('NG2Navigation.c must have at most one %s switch' % MACRO)
+        if switches:
+            source.write_text('#define %s 1\n%s' % (MACRO, text), encoding='utf-8')
+        # A core without the switch predates TEST142 (an older shipped core
+        # given to a Red check), so it already has the earlier rules only.
         _copies[core] = target
     return _copies[core]

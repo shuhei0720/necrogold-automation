@@ -17,12 +17,19 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_observation072 as observation
+from tests.native_layers import earlier_rules_core
 
 CORE = mechanics.CORE
 SECOND = fixture.SECOND
 
 
 class NativeClosedRefresh081Tests(unittest.TestCase):
+    # This class's own transitive-zero fixture needs a pair the earlier rules
+    # leave UNKNOWN, so it runs on a copy without the TEST142 rules
+    # (tests/native_layers.py); classes that reuse setUpClass keep the product
+    # core, and tests/test_native_nontransitive142.py runs this class there.
+    EARLIER_RULES_ONLY = True
+
     @classmethod
     def setUpClass(cls):
         previous = mechanics.CORE
@@ -31,7 +38,8 @@ class NativeClosedRefresh081Tests(unittest.TestCase):
             baseline = os.environ.get('NECRO_TEST081_BASELINE_CONTROLLER')
             cls.baseline_directory = tempfile.TemporaryDirectory(prefix='test081-closed-source-')
             directory = Path(cls.baseline_directory.name)
-            for path in CORE.glob('NG2*'):
+            core = earlier_rules_core(CORE) if getattr(cls, 'EARLIER_RULES_ONLY', False) else CORE
+            for path in core.glob('NG2*'):
                 if path.suffix in ('.c', '.h'):
                     shutil.copyfile(path, directory/path.name)
             if baseline:

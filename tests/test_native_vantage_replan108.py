@@ -17,6 +17,7 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_side_opening098 as side
+from tests.native_layers import earlier_rules_core
 
 
 SHIM = r'''
@@ -50,11 +51,18 @@ uint64_t test108_vantage_history(const NG2Controller*p){
 
 
 class NativeVantageReplan108Tests(unittest.TestCase):
+    # This class's own transitive-zero fixture needs a pair the earlier rules
+    # leave UNKNOWN, so it runs on a copy without the TEST142 rules
+    # (tests/native_layers.py); classes that reuse setUpClass keep the product
+    # core, and tests/test_native_nontransitive142.py runs this class there.
+    EARLIER_RULES_ONLY = True
+
     @classmethod
     def setUpClass(cls):
         cls.source_directory = tempfile.TemporaryDirectory(prefix='vantage-replan108-')
         directory = Path(cls.source_directory.name)
-        for path in fixture.CORE.glob('NG2*'):
+        core = earlier_rules_core(fixture.CORE) if getattr(cls, 'EARLIER_RULES_ONLY', False) else fixture.CORE
+        for path in core.glob('NG2*'):
             if path.suffix in ('.c','.h'):
                 shutil.copyfile(path,directory/path.name)
         controller = directory/'NG2Controller.c'

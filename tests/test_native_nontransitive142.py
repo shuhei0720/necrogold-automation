@@ -1,0 +1,154 @@
+"""TEST142: four controller suites on the product core, non-transitivity included.
+
+TEST081 closed refresh, TEST098 side opening, TEST108 vantage replan and
+TEST114 current view each prove that two adjacent BLOCKED pairs never make
+the original anchor and the last frame BLOCKED.  Their frames blend 40-50%
+uniform noise into the anchor, a pair the earlier motion rules leave UNKNOWN.
+The TEST142 block consensus reads that synthetic pair as the same picture
+(BLOCKED): a correlation of at least 0.6 survives that much noise.  Real
+received images need that threshold (0.7 or 0.8 lose the TEST142 run 1 and
+run 5 pairs), so those four suites run unchanged on a core copy without the
+TEST142 rules (tests/native_layers.py).
+
+Here the same four suites run on the product core.  Every inherited test
+runs as it is, except the one transitive-zero test of each suite, which is
+replaced by the same controller check with stronger noise, chosen so that
+the product rules also leave the anchor-to-last pair UNKNOWN while each
+adjacent pair is BLOCKED.  Procedural frames only; passing this file is not
+iPhone acceptance.
+"""
+from copy import deepcopy
+import os
+import random
+import unittest
+
+from tests import test_native_closed_refresh081 as closed081
+from tests import test_native_current_view114 as view114
+from tests import test_native_side_opening098 as side098
+from tests import test_native_vantage_replan108 as vantage108
+from tests import test_native_controller as fixture
+
+
+def blend(source, noise, percent):
+    """The integer blend of TEST081/TEST098 with ``percent`` noise."""
+    out = deepcopy(source)
+    out.signature = bytes(((100-percent)*a+percent*b+50)//100 for a, b in zip(source.signature, noise))
+    return out
+
+
+class ProductClosedRefresh081Tests(closed081.NativeClosedRefresh081Tests):
+    EARLIER_RULES_ONLY = False
+    REPLACED = 'test_direct_anchor_strict_proof_and_independent_current_prefix_are_required'
+
+    def test_product_direct_anchor_strict_proof_and_independent_current_prefix_are_required(self):
+        for fault in ('unknown', 'moved', 'tween', 'wrong_prefix', 'unstable', 'overlap', 'transitive'):
+            with self.subTest(fault=fault):
+                self.fresh_engine(); anchor, old, retired, credit = self.retiring()
+                changed = self.drift(anchor)
+                if fault == 'unknown':
+                    rng = random.Random(81081)
+                    changed.signature = bytes(rng.randrange(20, 100) for _ in anchor.signature)
+                elif fault in ('moved', 'tween'):
+                    changed.signature = fixture.translated(anchor, 3, 9 if fault == 'moved' else 8).signature
+                elif fault == 'transitive':
+                    rng = random.Random(81081); noise = bytes(rng.randrange(20, 100) for _ in anchor.signature)
+                    middle = blend(anchor, noise, 40)
+                    changed.signature = blend(anchor, noise, 70).signature
+                    self.assertEqual((2, 0, 0), self.motion(anchor, middle, 3))
+                    self.assertEqual((2, 0, 0), self.motion(middle, changed, 3))
+                    self.assertEqual((0, 0, 0), self.motion(anchor, changed, 3),
+                                     'adjacent BLOCKED proofs do not establish original-anchor BLOCKED')
+                    self.now += 4; self.observe_actual(self.scene(2, 2, middle, beat=True))
+                    self.assertEqual(0, self.status().reason)
+                previous = self.now; self.now += 4
+                options = {'prefix': self.prefix-1} if fault == 'wrong_prefix' else \
+                    {'stable': 0} if fault == 'unstable' else {'start': previous-1} if fault == 'overlap' else {}
+                last = self.status().last_capture_id
+                self.observe_actual(self.scene(2, 2, changed, beat=True), **options)
+                if fault in ('wrong_prefix', 'unstable'):
+                    self.assertEqual((0, last), (self.status().reason, self.status().last_capture_id))
+                    self.assertNotEqual(4, self.tick()[1].kind)
+                else:
+                    self.assertEqual(17, self.status().reason)
+                    self.assertNotEqual(4, self.tick()[1].kind)
+                self.assertEqual(credit, self.credit())
+                self.assertEqual(retired, bytes(next(row for row in self.events() if row.command.id == old.id)))
+
+
+def product_fixed_new_anchor(self):
+    _, latest, old, retired = self.trigger()
+    rng = random.Random(98198); noise = bytes(rng.randrange(20, 100) for _ in latest.signature)
+    middle, changed = blend(latest, noise, 40), blend(latest, noise, 70)
+    self.assertEqual((2, 0, 0), self.motion(latest, middle, self.new_direction))
+    self.assertEqual((2, 0, 0), self.motion(middle, changed, self.new_direction))
+    self.assertEqual((0, 0, 0), self.motion(latest, changed, self.new_direction))
+    self.now += 4; self.observe_actual(self.scene(2, 2, middle, beat=True))
+    self.assertEqual(0, self.status().reason)
+    self.now += 4; self.observe_actual(self.scene(2, 2, changed, beat=True))
+    self.assertEqual(17, self.status().reason)
+    self.assertNotEqual(4, self.tick()[1].kind)
+    self.assertEqual(self.saved_credit, self.credit())
+    self.assertEqual(retired, bytes(next(row for row in self.events() if row.command.id == old.id)))
+
+
+class ProductSideOpening098Tests(side098.NativeSideOpening098Tests):
+    EARLIER_RULES_ONLY = False
+    REPLACED = 'test_fixed_new_anchor_cannot_be_replaced_by_transitive_zero_frames'
+    test_product_fixed_new_anchor_cannot_be_replaced_by_transitive_zero_frames = product_fixed_new_anchor
+
+
+class ProductVantageReplan108Tests(vantage108.NativeVantageReplan108Tests):
+    EARLIER_RULES_ONLY = False
+    REPLACED = 'test_nontransitive_zero_keeps_the_frozen_anchor'
+    test_product_nontransitive_zero_keeps_the_frozen_anchor = product_fixed_new_anchor
+
+
+class ProductCurrentView114Tests(view114.NativeCurrentView114Tests):
+    EARLIER_RULES_ONLY = False
+    REPLACED = 'test_two_pairwise_zeros_do_not_bridge_the_immutable_current_anchor'
+
+    @classmethod
+    def setUpClass(cls):
+        # NECRO114_CURRENT_CORE selects another core for TEST114 itself; this
+        # class always runs on the product core.
+        saved = os.environ.pop('NECRO114_CURRENT_CORE', None)
+        try:
+            super().setUpClass()
+        finally:
+            if saved is not None:
+                os.environ['NECRO114_CURRENT_CORE'] = saved
+
+    def test_product_two_pairwise_zeros_do_not_bridge_the_immutable_current_anchor(self):
+        self.queue_current(); self.current_result()
+        rng = random.Random(114440)
+        other = bytes(rng.randrange(20, 100) for _ in self.current.signature)
+        middle, later = deepcopy(self.current), deepcopy(self.current)
+        middle.signature = bytes(round(a*.5+b*.5) for a, b in zip(self.current.signature, other))
+        later.signature = bytes(round(a*.2+b*.8) for a, b in zip(self.current.signature, other))
+        self.assertEqual((2, 0, 0), self.motion(self.current, middle))
+        self.assertEqual((2, 0, 0), self.motion(middle, later))
+        self.assertEqual((0, 0, 0), self.motion(self.current, later))
+        job = self.q.cycle().job_id
+        self.frame(middle); self.no_move_or_restart()
+        self.frame(later); self.no_move_or_restart()
+        self.frame(self.current); self.frame(self.current)
+        self.assertEqual(job, self.q.cycle().job_id)
+        self.no_move_or_restart(); self.assert_no_old_credit()
+
+
+PRODUCT_SUITES = (ProductClosedRefresh081Tests, ProductSideOpening098Tests,
+                  ProductVantageReplan108Tests, ProductCurrentView114Tests)
+
+
+def load_tests(loader, standard_tests, pattern):
+    suite = unittest.TestSuite()
+    for case in PRODUCT_SUITES:
+        names = loader.getTestCaseNames(case)
+        if case.REPLACED not in names:
+            raise AssertionError('%s no longer has %s' % (case.__name__, case.REPLACED))
+        suite.addTests(case(name) for name in names if name != case.REPLACED)
+    return suite
+
+
+if __name__ == '__main__':
+    unittest.main()
