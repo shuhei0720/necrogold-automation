@@ -104,6 +104,16 @@ class NativeMotionConsensus142Tests(unittest.TestCase):
             lib.ng2_motion.argtypes = [C.POINTER(Scene), C.POINTER(Scene), C.c_int32, C.POINTER(Motion)]
             lib.ng2_motion.restype = C.c_int
             cls.libraries[name] = lib
+        # The same core without the TEST142 rules: a negative below is only a
+        # test of this rule when the earlier rules alone leave it UNKNOWN.
+        from tests.native_layers import earlier_rules_core
+        earlier = earlier_rules_core(CORE)
+        path = Path(cls.temp.name) / 'earlier.so'
+        subprocess.run(['cc', '-std=c99', '-O0', '-I', str(earlier), '-fPIC', '-shared',
+                        str(earlier / 'NG2Navigation.c'), '-lm', '-o', str(path)], check=True, capture_output=True)
+        cls.earlier = C.CDLL(str(path))
+        cls.earlier.ng2_motion.argtypes = [C.POINTER(Scene), C.POINTER(Scene), C.c_int32, C.POINTER(Motion)]
+        cls.earlier.ng2_motion.restype = C.c_int
 
     @classmethod
     def tearDownClass(cls):
@@ -117,6 +127,11 @@ class NativeMotionConsensus142Tests(unittest.TestCase):
             results.add((out.kind, out.dx, out.dy))
         self.assertEqual(len(results), 1, 'O0 and strict O2 must agree')
         return results.pop()
+
+    def earlier_motion(self, before, after, direction):
+        out = Motion()
+        self.assertEqual(self.earlier.ng2_motion(C.byref(before), C.byref(after), direction, C.byref(out)), 1)
+        return (out.kind, out.dx, out.dy)
 
     def move(self, world, direction, amount=9):
         dx, dy = DIRS[direction]
@@ -175,6 +190,37 @@ class NativeMotionConsensus142Tests(unittest.TestCase):
                     continue
                 kind, _, _ = self.motion(scene(world), scene(self.move(world, actual)), direction)
                 self.assertNotIn(kind, (MOVED, BLOCKED), (direction, actual))
+
+    def test_a_dark_room_shift_of_another_direction_or_amount_is_never_moved(self):
+        # With little texture the earlier rules leave every pair UNKNOWN, so
+        # the block vote decides: only exactly one tile in the commanded
+        # direction is a move.
+        for direction in DIRS:
+            world = textured_world(14280 + direction, LIT_FEW, columns=3)
+            for actual in DIRS:
+                for amount in ((3, 4, 5, 8, 9, 18) if actual == direction else (9,)):
+                    pair = scene(world), scene(self.move(world, actual, amount))
+                    label = (direction, actual, amount)
+                    self.assertEqual(self.earlier_motion(*pair, direction), (UNKNOWN, 0, 0), label)
+                    expected = (MOVED,) + DIRS[direction] if (actual, amount) == (direction, 9) else (UNKNOWN, 0, 0)
+                    self.assertEqual(self.motion(*pair, direction), expected, label)
+
+    def test_agreement_of_fewer_than_half_of_the_textured_blocks_stays_unknown(self):
+        # Only a strip around the player moved one tile; the rest of a dimly
+        # textured room was replaced by unrelated content.  The strip wins
+        # the vote by the margin, but most textured blocks agree with no
+        # shift, so the picture as a whole has not shown a camera move.
+        lit = {(bx, by) for bx in range(5, 20) for by in range(2, 9)}
+        for direction in DIRS:
+            world = textured_world(14290 + direction, lit, columns=3)
+            moved = self.move(world, direction)
+            after = textured_world(99000 + direction, lit, columns=3)
+            for y in range(H):
+                for x in range(85, 139):
+                    after[y * W + x] = moved[y * W + x]
+            pair = scene(world), scene(after)
+            self.assertEqual(self.earlier_motion(*pair, direction), (UNKNOWN, 0, 0), direction)
+            self.assertEqual(self.motion(*pair, direction), (UNKNOWN, 0, 0), direction)
 
     def test_repeating_tiles_do_not_turn_a_still_picture_into_a_move(self):
         # Every block equals its neighbours: the one-tile shift matches as

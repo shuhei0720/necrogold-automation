@@ -3,6 +3,7 @@ import ast
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -59,6 +60,24 @@ class SourceSelection131Tests(unittest.TestCase):
                 differences|{'necroprobe/test126.py'}, differences|{'tests/unrequested.py'}):
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
                 host.repository_inventory(baseline,candidate)
+
+    def test_checkout_matches_the_previous_release_delta_and_repository_scope(self):
+        # The same comparisons source_identity makes on CI, run on this checkout,
+        # so a release-to-release or scope update that was forgotten fails here
+        # before a build is started.
+        names = [name for name in vars(host) if re.fullmatch(r'BUILD50\d\d',name)]
+        self.assertEqual(1,len(names),names)
+        expected = getattr(host,'EXPECTED_CHANGES_SINCE_'+names[0][5:])
+        path = 'patches/loopctrl/ngg2-manifest.json'
+        current = host.manifest_sources(json.loads(host.git(ROOT,'show','HEAD:'+path)))
+        previous = host.manifest_sources(json.loads(host.git(ROOT,'show',getattr(host,names[0])+':'+path)))
+        self.assertEqual(set(previous),set(current))
+        self.assertEqual(set(expected),{name for name in current if current[name] != previous[name]})
+        baseline = {p.decode() for p in host.git(ROOT,'ls-tree','-r','--name-only','-z',
+            host.REPOSITORY_BASELINE).split(b'\0') if p}
+        differences = {p.decode() for p in host.git(ROOT,'diff','--no-renames','--name-only','-z',
+            host.REPOSITORY_BASELINE,'HEAD','--').split(b'\0') if p}
+        host.repository_inventory(baseline,differences)
 
     def test_pending_scope_and_historical_receipt_names_fail_closed(self):
         with patch.object(host,'SCOPE_FINALIZED',False), self.assertRaises(ValueError):

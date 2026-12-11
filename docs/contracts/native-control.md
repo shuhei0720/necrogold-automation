@@ -76,6 +76,8 @@ TEST118の限定例外は[最後D3](../plans/test118-upper-last-slot.md)から[�
 
 [140](../plans/test140-device-stops.md)の追加proofは、全旧proofがUNKNOWNの金なし通路で元可視STONEが2個未満の場合だけを扱う。地形ラベルの一歩分一致95%以上（既知矛盾は5%まで）・他の0〜2セル平行移動は24セル以上重なり25%超不一致・非共線DIRT≥9、旧raw.45/差.08/全73有限・band/独立位相/world95%/axis75%/全73差を全て要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
 
+[142](../plans/test142-generalization.md)の一般proof（区画の合意）は、全旧proofの後もUNKNOWNかつdx=dy=0、前後ともFLOOR state、原点が両frameで非保護FLOORの場合だけを扱う。mask内の9×9区画ごとに有効画素≥40・分散下限を満たす区画を、平均とコントラストで正規化した整数相関（NCC≥0.6）で全73候補について数え、最多票≥4・次点の2倍以上・有効区画の半数以上の候補だけを採る。0ずれは既存の静止分類（BLOCKED/開扉/開通）、指示方向ちょうど1マスは行き先が非保護FLOORのときだけMOVED、他はUNKNOWNのまま。TWEEN/UNEXPECTED/旧proofの結果を上書きせず、旧proofの閾値（.45/.08/texture300/75%等）は変えない。商品・金・遠方保護はカメラの移動量ではないため本proofの条件にせず、入力・再送・回復の前提としては制御側の既存検査（safe_step/safe_floorの商品UNKNOWN、same_gold、保護一致、stationary_wait_scene、can_replan）がこれまでどおり要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
+
 ## 9. 元画像fallback
 
 入力権限は最新Scene。immutable元Scene/capture・start・prefix/元ticket・period・期限/完全Decision/位置・visits・entranceはlead確認済/moves>0のcontinuous safe-floor logical MOVEだけ保持。資格付き未送信更新が必須。

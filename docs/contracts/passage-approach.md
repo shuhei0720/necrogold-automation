@@ -64,3 +64,7 @@ TEST080の[狭い閉金扉unit証明](../plans/test080-sparse-gate-closed-mouth.
 ## TEST092の正の未局在金候補
 
 [092計画](../plans/test092-startup-stationary-status.md)のFLOOR/CANDIDATE/peak≥135/商品UNKNOWN/GOLD0/原点FLOOR/全ITEM・保護0だけ、既観測mouthと床経路へ接近できる。独立2枚の同分類/mask/口脇支持が必要で、SceneをCLEARへ変えず地図外GOLDを作らない。入力は現在Sceneの既safe_step/完全Decision/静止/prefix/元期限で証明し、mouth/world原点を移動後に再検出しない。private positive意図は陰性restartを拒むだけで、actualGOLD/商品/finish/level切替で撤回。候補mask0やlocalgoalで金未局在なら未判定保持し、旧CLEAR通路の局所見送りとは分ける。UNKNOWN送信の再送/未知床/掘削/新enum・ABI・予算拡大はない。
+
+## TEST142の壁の列の欠け
+
+[142計画](../plans/test142-generalization.md)は、上(y=-3)/左(x=-3)の壁の列の1セルがFLOORまたは暗いUNKNOWNで、列に沿う両脇がDIRT/STONE、その外側に通路自身の壁（口の外の脇のどちらか）が観測され、列(-3..3)の壁が3セル以上ある場合を、口の外が暗い場合も含めて候補にする。口・口の外・内側はFLOOR/UNKNOWNだけ。GOLD_CLEARで画面内の保護セル・ITEMが0の場合だけ（商品優先）。k=-2の暗い口は、内側の横の他方の列のセルが壁の場合だけ（左上の角は上と左の両方の候補になり得るため、同じ通路に2つのbitを立てない）。右/下の列は候補の列でないため、k=2の角にこの条件は不要。内側またはその隣の観測FLOOR（口を除く）が原点から到達可能であること。行うのは観測FLOORを歩いて近づくことだけで、暗いセルはUNKNOWNのまま、Sceneを変えず、新enum/ABI/予算は増やさない。

@@ -244,6 +244,13 @@ class NativePassageRule142Tests(unittest.TestCase):
         scene = scene_from(FRAME_227)
         put(scene, -2, -1, UNKNOWN)
         self.assertFalse(self.candidates(scene) & LEFT_UPPER)
+        # The floor beside the inboard is observed but walled off from the
+        # player: there is nothing to walk on toward the mouth.
+        scene = scene_from(FRAME_227)
+        put(scene, -1, -1, STONE)
+        put(scene, -2, 0, STONE)
+        self.assertEqual(get(scene, -2, -1), FLOOR)
+        self.assertFalse(self.candidates(scene) & LEFT_UPPER, 'observed floor that cannot be reached')
 
     def test_protection_gold_goods_or_an_unknown_gold_state_stop_the_rule(self):
         source = scene_from(FRAME_227)
@@ -261,6 +268,13 @@ class NativePassageRule142Tests(unittest.TestCase):
             scene = deepcopy(source)
             setattr(scene, field, value)
             self.assertEqual(self.candidates(scene), 0, (field, value))
+        # A gold candidate with a bright peak is admitted as a passage view
+        # by the earlier rules, but a gold wall may still be in sight: only a
+        # clear gold state lets the wall line be read as a passage mouth.
+        scene = deepcopy(source)
+        scene.gold_state = 2
+        scene.gold_peak = 200
+        self.assertFalse(self.candidates(scene) & LEFT_UPPER, 'gold candidate with a bright peak')
         scene = deepcopy(source)
         put(scene, 8, 1, GOLD)
         self.assertEqual(self.candidates(scene), 0, 'a visible gold wall comes first')

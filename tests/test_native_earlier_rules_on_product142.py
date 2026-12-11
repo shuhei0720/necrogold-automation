@@ -1,0 +1,104 @@
+"""TEST142: the separated earlier-rule modules, run on the product core too.
+
+``tests/native_layers.py`` runs some earlier-rule modules on a copy of the
+core without the TEST142 general rules.  This test runs the same modules in a
+child process on the product core.  Only the cases listed in
+``tests/data/earlier_rules_on_product142.json`` may differ there.  Each one is
+either a calibration negative of an earlier rule that the general rule now
+decides from the whole picture, or a controller test whose fixture needs a
+pair the earlier rules leave UNKNOWN; see
+``docs/plans/test142-generalization.md`` section 5.1.
+
+Every other case of these modules must still pass on the product core.  A
+case that newly differs, or a listed case that now passes, fails this test so
+that someone looks at it before the list is changed.  A test method stops at
+its first failing assertion, so the assertions after a listed failure are not
+run here; the general rules' own tests cover those negatives on the product
+core (tests/test_native_motion_consensus142.py and
+tests/test_native_passage_rule142.py).
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+from tests.native_layers import ON_PRODUCT
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / 'tests/data/earlier_rules_on_product142.json'
+MARK = 'EARLIER-RULES-ON-PRODUCT-RESULT '
+CHILD = r'''
+import json, sys, unittest
+class Result(unittest.TestResult):
+    def __init__(self):
+        super().__init__()
+        self.differing = {}
+    def note(self, key):
+        self.differing[key] = self.differing.get(key, 0) + 1
+    def addFailure(self, test, err):
+        super().addFailure(test, err); self.note(test.id())
+    def addError(self, test, err):
+        super().addError(test, err); self.note(test.id())
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            self.note(subtest.id())
+suite = unittest.defaultTestLoader.loadTestsFromNames(sys.argv[1:])
+result = Result()
+suite.run(result)
+print(%r + json.dumps({'ran': result.testsRun, 'skipped': len(result.skipped),
+                       'differing': result.differing}, sort_keys=True))
+''' % MARK
+
+
+def run_on_product(modules):
+    env = {k: v for k, v in os.environ.items() if not re.match(r'NECRO\d+_', k)}
+    env[ON_PRODUCT] = '1'
+    proc = subprocess.run([sys.executable, '-c', CHILD, *modules], cwd=str(ROOT), env=env,
+                          capture_output=True, text=True, timeout=3600)
+    rows = [line for line in proc.stdout.splitlines() if line.startswith(MARK)]
+    if proc.returncode or len(rows) != 1:
+        raise AssertionError('child run failed: %s' % (proc.stderr[-2000:] or proc.stdout[-2000:]))
+    return json.loads(rows[0][len(MARK):])
+
+
+class EarlierRulesOnProduct142Tests(unittest.TestCase):
+    def test_only_the_listed_cases_differ_on_the_product_core(self):
+        data = json.loads(DATA.read_text(encoding='utf-8'))
+        self.assertEqual('necrogold-earlier-rules-on-product-v1', data['schema'])
+        got = run_on_product(data['modules'])
+        self.assertEqual(0, got['skipped'])
+        self.assertEqual(data['ran'], got['ran'])
+        expected = data['differing']
+        unexpected = sorted(set(got['differing']) - set(expected))
+        now_passing = sorted(set(expected) - set(got['differing']))
+        self.assertEqual([], unexpected, 'cases that newly differ on the product core')
+        self.assertEqual([], now_passing, 'listed cases that now pass on the product core')
+        self.assertEqual(expected, got['differing'])
+
+    def test_the_switch_is_honoured_only_when_set_exactly(self):
+        from tests.native_layers import earlier_rules_core
+        core = ROOT / 'patches/loopctrl/ngg2'
+        prior = os.environ.pop(ON_PRODUCT, None)
+        try:
+            for value in (None, '0', 'yes', ''):
+                if value is not None:
+                    os.environ[ON_PRODUCT] = value
+                copy = earlier_rules_core(core)
+                self.assertNotEqual(core.resolve(), copy, value)
+                self.assertTrue((copy / 'NG2Navigation.c').read_text(encoding='utf-8').startswith(
+                    '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'), value)
+                os.environ.pop(ON_PRODUCT, None)
+            os.environ[ON_PRODUCT] = '1'
+            self.assertEqual(core.resolve(), earlier_rules_core(core))
+        finally:
+            os.environ.pop(ON_PRODUCT, None)
+            if prior is not None:
+                os.environ[ON_PRODUCT] = prior
+
+
+if __name__ == '__main__':
+    unittest.main()

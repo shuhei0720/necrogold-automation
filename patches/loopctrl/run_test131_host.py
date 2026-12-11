@@ -15,8 +15,8 @@ import unittest
 HERE = Path(__file__).resolve().parent
 NATIVE_BASELINE = '7d2713b682611677b1aa454111bc0df1a1fed65a'
 REPOSITORY_BASELINE = NATIVE_BASELINE
-BUILD5020 = 'ac557f86742fd8da6b7dba507fbdfefd2c188d96'
-EXPECTED_CHANGES_SINCE_5020 = frozenset({'LoopCtrlUITests/NG2Controller.c'})
+BUILD5021 = '36dcc027006d30a3e34a4e4d8e8d7cb102150961'
+EXPECTED_CHANGES_SINCE_5021 = frozenset({'LoopCtrlUITests/NG2Navigation.c'})
 CAPABILITY = 'necrogold_native_storage_retention131_v1'
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
@@ -76,11 +76,13 @@ NEW_PATHS = frozenset({
     'patches/loopctrl/run_test131_python39.py',
     'patches/loopctrl/test_device_ci131.py',
     'test_126_retained.sh',
+    'tests/data/earlier_rules_on_product142.json',
     'tests/data/real_corpus_labels.json',
     'tests/native_layers.py',
     'tests/test_log_retention131.py',
     'tests/test_log_retention131_source_ci.py',
     'tests/test_native_device_stops140.py',
+    'tests/test_native_earlier_rules_on_product142.py',
     'tests/test_native_full_shop_dirt141.py',
     'tests/test_native_motion_consensus142.py',
     'tests/test_native_nontransitive142.py',
@@ -179,10 +181,10 @@ def source_identity(driver, sealed, upstream):
     before_manifest = json.loads(git(driver,'show',NATIVE_BASELINE+':'+path))
     current = sealed['native_source_sha256'];before = manifest_sources(before_manifest)
     changed,added_native = native_inventory(before,current)
-    build5020 = manifest_sources(json.loads(git(driver,'show',BUILD5020+':'+path)))
-    delta = {name for name in current if current[name] != build5020.get(name)}
-    if set(build5020) != set(current) or delta != EXPECTED_CHANGES_SINCE_5020:
-        raise ValueError('TEST141 native source changes differ from the reviewed build5020 comparison')
+    build5021 = manifest_sources(json.loads(git(driver,'show',BUILD5021+':'+path)))
+    delta = {name for name in current if current[name] != build5021.get(name)}
+    if set(build5021) != set(current) or delta != EXPECTED_CHANGES_SINCE_5021:
+        raise ValueError('TEST142 native source changes differ from the reviewed build5021 comparison')
     ordinary = set(before_manifest)-{'patch_sha256','files','additions'}
     if (set(manifest) != set(before_manifest)|{'storage_retention131_capability'}
             or any(manifest[key] != before_manifest[key] for key in ordinary)
@@ -232,8 +234,8 @@ def source_identity(driver, sealed, upstream):
         fixture_compile_source_binding=additions,preserved_source_sha256=preserved,
         changed_repository_paths=sorted(existing),new_repository_paths=sorted(added),
         mac_case_groups=[dict(checker=checker,cases=list(cases)) for checker,cases in MAC_CASE_GROUPS],
-        previous_release_source=BUILD5020,changed_native_since_5020=sorted(delta),
-        preserved_native_since_5020_sha256={name:current[name] for name in sorted(set(current)-delta)},
+        previous_release_source=BUILD5021,changed_native_since_5021=sorted(delta),
+        preserved_native_since_5021_sha256={name:current[name] for name in sorted(set(current)-delta)},
         limitation='Actual phone cleanup, complete result custody and gameplay remain separate acceptance.')
 
 
