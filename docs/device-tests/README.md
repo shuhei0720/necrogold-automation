@@ -3460,3 +3460,15 @@ build5020を上書きしてリセマラを開始。ユーザー報告は「1周�
 - `test-126-8e4398ed871049e293e36253183fd61f.zip`：7,717,722 bytes、SHA `dfb22405e8bc09f671da1ab2d85be9355db2ff8fe3ebbf0850b497ffa3bfc3b9`。画像24・記録28。RS3回・6歩・扉1・`goods`。索引r44（7,712,527 bytes、SHA `c7e26bd15b4cd0623649569e860fe53d726cb75c905968a8e97e5f67377daf41`）は回収完了・検証済みで、SHAが一致。
 
 停止理由と修正は [TEST141の記録](../plans/test141-device-stops.md) に記した。
+
+### TEST142受領（2026-12-11 日本時間）
+
+build5021を上書きしてリセマラを開始。ユーザー報告は「1周目1回目、商店に向かう途中で停止」「2周目1回目、商店に向かう通路で停止」「3周目1回目、リスタートだけで停止。金壁候補見逃しあり」「4周目1回目、リスタートオッケー」「4周目2回目、商品見えてるけどリスタートせず停止」。見逃した候補は3周目の10回目のリスタート判断の画像（capture 227）の左上通路とユーザーが指定した。受領したZIPは9個（原本・画像・記録はGit外）。5回分とも `runtime_instance_id` が `432be4e5fefd4247b758907b5c4db005` で、generation 1。
+
+- `test-126-d56ff259f3ac4dfea9f5b343e8c2c3af.zip`：6,427,668 bytes、SHA `69aa7f82f7f1ba01250162fea490076498d9d69e507cd05e179a015dd7f6c60c`。画像24・記録27。RS6回・3歩・`beat`。索引r49（6,422,466 bytes、SHA `6c0eebff05279f46ee05dd84049e4d6ba7f3c858310b1f79834f630ba97bbd35`）は回収完了・検証済みで、SHAが一致。
+- `test-126-be12f49202fe448cb077522cb598b732.zip`：5,614,478 bytes、SHA `2368a02511633dae58a3bbf00094455d67c66bc70326cc2a2e72f7f81e3a5c46`。画像24・記録27。RS2回・5歩・`movement`。索引r37（5,609,082 bytes、SHA `f4cbc64ea61fbc0596c1096aef3fb8a7a9fc794f4cc46c31fb8c8177ee5ab10d`）は回収完了・検証済みで、SHAが一致。
+- `test-126-044b302bdf104e958d763eec2d08cfe4.zip`：3,805,809 bytes、SHA `677c415ada7a748dcee5a97ec15bbb1da2ab3663c44afcafb99fdc1e397d9927`。画像24・記録27。RS12回・0歩・`limit`（次のrunへの引継ぎはnativeで許可済みだったが、campaignは `native_limit` で終了）。索引r56（3,797,065 bytes、SHA `c42016b3d333c5b4bc03fec5e44a9354332077cdcabc359e92e40e75146abda8`）は回収完了・検証済みで、SHAが一致。
+- `test-126-2503ce6b788141ffbf3e4de06f4773d9.zip`：4,151,190 bytes、SHA `75c332f53c119d35705b2023bd40d2675d0b9a34391b4465699047e15955d531`。画像24・記録31。RS2回・5歩・扉1・`limit`。商品を見て陰性→RS。
+- `test-126-7a83a903f85c4f178b84700be77e61bc.zip`：6,590,834 bytes、SHA `e287797f90bdb5efa829b37f9918c98407b34c58f572d46100625133a3ab8f4a`。画像24・記録28。4歩・扉1・`goods`。4周目の索引r56（6,585,735 bytes、SHA `d743e39c1a5765c285a3539001c2139abe046109b98c227889e1b0ad8ae3917b`）は回収完了・検証済みで、2回分のSHAが一致。
+
+停止理由と、今回から変えた進め方は [TEST142の記録](../plans/test142-generalization.md) に記した。

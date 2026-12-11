@@ -6,17 +6,8 @@
 
 | 作業 | 対象コード・入口 | 対応する試験・資料 |
 | --- | --- | --- |
-| TEST124実機→TEST125 | [今回](plans/test125-device-failures.md) | 7ZIP/4run：UP-PARTIAL継続2停止、上部入口1停止、実RS1成功を保持 |
-| TEST123実機→TEST124 | [今回](plans/test124-device-failures.md) | 10ZIP/5root：実対象の抽出0、開扉/上部入口/初歩/FULL後の停止を分離 |
-| TEST122実機→TEST123 | [今回](plans/test123-device-failures.md) | 9ZIP/5run：旧15の実RS成功を保持、二看板alias/HUD/床端と上端投影＋rail新DATA |
-| TEST121実機→TEST122 | [今回](plans/test122-device-failures.md) | 8ZIP/4root：ACK後Motion、価格独立全商品帯、上部入口の静止材質、FULL halo DATA。実商品後RS0/2を改善評価の基準にする |
-| TEST118〜120の実機修正 | [121](plans/test121-device-failures.md)・[120](plans/test120-device-failures.md)・[119](plans/test119-device-failures.md) | 旧成功・看板/床・価格・通路/送信前資格・早期FULLを比較 |
-| 直前の実機・候補保持 | [114](plans/test114-device-failures.md)・[113](plans/test113-device-failures.md)・[112](plans/test112-device-failures.md) | 元対策と未確定原因は各計画/修正表へ |
-| TEST107の複合変化・初歩前フェード | [計画](plans/test107-partial-composition.md) | top商品投影と既地形関係の合成、元D内の最新2画像による再取得 |
-| TEST106の実機停止/候補見逃し | [計画](plans/test106-real-failures.md)・[検証](reviews/test106.md) | 共通閉容器/価格証明、開扉後の遠方金壁、最上段投影、左側の観測vantage |
-| TEST103〜105の商品/継続 | [105](plans/test105-goods-and-continuation.md)・[104](plans/test104-shop-continuation.md)・[103](plans/test103-observation-coverage.md) | 上部入口・最新source・保護halo・完全被覆の旧対策 |
-| TEST102の入店継続・陰性周回 | [今回計画](plans/test102-shop-entry-cycle.md)・[検証](reviews/test102.md) | 実footprint/通路framing、policy6、正常分類→保存→再開。[前版101](reviews/test101.md) |
-| TEST093の開扉後の入店 | [計画](plans/test093-opened-entry.md)・[受領/検証](reviews/test093.md) | 新CのFRESH/未送信回復と旧関連だけ。Runtime092は不変bytes/過去証跡 |
+| 一般化優先の開発・特例の整理 | [開発フロー](development-flow.md) の一般化優先の節、[修正記録表](fix-records.md) の同系統 | `tools/real_corpus.py`（全受領実画像の回帰。生画像はGit外）・`tests/data/real_corpus_labels.json` |
+| 過去の実機修正（TEST093〜141） | 各 `docs/plans/test*.md`、[実機台帳](device-tests/README.md) の該当見出し | 同じ系統の対策を修正記録表で集めてから読む |
 | 現在の不具合・今回の計画 | statusの結果と計画リンク | [検証の区分](testing.md)、該当する受領記録 |
 | 修正前の過去対策・再発照合 | [修正記録表](fix-records.md) | 同じ事象/原因を検索。過去の対策を改善完了と扱わない |
 | 入力予約・初歩・再予約・motion | `patches/loopctrl/ngg2/NG2Controller.c` の `reserve`、`ng2_controller_observe_at/tick/begin/complete`、`resolve_move`、`reference_*` | `tests/test_native_closed_mouth080.py`・`tests/test_native_dirt_ticket079.py`・`tests/test_native_passage_palette077.py`・`tests/test_native_open_entry077.py`・`tests/test_native_stationary_wait076.py`・`tests/test_native_passage_unsent076.py`・`tests/test_native_view074.py`・`tests/test_native_ui073.py`・`tests/test_native_observation072.py`・`tests/test_native_passage072.py`・`tests/test_native_shop071.py`・`tests/test_native_terrain071.py`・`tests/test_native_cadence070.py`・`tests/test_native_gate069.py`・`tests/test_native_edge068.py`・`tests/test_native_blocked067.py`・`test_native_cadence067.py`・`tests/test_native_device066.py`・`test_native_shop066.py`・`test_native_device065.py`・`test_native_device064.py`・`test_native_gate064.py`・`test_native_unsent_continuous.py`・`test_native_device061.py`・`test_native_motion_cadence.py`、旧回帰は`test_native_controller.py`・`test_native_recovery.py`、[制御契約](contracts/native-control.md) |
