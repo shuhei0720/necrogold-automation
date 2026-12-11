@@ -1,6 +1,6 @@
 # TEST142: 停止を手元で再現できる記録（再生トレース）
 
-2026-12-11〜12（日本時間）。状態: 実装と独立レビュー2周の指摘対応まで完了（§9）。CI・IPA・iPhone上での記録は未確認。大きな契約・構造変更として [開発フローの8工程](../development-flow.md) に従う。
+2026-12-11〜12（日本時間）。状態: 実装と独立レビュー3周の指摘対応まで完了（§9、3周目はP0・P1なし）。手元のCIホスト全7ステップ合格。CI・IPA・iPhone上での記録は未確認。大きな契約・構造変更として [開発フローの8工程](../development-flow.md) に従う。
 
 ## 1. 概要
 
@@ -115,5 +115,12 @@ Cの変異5種（観測の未記録・要求段階の記載・照合値なし・
 2周目（2026-12-12）: P0 1件・P1なし・P2 2件。
 
 - P0-1 `NG2ReplayTrace` が `JSONValue`・`NG2CycleWire` を使っていたため、spoolだけをコンパイルするmacOSの試験（`check_handover_spool128.py`）がコンパイルに失敗し、IPAが作られないところだった。手元のLinux検査はretention spool（Wireを含む）とRuntimeの組み合わせだけで、spool単体の組み合わせを見ていなかった。対応: `NG2ReplayTrace` をFoundationと `[String: Any]` だけで書き直し、Runtimeは `NG2CycleWire.object(body)` で作った実際のpayloadに入れる。spool単体の組み合わせ（handover128）を手元で型検査し、spool内の誤りが0件（6b6eb10・887f2e3と同じ。ec304baでは14件）であることを確かめた。規則として [アーキテクチャ](../rules/architecture.md) に追加した。
-- P2-1 Sceneなしの `observe_irregular_at` を再生できなかった。対応: 再生でSceneと観測をNULLのまま渡す（制御はNULLのSceneを観測より先に退ける。NULLの観測は0として記録され、制御は同じく退ける）。試験を追加。
+- P2-1 Sceneなしの `observe_irregular_at` を再生できなかった。対応: 再生でSceneと観測をNULLのまま渡す（制御は観測をいったん保存するが、`observe_at` がNULLのSceneを退けると直前の観測へ戻し、その間に観測を読まない。Sceneありで観測がNULLの呼び出しは0として記録され、制御はNULLと同じく退ける）。試験を追加。
 - P2-2 計画の状態欄を更新した。
+
+3周目（2026-12-12）: P0・P1なし・P2 2件。
+
+- P0-1の確認: spool単体の組み合わせ（handover128）の型検査で、spool内の誤りは887f2e3と同じ0件（ec304baは14件）。spool単体でコンパイルする試験は `check_handover_spool128` だけで、他の4試験はWireを含む。retention spoolの組み合わせを `git archive` から独立に作り、`terminal_trace_room` と `campaign_keep` が合格した。
+- Runtimeの変更: 例外時は同じ `catch` に入り同じ失敗理由。トレースなしのpayloadは以前と同じbytes。大きさはspoolと同じ符号化の設定で、書き込むのと同じ辞書を測る。
+- P2-1 再生道具のNULL Sceneの説明が制御の実際の順序と違っていた（結果は同じ）。対応: 説明を直した（上の2周目P2-1も同じ）。
+- P2-2 Linuxでの確認には限界がある（`handover-platform` で止まるケース、RPCTypesの代用品）。実際のコンパイルの組み合わせはmacOSのCIが最初の確認になる。

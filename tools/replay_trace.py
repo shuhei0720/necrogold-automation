@@ -341,9 +341,12 @@ def apply(lib, engine, trace, call, buffers):
         return f('observe_at')(engine, scene(), a[0], a[1], a[2], a[3], i[4], a[5]), None
     if k == 5:
         # The observation travels in the Scene record of the same call. A call
-        # without a Scene kept none; the controller rejects a NULL Scene before
-        # it keeps an observation. A NULL observation is recorded as zeros,
-        # which the controller rejects in the same way (ABI version 0).
+        # without a Scene kept none. The controller stores the observation,
+        # observe_at refuses the NULL Scene, and the controller then puts the
+        # previous observation back; nothing reads it in between, so a NULL
+        # observation replays the call exactly. A NULL observation with a
+        # Scene is recorded as zeros, which the controller refuses as it
+        # refuses NULL (ABI version 0).
         observation = None
         if call['scene']:
             require(call['scene'] - 1 in trace.scenes, 'call %d: its irregular observation was not kept' % call['sequence'])
