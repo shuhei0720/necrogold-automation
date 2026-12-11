@@ -3471,6 +3471,22 @@ final class NG2CycleSpool {
             try checkSpace(raw: frames * Self.rasterBytes, metadata: requested)
         }
     }
+    // TEST142 diagnostic room, read only: the largest terminal record the
+    // runtime may write without spending a credit any other record of this
+    // run can need. With the irregular final budget it is that budget's own
+    // terminal share. Without one, every other part of a whole final budget
+    // (PNG metadata, manifest, receipt) stays set aside first, as an
+    // irregular run would have reserved it. Only the replay trace sizes to it.
+    var terminalRecordLimit: Int {
+        gate.lock(); defer { gate.unlock() }
+        guard writable, !damaged, !contentSealed, manifestRef == nil,
+              !recordList.contains(where: { $0.kind == "terminal" }) else { return 0 }
+        if let final = finalBudget { return final.terminal && irregularBudget == nil ? 512 * 1024 : 0 }
+        var rest = FinalBudget(pngSlots: max(0, Self.maximumFrames - registeredPNGs.count))
+        rest.terminal = false
+        let free = Self.maximumMetadataBytes - metadataBytes - reservedMetadata - rest.metadata
+        return max(0, min(512 * 1024, free))
+    }
     func reserveIrregular(episode: UInt64, prefix: UInt64, generation: UInt64,
                           knownCaptureIDs: Set<UInt64>, futureRoles: Int,
                           pinnedCaptureIDs: Set<UInt64>) throws -> IrregularReservation {

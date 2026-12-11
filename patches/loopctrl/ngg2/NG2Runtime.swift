@@ -7,6 +7,7 @@ import UIKit
 import UserNotifications
 #endif
 import CryptoKit
+import Compression
 
 #if NG2_RUNTIME_HOST_TEST
 enum NG2RuntimeTestHooks {
@@ -3314,6 +3315,7 @@ final class NG2Runtime {
             run.lock.ng2Locked { if cycle.spool == nil && !cycle.workerBusy { cycle.terminalPersisted = true } }
             return
         }
+        let traceExports = Self.controllerTraceExports(run.core)
         let assessment = run.lock.ng2Locked { cycle.assessment }
         let adopted = run.lock.ng2Locked { cycle.assessmentAdopted }
         let irregularProjection: [String: JSONValue]? = run.lock.ng2Locked {
@@ -3340,6 +3342,13 @@ final class NG2Runtime {
                 }
                 if run.campaign != nil, var controller = body["controller"]?.objectValue {
                     controller["continuous_campaign"] = .object(self.continuousCompanion(run.campaignContinuation))
+                    body["controller"] = .object(controller)
+                }
+                // Sized after this writer's frames, so the trace spends no
+                // credit another record of the run can need.
+                if var controller = body["controller"]?.objectValue,
+                   let trace = Self.replayTrace(traceExports, limit: spool.terminalRecordLimit, body: body) {
+                    controller["trace"] = trace
                     body["controller"] = .object(controller)
                 }
                 terminalRecord = try spool.commitRecord(kind: "terminal", cycle: UInt64(max(state.completed_shops, 0)), payload: NG2CycleWire.object(body))
@@ -5596,6 +5605,69 @@ final class NG2Runtime {
     private func flushReport(_ run: NG2Run) {
         let projection = run.lock.ng2Locked { NG2ResponseProjection(run) }
         _ = controllerReport(run, projection: projection, origin: "flush")
+    }
+
+    // TEST142 replay trace. Diagnostic only: nothing on the device reads it
+    // back, and it grants no input, movement credit, recovery, goods or stop
+    // authority. The control queue exports it, as it makes every controller
+    // call, before the terminal writer is queued; the writer gets bytes only.
+    private static func controllerTraceExports(_ core: OpaquePointer?) -> [(level: Int, data: Data)] {
+        guard let core else { return [] }
+        var result: [(level: Int, data: Data)] = []
+        for level in 0...2 {
+            let size = ng2_controller_trace_export(core, Int32(level), nil, 0)
+            guard size > 0, size <= 16 * 1024 * 1024 else { continue }
+            var data = Data(count: size)
+            let written = data.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return ng2_controller_trace_export(core, Int32(level), base, size)
+            }
+            if written == size { result.append((level: level, data: data)) }
+        }
+        return result
+    }
+
+    // The most detailed export whose whole terminal body, with a margin for
+    // the record envelope, stays within the Spool's terminal room. A trace
+    // that does not fit is dropped, never the record: when not even the
+    // short omission note fits, the controller gets no trace key at all.
+    private static func replayTrace(_ exports: [(level: Int, data: Data)], limit: Int,
+                                    body: [String: JSONValue]) -> JSONValue? {
+        let schema = JSONValue.string("ngg2-replay-trace-v1"), envelope = 1024
+        func fits(_ trace: [String: JSONValue]) -> Bool {
+            guard var controller = body["controller"]?.objectValue else { return false }
+            var candidate = body
+            controller["trace"] = .object(trace); candidate["controller"] = .object(controller)
+            guard let size = try? NG2CycleWire.canonical(candidate).count else { return false }
+            return size + envelope <= limit
+        }
+        var tried: [JSONValue] = []
+        for export in exports {
+            // Base64 is four bytes per three; a larger deflate cannot fit.
+            let capacity = min(export.data.count, max(0, limit / 4 * 3))
+            var packed = Data(count: max(capacity, 1))
+            let count = capacity == 0 ? 0 : packed.withUnsafeMutableBytes { destination -> Int in
+                export.data.withUnsafeBytes { source -> Int in
+                    guard let output = destination.bindMemory(to: UInt8.self).baseAddress,
+                          let input = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                    return compression_encode_buffer(output, capacity, input, export.data.count, nil, COMPRESSION_ZLIB)
+                }
+            }
+            tried.append(.object(["level": .int(export.level), "raw_bytes": .int(export.data.count),
+                "compressed_bytes": .int(count)]))
+            guard count > 0 else { continue }
+            packed.count = count
+            let trace: [String: JSONValue] = ["schema": schema, "level": .int(export.level),
+                "encoding": .string("deflate-raw"), "raw_bytes": .int(export.data.count),
+                "raw_sha256": .string(SHA256.hash(data: export.data).map { String(format: "%02x", $0) }.joined()),
+                "compressed_bytes": .int(count), "limit_bytes": .int(limit),
+                "data_base64": .string(packed.base64EncodedString())]
+            if fits(trace) { return .object(trace) }
+        }
+        let omitted: [String: JSONValue] = ["schema": schema, "level": .int(3),
+            "omitted": .string(exports.isEmpty ? "no-trace" : "no-room"), "limit_bytes": .int(limit),
+            "candidates": .array(tried)]
+        return fits(omitted) ? .object(omitted) : nil
     }
 
     // Only durable cycle records receive the separate readonly proof schemas.

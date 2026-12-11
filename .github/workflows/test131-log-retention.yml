@@ -14,6 +14,7 @@ on:
       - 'patches/loopctrl/ngg2-manifest.json'
       - 'patches/loopctrl/ngg2.patch'
       - 'patches/loopctrl/ngg2/NG2Controller.c'
+      - 'patches/loopctrl/ngg2/NG2Controller.h'
       - 'patches/loopctrl/ngg2/NG2CycleSpool.swift'
       - 'patches/loopctrl/ngg2/NG2Navigation.c'
       - 'patches/loopctrl/ngg2/NG2Ring.c'
@@ -53,6 +54,7 @@ on:
       - 'tests/test_native_passage_rule142.py'
       - 'tests/test_native_refined_data124.py'
       - 'tests/test_native_refined_lighting141.py'
+      - 'tests/test_native_replay_trace142.py'
       - 'tests/test_native_revealed_domain113.py'
       - 'tests/test_native_route_observation120.py'
       - 'tests/test_native_settle139.py'
@@ -65,9 +67,12 @@ on:
       - 'tests/test_native_upper_goods137.py'
       - 'tests/test_native_vantage_replan108.py'
       - 'tests/test_real_corpus.py'
+      - 'tests/test_replay_trace_tool142.py'
       - 'tests/test_retained_entry131.py'
       - 'tools/ci_host_local.py'
       - 'tools/real_corpus.py'
+      - 'tools/replay_trace.py'
+      - 'tools/replay_trace_shim.c'
   workflow_dispatch:
     inputs:
       lane:
@@ -285,6 +290,15 @@ jobs:
             tests.test_native_current_view114 \
             tests.test_native_closed_floor113 \
             2>&1 | tee "$RUNNER_TEMP/test131-host/nontransitive142.txt"
+      - name: Verify the controller replay trace records every input and replays a world run exactly
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_replay_trace142 \
+            tests.test_replay_trace_tool142 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/replay-trace142.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

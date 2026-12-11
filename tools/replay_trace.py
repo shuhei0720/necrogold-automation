@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""Decode and replay the TEST142 controller trace of a received run.
+
+Each run's terminal record carries ``payload.controller.trace``: every call
+that changed the native controller (arguments, result, Scene and structure
+inputs), the Scene of every observation with the controller status right
+after it, and, when it fitted, a saved controller state image with every
+later signature.  The data are diagnostic only; nothing on the device reads
+them.  Raw run ZIPs stay outside Git.
+
+Usage::
+
+    replay_trace.py timeline SOURCE [--ticks]
+    replay_trace.py replay SOURCE [--core DIR] [--fp-contract on|off]
+
+SOURCE is a received run ZIP (``test-126-<run>.zip``), a directory holding
+one, or a terminal record JSON.  ``replay`` compiles the controller with
+``tools/replay_trace_shim.c``, loads the saved image, gives it the same calls
+in the same order and reports the first call whose result, issued command or
+following status differs from the record.  The phone builds NG2Controller.c
+and NG2Beat.c at -O0 with the compiler's default floating-point contraction;
+``--fp-contract on`` (the default) compiles them the same way here and adds
+``-mfma`` on x86-64 so that a contracted multiply-add is fused as on arm64.
+Whether this matches the phone bit for bit is checked by the replay itself.
+"""
+import argparse
+import base64
+import ctypes as C
+import hashlib
+import io
+import json
+import platform
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / 'patches/loopctrl/ngg2'
+SHIM = Path(__file__).resolve().parent / 'replay_trace_shim.c'
+SCHEMA = 'ngg2-replay-trace-v1'
+MAGIC = b'NG2TRACE'
+HEADER = 128
+CALL = struct.Struct('<IHHiIII7Q')
+KINDS = {1: 'CREATE', 2: 'CREATE_CYCLE', 3: 'OBSERVE', 4: 'OBSERVE_AT', 5: 'OBSERVE_IRREGULAR_AT',
+         6: 'TICK', 7: 'BEGIN', 8: 'COMPLETE', 9: 'CANCEL', 10: 'CYCLE_WORKER_BEGIN',
+         11: 'CYCLE_ASSESS', 12: 'CYCLE_DURABLE', 13: 'CYCLE_INTENT_COMMIT',
+         14: 'CYCLE_OUTCOME_COMMIT', 15: 'CYCLE_FAIL', 16: 'CYCLE_STORAGE_FAILED',
+         17: 'IRREGULAR_RING_SETTLED', 18: 'IRREGULAR_DURABLE', 19: 'IRREGULAR_INTENT_COMMIT',
+         20: 'IRREGULAR_OUTCOME_COMMIT', 21: 'IRREGULAR_STORAGE_FAILED', 22: 'ENABLE_IRREGULAR',
+         23: 'ENABLE_RESTART_YIELD', 24: 'RESTART_YIELD_GOODS', 25: 'RESTART_YIELD_PERMIT',
+         26: 'ENABLE_CONTINUOUS', 27: 'ENABLE_INITIAL_RESTART', 28: 'CONTINUOUS_FINISH'}
+SCENE_KINDS = (3, 4, 5, 24)
+VOID_KINDS = (5, 9)
+HEADER_FIELDS = ('version', 'header_bytes', 'level', 'image_bytes', 'scene_bytes', 'signature_offset',
+                 'signature_bytes', 'status_bytes', 'call_record', 'scene_record', 'blob_bytes',
+                 'calls_total', 'scenes_total', 'blobs_total', 'images_total', 'first_call', 'call_count',
+                 'first_scene', 'scene_count', 'first_blob', 'blob_count', 'signature_count',
+                 'image_present', 'image_call', 'image_scene', 'abi_version', 'irregular_observation_bytes')
+STATUS_FIELDS = (
+    [('abi_version', C.c_uint32), ('struct_size', C.c_uint32)]
+    + [(name, C.c_int32) for name in ('phase', 'reason', 'terminal', 'goods', 'paused', 'input_state', 'inputs',
+                                      'moves', 'door_changes', 'terrain_changes', 'restarts', 'x', 'y',
+                                      'lead_confirmed')]
+    + [(name, C.c_uint64) for name in ('started_ns', 'walk_started_ns', 'ended_ns', 'first_move_ns',
+                                       'last_capture_id', 'last_capture_start_ns', 'last_capture_end_ns',
+                                       'last_completed_id', 'current_command_id', 'last_ordinal',
+                                       'next_target_ns', 'lead_ns', 'capture_count', 'accepted_frames',
+                                       'discarded_frames', 'beat_period_ns')])
+
+
+class Status(C.Structure):
+    _fields_ = STATUS_FIELDS
+
+
+class Command(C.Structure):
+    _fields_ = ([(name, C.c_uint64) for name in ('id', 'ordinal', 'target_ns', 'not_before_ns', 'deadline_ns',
+                                                 'source_capture_id', 'source_start_ns', 'phase_sample_ns')]
+                + [(name, C.c_int32) for name in ('kind', 'direction', 'x', 'y')])
+
+
+class TraceError(ValueError):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise TraceError(message)
+
+
+class Trace:
+    """The parsed export: header, calls, Scene records, signatures, structures, image."""
+
+    def __init__(self, raw):
+        require(len(raw) >= HEADER and raw[:8] == MAGIC, 'not an NG2TRACE export')
+        values = struct.unpack_from('<%dI' % len(HEADER_FIELDS), raw, 8)
+        self.header = dict(zip(HEADER_FIELDS, values))
+        h = self.header
+        require(h['version'] == 1 and h['header_bytes'] == HEADER and h['call_record'] == CALL.size,
+                'unsupported trace version or layout')
+        require(h['scene_record'] == 16 + h['scene_bytes'] - h['signature_bytes'] + h['status_bytes'],
+                'Scene record size differs')
+        require(h['status_bytes'] == C.sizeof(Status), 'status size differs from this tool')
+        at = HEADER
+        self.calls = []
+        for _ in range(h['call_count']):
+            sequence, kind, _, result, scene, blob, _, *args = CALL.unpack_from(raw, at)
+            self.calls.append(dict(sequence=sequence, kind=kind, result=result, scene=scene, blob=blob, a=args))
+            at += CALL.size
+        self.scenes = {}
+        rest = h['scene_bytes'] - h['signature_bytes']
+        for index in range(h['scene_count']):
+            call, kind, digest = struct.unpack_from('<IIQ', raw, at)
+            body = raw[at + 16:at + 16 + rest]
+            after = raw[at + 16 + rest:at + h['scene_record']]
+            self.scenes[h['first_scene'] + index] = dict(call=call, kind=kind, signature_hash=digest,
+                                                         body=body, after=after)
+            at += h['scene_record']
+        self.signatures = {}
+        previous = None
+        for _ in range(h['signature_count']):
+            number, delta = struct.unpack_from('<II', raw, at)
+            data = raw[at + 8:at + 8 + h['signature_bytes']]
+            if delta:
+                require(previous is not None and previous[0] == number - 1, 'signature delta without its base')
+                data = bytes((a + b) & 255 for a, b in zip(data, previous[1]))
+            require(fnv(data) == self.scenes.get(number, {}).get('signature_hash'),
+                    'signature %d does not match its Scene record' % number)
+            self.signatures[number] = data
+            previous = (number, data)
+            at += 8 + h['signature_bytes']
+        self.blobs = {}
+        for _ in range(h['blob_count']):
+            call, kind, size, number = struct.unpack_from('<IIII', raw, at)
+            self.blobs[number] = dict(call=call, kind=kind, size=size,
+                                      data=raw[at + 16:at + 16 + h['blob_bytes']])
+            at += 16 + h['blob_bytes']
+        self.image = None
+        if h['image_present']:
+            self.image = raw[at:at + h['image_bytes']]
+            at += h['image_bytes']
+        require(at == len(raw), 'trace length differs from its header')
+
+    def scene_bytes(self, number):
+        """The full NG2Scene, with its signature when the trace kept it."""
+        h, record = self.header, self.scenes[number]
+        signature = self.signatures.get(number)
+        if signature is None:
+            return None
+        offset = h['signature_offset']
+        return record['body'][:offset] + signature + record['body'][offset:]
+
+
+def fnv(data):
+    value = 14695981039346656037
+    for byte in data:
+        value = ((value ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return value
+
+
+def status(data):
+    return Status.from_buffer_copy(data)
+
+
+def decode(entry):
+    """The raw export of a ``controller.trace`` object; lengths and hash are checked.
+
+    The device deflates with Apple's COMPRESSION_ZLIB, which writes raw
+    DEFLATE (RFC 1951) without a zlib header.
+    """
+    require(type(entry) is dict and entry.get('schema') == SCHEMA, 'no %s object' % SCHEMA)
+    require('data_base64' in entry, 'trace omitted on the device: %s (room %s bytes, candidates %s)'
+            % (entry.get('omitted'), entry.get('limit_bytes'), entry.get('candidates')))
+    require(entry.get('encoding') == 'deflate-raw', 'unknown trace encoding %r' % entry.get('encoding'))
+    try:
+        packed = base64.b64decode(entry['data_base64'], validate=True)
+    except (TypeError, ValueError) as error:
+        raise TraceError('trace data is not base64: %s' % error) from None
+    require(len(packed) == entry.get('compressed_bytes'), 'compressed trace length differs from its record')
+    inflater = zlib.decompressobj(-15)
+    try:
+        raw = inflater.decompress(packed) + inflater.flush()
+    except zlib.error as error:
+        raise TraceError('trace data is not raw deflate: %s' % error) from None
+    require(inflater.eof and not inflater.unused_data, 'trace deflate stream is truncated or has trailing bytes')
+    require(len(raw) == entry.get('raw_bytes') and hashlib.sha256(raw).hexdigest() == entry.get('raw_sha256'),
+            'trace bytes differ from their recorded hash')
+    return raw
+
+
+def load(source):
+    """(terminal record, trace entry) from a run ZIP, a directory or a JSON file."""
+    source = Path(source)
+    if source.is_dir():
+        candidates = sorted(source.rglob('test-126-*.zip')) or sorted(source.rglob('record-*-terminal.json'))
+        require(len(candidates) == 1, 'expected one run ZIP or terminal record in %s' % source)
+        source = candidates[0]
+    if source.suffix == '.zip':
+        with zipfile.ZipFile(source) as archive:
+            names = [n for n in archive.namelist() if re.search(r'/records/record-\d+-terminal\.json$', n)]
+            require(len(names) == 1, 'expected one terminal record in %s' % source.name)
+            terminal = json.loads(archive.read(names[0]))
+    else:
+        terminal = json.loads(source.read_text())
+    controller = terminal.get('payload', {}).get('controller') or {}
+    require('trace' in controller, 'this run has no controller trace (built before TEST142)')
+    return terminal, controller['trace']
+
+
+def compiler():
+    return shutil.which('clang') or shutil.which('cc')
+
+
+def build(directory, core=CORE, fp_contract='on'):
+    """Compile the controller with the replay shim and the other native files."""
+    directory, core = Path(directory), Path(core)
+    cc = compiler()
+    require(cc, 'no C compiler')
+    controller_flags = ['-O0']
+    if fp_contract == 'on':
+        controller_flags += ['-ffp-contract=on']
+        if platform.machine() in ('x86_64', 'AMD64'):
+            controller_flags += ['-mfma']
+    else:
+        controller_flags += ['-ffp-contract=off']
+    strict = ['-O2', '-fno-fast-math', '-ffp-contract=off']
+    sources = [(SHIM, controller_flags), (core / 'NG2Beat.c', controller_flags),
+               (core / 'NG2Navigation.c', strict), (core / 'NG2Perception.c', strict)]
+    objects = []
+    for source, flags in sources:
+        obj = directory / (source.stem + '.o')
+        subprocess.run([cc, '-std=c99', *flags, '-fPIC', '-I', str(core), '-c', str(source), '-o', str(obj)],
+                       check=True, capture_output=True)
+        objects.append(str(obj))
+    library = directory / 'replay.so'
+    subprocess.run([cc, '-shared', *objects, '-lm', '-o', str(library)], check=True, capture_output=True)
+    return bind(C.CDLL(str(library)))
+
+
+def bind(lib):
+    p, u64, i32, ptr = C.c_void_p, C.c_uint64, C.c_int32, C.c_void_p
+    signatures = {
+        'create': ([u64], p), 'create_cycle': ([u64], p), 'destroy': ([p], None),
+        'observe': ([p, ptr, u64, u64, u64, u64, i32], i32),
+        'observe_at': ([p, ptr, u64, u64, u64, u64, i32, u64], i32),
+        'observe_irregular_at': ([p, ptr, ptr, u64, u64, u64, u64, i32, u64], None),
+        'tick': ([p, u64, i32, i32, i32, C.POINTER(Command)], i32),
+        'begin': ([p, u64, u64, i32, i32, i32], i32), 'complete': ([p, u64, u64, i32], i32),
+        'cancel': ([p, u64, i32], None),
+        'cycle_worker_begin': ([p, u64, u64, u64, u64], i32),
+        'cycle_assess': ([p, u64, u64, u64, u64, ptr], i32),
+        'cycle_durable': ([p, u64, u64, u64, u64], i32),
+        'cycle_intent_commit': ([p, u64, u64, u64, u64, u64], i32),
+        'cycle_outcome_commit': ([p, u64, u64, u64, u64], i32),
+        'cycle_fail': ([p, u64, u64, i32], i32), 'cycle_storage_failed': ([p, u64, u64], i32),
+        'irregular_ring_settled': ([p, u64, u64, u64, u64, ptr, u64], i32),
+        'irregular_durable': ([p, u64, u64, u64, u64], i32),
+        'irregular_intent_commit': ([p, u64, u64, u64, u64, u64], i32),
+        'irregular_outcome_commit': ([p, u64, i32, u64, u64, u64, u64], i32),
+        'irregular_storage_failed': ([p, u64, u64], i32),
+        'enable_irregular': ([p], i32), 'enable_restart_yield': ([p], i32),
+        'restart_yield_goods': ([p, ptr, u64, u64, u64, u64, u64], i32),
+        'restart_yield_permit': ([p, u64, u64, u64, u64], i32),
+        'enable_continuous': ([p, i32, u64], i32), 'enable_initial_restart': ([p], i32),
+        'continuous_finish': ([p, u64, u64, u64, u64], i32),
+        'status': ([p, C.POINTER(Status)], None),
+        'trace_export': ([p, i32, ptr, C.c_size_t], C.c_size_t),
+    }
+    for name, (argtypes, restype) in signatures.items():
+        function = getattr(lib, 'ng2_controller_' + name)
+        function.argtypes, function.restype = argtypes, restype
+    lib.ng2_replay_image_bytes.restype = C.c_size_t
+    lib.ng2_replay_restore.argtypes = [p, ptr, C.c_size_t]
+    lib.ng2_replay_state.argtypes = [p, ptr, C.c_size_t]
+    lib.ng2_replay_state.restype = C.c_size_t
+    lib.ng2_replay_drop_trace.argtypes = [p]
+    lib.ng2_replay_trace_depth.argtypes = [p]
+    lib.ng2_replay_trace_depth.restype = C.c_uint32
+    return lib
+
+
+def export(lib, engine, level):
+    size = lib.ng2_controller_trace_export(engine, level, None, 0)
+    buffer = (C.c_uint8 * size)()
+    written = lib.ng2_controller_trace_export(engine, level, buffer, size)
+    require(written == size, 'export wrote %d of %d bytes' % (written, size))
+    return bytes(buffer)
+
+
+def signed(value):
+    return value - (1 << 64) if value >= 1 << 63 else value
+
+
+def apply(lib, engine, trace, call, buffers):
+    """Give one recorded call to ``engine``; returns (result, command or None)."""
+    k, a = call['kind'], call['a']
+    i = [signed(v) for v in a]
+
+    def scene():
+        data = trace.scene_bytes(call['scene'] - 1) if call['scene'] else None
+        require(data is not None or not call['scene'], 'call %d: its Scene signature was not kept' % call['sequence'])
+        if data is None:
+            return None
+        buffer = C.create_string_buffer(data, len(data))
+        buffers.append(buffer)
+        return buffer
+
+    def blob():
+        if not call['blob']:
+            return None
+        row = trace.blobs.get(call['blob'] - 1)
+        require(row is not None, 'call %d: its structure input was not kept' % call['sequence'])
+        buffer = C.create_string_buffer(row['data'], len(row['data']))
+        buffers.append(buffer)
+        return buffer
+
+    f = lambda name: getattr(lib, 'ng2_controller_' + name)
+    if k == 3:
+        return f('observe')(engine, scene(), a[0], a[1], a[2], a[3], i[4]), None
+    if k == 4:
+        return f('observe_at')(engine, scene(), a[0], a[1], a[2], a[3], i[4], a[5]), None
+    if k == 5:
+        observation = blob()
+        f('observe_irregular_at')(engine, scene(), observation, a[0], a[1], a[2], a[3], i[4], a[5])
+        return None, None
+    if k == 6:
+        command = Command()
+        return f('tick')(engine, a[0], i[1], i[2], i[3], C.byref(command)), command
+    if k == 7:
+        return f('begin')(engine, a[0], a[1], i[2], i[3], i[4]), None
+    if k == 8:
+        return f('complete')(engine, a[0], a[1], i[2]), None
+    if k == 9:
+        f('cancel')(engine, a[0], i[1])
+        return None, None
+    table = {10: ('cycle_worker_begin', lambda: (a[0], a[1], a[2], a[3])),
+             11: ('cycle_assess', lambda: (a[0], a[1], a[2], a[3], blob())),
+             12: ('cycle_durable', lambda: (a[0], a[1], a[2], a[3])),
+             13: ('cycle_intent_commit', lambda: (a[0], a[1], a[2], a[3], a[4])),
+             14: ('cycle_outcome_commit', lambda: (a[0], a[1], a[2], a[3])),
+             15: ('cycle_fail', lambda: (a[0], a[1], i[2])),
+             16: ('cycle_storage_failed', lambda: (a[0], a[1])),
+             17: ('irregular_ring_settled', lambda: (a[0], a[1], a[2], a[3], blob(), a[4])),
+             18: ('irregular_durable', lambda: (a[0], a[1], a[2], a[3])),
+             19: ('irregular_intent_commit', lambda: (a[0], a[1], a[2], a[3], a[4])),
+             20: ('irregular_outcome_commit', lambda: (a[0], i[1], a[2], a[3], a[4], a[5])),
+             21: ('irregular_storage_failed', lambda: (a[0], a[1])),
+             22: ('enable_irregular', lambda: ()), 23: ('enable_restart_yield', lambda: ()),
+             24: ('restart_yield_goods', lambda: (scene(), a[0], a[1], a[2], a[3], a[4])),
+             25: ('restart_yield_permit', lambda: (a[0], a[1], a[2], a[3])),
+             26: ('enable_continuous', lambda: (i[0], a[1])), 27: ('enable_initial_restart', lambda: ()),
+             28: ('continuous_finish', lambda: (a[0], a[1], a[2], a[3]))}
+    require(k in table, 'call %d: kind %d cannot be replayed' % (call['sequence'], k))
+    name, arguments = table[k]
+    return f(name)(engine, *arguments()), None
+
+
+def replay(lib, trace, limit=None):
+    """Replay from the saved image; returns a report of every difference."""
+    h = trace.header
+    require(trace.image is not None, 'the trace has no saved state image (level %d)' % h['level'])
+    require(len(trace.image) == lib.ng2_replay_image_bytes(),
+            'controller layout differs: image %d bytes, this build %d' % (len(trace.image), lib.ng2_replay_image_bytes()))
+    calls = [c for c in trace.calls if c['sequence'] >= h['image_call']]
+    require(calls and calls[0]['sequence'] == h['image_call'], 'the calls after the image are incomplete')
+    engine = lib.ng2_controller_create(1)
+    require(engine, 'create failed')
+    differences = []
+    replayed = 0
+    try:
+        image = C.create_string_buffer(trace.image, len(trace.image))
+        require(lib.ng2_replay_restore(engine, image, len(trace.image)) == 1, 'restore failed')
+        for call in calls[:limit]:
+            buffers = []
+            result, command = apply(lib, engine, trace, call, buffers)
+            replayed += 1
+            name = KINDS.get(call['kind'], str(call['kind']))
+            if call['kind'] not in VOID_KINDS and result != call['result']:
+                differences.append(dict(call=call['sequence'], kind=name, field='result',
+                                        recorded=call['result'], replayed=result))
+            if call['kind'] == 6 and result == 1:
+                issued = (command.id, command.kind, command.direction)
+                recorded = (call['a'][4], signed(call['a'][5]), signed(call['a'][6]))
+                if issued != recorded:
+                    differences.append(dict(call=call['sequence'], kind=name, field='command',
+                                            recorded=recorded, replayed=issued))
+            if call['kind'] in SCENE_KINDS and call['scene']:
+                after = Status()
+                lib.ng2_controller_status(engine, C.byref(after))
+                recorded = status(trace.scenes[call['scene'] - 1]['after'])
+                for field, _ in STATUS_FIELDS:
+                    if getattr(after, field) != getattr(recorded, field):
+                        differences.append(dict(call=call['sequence'], kind=name, field='status.' + field,
+                                                recorded=getattr(recorded, field), replayed=getattr(after, field)))
+        final = Status()
+        lib.ng2_controller_status(engine, C.byref(final))
+        return dict(image_call=h['image_call'], image_scene=h['image_scene'], replayed=replayed,
+                    differences=differences, final=bytes(final))
+    finally:
+        lib.ng2_controller_destroy(engine)
+
+
+def timeline(trace, ticks=False, out=None):
+    out = out or sys.stdout
+    h = trace.header
+    print('trace level %d: calls %d..%d of %d, scenes %d..%d of %d, signatures %d, image %s'
+          % (h['level'], h['first_call'], h['first_call'] + h['call_count'] - 1, h['calls_total'],
+             h['first_scene'], h['first_scene'] + h['scene_count'] - 1, h['scenes_total'], h['signature_count'],
+             'at call %d / Scene %d' % (h['image_call'], h['image_scene']) if h['image_present'] else 'none'),
+          file=out)
+    previous = None
+    for call in trace.calls:
+        k = call['kind']
+        if k == 6 and not ticks and call['result'] != 1:
+            continue
+        name = KINDS.get(k, str(k))
+        line = '%6d %-24s r=%-3s a=%s' % (call['sequence'], name, call['result'],
+                                          ','.join(str(signed(v)) for v in call['a'] if v))
+        if call['scene'] and call['scene'] - 1 in trace.scenes:
+            record = trace.scenes[call['scene'] - 1]
+            body = record['body']
+            state, label, gold, peak, goods = struct.unpack_from('<5i', body, 8)
+            tiles = body[28:28 + 230]
+            changed = sum(x != y for x, y in zip(tiles, previous)) if previous is not None else 0
+            previous = tiles
+            s = status(record['after'])
+            line += ' | scene state=%d gold=%d/%d goods=%d tiles_changed=%d | phase=%d reason=%d xy=(%d,%d) moves=%d' % (
+                state, gold, peak, goods, changed, s.phase, s.reason, s.x, s.y, s.moves)
+        print(line, file=out)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest='command', required=True)
+    show = sub.add_parser('timeline')
+    show.add_argument('source')
+    show.add_argument('--ticks', action='store_true')
+    run = sub.add_parser('replay')
+    run.add_argument('source')
+    run.add_argument('--core', default=str(CORE))
+    run.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    args = parser.parse_args(argv)
+    _, entry = load(args.source)
+    trace = Trace(decode(entry))
+    if args.command == 'timeline':
+        timeline(trace, ticks=args.ticks)
+        return 0
+    with tempfile.TemporaryDirectory(prefix='ng2-replay-') as directory:
+        lib = build(directory, args.core, args.fp_contract)
+        report = replay(lib, trace)
+    report['final'] = {field: getattr(status(report['final']), field) for field, _ in STATUS_FIELDS}
+    report['differences'] = report['differences'][:50]
+    print(json.dumps(report, indent=2, default=str))
+    return 1 if report['differences'] else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -11,6 +11,7 @@
 | 暗号通信とclient回復 | `tests/test_native_*results*.py`、`test_native_connect.py`、`test_native_motion_references.py`、`test_protocol.py`、`test_http*.py` | 実暗号HTTP/認証、取消、閉schema、journal/回収。外側state/画像がfixtureならproducer接続も診断データ結合の証明に限る |
 | Compiler・IPA | `patches/loopctrl/test_*.py`、`check_perception_build.py`、`check_ngg2_rpc.py`、`verify_package.py` | 実compile/profile/所有者callsite/封印/配布物の来歴。ゲームが入力を受けた証明ではない |
 | 原トレースの時系列再生 | 下記の追加方針 | 実収録prefixと時刻・画像に対する退行。異なる操作への未来応答を録画から生成しない |
+| 制御の再生トレース | `tools/replay_trace.py`、`tests/test_native_replay_trace142.py`、`tests/test_replay_trace_tool142.py` | TEST142以降のrunで、保存した内部状態から制御への全呼び出しを同順で与え、各観測後の状態・入力・戻り値を記録と比べる。同じ入力への同じCの応答の確認であり、ゲームの応答や別の操作列の合格は示さない |
 | Macの実ゲーム | 下記の導入条件 | 正規ゲームを実際に起動して到達/開通/商品を独立確認。未導入・未実施 |
 | iPhone実機E2E | [実ゲームE2E](device-tests/game-e2e.md)、最新statusのTEST手順 | 同じLoopCtrl/ゲーム/touch経路で実画面の移動・拍・商品・ポーズ・性能を確認。HTTP成功やACKだけを成功にしない |
 
@@ -75,7 +76,9 @@ Swift/fault/実compiler/IPAは[native workflow](../.github/workflows/loopctrl-ge
 
 `tools/evaluate_device_recording.py` は単一runの元ZIPから整合性・商品可視/ポーズ・実C部分評価・欠落を別に返す。複数run/余分なファイルは評価不能。CLIはpass0/fail1/不正・unknown2。TEST054の既知未到達はexit1。評価器のGreenは実機失敗を成功へ変えない。
 
-完全Controller再生は未実装。原PNG/HUD・取得/処理時刻・prefix/inflight・ACK begin/endを同runで保持し、実Cの部分評価へ渡す。理想clock/合成HUDへ置換せず、途中停止も評価する。
+TEST142より前のrunでは完全Controller再生はできない。原PNG/HUD・取得/処理時刻・prefix/inflight・ACK begin/endを同runで保持し、実Cの部分評価へ渡す。理想clock/合成HUDへ置換せず、途中停止も評価する。
+
+TEST142の配布物以降は、terminal recordの `controller.trace`（[計画](plans/test142-replay-trace.md)）から `replay_trace.py timeline|replay` で時系列の表示と制御全体の再生ができる。再生は製品と同じCを手元でcompileして行い、最初の不一致を報告する。arm64とx86-64の浮動小数点の一致は再生そのもので確かめ、未確認のうちは不一致を原因の証明に使わない。トレースが省略された（`omitted`）runは従来の部分評価に戻る。
 
 入力prefixが収録と異なれば先は評価不能。欠落画像・export省略・未知入力を明示し、未収録after frameを流用しない。原トレースは既知の退行検出であり、新操作列への応答や未知配置の合格を示さない。
 

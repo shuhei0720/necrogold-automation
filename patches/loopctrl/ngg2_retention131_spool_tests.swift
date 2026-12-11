@@ -41,10 +41,15 @@ func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool =
     metadata["capture_start_ns"] = start116+3; metadata["capture_end_ns"] = start116+4
     _ = try source.commitFrame(captureID: 4, rgba: raw116, metadata: metadata)
     let controller = controller116(qualified: true)
+    // TEST142: with no irregular final budget, the terminal room is set
+    // aside after a whole final budget and closes once the terminal exists.
+    t131Check(source.terminalRecordLimit == 512 * 1024, "terminal_room_before_terminal")
     let terminal = try source.commitRecord(kind: "terminal", cycle: 0,
         payload: ["controller": ["terminal": 1, "input_state": 0, "current_command_id": 0, "continuous_campaign": controller]])
+    t131Check(source.terminalRecordLimit == 0, "terminal_room_closed_after_terminal")
     _ = try source.sealContinuation(rootID: rootID, index: 0, predecessorID: nil, clockID: rootClock,
         terminal: terminal, continuation: controller, successor: next)
+    t131Check(source.terminalRecordLimit == 0, "terminal_room_closed_after_seal")
     if child {
         let clock = t131ID(7101)
         let childStore = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: childID, owner: s131Owner,

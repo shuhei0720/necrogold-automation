@@ -104,6 +104,8 @@ TEST116の上記late-unitは、元ACK event/主traceのobservedを同じ実後�
 
 RecoveryTrace192B/RecoveryStatus456Bの別getterで消去前model/raw samples≤13をsnapshotしrefit/最終PAUSE/export後も保持。最初/最新≤2件、sequence=1/record_count、dropped_records=record_count−保持件数。mode0通常/1初歩/2確認後、reason1〜8、clock1capture_end/2actual_tick/3actual_commit、episode0の失効記録も可。[061閉schema/enum](../plans/test061-verified-progress.md#診断と互換)の全named fieldを保存し、ns/countは非bool非負int<2^63、model/sample型/有限double/enum/件数/sequenceと余剰key拒否を検査。初期counter/ns=0・mode0・records=[]。accepted空診断の補完は応答copyだけで保存report/lifecycle不変。既存診断/初故障も保持。
 
+TEST142の再生トレース（[計画](../plans/test142-replay-trace.md)）は診断専用。制御は状態を変える公開関数28種の呼び出し・観測・構造体入力と、64観測ごとの内部状態を別確保の領域へ記録するだけで、記録を読まない。Status/Event/Scene等の既存layout・ABIは不変で、追加は `ng2_controller_trace_export` だけ。書き出しはcontrolQueueで行い、terminal recordの `controller.trace` にだけ入れる（checkpoint・HTTP report・sealには入れない）。大きさは `terminalRecordLimit`（他のrecordの取り分を使わない上限）と本文の実測で決め、収まらなければ省略して従来どおり保存する。入力・移動の功績・回復・商品・停止のどの権限にもならない。
+
 ## 12. 起動/旧client回復
 
 092は最初の正常decode前だけ、既activation3秒内の新取得/64回/50msで厳密portrait反転aspectを再観測する。既発行captureの2秒reply/drainは維持、正常後/他failure/Raster/EXIFは不変。世代/owner/取消/lock/前面を再検査し再launch/入力しない。[限定計画](../plans/test092-startup-stationary-status.md)。

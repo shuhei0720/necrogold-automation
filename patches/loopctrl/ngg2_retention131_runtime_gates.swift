@@ -213,6 +213,30 @@ func g131Success() {
         r131Payload(r131Call("status"))["state"] == .string("completed")
     }
 }
+// TEST142: an actual cycle run's terminal record carries the controller's
+// replay trace within the terminal room, decodable to its recorded length,
+// hash and header, starting with the run's own create call.
+func g131ReplayTrace(_ id: String) -> Bool {
+    let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
+          let name = names.first(where: { $0.hasPrefix("record-") && $0.hasSuffix("-terminal.json") }),
+          let bytes = try? Data(contentsOf: directory.appendingPathComponent(name)), bytes.count <= 512 * 1024,
+          let record = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+          let payload = record["payload"] as? [String: Any],
+          let controller = payload["controller"] as? [String: Any],
+          let trace = controller["trace"] as? [String: Any],
+          trace["schema"] as? String == "ngg2-replay-trace-v1", trace["encoding"] as? String == "deflate-raw",
+          let level = trace["level"] as? Int, (0...2).contains(level),
+          let size = trace["raw_bytes"] as? Int, size >= 128 + 80,
+          let text = trace["data_base64"] as? String, let packed = Data(base64Encoded: text),
+          trace["compressed_bytes"] as? Int == packed.count,
+          let inflated = try? (packed as NSData).decompressed(using: .zlib) else { return false }
+    let raw = Data(referencing: inflated)
+    func word(_ offset: Int) -> Int { (0..<4).reduce(0) { $0 | Int(raw[raw.startIndex + offset + $1]) << (8 * $1) } }
+    return raw.count == size && t131SHA(raw) == trace["raw_sha256"] as? String
+        && raw.prefix(8) == Data("NG2TRACE".utf8) && word(8) == 1 && word(16) == level
+        && word(52) >= 1 && word(68) == 0 && word(72) >= 1 && word(128 + 4) & 0xffff == 2
+}
 func g131Witness(_ id: String) throws -> [String: String] {
     let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
     guard FileManager.default.fileExists(atPath: directory.path) else { return [:] }
@@ -389,6 +413,7 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
     }
     let publication: [String: JSONValue] = ["export_id": manifest["export_id"]!, "manifest_sha256": manifest["manifest_sha256"]!,
         "archive_sha256": .string(String(repeating: "c", count: 64))]
+    t131Check(g131ReplayTrace(id), "terminal_record_carries_controller_replay_trace")
     if r131Case == "current_published" {
         r131Wait("current_cycle_publication_ack") { query("published", publication).0?["payload"]?.objectValue?["accepted"] == .bool(true) }
     }

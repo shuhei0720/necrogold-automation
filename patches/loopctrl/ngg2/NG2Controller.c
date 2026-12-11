@@ -4,6 +4,7 @@
 #include "NG2Controller.h"
 #include <math.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <string.h>
 /* Private zero-only recognition; no public Core ABI or motion result changes. */
 int ng2_clear_singleton_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction);
@@ -184,6 +185,7 @@ typedef struct {
     uint64_t parent,source,source_start,source_end,source_prefix;
     uint64_t veto_capture,veto_prefix,veto_job,pause,restart,ack;
 } NG2InitialRestart;
+typedef struct NG2Trace NG2Trace;
 struct NG2Controller {
     NG2PassageSource passage_source;
     NG2RefinedPassageData124 refined_data124;
@@ -356,7 +358,108 @@ struct NG2Controller {
     NG2RestartYield restart_yield;
     NG2ControllerContinuousStatus campaign;
     NG2InitialRestart initial_restart;
+    /* TEST142 replay trace. Last member: every saved state image is the
+     * bytes before it, so the trace never records or restores itself. */
+    NG2Trace *trace;
 };
+/* TEST142 replay trace. Diagnostic only: the controller never reads it, and it
+ * grants no input, movement credit, recovery, goods or stop decision. Each
+ * public call that may change the controller is recorded once, at its
+ * outermost entry, with every argument, its result and its Scene or structure
+ * input. Before every 64th recorded Scene the whole controller state (the
+ * bytes before `trace`; NG2Controller holds no pointer and no global state is
+ * read) is saved, so the same calls replayed from that image reproduce the
+ * run up to its stop. Signatures are kept for the last 128 Scenes, which
+ * always cover the older of the two saved images. */
+#define TRACE_CALLS 8192u
+#define TRACE_SCENES 512u
+#define TRACE_SIGNATURES 128u
+#define TRACE_BLOBS 16u
+#define TRACE_IMAGES 2u
+#define TRACE_IMAGE_EVERY 64u
+#define TRACE_SIGNATURE_BYTES (sizeof(((NG2Scene *)0)->signature))
+#define TRACE_SIGNATURE_OFFSET (offsetof(NG2Scene,signature))
+#define TRACE_SCENE_BYTES (sizeof(NG2Scene)-TRACE_SIGNATURE_BYTES)
+#define TRACE_IMAGE_BYTES (offsetof(struct NG2Controller,trace))
+#define TRACE_BLOB_BYTES (sizeof(NG2RingResult))
+#define TRACE_HEADER_BYTES 128u
+#define TRACE_CALL_RECORD 80u
+#define TRACE_SCENE_RECORD (16u+TRACE_SCENE_BYTES+sizeof(NG2ControllerStatus))
+#define TRACE_SIGNATURE_RECORD (8u+TRACE_SIGNATURE_BYTES)
+#define TRACE_BLOB_RECORD (16u+TRACE_BLOB_BYTES)
+typedef struct {
+    uint32_t sequence;
+    uint16_t kind,reserved;
+    int32_t result;
+    uint32_t scene,blob; /* number+1 of this call's Scene/structure input, or 0 */
+    uint64_t a[7];
+} NG2TraceCall;
+typedef struct {
+    uint32_t call,kind;
+    uint64_t signature_hash; /* FNV-1a 64 of the 23296 signature bytes */
+    uint8_t scene[TRACE_SCENE_BYTES]; /* NG2Scene without its signature */
+    NG2ControllerStatus after;
+} NG2TraceScene;
+struct NG2Trace {
+    uint32_t calls,scenes,blobs,images;
+    int32_t depth;
+    uint32_t image_call[TRACE_IMAGES],image_scene[TRACE_IMAGES];
+    NG2TraceCall call[TRACE_CALLS];
+    NG2TraceScene scene[TRACE_SCENES];
+    uint32_t signature_owner[TRACE_SIGNATURES];
+    uint8_t signature[TRACE_SIGNATURES][TRACE_SIGNATURE_BYTES];
+    uint32_t blob_call[TRACE_BLOBS],blob_kind[TRACE_BLOBS],blob_size[TRACE_BLOBS];
+    uint8_t blob[TRACE_BLOBS][TRACE_BLOB_BYTES];
+    uint8_t image[TRACE_IMAGES][TRACE_IMAGE_BYTES];
+};
+typedef struct { NG2Trace *t; int outer; } NG2TraceGate;
+static void trace_enter(NG2Controller *p,NG2TraceGate *g,int scene_call){
+    uint32_t slot;
+    g->t=p?p->trace:NULL;g->outer=0;
+    if(!g->t)return;
+    g->outer=g->t->depth==0;g->t->depth++;
+    if(g->outer&&scene_call&&g->t->scenes%TRACE_IMAGE_EVERY==0){
+        slot=g->t->images%TRACE_IMAGES;
+        memcpy(g->t->image[slot],p,TRACE_IMAGE_BYTES);
+        g->t->image_call[slot]=g->t->calls;g->t->image_scene[slot]=g->t->scenes;g->t->images++;
+    }
+}
+static NG2TraceCall *trace_leave(NG2TraceGate *g,int kind,int32_t result){
+    NG2TraceCall *c;
+    if(!g->t)return NULL;
+    g->t->depth--;
+    if(!g->outer)return NULL;
+    c=&g->t->call[g->t->calls%TRACE_CALLS];
+    memset(c,0,sizeof(*c));
+    c->sequence=g->t->calls++;c->kind=(uint16_t)kind;c->result=result;
+    return c;
+}
+static uint64_t trace_signed(int32_t v){return (uint64_t)(int64_t)v;}
+static void trace_scene(NG2Controller *p,NG2TraceCall *c,const NG2Scene *scene){
+    NG2Trace *t;NG2TraceScene *s;const uint8_t *bytes,*sig;uint32_t slot;size_t i;
+    uint64_t h=UINT64_C(14695981039346656037);
+    if(!c||!scene)return;
+    t=p->trace;s=&t->scene[t->scenes%TRACE_SCENES];
+    bytes=(const uint8_t *)scene;sig=bytes+TRACE_SIGNATURE_OFFSET;
+    memset(s,0,sizeof(*s));s->call=c->sequence;s->kind=c->kind;
+    for(i=0;i<TRACE_SIGNATURE_BYTES;i++){h^=sig[i];h*=UINT64_C(1099511628211);}
+    s->signature_hash=h;
+    memcpy(s->scene,bytes,TRACE_SIGNATURE_OFFSET);
+    memcpy(s->scene+TRACE_SIGNATURE_OFFSET,sig+TRACE_SIGNATURE_BYTES,
+        sizeof(NG2Scene)-TRACE_SIGNATURE_OFFSET-TRACE_SIGNATURE_BYTES);
+    ng2_controller_status(p,&s->after);
+    slot=t->scenes%TRACE_SIGNATURES;
+    memcpy(t->signature[slot],sig,TRACE_SIGNATURE_BYTES);t->signature_owner[slot]=t->scenes+1;
+    c->scene=++t->scenes;
+}
+static void trace_blob(NG2Controller *p,NG2TraceCall *c,const void *data,size_t size){
+    NG2Trace *t;uint32_t slot;
+    if(!c||!data||size>TRACE_BLOB_BYTES)return;
+    t=p->trace;slot=t->blobs%TRACE_BLOBS;
+    memset(t->blob[slot],0,TRACE_BLOB_BYTES);memcpy(t->blob[slot],data,size);
+    t->blob_call[slot]=c->sequence;t->blob_kind[slot]=c->kind;t->blob_size[slot]=(uint32_t)size;
+    c->blob=++t->blobs;
+}
 static int restart_yield_basis(const NG2Controller *,uint64_t);
 static int restart_yield_ui_source(const NG2Controller *,uint64_t,uint64_t,uint64_t,int);
 static int cycle_current_data_pair(const NG2Scene *,const NG2Scene *);
@@ -3498,16 +3601,18 @@ static void record_ack_nonfloor_failure(NG2Controller *p,const NG2Scene *scene,u
     mask=scene_change(&p->before,scene,&tiles,&protected_cells);
     if(mask)record_change(p,scene,id,mask,tiles,protected_cells,0,NG2_REVALIDATE_STATE);
 }
-NG2Controller *ng2_controller_create(uint64_t now){
+static NG2Controller *impl_create(uint64_t now){
     NG2Controller *p;
     if(!valid_time(now)||now>NS_LIMIT-180*SECOND-1)return NULL;
     p=(NG2Controller*)calloc(1,sizeof(*p));
+    /* The replay trace is optional: without it the controller is unchanged. */
+    if(p)p->trace=(NG2Trace *)calloc(1,sizeof(NG2Trace));
     if(p){p->s.abi_version=NG2_ABI_VERSION;p->s.struct_size=sizeof(p->s);p->s.started_ns=now;
         p->last_now=now;p->transition_ns=now;p->s.lead_ns=leads[0];p->visits[16*33+16]=1;}
     return p;
 }
-NG2Controller *ng2_controller_create_cycle(uint64_t now){
-    NG2Controller *p=ng2_controller_create(now);
+static NG2Controller *impl_create_cycle(uint64_t now){
+    NG2Controller *p=impl_create(now);
     if(p){p->cycle_enabled=1;p->cycle.abi_version=1;p->cycle.struct_size=sizeof(p->cycle);
         p->cycle.level_id=1;p->cycle.state=NG2_CYCLE_SEARCH;}
     return p;
@@ -3515,7 +3620,7 @@ NG2Controller *ng2_controller_create_cycle(uint64_t now){
 void ng2_controller_cycle_status(const NG2Controller *p,NG2ControllerCycleStatus *out){
     if(out){if(p&&p->cycle_enabled)*out=p->cycle;else memset(out,0,sizeof(*out));}
 }
-void ng2_controller_destroy(NG2Controller *p){free(p);}
+void ng2_controller_destroy(NG2Controller *p){if(p)free(p->trace);free(p);}
 /* This is a new, bounded attempt after an ACK-known stationary input, never
  * replay of an unknown input or displacement credit for a missed beat. Only
  * the same observed FLOOR entrance may request a fresh model once per run. */
@@ -5880,12 +5985,12 @@ static int restart_yield_positive_hint(const NG2RingResult *result){
     }
     return hint;
 }
-int ng2_controller_enable_restart_yield(NG2Controller *p){
+static int impl_enable_restart_yield(NG2Controller *p){
     if(!p||!p->cycle_enabled||!p->irregular.enabled||p->restart_yield.s.enabled
         ||p->s.terminal||p->finish_requested||p->s.capture_count||p->have_scene||p->event_count)return 0;
     p->restart_yield.s.enabled=1;return 1;
 }
-int ng2_controller_enable_continuous(NG2Controller *p,int32_t successor,uint64_t deadline){
+static int impl_enable_continuous(NG2Controller *p,int32_t successor,uint64_t deadline){
     if(!p||p->campaign.enabled||successor<0||successor>1||!valid_time(deadline)
         ||deadline<=p->s.started_ns||deadline-p->s.started_ns>2880*SECOND)return 0;
     if(ng2_controller_enable_restart_yield(p)!=1)return 0;
@@ -5893,7 +5998,7 @@ int ng2_controller_enable_continuous(NG2Controller *p,int32_t successor,uint64_t
     p->campaign.enabled=1;p->campaign.successor_floor=successor;
     p->campaign.root_deadline_ns=deadline;return 1;
 }
-int ng2_controller_enable_initial_restart(NG2Controller *p){
+static int impl_enable_initial_restart(NG2Controller *p){
     if(!p||!p->cycle_enabled||!p->irregular.enabled||!p->restart_yield.s.enabled
         ||p->initial_restart.configured||(p->campaign.enabled&&p->campaign.successor_floor)
         ||p->s.terminal||p->finish_requested||p->s.capture_count||p->seen_id||p->have_scene
@@ -5936,7 +6041,7 @@ void ng2_controller_restart_yield_status(const NG2Controller *p,uint64_t now,NG2
         out->new_floor_start_ns=y->first_start;out->prefix=p->cycle.restart_command_id;
     }
 }
-int ng2_controller_restart_yield_goods(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+static int impl_restart_yield_goods(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t now){
     NG2RestartYield *y;int kind;
     if(!p)return 0;
@@ -5961,14 +6066,14 @@ int ng2_controller_restart_yield_goods(NG2Controller *p,const NG2Scene *scene,ui
     p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,y->s.parent_deadline_ns);
     return 1;
 }
-int ng2_controller_restart_yield_permit(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
+static int impl_restart_yield_permit(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
     NG2RestartYield *y;
     if(!p||!ng2_controller_restart_yield_ready(p,now)||capture!=p->s.last_capture_id
         ||start!=p->s.last_capture_start_ns||prefix!=p->last_observed_prefix)return 0;
     y=&p->restart_yield;p->last_now=now;y->s.permitted=1;
     y->permit_capture=capture;y->permit_start=start;return 1;
 }
-int ng2_controller_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
+static int impl_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
     NG2RestartYield *y;NG2ControllerContinuousStatus proof;
     if(!p||!p->campaign.enabled||campaign_expired(p,now)||p->campaign.qualified
         ||!ng2_controller_restart_yield_ready(p,now)||p->s.input_state||p->s.current_command_id)return 0;
@@ -8217,7 +8322,7 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
     if(cycle_holding(p))p->s.phase=NG2_PHASE_FINISH;
     return 1;
 }
-int ng2_controller_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+static int impl_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     if(p&&p->irregular.enabled&&p->irregular.stage!=NG2_IRREGULAR_IDLE
         &&!(p->irregular.stage==NG2_IRREGULAR_OUTCOME&&p->irregular.outcome_ns))return 0;
     if(!cycle_current(p,job,now)||!p->cycle.pending||p->cycle.state!=NG2_CYCLE_HOLD
@@ -8420,13 +8525,13 @@ static int cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t 
     ++p->cycle.completed_shops;
     return 1;
 }
-int ng2_controller_cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,
+static int impl_cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,
     uint64_t now,const NG2RingResult *result){
     int accepted;if(!p)return 0;
     p->cycle_assessing=1;accepted=cycle_assess(p,job,capture,prefix,now,result);p->cycle_assessing=0;
     return accepted;
 }
-int ng2_controller_cycle_durable(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+static int impl_cycle_durable(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     if(!cycle_current(p,job,now)||p->cycle.pending||p->cycle.durable_ns||p->cycle_storage_error
         ||capture!=p->cycle.capture_id||prefix!=p->cycle.prefix||!p->cycle.pause_capture_id
         ||p->s.input_state||p->scene.state!=NG2_PAUSE||!fresh(p,now)
@@ -8435,7 +8540,7 @@ int ng2_controller_cycle_durable(NG2Controller *p,uint64_t job,uint64_t capture,
     if(p->cycle.outcome==NG2_RING_NEGATIVE&&!p->cycle_restart_unproved)p->cycle.state=NG2_CYCLE_NEGATIVE_PERSIST;
     return 1;
 }
-int ng2_controller_cycle_intent_commit(NG2Controller *p,uint64_t job,uint64_t command,
+static int impl_cycle_intent_commit(NG2Controller *p,uint64_t job,uint64_t command,
     uint64_t source,uint64_t prefix,uint64_t now){
     if(!cycle_current(p,job,now)||p->cycle.state!=NG2_CYCLE_NEGATIVE_RESTART
         ||p->cycle.outcome!=NG2_RING_NEGATIVE||p->cycle.status!=NG2_RING_OK
@@ -8456,7 +8561,7 @@ static int restart_yield_first_proof(const NG2Controller *p,uint64_t capture,uin
         &&p->s.inputs==y->inputs&&p->s.moves==y->moves&&p->s.restarts==y->restarts
         &&ng2_fingerprint_changed(p->restart_fingerprint,y->first_fingerprint);
 }
-int ng2_controller_cycle_outcome_commit(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+static int impl_cycle_outcome_commit(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     int original=p&&restart_yield_first_proof(p,capture,prefix,now);
     if(!cycle_current(p,job,now)||p->cycle.state!=NG2_CYCLE_NEGATIVE_RESTART
         ||!capture||capture!=p->cycle.next_floor_capture_id||!p->cycle.intent_ns||!p->cycle.durable_ns
@@ -8496,12 +8601,12 @@ int ng2_controller_cycle_outcome_commit(NG2Controller *p,uint64_t job,uint64_t c
     }
     return 1;
 }
-int ng2_controller_cycle_fail(NG2Controller *p,uint64_t job,uint64_t now,int32_t reason){
+static int impl_cycle_fail(NG2Controller *p,uint64_t job,uint64_t now,int32_t reason){
     if(!cycle_current(p,job,now))return 0;
     if(reason<1||reason>NG2_REASON_GEOMETRY)reason=NG2_REASON_CAPTURE;
     p->last_now=now;cycle_failure(p,now,NG2_RING_KERNEL,reason);return 1;
 }
-int ng2_controller_cycle_storage_failed(NG2Controller *p,uint64_t job,uint64_t now){
+static int impl_cycle_storage_failed(NG2Controller *p,uint64_t job,uint64_t now){
     if(!cycle_current(p,job,now))return 0;
     p->last_now=now;p->cycle_storage_error=1;
     if(p->cycle.next_floor_capture_id)p->cycle_pause_attempted=0;
@@ -8699,7 +8804,7 @@ static int irregular_blocked(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     }
     irregular_start(p,NG2_IRREGULAR_STALLED,id,p->observe_now);return 1;
 }
-int ng2_controller_enable_irregular(NG2Controller *p){
+static int impl_enable_irregular(NG2Controller *p){
     if(!p||!p->cycle_enabled||p->irregular.enabled||p->s.capture_count||p->have_scene||p->event_count)return 0;
     p->irregular.abi_version=1;p->irregular.struct_size=sizeof(p->irregular);p->irregular.enabled=1;return 1;
 }
@@ -8711,7 +8816,7 @@ static int irregular_current(NG2Controller *p,uint64_t episode,uint64_t now){
     return p&&p->irregular.enabled&&episode&&episode==p->irregular.episode_id
         &&valid_time(now)&&now>=p->last_now&&!p->s.terminal;
 }
-int ng2_controller_irregular_ring_settled(NG2Controller *p,uint64_t episode,uint64_t job,
+static int impl_irregular_ring_settled(NG2Controller *p,uint64_t episode,uint64_t job,
     uint64_t capture,uint64_t prefix,const NG2RingResult *r,uint64_t now){
     int positive;
     if(!p||!p->irregular.enabled||episode!=p->irregular.episode_id||!episode
@@ -8737,7 +8842,7 @@ int ng2_controller_irregular_ring_settled(NG2Controller *p,uint64_t episode,uint
     else if(p->irregular.stage==NG2_IRREGULAR_HELD)irregular_hold(p,now,p->irregular.held_reason);
     return 1;
 }
-int ng2_controller_irregular_durable(NG2Controller *p,uint64_t episode,uint64_t capture,
+static int impl_irregular_durable(NG2Controller *p,uint64_t episode,uint64_t capture,
                                      uint64_t prefix,uint64_t now){
     if(!irregular_current(p,episode,now)||p->irregular.stage!=NG2_IRREGULAR_CHECKPOINT
         ||p->irregular_ring_pending||p->cycle.candidate_latched||p->irregular.durable_ns
@@ -8772,7 +8877,7 @@ static int irregular_restart_ticket(const NG2Controller *p){
         &&p->command.x==400-p->irregular_observation.top
         &&p->command.y==p->irregular_observation.left+91;
 }
-int ng2_controller_irregular_intent_commit(NG2Controller *p,uint64_t episode,uint64_t command,
+static int impl_irregular_intent_commit(NG2Controller *p,uint64_t episode,uint64_t command,
     uint64_t source,uint64_t prefix,uint64_t now){
     int kind;
     if(!irregular_current(p,episode,now)||p->irregular.stage==NG2_IRREGULAR_HELD
@@ -8793,7 +8898,7 @@ int ng2_controller_irregular_intent_commit(NG2Controller *p,uint64_t episode,uin
     else return 0;
     p->last_now=now;return 1;
 }
-int ng2_controller_irregular_outcome_commit(NG2Controller *p,uint64_t episode,int32_t kind,
+static int impl_irregular_outcome_commit(NG2Controller *p,uint64_t episode,int32_t kind,
     uint64_t command,uint64_t capture,uint64_t prefix,uint64_t now){
     if(!irregular_current(p,episode,now)||p->irregular.stage==NG2_IRREGULAR_HELD
         ||p->cycle.candidate_latched||p->s.input_state||prefix!=p->s.last_completed_id
@@ -8828,7 +8933,7 @@ int ng2_controller_irregular_outcome_commit(NG2Controller *p,uint64_t episode,in
     }else return 0;
     p->last_now=now;return 1;
 }
-int ng2_controller_irregular_storage_failed(NG2Controller *p,uint64_t episode,uint64_t now){
+static int impl_irregular_storage_failed(NG2Controller *p,uint64_t episode,uint64_t now){
     if(!irregular_current(p,episode,now)||!irregular_active(p)
         ||p->irregular.outcome_ns||p->irregular.stage==NG2_IRREGULAR_HELD)return 0;
     p->last_now=now;irregular_hold(p,now,NG2_IRREGULAR_STORAGE);return 1;
@@ -8986,7 +9091,7 @@ static int initial_restart_observe(NG2Controller *p,const NG2Scene *scene,uint64
         initial->stage=NG2_INITIAL_RESTART;
     return 1;
 }
-void ng2_controller_observe_irregular_at(NG2Controller *p,const NG2Scene *scene,
+static void impl_observe_irregular_at(NG2Controller *p,const NG2Scene *scene,
     const NG2IrregularObservation *observation,uint64_t id,uint64_t start,uint64_t end,
     uint64_t prefix,int32_t stable,uint64_t commit){
     NG2IrregularObservation previous;uint64_t previous_id;int previous_valid,accepted;
@@ -9003,7 +9108,7 @@ void ng2_controller_observe_irregular_at(NG2Controller *p,const NG2Scene *scene,
         p->irregular_observation_valid=previous_valid;}
     p->irregular_call=0;
 }
-int ng2_controller_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,int32_t stable,uint64_t commit){
     int pending_kind,initial_wait=0,mask=0,changed_tiles=0,changed_protected=0;
     int clipped_entry=0,quiet_gate=0,opened_refresh=0,preinput_zero=0;
@@ -9370,7 +9475,7 @@ int ng2_controller_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id
     stationary_qualify_current(p,id,start,end,prefix);
     return 1;
 }
-int ng2_controller_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+static int impl_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,int32_t stable){
     return ng2_controller_observe_at(p,scene,id,start,end,prefix,stable,p?maximum(end,p->last_now):end);
 }
@@ -10144,7 +10249,7 @@ static int initial_restart_begin_reason(NG2Controller *p,uint64_t now){
     }else return NG2_REASON_SCREEN;
     return 0;
 }
-int ng2_controller_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,int32_t owner,NG2Command *out){
+static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,int32_t owner,NG2Command *out){
     NG2Decision choice;int guard;
     if(out)memset(out,0,sizeof(*out));
     if(!p||!out||!valid_time(now)||now<p->last_now)return -1;
@@ -10406,7 +10511,7 @@ int ng2_controller_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t lock
     p->command_choice=choice;
     return reserve(p,now,NG2_ACTION_MOVE,choice.direction,p->s.next_target_ns,out);
 }
-int ng2_controller_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,int32_t locked,int32_t owner){
+static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,int32_t locked,int32_t owner){
     int reason;NG2ControllerEvent *e;uint64_t tail,horizon,aligned;
     if(!p||!valid_time(now)||p->s.terminal||p->s.input_state!=1||id!=p->command.id)return 0;
     if(campaign_expired(p,now)){not_sent(p,now,NG2_REASON_SESSION);terminal(p,now,NG2_REASON_SESSION);return 0;}
@@ -10571,7 +10676,7 @@ int ng2_controller_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front
     p->last_now=maximum(p->last_now,now);p->s.input_state=2;e=event(p);e->begin_ns=now;e->outcome=1;
     return 1;
 }
-int ng2_controller_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outcome){
+static int impl_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outcome){
     NG2ControllerEvent *e;
     if(!p||!valid_time(now)||id!=p->command.id||outcome < -1||outcome>1||p->s.terminal)return 0;
     /* Stale IDs AND already-completed states are inert, including clocks. */
@@ -10632,7 +10737,7 @@ int ng2_controller_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t ou
     else if(p->command.kind==NG2_ACTION_RESTART)p->s.phase=NG2_PHASE_RESTART;
     return 1;
 }
-void ng2_controller_cancel(NG2Controller *p,uint64_t now,int32_t reason){
+static void impl_cancel(NG2Controller *p,uint64_t now,int32_t reason){
     NG2ControllerEvent *e;
     if(!p||p->s.terminal||!valid_time(now))return;
     p->last_now=maximum(p->last_now,now);
@@ -10711,4 +10816,286 @@ const char *ng2_reason_name(int32_t reason){
         "stale","beat","late","movement","unknown_input","no_path","partial_goods",
         "limit","session","restart","screen","generation","heartbeat","geometry"};
     return reason>=0&&reason<=NG2_REASON_GEOMETRY?names[reason]:"unknown";
+}
+/* TEST142 replay trace: public entries. Each runs the unchanged body first and
+ * then records the outermost call; nested public calls are not recorded. */
+static NG2Controller *trace_created(NG2Controller *p,int kind,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;
+    if(!p)return NULL;
+    trace_enter(p,&g,0);c=trace_leave(&g,kind,1);
+    if(c)c->a[0]=now;
+    return p;
+}
+NG2Controller *ng2_controller_create(uint64_t now){
+    return trace_created(impl_create(now),NG2_TRACE_CREATE,now);
+}
+NG2Controller *ng2_controller_create_cycle(uint64_t now){
+    return trace_created(impl_create_cycle(now),NG2_TRACE_CREATE_CYCLE,now);
+}
+int ng2_controller_enable_irregular(NG2Controller *p){
+    NG2TraceGate g;int r;
+    trace_enter(p,&g,0);r=impl_enable_irregular(p);trace_leave(&g,NG2_TRACE_ENABLE_IRREGULAR,r);
+    return r;
+}
+void ng2_controller_observe_irregular_at(NG2Controller *p,const NG2Scene *scene,
+    const NG2IrregularObservation *observation,uint64_t id,uint64_t start,uint64_t end,
+    uint64_t prefix,int32_t stable,uint64_t commit){
+    NG2TraceGate g;NG2TraceCall *c;
+    trace_enter(p,&g,1);
+    impl_observe_irregular_at(p,scene,observation,id,start,end,prefix,stable,commit);
+    c=trace_leave(&g,NG2_TRACE_OBSERVE_IRREGULAR_AT,0);
+    if(c){c->a[0]=id;c->a[1]=start;c->a[2]=end;c->a[3]=prefix;c->a[4]=trace_signed(stable);c->a[5]=commit;
+        trace_blob(p,c,observation,sizeof(*observation));trace_scene(p,c,scene);}
+}
+int ng2_controller_irregular_ring_settled(NG2Controller *p,uint64_t episode,uint64_t job,
+    uint64_t capture,uint64_t prefix,const NG2RingResult *r,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int result;
+    trace_enter(p,&g,0);result=impl_irregular_ring_settled(p,episode,job,capture,prefix,r,now);
+    c=trace_leave(&g,NG2_TRACE_IRREGULAR_RING_SETTLED,result);
+    if(c){c->a[0]=episode;c->a[1]=job;c->a[2]=capture;c->a[3]=prefix;c->a[4]=now;trace_blob(p,c,r,sizeof(*r));}
+    return result;
+}
+int ng2_controller_irregular_durable(NG2Controller *p,uint64_t episode,uint64_t capture,
+                                     uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_irregular_durable(p,episode,capture,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_IRREGULAR_DURABLE,r);
+    if(c){c->a[0]=episode;c->a[1]=capture;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_irregular_intent_commit(NG2Controller *p,uint64_t episode,uint64_t command,
+    uint64_t source,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_irregular_intent_commit(p,episode,command,source,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_IRREGULAR_INTENT_COMMIT,r);
+    if(c){c->a[0]=episode;c->a[1]=command;c->a[2]=source;c->a[3]=prefix;c->a[4]=now;}
+    return r;
+}
+int ng2_controller_irregular_outcome_commit(NG2Controller *p,uint64_t episode,int32_t kind,
+    uint64_t command,uint64_t capture,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_irregular_outcome_commit(p,episode,kind,command,capture,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_IRREGULAR_OUTCOME_COMMIT,r);
+    if(c){c->a[0]=episode;c->a[1]=trace_signed(kind);c->a[2]=command;c->a[3]=capture;c->a[4]=prefix;c->a[5]=now;}
+    return r;
+}
+int ng2_controller_irregular_storage_failed(NG2Controller *p,uint64_t episode,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_irregular_storage_failed(p,episode,now);
+    c=trace_leave(&g,NG2_TRACE_IRREGULAR_STORAGE_FAILED,r);
+    if(c){c->a[0]=episode;c->a[1]=now;}
+    return r;
+}
+int ng2_controller_enable_restart_yield(NG2Controller *p){
+    NG2TraceGate g;int r;
+    trace_enter(p,&g,0);r=impl_enable_restart_yield(p);trace_leave(&g,NG2_TRACE_ENABLE_RESTART_YIELD,r);
+    return r;
+}
+int ng2_controller_restart_yield_goods(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,1);r=impl_restart_yield_goods(p,scene,id,start,end,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_RESTART_YIELD_GOODS,r);
+    if(c){c->a[0]=id;c->a[1]=start;c->a[2]=end;c->a[3]=prefix;c->a[4]=now;trace_scene(p,c,scene);}
+    return r;
+}
+int ng2_controller_restart_yield_permit(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_restart_yield_permit(p,capture,start,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_RESTART_YIELD_PERMIT,r);
+    if(c){c->a[0]=capture;c->a[1]=start;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_enable_continuous(NG2Controller *p,int32_t successor,uint64_t deadline){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_enable_continuous(p,successor,deadline);
+    c=trace_leave(&g,NG2_TRACE_ENABLE_CONTINUOUS,r);
+    if(c){c->a[0]=trace_signed(successor);c->a[1]=deadline;}
+    return r;
+}
+int ng2_controller_enable_initial_restart(NG2Controller *p){
+    NG2TraceGate g;int r;
+    trace_enter(p,&g,0);r=impl_enable_initial_restart(p);trace_leave(&g,NG2_TRACE_ENABLE_INITIAL_RESTART,r);
+    return r;
+}
+int ng2_controller_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t start,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_continuous_finish(p,capture,start,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_CONTINUOUS_FINISH,r);
+    if(c){c->a[0]=capture;c->a[1]=start;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_worker_begin(p,job,capture,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_WORKER_BEGIN,r);
+    if(c){c->a[0]=job;c->a[1]=capture;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,
+    uint64_t now,const NG2RingResult *result){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_assess(p,job,capture,prefix,now,result);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_ASSESS,r);
+    if(c){c->a[0]=job;c->a[1]=capture;c->a[2]=prefix;c->a[3]=now;trace_blob(p,c,result,sizeof(*result));}
+    return r;
+}
+int ng2_controller_cycle_durable(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_durable(p,job,capture,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_DURABLE,r);
+    if(c){c->a[0]=job;c->a[1]=capture;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_cycle_intent_commit(NG2Controller *p,uint64_t job,uint64_t command,
+    uint64_t source,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_intent_commit(p,job,command,source,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_INTENT_COMMIT,r);
+    if(c){c->a[0]=job;c->a[1]=command;c->a[2]=source;c->a[3]=prefix;c->a[4]=now;}
+    return r;
+}
+int ng2_controller_cycle_outcome_commit(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_outcome_commit(p,job,capture,prefix,now);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_OUTCOME_COMMIT,r);
+    if(c){c->a[0]=job;c->a[1]=capture;c->a[2]=prefix;c->a[3]=now;}
+    return r;
+}
+int ng2_controller_cycle_fail(NG2Controller *p,uint64_t job,uint64_t now,int32_t reason){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_fail(p,job,now,reason);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_FAIL,r);
+    if(c){c->a[0]=job;c->a[1]=now;c->a[2]=trace_signed(reason);}
+    return r;
+}
+int ng2_controller_cycle_storage_failed(NG2Controller *p,uint64_t job,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_cycle_storage_failed(p,job,now);
+    c=trace_leave(&g,NG2_TRACE_CYCLE_STORAGE_FAILED,r);
+    if(c){c->a[0]=job;c->a[1]=now;}
+    return r;
+}
+int ng2_controller_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,int32_t stable,uint64_t commit){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,1);r=impl_observe_at(p,scene,id,start,end,prefix,stable,commit);
+    c=trace_leave(&g,NG2_TRACE_OBSERVE_AT,r);
+    if(c){c->a[0]=id;c->a[1]=start;c->a[2]=end;c->a[3]=prefix;c->a[4]=trace_signed(stable);c->a[5]=commit;
+        trace_scene(p,c,scene);}
+    return r;
+}
+int ng2_controller_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,int32_t stable){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,1);r=impl_observe(p,scene,id,start,end,prefix,stable);
+    c=trace_leave(&g,NG2_TRACE_OBSERVE,r);
+    if(c){c->a[0]=id;c->a[1]=start;c->a[2]=end;c->a[3]=prefix;c->a[4]=trace_signed(stable);trace_scene(p,c,scene);}
+    return r;
+}
+int ng2_controller_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,int32_t owner,NG2Command *out){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_tick(p,now,front,locked,owner,out);
+    c=trace_leave(&g,NG2_TRACE_TICK,r);
+    if(c){c->a[0]=now;c->a[1]=trace_signed(front);c->a[2]=trace_signed(locked);c->a[3]=trace_signed(owner);
+        if(r==1&&out){c->a[4]=out->id;c->a[5]=trace_signed(out->kind);c->a[6]=trace_signed(out->direction);}}
+    return r;
+}
+int ng2_controller_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,int32_t locked,int32_t owner){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_begin(p,id,now,front,locked,owner);
+    c=trace_leave(&g,NG2_TRACE_BEGIN,r);
+    if(c){c->a[0]=id;c->a[1]=now;c->a[2]=trace_signed(front);c->a[3]=trace_signed(locked);c->a[4]=trace_signed(owner);}
+    return r;
+}
+int ng2_controller_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outcome){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_complete(p,id,now,outcome);
+    c=trace_leave(&g,NG2_TRACE_COMPLETE,r);
+    if(c){c->a[0]=id;c->a[1]=now;c->a[2]=trace_signed(outcome);}
+    return r;
+}
+void ng2_controller_cancel(NG2Controller *p,uint64_t now,int32_t reason){
+    NG2TraceGate g;NG2TraceCall *c;
+    trace_enter(p,&g,0);impl_cancel(p,now,reason);
+    c=trace_leave(&g,NG2_TRACE_CANCEL,0);
+    if(c){c->a[0]=now;c->a[1]=trace_signed(reason);}
+}
+/* Export. A saved image is used only when every later call, Scene, signature
+ * and structure input is still held, so a replay from it is complete. */
+static void trace_put32(uint8_t *o,uint32_t v){
+    o[0]=(uint8_t)v;o[1]=(uint8_t)(v>>8);o[2]=(uint8_t)(v>>16);o[3]=(uint8_t)(v>>24);
+}
+static void trace_put64(uint8_t *o,uint64_t v){trace_put32(o,(uint32_t)v);trace_put32(o+4,(uint32_t)(v>>32));}
+static uint32_t trace_first(uint32_t total,uint32_t capacity){return total>capacity?total-capacity:0;}
+static int trace_image_usable(const NG2Trace *t,uint32_t slot){
+    uint32_t k,s,first_call=trace_first(t->calls,TRACE_CALLS),first_blob=trace_first(t->blobs,TRACE_BLOBS);
+    if(t->images<=slot||t->image_call[slot]<first_call||t->scenes-t->image_scene[slot]>TRACE_SIGNATURES)return 0;
+    for(s=t->image_scene[slot];s<t->scenes;s++)
+        if(t->signature_owner[s%TRACE_SIGNATURES]!=s+1)return 0;
+    for(k=t->image_call[slot];k<t->calls;k++){
+        const NG2TraceCall *c=&t->call[k%TRACE_CALLS];
+        if(c->blob&&c->blob-1<first_blob)return 0;
+    }
+    return 1;
+}
+static int trace_choose(const NG2Trace *t,int32_t level){
+    uint32_t newest,oldest;
+    if(level>=2||!t->images)return -1;
+    newest=(t->images-1)%TRACE_IMAGES;
+    if(level==0&&t->images>=2){oldest=(t->images-2)%TRACE_IMAGES;if(trace_image_usable(t,oldest))return (int)oldest;}
+    return trace_image_usable(t,newest)?(int)newest:-1;
+}
+size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t *out,size_t capacity){
+    const NG2Trace *t;int image;size_t size,at;uint32_t k,first_call,call_count,first_scene,scene_count;
+    uint32_t first_blob,blob_count,signatures=0,first_signature=0,i;
+    if(!p||!p->trace||level<0||level>2)return 0;
+    t=p->trace;image=trace_choose(t,level);
+    first_call=trace_first(t->calls,TRACE_CALLS);call_count=t->calls-first_call;
+    first_scene=trace_first(t->scenes,TRACE_SCENES);scene_count=t->scenes-first_scene;
+    first_blob=trace_first(t->blobs,TRACE_BLOBS);blob_count=t->blobs-first_blob;
+    if(image>=0){first_signature=t->image_scene[image];signatures=t->scenes-first_signature;}
+    size=TRACE_HEADER_BYTES+(size_t)call_count*TRACE_CALL_RECORD+(size_t)scene_count*TRACE_SCENE_RECORD
+        +(size_t)signatures*TRACE_SIGNATURE_RECORD+(size_t)blob_count*TRACE_BLOB_RECORD+(image>=0?TRACE_IMAGE_BYTES:0);
+    if(!out||capacity<size)return size;
+    memset(out,0,TRACE_HEADER_BYTES);memcpy(out,"NG2TRACE",8);
+    trace_put32(out+8,1);trace_put32(out+12,TRACE_HEADER_BYTES);trace_put32(out+16,(uint32_t)level);
+    trace_put32(out+20,(uint32_t)TRACE_IMAGE_BYTES);trace_put32(out+24,(uint32_t)sizeof(NG2Scene));
+    trace_put32(out+28,(uint32_t)TRACE_SIGNATURE_OFFSET);trace_put32(out+32,(uint32_t)TRACE_SIGNATURE_BYTES);
+    trace_put32(out+36,(uint32_t)sizeof(NG2ControllerStatus));trace_put32(out+40,TRACE_CALL_RECORD);
+    trace_put32(out+44,(uint32_t)TRACE_SCENE_RECORD);trace_put32(out+48,(uint32_t)TRACE_BLOB_BYTES);
+    trace_put32(out+52,t->calls);trace_put32(out+56,t->scenes);trace_put32(out+60,t->blobs);trace_put32(out+64,t->images);
+    trace_put32(out+68,first_call);trace_put32(out+72,call_count);trace_put32(out+76,first_scene);
+    trace_put32(out+80,scene_count);trace_put32(out+84,first_blob);trace_put32(out+88,blob_count);
+    trace_put32(out+92,signatures);trace_put32(out+96,image>=0);
+    trace_put32(out+100,image>=0?t->image_call[image]:0);trace_put32(out+104,image>=0?t->image_scene[image]:0);
+    trace_put32(out+108,NG2_ABI_VERSION);trace_put32(out+112,(uint32_t)sizeof(NG2IrregularObservation));
+    at=TRACE_HEADER_BYTES;
+    for(k=first_call;k<t->calls;k++,at+=TRACE_CALL_RECORD){
+        const NG2TraceCall *c=&t->call[k%TRACE_CALLS];
+        trace_put32(out+at,c->sequence);out[at+4]=(uint8_t)c->kind;out[at+5]=(uint8_t)(c->kind>>8);
+        out[at+6]=out[at+7]=0;trace_put32(out+at+8,(uint32_t)c->result);trace_put32(out+at+12,c->scene);
+        trace_put32(out+at+16,c->blob);trace_put32(out+at+20,0);
+        for(i=0;i<7;i++)trace_put64(out+at+24+8*i,c->a[i]);
+    }
+    for(k=first_scene;k<t->scenes;k++,at+=TRACE_SCENE_RECORD){
+        const NG2TraceScene *s=&t->scene[k%TRACE_SCENES];
+        trace_put32(out+at,s->call);trace_put32(out+at+4,s->kind);trace_put64(out+at+8,s->signature_hash);
+        memcpy(out+at+16,s->scene,TRACE_SCENE_BYTES);
+        memcpy(out+at+16+TRACE_SCENE_BYTES,&s->after,sizeof(s->after));
+    }
+    for(k=first_signature;k<first_signature+signatures;k++,at+=TRACE_SIGNATURE_RECORD){
+        const uint8_t *sig=t->signature[k%TRACE_SIGNATURES],*prior=t->signature[(k+TRACE_SIGNATURES-1)%TRACE_SIGNATURES];
+        int delta=k>first_signature;
+        trace_put32(out+at,k);trace_put32(out+at+4,(uint32_t)delta);
+        for(i=0;i<TRACE_SIGNATURE_BYTES;i++)out[at+8+i]=delta?(uint8_t)(sig[i]-prior[i]):sig[i];
+    }
+    for(k=first_blob;k<t->blobs;k++,at+=TRACE_BLOB_RECORD){
+        uint32_t slot=k%TRACE_BLOBS;
+        trace_put32(out+at,t->blob_call[slot]);trace_put32(out+at+4,t->blob_kind[slot]);
+        trace_put32(out+at+8,t->blob_size[slot]);trace_put32(out+at+12,k);
+        memcpy(out+at+16,t->blob[slot],TRACE_BLOB_BYTES);
+    }
+    if(image>=0){memcpy(out+at,t->image[image],TRACE_IMAGE_BYTES);at+=TRACE_IMAGE_BYTES;}
+    return at==size?size:0;
 }

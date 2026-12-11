@@ -306,4 +306,35 @@ size_t ng2_controller_recovery_samples(const NG2Controller *, size_t record_inde
     NG2BeatSample *out, size_t capacity);
 size_t ng2_controller_motion_references(const NG2Controller *, NG2ControllerMotionReference *out, size_t capacity);
 const char *ng2_reason_name(int32_t reason);
+
+/* TEST142 replay trace (diagnostic only; the controller never reads it).
+ * Every call that may change the controller is recorded once, at its
+ * outermost entry; the arguments are kept in declaration order in a[0..6]
+ * (int32 values sign-extended), and TICK adds the issued command's id, kind
+ * and direction in a[4..6]. Scene inputs and NG2RingResult or
+ * NG2IrregularObservation inputs are kept beside the call.
+ *
+ * ng2_controller_trace_export returns the bytes the export needs and writes
+ * them only when out is not NULL and capacity is enough. Level 0 adds the
+ * older saved state image and every later signature, level 1 the newer one,
+ * level 2 neither; each level holds every retained call, Scene and structure
+ * input. Little-endian layout: a 128-byte header ("NG2TRACE", version 1,
+ * level, struct sizes, the signature offset, totals, the exported ranges and
+ * the image's first call and Scene), then 80-byte calls, Scene records
+ * (call, kind, signature FNV-1a 64, the NG2Scene bytes without its signature,
+ * the NG2ControllerStatus after the call), signatures (Scene number, delta
+ * flag, bytes; a delta is the byte difference from the previous Scene's),
+ * structure inputs (call, kind, size, number, NG2RingResult-sized bytes) and
+ * the image (the controller bytes before its trace member). */
+enum { NG2_TRACE_CREATE=1, NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE=3, NG2_TRACE_OBSERVE_AT=4,
+       NG2_TRACE_OBSERVE_IRREGULAR_AT=5, NG2_TRACE_TICK=6, NG2_TRACE_BEGIN=7, NG2_TRACE_COMPLETE=8,
+       NG2_TRACE_CANCEL=9, NG2_TRACE_CYCLE_WORKER_BEGIN=10, NG2_TRACE_CYCLE_ASSESS=11,
+       NG2_TRACE_CYCLE_DURABLE=12, NG2_TRACE_CYCLE_INTENT_COMMIT=13, NG2_TRACE_CYCLE_OUTCOME_COMMIT=14,
+       NG2_TRACE_CYCLE_FAIL=15, NG2_TRACE_CYCLE_STORAGE_FAILED=16, NG2_TRACE_IRREGULAR_RING_SETTLED=17,
+       NG2_TRACE_IRREGULAR_DURABLE=18, NG2_TRACE_IRREGULAR_INTENT_COMMIT=19,
+       NG2_TRACE_IRREGULAR_OUTCOME_COMMIT=20, NG2_TRACE_IRREGULAR_STORAGE_FAILED=21,
+       NG2_TRACE_ENABLE_IRREGULAR=22, NG2_TRACE_ENABLE_RESTART_YIELD=23, NG2_TRACE_RESTART_YIELD_GOODS=24,
+       NG2_TRACE_RESTART_YIELD_PERMIT=25, NG2_TRACE_ENABLE_CONTINUOUS=26,
+       NG2_TRACE_ENABLE_INITIAL_RESTART=27, NG2_TRACE_CONTINUOUS_FINISH=28 };
+size_t ng2_controller_trace_export(const NG2Controller *, int32_t level, uint8_t *out, size_t capacity);
 #endif

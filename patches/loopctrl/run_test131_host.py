@@ -16,13 +16,20 @@ HERE = Path(__file__).resolve().parent
 NATIVE_BASELINE = '7d2713b682611677b1aa454111bc0df1a1fed65a'
 REPOSITORY_BASELINE = NATIVE_BASELINE
 BUILD5021 = '36dcc027006d30a3e34a4e4d8e8d7cb102150961'
-EXPECTED_CHANGES_SINCE_5021 = frozenset({'LoopCtrlUITests/NG2Navigation.c'})
+EXPECTED_CHANGES_SINCE_5021 = frozenset({
+    'LoopCtrlUITests/NG2Controller.c',
+    'LoopCtrlUITests/NG2Controller.h',
+    'LoopCtrlUITests/NG2CycleSpool.swift',
+    'LoopCtrlUITests/NG2Navigation.c',
+    'LoopCtrlUITests/NG2Runtime.swift',
+})
 CAPABILITY = 'necrogold_native_storage_retention131_v1'
 SCOPE_FINALIZED = True
 PENDING_SCOPE_ITEMS = ()
 EXPECTED_NATIVE_CHANGES = frozenset({
     'LoopCtrlKit/RPCMethod.swift',
     'LoopCtrlUITests/NG2Controller.c',
+    'LoopCtrlUITests/NG2Controller.h',
     'LoopCtrlUITests/NG2CycleSpool.swift',
     'LoopCtrlUITests/NG2Navigation.c',
     'LoopCtrlUITests/NG2Ring.c',
@@ -35,6 +42,7 @@ EXPECTED_REPOSITORY_CHANGES = frozenset({
     'patches/loopctrl/ngg2-manifest.json',
     'patches/loopctrl/ngg2.patch',
     'patches/loopctrl/ngg2/NG2Controller.c',
+    'patches/loopctrl/ngg2/NG2Controller.h',
     'patches/loopctrl/ngg2/NG2CycleSpool.swift',
     'patches/loopctrl/ngg2/NG2Navigation.c',
     'patches/loopctrl/ngg2/NG2Ring.c',
@@ -92,10 +100,14 @@ NEW_PATHS = frozenset({
     'tests/test_native_settle139.py',
     'tests/test_native_upper_cadence141.py',
     'tests/test_native_upper_goods137.py',
+    'tests/test_native_replay_trace142.py',
     'tests/test_real_corpus.py',
+    'tests/test_replay_trace_tool142.py',
     'tests/test_retained_entry131.py',
     'tools/ci_host_local.py',
     'tools/real_corpus.py',
+    'tools/replay_trace.py',
+    'tools/replay_trace_shim.c',
 })
 CAPABILITY_METHODS = frozenset({
     'test_current_patch_adds_131_and_preserves_all_prior_claims',
