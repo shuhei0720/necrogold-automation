@@ -244,6 +244,26 @@ class ReplayTraceRecordTests(unittest.TestCase):
         self.assertEqual(0, newer.header['blobs_total'])
         self.assertEqual(bytes([149 % 4]) + bytes(IRREGULAR - 1), newer.scenes[149]['observation'])
 
+    def test_an_irregular_call_without_a_scene_or_observation_replays(self):
+        self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
+        self.observe(scene(700))
+        observation = (C.c_uint8 * IRREGULAR)()
+        observation[0], observation[4] = 1, 1
+        self.now += 70_000_000
+        self.lib.ng2_controller_observe_irregular_at(self.engine, None, observation, 90, self.now - 2, self.now - 1,
+                                                     0, 1, self.now)
+        self.now += 70_000_000
+        self.lib.ng2_controller_observe_irregular_at(self.engine, C.byref(scene(701)), None, 91, self.now - 2,
+                                                     self.now - 1, 0, 1, self.now)
+        self.tick()
+        trace = self.trace(level=1)
+        missing, empty = [row for row in trace.calls if row['kind'] == 5]
+        self.assertEqual(0, missing['scene'])
+        self.assertEqual(bytes(IRREGULAR), trace.scenes[empty['scene'] - 1]['observation'])
+        report = rt.replay(self.lib, trace)
+        self.assertEqual([], report['differences'])
+        self.assertEqual(self.status(), report['final'])
+
     def test_each_export_names_the_level_it_holds(self):
         self.observe(scene(600))
         levels = [self.trace(level).header['level'] for level in (0, 1, 2)]

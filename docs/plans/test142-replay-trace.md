@@ -1,6 +1,6 @@
 # TEST142: 停止を手元で再現できる記録（再生トレース）
 
-2026-12-11〜12（日本時間）。状態: 実装と独立レビュー1周の指摘対応まで完了（§9）。CI・IPA・iPhone上での記録は未確認。大きな契約・構造変更として [開発フローの8工程](../development-flow.md) に従う。
+2026-12-11〜12（日本時間）。状態: 実装と独立レビュー2周の指摘対応まで完了（§9）。CI・IPA・iPhone上での記録は未確認。大きな契約・構造変更として [開発フローの8工程](../development-flow.md) に従う。
 
 ## 1. 概要
 
@@ -40,7 +40,7 @@ TEST139〜142の停止解析では、保存画像24枚（約22キャプチャお
 ### 3.2 Swift
 
 - `NG2CycleSpool.terminalRecordLimit`（読み取りだけ）: terminal recordが他のrecordの取り分を使わずに使える上限。irregularのfinal budgetがあるときは、そのbudgetのterminal分（512KiB）。ないときは、final budget全体のterminal以外（PNGのmetadata・manifest・受領）を先に取り置いた残りで、512KiBを上限とする。terminal record保存後・内容封印後・凍結後は0。
-- `persistCycleTerminal`: admission（controlQueue。制御への全呼び出しと同じqueue）で段階0〜2を書き出す（`ng2_controller_trace_export`）。persistenceQueueでは、このrunのframeを保存した後に `terminalRecordLimit` を読み、`NG2ReplayTrace.entry`（NG2CycleSpool.swift。spoolの試験から直接呼べる）が、書き出しの先頭が示す段階ごとに1回だけ、詳しい段階から順にraw deflate（`compression_encode_buffer`、`COMPRESSION_ZLIB`）で圧縮してbase64にし、本文全体の正規JSONの大きさ＋封筒分1KiBが上限に収まる最初の段階を `controller.trace` に入れる（`schema: ngg2-replay-trace-v1`、`level`、`encoding: deflate-raw`、`raw_bytes`、`raw_sha256`、`compressed_bytes`、`limit_bytes`、`data_base64`）。どれも収まらなければ `{schema, level: 3, omitted: no-room|no-trace, limit_bytes, candidates}` を入れ、その短い記録も収まらなければ `trace` キー自体を入れない。
+- `persistCycleTerminal`: admission（controlQueue。制御への全呼び出しと同じqueue）で段階0〜2を書き出す（`ng2_controller_trace_export`）。persistenceQueueでは、このrunのframeを保存した後に `terminalRecordLimit` を読み、`NG2ReplayTrace.entry`（NG2CycleSpool.swift。spoolの試験から直接呼べる。spoolを単独でコンパイルする試験があるため、Foundationと `[String: Any]` だけで書き、大きさはspoolが書くのと同じ符号化（キー順・スラッシュ非エスケープ）で実際の保存内容を測る）が、書き出しの先頭が示す段階ごとに1回だけ、詳しい段階から順にraw deflate（`compression_encode_buffer`、`COMPRESSION_ZLIB`）で圧縮してbase64にし、本文全体の正規JSONの大きさ＋封筒分1KiBが上限に収まる最初の段階を `controller.trace` に入れる（`schema: ngg2-replay-trace-v1`、`level`、`encoding: deflate-raw`、`raw_bytes`、`raw_sha256`、`compressed_bytes`、`limit_bytes`、`data_base64`）。どれも収まらなければ `{schema, level: 3, omitted: no-room|no-trace, limit_bytes, candidates}` を入れ、その短い記録も収まらなければ `trace` キー自体を入れない。
 - 予約（`reserveCheckpoint`）は変えない。計画時の「候補つき予約」はやめた。容量の判定を、他のrecordの取り分を使わない上限（上記）と本文の実測だけで行えば、保存の失敗の経路が増えないため。トレースはterminal record 1件の中だけに入り、record数・frame・PNG・manifest・受領・continuation sealの容量は変わらない。ディスクの予約（`checkSpace`）はmetadataの上限全体で既に取っているため、recordの大きさで変わらない。
 - checkpoint record・HTTP report・continuation sealには入れない。
 
@@ -111,3 +111,9 @@ P0なし。指摘と対応:
 - P2-5（情報）観測1回あたり約72µs（x86 -O0）、停止時の書き出し約11ms・圧縮約12ms。iPhoneでの時間はTEST143で確認する。
 
 Cの変異5種（観測の未記録・要求段階の記載・照合値なし・照合範囲の欠け・観測を構造体の輪に戻す）はすべて試験で検出した。
+
+2周目（2026-12-12）: P0 1件・P1なし・P2 2件。
+
+- P0-1 `NG2ReplayTrace` が `JSONValue`・`NG2CycleWire` を使っていたため、spoolだけをコンパイルするmacOSの試験（`check_handover_spool128.py`）がコンパイルに失敗し、IPAが作られないところだった。手元のLinux検査はretention spool（Wireを含む）とRuntimeの組み合わせだけで、spool単体の組み合わせを見ていなかった。対応: `NG2ReplayTrace` をFoundationと `[String: Any]` だけで書き直し、Runtimeは `NG2CycleWire.object(body)` で作った実際のpayloadに入れる。spool単体の組み合わせ（handover128）を手元で型検査し、spool内の誤りが0件（6b6eb10・887f2e3と同じ。ec304baでは14件）であることを確かめた。規則として [アーキテクチャ](../rules/architecture.md) に追加した。
+- P2-1 Sceneなしの `observe_irregular_at` を再生できなかった。対応: 再生でSceneと観測をNULLのまま渡す（制御はNULLのSceneを観測より先に退ける。NULLの観測は0として記録され、制御は同じく退ける）。試験を追加。
+- P2-2 計画の状態欄を更新した。

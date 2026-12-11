@@ -8,3 +8,4 @@
 - 初期画面の判定に未来の画像・商品位置・ラン番号を混ぜない。その時点で観測可能な地形のみ利用。
 - 単一フレームの色の不在を全体の店なしにしない。未知・見送り・確認済み不在を別の状態にする。
 - 端末トークンと私的設定はgitへ保存しない。ログに秘密値を出さない。
+- `NG2CycleSpool.swift` はFoundation・CryptoKit・Compression・Darwin/Glibcだけで単独でコンパイルできる状態を保つ（spool単体をコンパイルするCIの試験がある）。`JSONValue` や `NG2CycleWire` に依存する処理はspoolの外に置くか、`[String: Any]` で書く。

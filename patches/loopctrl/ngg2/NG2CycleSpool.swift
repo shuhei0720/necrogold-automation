@@ -5135,10 +5135,12 @@ final class NG2CycleSpool {
 
 // TEST142: the controller replay trace in a run's terminal record. Diagnostic
 // only; nothing on the device reads it. The most detailed export whose whole
-// terminal body, with a margin for the record envelope, stays within the
-// Spool's terminal room (terminalRecordLimit) is kept. A trace that does not
-// fit is dropped, never the record: when not even the short omission note
-// fits, the controller gets no trace key at all.
+// terminal payload, encoded as the Spool writes it, plus a margin for the
+// record envelope, stays within the Spool's terminal room (terminalRecordLimit)
+// is kept. A trace that does not fit is dropped, never the record: when not
+// even the short omission note fits, the controller gets no trace key at all.
+// Foundation only, like the rest of this file: several checkers compile the
+// Spool without NG2CycleWire or JSONValue.
 enum NG2ReplayTrace {
     static let schema = "ngg2-replay-trace-v1"
     static let envelope = 1024
@@ -5149,15 +5151,21 @@ enum NG2ReplayTrace {
         let value = Int(bytes[0]) | Int(bytes[1]) << 8 | Int(bytes[2]) << 16 | Int(bytes[3]) << 24
         return (0...2).contains(value) ? value : nil
     }
-    static func fits(_ trace: [String: JSONValue], body: [String: JSONValue], limit: Int) -> Bool {
-        guard var controller = body["controller"]?.objectValue else { return false }
-        var candidate = body
-        controller["trace"] = .object(trace); candidate["controller"] = .object(controller)
-        guard let size = try? NG2CycleWire.canonical(candidate).count else { return false }
-        return size + envelope <= limit
+    // The payload's bytes as the Spool encodes them (sorted keys, unescaped
+    // slashes), with `trace` in its controller.
+    static func size(_ trace: [String: Any], payload: [String: Any]) -> Int? {
+        guard var controller = payload["controller"] as? [String: Any] else { return nil }
+        var candidate = payload
+        controller["trace"] = trace; candidate["controller"] = controller
+        guard JSONSerialization.isValidJSONObject(candidate) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: candidate, options: [.sortedKeys, .withoutEscapingSlashes]).count
     }
-    static func entry(exports: [Data], limit: Int, body: [String: JSONValue]) -> JSONValue? {
-        var tried: [JSONValue] = [], seen = Set<Int>()
+    static func entry(exports: [Data], limit: Int, payload: [String: Any]) -> [String: Any]? {
+        func fits(_ trace: [String: Any]) -> Bool {
+            guard let size = size(trace, payload: payload) else { return false }
+            return size + envelope <= limit
+        }
+        var tried: [[String: Any]] = [], seen = Set<Int>()
         for export in exports {
             guard let level = level(export), seen.insert(level).inserted else { continue }
             // Base64 is four bytes per three; a larger deflate cannot fit.
@@ -5170,20 +5178,17 @@ enum NG2ReplayTrace {
                     return compression_encode_buffer(output, capacity, input, export.count, nil, COMPRESSION_ZLIB)
                 }
             }
-            tried.append(.object(["level": .int(level), "raw_bytes": .int(export.count),
-                "compressed_bytes": .int(count)]))
+            tried.append(["level": level, "raw_bytes": export.count, "compressed_bytes": count])
             guard count > 0 else { continue }
             packed.count = count
-            let trace: [String: JSONValue] = ["schema": .string(schema), "level": .int(level),
-                "encoding": .string("deflate-raw"), "raw_bytes": .int(export.count),
-                "raw_sha256": .string(SHA256.hash(data: export).map { String(format: "%02x", $0) }.joined()),
-                "compressed_bytes": .int(count), "limit_bytes": .int(limit),
-                "data_base64": .string(packed.base64EncodedString())]
-            if fits(trace, body: body, limit: limit) { return .object(trace) }
+            let trace: [String: Any] = ["schema": schema, "level": level, "encoding": "deflate-raw",
+                "raw_bytes": export.count,
+                "raw_sha256": SHA256.hash(data: export).map { String(format: "%02x", $0) }.joined(),
+                "compressed_bytes": count, "limit_bytes": limit, "data_base64": packed.base64EncodedString()]
+            if fits(trace) { return trace }
         }
-        let omitted: [String: JSONValue] = ["schema": .string(schema), "level": .int(3),
-            "omitted": .string(tried.isEmpty ? "no-trace" : "no-room"), "limit_bytes": .int(limit),
-            "candidates": .array(tried)]
-        return fits(omitted, body: body, limit: limit) ? .object(omitted) : nil
+        let omitted: [String: Any] = ["schema": schema, "level": 3, "omitted": tried.isEmpty ? "no-trace" : "no-room",
+            "limit_bytes": limit, "candidates": tried]
+        return fits(omitted) ? omitted : nil
     }
 }

@@ -3345,12 +3345,13 @@ final class NG2Runtime {
                 }
                 // Sized after this writer's frames, so the trace spends no
                 // credit another record of the run can need.
-                if var controller = body["controller"]?.objectValue,
-                   let trace = NG2ReplayTrace.entry(exports: traceExports, limit: spool.terminalRecordLimit, body: body) {
+                var payload = try NG2CycleWire.object(body)
+                if var controller = payload["controller"] as? [String: Any],
+                   let trace = NG2ReplayTrace.entry(exports: traceExports, limit: spool.terminalRecordLimit, payload: payload) {
                     controller["trace"] = trace
-                    body["controller"] = .object(controller)
+                    payload["controller"] = controller
                 }
-                terminalRecord = try spool.commitRecord(kind: "terminal", cycle: UInt64(max(state.completed_shops, 0)), payload: NG2CycleWire.object(body))
+                terminalRecord = try spool.commitRecord(kind: "terminal", cycle: UInt64(max(state.completed_shops, 0)), payload: payload)
             } catch { failure = "terminal_commit_failed" }
             self.controlQueue.async {
                 defer { self.finishCampaignPersistence(run, persistenceToken) }

@@ -43,33 +43,30 @@ func s131TraceExport(level: Int, random: Int, zeros: Int = 4096) -> Data {
     }
     return data
 }
-let s131TraceBody: [String: JSONValue] = ["controller": .object(["terminal": .int(1), "input_state": .int(0),
-    "current_command_id": .int(0)])]
-func s131TraceObject(_ value: JSONValue?) -> [String: JSONValue] {
-    if case .object(let object)? = value { return object }
-    return [:]
+let s131TracePayloadBase: [String: Any] = ["controller": ["terminal": 1, "input_state": 0, "current_command_id": 0]]
+func s131TraceEntry(_ exports: [Data], limit: Int) -> [String: Any] {
+    NG2ReplayTrace.entry(exports: exports, limit: limit, payload: s131TracePayloadBase) ?? [:]
 }
-func s131TraceSize(_ trace: JSONValue) throws -> Int {
-    var controller = s131TraceBody["controller"]!.objectValue!, body = s131TraceBody
-    controller["trace"] = trace; body["controller"] = .object(controller)
-    return try NG2CycleWire.canonical(body).count
-}
-func s131TracePayload(_ trace: JSONValue?) throws -> [String: Any] {
-    var controller = s131TraceBody["controller"]!.objectValue!, body = s131TraceBody
+func s131TracePayload(_ trace: [String: Any]?) -> [String: Any] {
+    var controller = s131TracePayloadBase["controller"] as! [String: Any], payload = s131TracePayloadBase
     if let trace { controller["trace"] = trace }
-    body["controller"] = .object(controller)
-    return try NG2CycleWire.object(body)
+    payload["controller"] = controller
+    return payload
+}
+// The payload's bytes as the Spool encodes them, independently of NG2ReplayTrace.
+func s131TraceSize(_ trace: [String: Any]) throws -> Int {
+    try t131Canonical(s131TracePayload(trace)).count
 }
 // The largest level-1 trace that fits `limit`, found by its random length.
-func s131FullTrace(limit: Int) throws -> (JSONValue, Int) {
+func s131FullTrace(limit: Int) throws -> ([String: Any], Int) {
     var low = 0, high = limit
     while low < high {
         let middle = (low + high + 1) / 2
-        let entry = s131TraceObject(NG2ReplayTrace.entry(exports: [s131TraceExport(level: 1, random: middle)],
-            limit: limit, body: s131TraceBody))
-        if entry["data_base64"] != nil { low = middle } else { high = middle - 1 }
+        if s131TraceEntry([s131TraceExport(level: 1, random: middle)], limit: limit)["data_base64"] != nil {
+            low = middle
+        } else { high = middle - 1 }
     }
-    let trace = NG2ReplayTrace.entry(exports: [s131TraceExport(level: 1, random: low)], limit: limit, body: s131TraceBody)!
+    let trace = s131TraceEntry([s131TraceExport(level: 1, random: low)], limit: limit)
     return (trace, try s131TraceSize(trace))
 }
 // After a terminal record holding the largest trace, every other final
@@ -97,30 +94,29 @@ func s131TerminalTraceRoom() throws {
     let large = s131TraceExport(level: 0, random: 700_000)
     let middle = s131TraceExport(level: 1, random: 200_000)
     let small = s131TraceExport(level: 2, random: 0, zeros: 60_000)
-    let picked = s131TraceObject(NG2ReplayTrace.entry(exports: [large, middle, small], limit: room, body: s131TraceBody))
-    t131Check(picked["level"] == .int(1) && picked["encoding"] == .string("deflate-raw")
-        && picked["raw_bytes"] == .int(middle.count) && picked["limit_bytes"] == .int(room)
-        && picked["raw_sha256"] == .string(t131SHA(middle)), "trace_falls_back_to_the_next_level_that_fits")
-    let packed = Data(base64Encoded: picked["data_base64"]?.stringValue ?? "") ?? Data()
-    t131Check(picked["compressed_bytes"] == .int(packed.count) && packed.count > 0, "trace_compressed_length_recorded")
-    // The exact edge: the whole body plus the 1 KiB envelope margin.
-    let size = try s131TraceSize(.object(picked))
+    let picked = s131TraceEntry([large, middle, small], limit: room)
+    t131Check(picked["level"] as? Int == 1 && picked["encoding"] as? String == "deflate-raw"
+        && picked["raw_bytes"] as? Int == middle.count && picked["limit_bytes"] as? Int == room
+        && picked["raw_sha256"] as? String == t131SHA(middle), "trace_falls_back_to_the_next_level_that_fits")
+    let packed = Data(base64Encoded: picked["data_base64"] as? String ?? "") ?? Data()
+    t131Check(picked["compressed_bytes"] as? Int == packed.count && packed.count > 0, "trace_compressed_length_recorded")
+    // The exact edge: the whole payload plus the 1 KiB envelope margin.
+    let size = try s131TraceSize(picked)
     t131Check(size + NG2ReplayTrace.envelope <= room, "trace_body_within_room")
     let edge = size + NG2ReplayTrace.envelope
-    t131Check(s131TraceObject(NG2ReplayTrace.entry(exports: [middle, small], limit: edge, body: s131TraceBody))["level"] == .int(1),
-        "trace_fits_at_the_exact_room")
-    t131Check(s131TraceObject(NG2ReplayTrace.entry(exports: [middle, small], limit: edge - 1, body: s131TraceBody))["level"] == .int(2),
-        "trace_one_byte_over_falls_back")
+    t131Check(s131TraceEntry([middle, small], limit: edge)["level"] as? Int == 1, "trace_fits_at_the_exact_room")
+    t131Check(s131TraceEntry([middle, small], limit: edge - 1)["level"] as? Int == 2, "trace_one_byte_over_falls_back")
     // A level repeated by the C export (its image was not complete) is tried once.
-    let again = s131TraceObject(NG2ReplayTrace.entry(exports: [large, s131TraceExport(level: 0, random: 650_000)],
-        limit: room, body: s131TraceBody))
-    t131Check(again["omitted"] == .string("no-room") && again["level"] == .int(3)
-        && again["candidates"] == .array([.object(["level": .int(0), "raw_bytes": .int(large.count), "compressed_bytes": .int(0)])]),
-        "repeated_level_tried_once_and_noted")
-    let none = s131TraceObject(NG2ReplayTrace.entry(exports: [Data(count: 500)], limit: room, body: s131TraceBody))
-    t131Check(none["omitted"] == .string("no-trace") && none["candidates"] == .array([]), "no_export_noted")
-    t131Check(NG2ReplayTrace.entry(exports: [large], limit: 600, body: s131TraceBody) == nil
-        && NG2ReplayTrace.entry(exports: [large], limit: 0, body: s131TraceBody) == nil, "no_trace_key_when_the_note_does_not_fit")
+    let again = s131TraceEntry([large, s131TraceExport(level: 0, random: 650_000)], limit: room)
+    let tried = again["candidates"] as? [[String: Any]] ?? []
+    t131Check(again["omitted"] as? String == "no-room" && again["level"] as? Int == 3 && tried.count == 1
+        && tried[0]["level"] as? Int == 0 && tried[0]["raw_bytes"] as? Int == large.count
+        && tried[0]["compressed_bytes"] as? Int == 0, "repeated_level_tried_once_and_noted")
+    let none = s131TraceEntry([Data(count: 500)], limit: room)
+    t131Check(none["omitted"] as? String == "no-trace" && (none["candidates"] as? [Any])?.isEmpty == true, "no_export_noted")
+    t131Check(NG2ReplayTrace.entry(exports: [large], limit: 600, payload: s131TracePayloadBase) == nil
+        && NG2ReplayTrace.entry(exports: [large], limit: 0, payload: s131TracePayloadBase) == nil,
+        "no_trace_key_when_the_note_does_not_fit")
 
     // No final budget and less than 512 KiB left: the room is what remains
     // after every later final record at its largest size.
