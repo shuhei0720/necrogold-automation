@@ -93,7 +93,7 @@ Navigationの移動判定・通路候補、Controllerの票の取消、Ringの�
 
 分離したモジュール: 移動8（motion067・motion074・revealed_domain113・singleton_dependency122・singleton_stationary095・static075・stationary_texture085・clear_stationary095）、移動の前提が必要な制御2（refined_data124・route_observation120、refined_lighting141は継承）、通路5（left_observation106・navigation120・navigation121・observed_mouth104・occluded_corner097）。
 
-「静止を2回つないで離れた画像どうしを静止と見なさない」制御の安全確認（closed_refresh081・side_opening098・vantage_replan108・current_view114）は、一様ノイズを4〜5割混ぜた合成画像を旧規則では不明になる対として使う。合議判定は相関0.6以上を一致とするためこの対を静止と読む。実画像では0.6が必要（0.7や0.8では1周目の223→224、4周目2回目の104→112などの改善が失われる）。そのため、この4つのクラス自身だけを分離したコピーで実行し（クラス属性 `EARLIER_RULES_ONLY`、setUpClassを流用するclosed_floor113・unissued111は製品のまま）、`tests/test_native_nontransitive142.py` で4つの試験群を製品のコアでも全部実行する。各群の橋渡しの試験1件だけは、製品の規則でも不明になる強いノイズ（40%→70%、114は50%→80%）で同じ制御の確認に置き換えた。一般規則で結果が変わる代表の盤面（左右反転・転置・上下反転した同じ通路、屋根の端や店内床が1つ欠けた通路、TEST120の暗い入口）は、`tests/test_native_passage_rule142.py` に旧規則だけでは0、一般規則で通路のビットになることとして残した。
+「静止を2回つないで離れた画像どうしを静止と見なさない」制御の安全確認（closed_refresh081・side_opening098・vantage_replan108・current_view114・goods113のNativeGoodsDataRetry113Tests）は、一様ノイズを3〜5割混ぜた合成画像を旧規則では不明になる対として使う。合議判定は相関0.6以上を一致とするためこの対を静止と読む。実画像では0.6が必要（0.7や0.8では1周目の223→224、4周目2回目の104→112などの改善が失われる）。そのため、この5つのクラス自身だけを分離したコピーで実行し（クラス属性 `EARLIER_RULES_ONLY`、setUpClassを流用するclosed_floor113・unissued111は製品のまま）、`tests/test_native_nontransitive142.py` で5つの試験群を製品のコアでも全部実行する。各群の橋渡しの試験1件だけは、製品の規則でも不明になる強いノイズ（40%→70%、113と114は50%→80%）で同じ制御の確認に置き換えた。一般規則で結果が変わる代表の盤面（左右反転・転置・上下反転した同じ通路、屋根の端や店内床が1つ欠けた通路、TEST120の暗い入口）は、`tests/test_native_passage_rule142.py` に旧規則だけでは0、一般規則で通路のビットになることとして残した。
 
 ## 6. 実装順
 
@@ -124,7 +124,7 @@ Navigationの移動判定・通路候補、Controllerの票の取消、Ringの�
 
 ## 7.2 独立レビュー（2026-12-11 日本時間、設計・網羅・安全の重点）
 
-- P0（修正済み）: CIのホスト試験とIPAの封印が前版との差分をbuild5020と比べたままで、今回の変更（NG2Navigation.cだけ）では必ず失敗していた。比較の基準をbuild5021のCODE（`36dcc02`）に更新し、同じ比較を手元で行う試験（`test_checkout_matches_the_previous_release_delta_and_repository_scope`）を加えた（旧値でRedを確認）。この試験の追加自体がCIの選択メソッドの一覧（`SELECTOR_METHODS`、数12）と食い違い、CI run 22（build 5022）はホスト試験の選択で停止した（ビルドなし、前版との比較は合格）。一覧を更新し、同じ試験がmain()と同じ完全一致の選択（capability・selector）も手元で確かめるようにした（旧一覧でRedを確認）。配布は次のrun（build 5023）で行う。
+- P0（修正済み）: CIのホスト試験とIPAの封印が前版との差分をbuild5020と比べたままで、今回の変更（NG2Navigation.cだけ）では必ず失敗していた。比較の基準をbuild5021のCODE（`36dcc02`）に更新し、同じ比較を手元で行う試験（`test_checkout_matches_the_previous_release_delta_and_repository_scope`）を加えた（旧値でRedを確認）。この試験の追加自体がCIの選択メソッドの一覧（`SELECTOR_METHODS`、数12）と食い違い、CI run 22（build 5022）はホスト試験の選択で停止した（ビルドなし、前版との比較は合格）。一覧を更新し、同じ試験がmain()と同じ完全一致の選択（capability・selector）も手元で確かめるようにした（旧一覧でRedを確認）。CI run 23（build 5023）はホスト試験の別の段階で停止した（ビルドなし）。goods113のNativeGoodsDataRetry113Testsの橋渡しの試験（3割・5割のノイズ）が上と同じ理由で製品の規則では静止になった。手元の全体回帰ではgoods113のモジュール全体が変更前から異常終了するため、このクラスは比較できていなかった（CIはこのクラスだけを選ぶ）。他の4群と同じ分離と製品コアでの置き換え（50%→80%）を加えた。再発防止として、CIのホスト試験の全unittest段階とPython 3.9の保持クライアント試験を、ワークフローから読み取って手元で同じ順に実行する `tools/ci_host_local.py` を加え、ビルド前に実行する。配布は次のrun（build 5024）で行う。
 - P1（修正済み）: 移動の一般規則の「指示方向ちょうど1マス」と「有効区画の半数」の条件が、旧規則がUNKNOWNを返す画像で試されていなかった。模様の少ない暗所で別方向・別量（3/4/5/8/18画素）と、少数の区画だけが一致する画像を加え、旧規則だけでもUNKNOWNであることを同じ試験で確かめた。各条件を外した変異体で失敗することを確認した。
 - P1（修正済み）: 通路の規則の金の状態の条件（金の候補＋明るいピーク）と到達可能の条件を製品コアの試験に加え、各条件を外した変異体で失敗することを確認した。
 - P1（修正済み）: 移動の否定についての文書（native_layers.py、試験の規則、この計画）が実際と食い違っていた。5.1の書き分けに直し、native契約と通路の契約にTEST142の項目を加えた。
