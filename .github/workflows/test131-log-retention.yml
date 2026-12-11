@@ -40,6 +40,7 @@ on:
       - 'tests/test_native_device_stops140.py'
       - 'tests/test_native_earlier_rules_on_product142.py'
       - 'tests/test_native_full_shop_dirt141.py'
+      - 'tests/test_native_goods113.py'
       - 'tests/test_native_left_observation106.py'
       - 'tests/test_native_motion067.py'
       - 'tests/test_native_motion074.py'
@@ -65,6 +66,7 @@ on:
       - 'tests/test_native_vantage_replan108.py'
       - 'tests/test_real_corpus.py'
       - 'tests/test_retained_entry131.py'
+      - 'tools/ci_host_local.py'
       - 'tools/real_corpus.py'
   workflow_dispatch:
     inputs:

@@ -44,6 +44,7 @@ EXPECTED_REPOSITORY_CHANGES = frozenset({
     'tests/test_native_clear_stationary095.py',
     'tests/test_native_closed_refresh081.py',
     'tests/test_native_current_view114.py',
+    'tests/test_native_goods113.py',
     'tests/test_native_left_observation106.py',
     'tests/test_native_motion067.py',
     'tests/test_native_motion074.py',
@@ -93,6 +94,7 @@ NEW_PATHS = frozenset({
     'tests/test_native_upper_goods137.py',
     'tests/test_real_corpus.py',
     'tests/test_retained_entry131.py',
+    'tools/ci_host_local.py',
     'tools/real_corpus.py',
 })
 CAPABILITY_METHODS = frozenset({

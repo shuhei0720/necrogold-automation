@@ -22,6 +22,7 @@ from tests import test_native_offer_coverage104 as offer
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_ring094 import Result
 from tests.test_native_motion075 import Motion
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,11 @@ class Goods113Base(unittest.TestCase):
     def setUpClass(cls):
         previous = native.CORE
         try:
-            native.CORE = Path(os.environ.get('NECRO113_GOODS_CORE', str(previous)))
+            # A class with EARLIER_RULES_ONLY runs on the core copy without the
+            # TEST142 general rules; see tests/native_layers.py.
+            selected = os.environ.get('NECRO113_GOODS_CORE') or (
+                str(earlier_rules_core(previous)) if getattr(cls, 'EARLIER_RULES_ONLY', False) else str(previous))
+            native.CORE = Path(selected)
             full.NativeFullFraming101Tests.setUpClass()
         finally:
             native.CORE = previous
@@ -79,6 +84,13 @@ class Goods113Base(unittest.TestCase):
 
 
 class NativeGoodsDataRetry113Tests(Goods113Base):
+    # The zero non-transitivity example blends 30% and 50% noise, a pair
+    # the earlier motion rules leave UNKNOWN but the TEST142 block consensus
+    # reads as BLOCKED.  The whole suite also runs on the product core in
+    # tests/test_native_nontransitive142.py with stronger noise for that one
+    # example.
+    EARLIER_RULES_ONLY = True
+
     def setUp(self):
         self.old = classification.NativeClassificationRetry111Tests(methodName='runTest')
         self.old.lib, self.old.ring = self.lib, self.ring

@@ -1,16 +1,17 @@
-"""TEST142: four controller suites on the product core, non-transitivity included.
+"""TEST142: five controller suites on the product core, non-transitivity included.
 
-TEST081 closed refresh, TEST098 side opening, TEST108 vantage replan and
-TEST114 current view each prove that two adjacent BLOCKED pairs never make
-the original anchor and the last frame BLOCKED.  Their frames blend 40-50%
-uniform noise into the anchor, a pair the earlier motion rules leave UNKNOWN.
-The TEST142 block consensus reads that synthetic pair as the same picture
-(BLOCKED): a correlation of at least 0.6 survives that much noise.  Real
-received images need that threshold (0.7 or 0.8 lose the TEST142 run 1 and
-run 5 pairs), so those four suites run unchanged on a core copy without the
-TEST142 rules (tests/native_layers.py).
+TEST081 closed refresh, TEST098 side opening, TEST108 vantage replan,
+TEST113 goods DATA retry and TEST114 current view each prove that two
+adjacent BLOCKED pairs never make the original anchor and the last frame
+BLOCKED.  Their frames blend 40-50% uniform noise into the anchor (30% and
+50% for TEST113), a pair the earlier motion rules leave UNKNOWN.  The TEST142
+block consensus reads that synthetic pair as the same picture (BLOCKED): a
+correlation of at least 0.6 survives that much noise.  Real received images
+need that threshold (0.7 or 0.8 lose the TEST142 run 1 and run 5 pairs), so
+those five suites run unchanged on a core copy without the TEST142 rules
+(tests/native_layers.py).
 
-Here the same four suites run on the product core.  Every inherited test
+Here the same five suites run on the product core.  Every inherited test
 runs as it is, except the one transitive-zero test of each suite, which is
 replaced by the same controller check with stronger noise, chosen so that
 the product rules also leave the anchor-to-last pair UNKNOWN while each
@@ -24,6 +25,7 @@ import unittest
 
 from tests import test_native_closed_refresh081 as closed081
 from tests import test_native_current_view114 as view114
+from tests import test_native_goods113 as goods113
 from tests import test_native_side_opening098 as side098
 from tests import test_native_vantage_replan108 as vantage108
 from tests import test_native_controller as fixture
@@ -136,8 +138,49 @@ class ProductCurrentView114Tests(view114.NativeCurrentView114Tests):
         self.no_move_or_restart(); self.assert_no_old_credit()
 
 
+class ProductGoodsDataRetry113Tests(goods113.NativeGoodsDataRetry113Tests):
+    EARLIER_RULES_ONLY = False
+    REPLACED = 'test_two_pairwise_zeros_cannot_replace_direct_original_full_proof'
+
+    @classmethod
+    def setUpClass(cls):
+        # NECRO113_GOODS_CORE selects another core for TEST113 itself; this
+        # class always runs on the product core.
+        saved = os.environ.pop('NECRO113_GOODS_CORE', None)
+        try:
+            super().setUpClass()
+        finally:
+            if saved is not None:
+                os.environ['NECRO113_GOODS_CORE'] = saved
+
+    def test_product_two_pairwise_zeros_cannot_replace_direct_original_full_proof(self):
+        rng = random.Random(113440)
+        other = bytes(rng.randrange(20, 100) for _ in self.source.signature)
+        middle, later = deepcopy(self.source), deepcopy(self.source)
+        middle.signature = bytes(round(a*.5+b*.5) for a, b in zip(self.source.signature, other))
+        later.signature = bytes(round(a*.2+b*.8) for a, b in zip(self.source.signature, other))
+        scenes = [self.h.scene(2, 2, value, beat=True) for value in (self.source, middle, later)]
+        for first, second, expected in ((0, 1, 2), (1, 2, 2), (0, 2, 0)):
+            result = goods113.Motion()
+            self.assertEqual(1, self.lib.ng2_motion(goods113.C.byref(scenes[first]),
+                                                  goods113.C.byref(scenes[second]), 1, goods113.C.byref(result)))
+            self.assertEqual((expected, 0, 0), (result.kind, result.dx, result.dy),
+                             'the procedural example must expose zero non-transitivity')
+        self.initial_unknown()
+        self.waiting()
+        self.frame(middle)
+        fresh = self.q.cycle()
+        self.commit(self.producer(middle, unknown=True))
+        self.frame(later)
+        self.assertEqual((fresh.job_id, 0), (self.q.cycle().job_id, self.q.cycle().pending),
+                         'the latest pairwise zero cannot replace direct original FULL proof')
+        self.no_direction_or_restart()
+        self.immutable_parent(self.root)
+
+
 PRODUCT_SUITES = (ProductClosedRefresh081Tests, ProductSideOpening098Tests,
-                  ProductVantageReplan108Tests, ProductCurrentView114Tests)
+                  ProductVantageReplan108Tests, ProductCurrentView114Tests,
+                  ProductGoodsDataRetry113Tests)
 
 
 def load_tests(loader, standard_tests, pattern):
