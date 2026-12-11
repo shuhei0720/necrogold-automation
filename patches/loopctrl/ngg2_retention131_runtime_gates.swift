@@ -215,27 +215,44 @@ func g131Success() {
 }
 // TEST142: an actual cycle run's terminal record carries the controller's
 // replay trace within the terminal room, decodable to its recorded length,
-// hash and header, starting with the run's own create call.
-func g131ReplayTrace(_ id: String) -> Bool {
+// hash and header, starting with the run's own create call. Returns nil, or
+// the first condition that does not hold, so a failure names its cause.
+func g131ReplayTraceFailure(_ id: String) -> String? {
     let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
-    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
-          let name = names.first(where: { $0.hasPrefix("record-") && $0.hasSuffix("-terminal.json") }),
-          let bytes = try? Data(contentsOf: directory.appendingPathComponent(name)), bytes.count <= 512 * 1024,
-          let record = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return "no_run_directory" }
+    guard let name = names.first(where: { $0.hasPrefix("record-") && $0.hasSuffix("-terminal.json") }) else {
+        return "no_terminal_record"
+    }
+    guard let bytes = try? Data(contentsOf: directory.appendingPathComponent(name)) else { return "unreadable_terminal_record" }
+    guard bytes.count <= 512 * 1024 else { return "terminal_record_over_512k_\(bytes.count)" }
+    guard let record = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
           let payload = record["payload"] as? [String: Any],
-          let controller = payload["controller"] as? [String: Any],
-          let trace = controller["trace"] as? [String: Any],
-          trace["schema"] as? String == "ngg2-replay-trace-v1", trace["encoding"] as? String == "deflate-raw",
-          let level = trace["level"] as? Int, (0...2).contains(level),
-          let size = trace["raw_bytes"] as? Int, size >= 128 + 80,
-          let text = trace["data_base64"] as? String, let packed = Data(base64Encoded: text),
-          trace["compressed_bytes"] as? Int == packed.count,
-          let inflated = try? (packed as NSData).decompressed(using: .zlib) else { return false }
+          let controller = payload["controller"] as? [String: Any] else { return "no_controller_payload" }
+    guard let trace = controller["trace"] as? [String: Any] else { return "no_trace_key" }
+    guard trace["schema"] as? String == "ngg2-replay-trace-v1" else { return "trace_schema" }
+    if let omitted = trace["omitted"] as? String {
+        return "trace_omitted_" + omitted + "_limit_\((trace["limit_bytes"] as? Int) ?? -1)"
+    }
+    guard trace["encoding"] as? String == "deflate-raw", let level = trace["level"] as? Int, (0...2).contains(level),
+          let size = trace["raw_bytes"] as? Int, size >= 128 + 80 else { return "trace_fields" }
+    guard let text = trace["data_base64"] as? String, let packed = Data(base64Encoded: text),
+          trace["compressed_bytes"] as? Int == packed.count else { return "trace_data" }
+    guard let inflated = try? (packed as NSData).decompressed(using: .zlib) else { return "trace_inflate" }
     let raw = Data(referencing: inflated)
-    func word(_ offset: Int) -> Int { (0..<4).reduce(0) { $0 | Int(raw[raw.startIndex + offset + $1]) << (8 * $1) } }
-    return raw.count == size && t131SHA(raw) == trace["raw_sha256"] as? String
-        && raw.prefix(8) == Data("NG2TRACE".utf8) && word(8) == 1 && word(16) == level
-        && word(52) >= 1 && word(68) == 0 && word(72) >= 1 && word(128 + 4) & 0xffff == 2
+    guard raw.count == size, t131SHA(raw) == trace["raw_sha256"] as? String else { return "trace_length_or_hash_\(raw.count)" }
+    func word(_ offset: Int) -> Int {
+        var value = 0
+        for index in 0..<4 { value |= Int(raw[raw.startIndex + offset + index]) << (8 * index) }
+        return value
+    }
+    guard raw.prefix(8) == Data("NG2TRACE".utf8), word(8) == 1, word(16) == level else {
+        return "trace_header_level_\(level)_held_\(word(16))"
+    }
+    guard word(52) >= 1, word(68) == 0, word(72) >= 1 else {
+        return "trace_calls_total_\(word(52))_first_\(word(68))_held_\(word(72))"
+    }
+    guard word(128 + 4) & 0xffff == 2 else { return "trace_first_kind_\(word(128 + 4) & 0xffff)" }
+    return nil
 }
 func g131Witness(_ id: String) throws -> [String: String] {
     let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
@@ -413,7 +430,6 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
     }
     let publication: [String: JSONValue] = ["export_id": manifest["export_id"]!, "manifest_sha256": manifest["manifest_sha256"]!,
         "archive_sha256": .string(String(repeating: "c", count: 64))]
-    t131Check(g131ReplayTrace(id), "terminal_record_carries_controller_replay_trace")
     if r131Case == "current_published" {
         r131Wait("current_cycle_publication_ack") { query("published", publication).0?["payload"]?.objectValue?["accepted"] == .bool(true) }
     }
@@ -470,6 +486,36 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
         t131Check(query("status").0?["payload"]?.objectValue?["workers_drained"] == .bool(true),
             "unpublished_current_resident_status_preserved")
     }
+} else if r131Case == "terminal_trace" {
+    // TEST142: current_* cancel at once. When the cancel lands before the
+    // run's Spool is ready, as it does there, the Runtime never starts the
+    // controller and writes no terminal record. Here the run really starts;
+    // the fixture capture returns no image, the Runtime stops the run itself,
+    // and its terminal record must carry the replay trace.
+    g131RetiresOld = false
+    let id = t131ID(990204), base: [String: JSONValue] = ["run_id": .string(id), "_necro_owner": .string("fixture-owner")]
+    var start = base; start["profile"] = .string("normal-1-1-irregular-v1")
+    t131Check(r131Runtime.handle(method: "necro_native_start", params: start).1 == nil, "trace_cycle_start")
+    var status = base; status["mode"] = .string("status")
+    let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
+    var names: [String] = [], drained = false
+    let end = Date().addingTimeInterval(45)
+    repeat {
+        names = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasPrefix("record-") }.sorted()
+        drained = r131Runtime.handle(method: "necro_native_irregular", params: status).0?["payload"]?.objectValue?["workers_drained"] == .bool(true)
+        if drained && names.contains(where: { $0.hasSuffix("-terminal.json") }) { break }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.005))
+    } while Date() < end
+    let failure = g131ReplayTraceFailure(id)
+    NG2Fake.lock.lock(); let requests = NG2Fake.requests; NG2Fake.lock.unlock()
+    print("EVIDENCE TRACE142 terminal_trace records=" + names.joined(separator: ",") + " drained=\(drained) requests=\(requests) "
+        + "touches=\(NG2Fake.countTouches()) result=" + (failure ?? "ok"))
+    t131Check(drained, "trace_cycle_stops_itself_and_drains")
+    t131Check(failure == nil, "terminal_record_carries_controller_replay_trace_" + (failure ?? "ok"))
+    t131Check(NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty, "trace_cycle_issued_no_input")
+    // The closing check covers the cleanup gates; this case runs no cleanup,
+    // and only its own run captured.
+    NG2Fake.reset(.empty)
 } else if r131Case == "multi_publication" {
     let firstPublication = try t131AddRecoveryPublication(root116, runID: r131Old.id, ordinal: 1)
     let secondPublication = try t131AddRecoveryPublication(root116, runID: r131Old.id, ordinal: 2)

@@ -124,3 +124,5 @@ Cの変異5種（観測の未記録・要求段階の記載・照合値なし・
 - Runtimeの変更: 例外時は同じ `catch` に入り同じ失敗理由。トレースなしのpayloadは以前と同じbytes。大きさはspoolと同じ符号化の設定で、書き込むのと同じ辞書を測る。
 - P2-1 再生道具のNULL Sceneの説明が制御の実際の順序と違っていた（結果は同じ）。対応: 説明を直した（上の2周目P2-1も同じ）。
 - P2-2 Linuxでの確認には限界がある（`handover-platform` で止まるケース、RPCTypesの代用品）。実際のコンパイルの組み合わせはmacOSのCIが最初の確認になる。
+
+CI #24（build5024、2026-12-12）: macOSのRuntime試験 `terminal_record_carries_controller_replay_trace` が失敗し、IPAは作られなかった。原因は試験の置き場所の誤り。この確認を入れた `current_published` は開始直後に取り消すため、spoolの準備より先に取消が届き、Runtimeは制御を作らず、terminal recordも書かない（`initializeCycle` は取消済みのrunで `start` を呼ばない）。製品の動作の誤りではない。対応: 確認を専用のケース `terminal_trace` に移した。runを取り消さずに開始し、fixtureの取得が画像を返さないためRuntimeが自らrunを止め、そのterminal recordに、制御の作成から始まるトレースがあることを確かめる。失敗した条件の名前と、記録の一覧・回収の状態をEVIDENCE行に出す。gatesの組み合わせ（Runtime・fakes・TEST116/131の補助を含むmain）を手元で型検査し、誤りが変更前と同じLinux固有の一覧だけであること（`fixtureLocked` の可視性の誤りを1件見つけて修正）を確かめた。
