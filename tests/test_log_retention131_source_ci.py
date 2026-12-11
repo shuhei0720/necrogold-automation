@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import re
+import sys
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -78,6 +79,15 @@ class SourceSelection131Tests(unittest.TestCase):
         differences = {p.decode() for p in host.git(ROOT,'diff','--no-renames','--name-only','-z',
             host.REPOSITORY_BASELINE,'HEAD','--').split(b'\0') if p}
         host.repository_inventory(baseline,differences)
+        # The exact method selections main() makes before any check runs.
+        host.ensure_scope()
+        host.method_cases(SourceSelection131Tests,host.SELECTOR_METHODS,exact=True)
+        sys.path.insert(0,str(ROOT/'patches/loopctrl'))
+        try:
+            capability = importlib.import_module('test_device_ci131')
+        finally:
+            sys.path.remove(str(ROOT/'patches/loopctrl'))
+        host.method_cases(capability.StorageRetentionCapability131Tests,host.CAPABILITY_METHODS,exact=True)
 
     def test_pending_scope_and_historical_receipt_names_fail_closed(self):
         with patch.object(host,'SCOPE_FINALIZED',False), self.assertRaises(ValueError):
