@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import replay_trace as rt  # noqa: E402
 
-SCENE_BYTES, SIGNATURE_OFFSET, SIGNATURE_BYTES, BLOB_BYTES = 300, 40, 32, 24
+SCENE_BYTES, SIGNATURE_OFFSET, SIGNATURE_BYTES, BLOB_BYTES, OBSERVATION_BYTES = 300, 40, 32, 24, 12
 STATUS_BYTES = rt.C.sizeof(rt.Status)
 RUN = '0123456789abcdef0123456789abcdef'
 
@@ -48,14 +48,15 @@ def make_trace(scene_count=3, kept_signatures=None, image=b'\x05' * 64, tamper_s
     calls = []
     for n in range(scene_count):
         calls.append(rt.CALL.pack(n * 2, 3, 0, 1, n + 1, 0, 0, 7000 + n, 7001 + n, 7002 + n, 0, 1, 0, 0))
-        calls.append(rt.CALL.pack(n * 2 + 1, 6, 0, 0, 0, 1, 0, 9000 + n, 1, 0, 0, 0, 0, 0))
+        calls.append(rt.CALL.pack(n * 2 + 1, 6, 0, 1, 0, 1, 0x5000 + n, 9000 + n, 1, 0, 0, 40 + n, 1, 2))
     status = bytearray(STATUS_BYTES)
     struct.pack_into('<II', status, 0, 1, STATUS_BYTES)
     records = []
     for n, data in enumerate(scenes):
         signature = data[SIGNATURE_OFFSET:SIGNATURE_OFFSET + SIGNATURE_BYTES]
         body = data[:SIGNATURE_OFFSET] + data[SIGNATURE_OFFSET + SIGNATURE_BYTES:]
-        records.append(struct.pack('<IIQ', n * 2, 3, rt.fnv(signature)) + body + bytes(status))
+        records.append(struct.pack('<IIQ', n * 2, 3, rt.fnv(signature)) + body + bytes(status)
+                       + bytes([n + 1]) * OBSERVATION_BYTES)
     signatures = []
     previous = None
     for n in kept:
@@ -69,12 +70,13 @@ def make_trace(scene_count=3, kept_signatures=None, image=b'\x05' * 64, tamper_s
     blob = struct.pack('<IIII', 1, 6, BLOB_BYTES, 0) + bytes(range(BLOB_BYTES))
     values = dict(version=1, header_bytes=rt.HEADER, level=0, image_bytes=len(image), scene_bytes=SCENE_BYTES,
                   signature_offset=SIGNATURE_OFFSET, signature_bytes=SIGNATURE_BYTES, status_bytes=STATUS_BYTES,
-                  call_record=rt.CALL.size, scene_record=16 + SCENE_BYTES - SIGNATURE_BYTES + STATUS_BYTES,
+                  call_record=rt.CALL.size,
+                  scene_record=16 + SCENE_BYTES - SIGNATURE_BYTES + STATUS_BYTES + OBSERVATION_BYTES,
                   blob_bytes=BLOB_BYTES, calls_total=len(calls), scenes_total=scene_count, blobs_total=1,
                   images_total=1 if image else 0, first_call=0, call_count=len(calls), first_scene=0,
                   scene_count=scene_count, first_blob=0, blob_count=1, signature_count=len(kept),
                   image_present=1 if image else 0, image_call=0, image_scene=0, abi_version=1,
-                  irregular_observation_bytes=288)
+                  irregular_observation_bytes=OBSERVATION_BYTES)
     header = bytearray(rt.HEADER)
     header[:8] = rt.MAGIC
     struct.pack_into('<%dI' % len(rt.HEADER_FIELDS), header, 8, *(values[name] for name in rt.HEADER_FIELDS))
@@ -117,9 +119,11 @@ class TraceParseTests(unittest.TestCase):
         trace = rt.Trace(raw)
         self.assertEqual(trace.header['calls_total'], 6)
         self.assertEqual([c['kind'] for c in trace.calls], [3, 6, 3, 6, 3, 6])
+        self.assertEqual([c['check'] for c in trace.calls], [0, 0x5000, 0, 0x5001, 0, 0x5002])
         self.assertEqual(sorted(trace.signatures), [0, 1, 2])
         for number, data in enumerate(scenes):
             self.assertEqual(trace.scene_bytes(number), data)
+            self.assertEqual(trace.scenes[number]['observation'], bytes([number + 1]) * OBSERVATION_BYTES)
         self.assertEqual(trace.blobs[0]['data'], bytes(range(BLOB_BYTES)))
         self.assertEqual(trace.image, b'\x05' * 64)
 
@@ -194,6 +198,8 @@ class TraceLoadTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 self.assertEqual(rt.main(['timeline', str(path)]), 0)
             self.assertIn('trace level 0: calls 0..5 of 6', output.getvalue())
+            # Arguments keep their positions: a zero between two values is shown.
+            self.assertIn(' a=7000,7001,7002,0,1 ', output.getvalue())
 
     def test_a_run_from_before_the_trace_is_named_as_such(self):
         with tempfile.TemporaryDirectory() as directory:

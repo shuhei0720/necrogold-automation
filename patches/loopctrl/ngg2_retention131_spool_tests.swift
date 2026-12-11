@@ -26,6 +26,142 @@ func s131Done(_ status: [String: Any], runs: Int, dirs: Int? = nil) {
         && status["phase"] as? String == "done" && status["reason"] as? String == "none"
         && status["retired_runs"] as? Int == runs && (dirs == nil || status["retired_directories"] as? Int == dirs), "completed_exact_disposition_counts")
 }
+// TEST142: the controller replay trace takes only the terminal room the
+// Spool sets aside, never another record's share. A trace that does not fit
+// is dropped or noted, and the terminal record itself always commits.
+func s131TraceExport(level: Int, random: Int, zeros: Int = 4096) -> Data {
+    var data = Data(count: 128 + random + zeros)
+    data.withUnsafeMutableBytes { raw in
+        let bytes = raw.bindMemory(to: UInt8.self)
+        var state = UInt64(0x9e37_79b9_7f4a_7c15) &* UInt64(level + 1)
+        for index in 0..<random {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            bytes[128 + index] = UInt8(truncatingIfNeeded: state >> 33)
+        }
+        for (index, byte) in "NG2TRACE".utf8.enumerated() { bytes[index] = byte }
+        bytes[8] = 1; bytes[16] = UInt8(level)
+    }
+    return data
+}
+let s131TraceBody: [String: JSONValue] = ["controller": .object(["terminal": .int(1), "input_state": .int(0),
+    "current_command_id": .int(0)])]
+func s131TraceObject(_ value: JSONValue?) -> [String: JSONValue] {
+    if case .object(let object)? = value { return object }
+    return [:]
+}
+func s131TraceSize(_ trace: JSONValue) throws -> Int {
+    var controller = s131TraceBody["controller"]!.objectValue!, body = s131TraceBody
+    controller["trace"] = trace; body["controller"] = .object(controller)
+    return try NG2CycleWire.canonical(body).count
+}
+func s131TracePayload(_ trace: JSONValue?) throws -> [String: Any] {
+    var controller = s131TraceBody["controller"]!.objectValue!, body = s131TraceBody
+    if let trace { controller["trace"] = trace }
+    body["controller"] = .object(controller)
+    return try NG2CycleWire.object(body)
+}
+// The largest level-1 trace that fits `limit`, found by its random length.
+func s131FullTrace(limit: Int) throws -> (JSONValue, Int) {
+    var low = 0, high = limit
+    while low < high {
+        let middle = (low + high + 1) / 2
+        let entry = s131TraceObject(NG2ReplayTrace.entry(exports: [s131TraceExport(level: 1, random: middle)],
+            limit: limit, body: s131TraceBody))
+        if entry["data_base64"] != nil { low = middle } else { high = middle - 1 }
+    }
+    let trace = NG2ReplayTrace.entry(exports: [s131TraceExport(level: 1, random: low)], limit: limit, body: s131TraceBody)!
+    return (trace, try s131TraceSize(trace))
+}
+// After a terminal record holding the largest trace, every other final
+// record still fits at its own largest size: a PNG and its metadata, a
+// 384 KiB export manifest and the publication receipt.
+func s131FinishAfterTrace(_ store: NG2CycleSpool, exportID: String, _ label: String) throws {
+    let frame = try store.frames()[0]
+    _ = try store.commitPNG(captureID: frame.captureID, bytes: NG2CycleSpool.storedPNG(rgba: raw116),
+        metadata: ["raw_sha256": frame.rawSHA256, "padding": String(repeating: "p", count: 3500)])
+    var manifest: [String: Any] = ["schema": "ngg2-cycle-manifest-v1", "run_id": store.runID, "export_id": exportID,
+        "padding": ""]
+    let empty = try t131Canonical(manifest).count
+    manifest["padding"] = String(repeating: "m", count: 384 * 1024 - empty)
+    let bytes = try t131Canonical(manifest)
+    t131Check(bytes.count == 384 * 1024, label + "_largest_manifest_built")
+    let ref = try store.commitExportManifest(exportID: exportID, bytes: bytes)
+    _ = try store.commitPublication(exportID: exportID, manifestSHA256: ref.sha256,
+        archiveSHA256: String(repeating: "a", count: 64))
+    t131Check(!store.readOnly, label + "_spool_writable_after_publication")
+}
+func s131TerminalTraceRoom() throws {
+    NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
+    let room = 512 * 1024
+    // Selection: the most detailed export that fits, each held level once.
+    let large = s131TraceExport(level: 0, random: 700_000)
+    let middle = s131TraceExport(level: 1, random: 200_000)
+    let small = s131TraceExport(level: 2, random: 0, zeros: 60_000)
+    let picked = s131TraceObject(NG2ReplayTrace.entry(exports: [large, middle, small], limit: room, body: s131TraceBody))
+    t131Check(picked["level"] == .int(1) && picked["encoding"] == .string("deflate-raw")
+        && picked["raw_bytes"] == .int(middle.count) && picked["limit_bytes"] == .int(room)
+        && picked["raw_sha256"] == .string(t131SHA(middle)), "trace_falls_back_to_the_next_level_that_fits")
+    let packed = Data(base64Encoded: picked["data_base64"]?.stringValue ?? "") ?? Data()
+    t131Check(picked["compressed_bytes"] == .int(packed.count) && packed.count > 0, "trace_compressed_length_recorded")
+    // The exact edge: the whole body plus the 1 KiB envelope margin.
+    let size = try s131TraceSize(.object(picked))
+    t131Check(size + NG2ReplayTrace.envelope <= room, "trace_body_within_room")
+    let edge = size + NG2ReplayTrace.envelope
+    t131Check(s131TraceObject(NG2ReplayTrace.entry(exports: [middle, small], limit: edge, body: s131TraceBody))["level"] == .int(1),
+        "trace_fits_at_the_exact_room")
+    t131Check(s131TraceObject(NG2ReplayTrace.entry(exports: [middle, small], limit: edge - 1, body: s131TraceBody))["level"] == .int(2),
+        "trace_one_byte_over_falls_back")
+    // A level repeated by the C export (its image was not complete) is tried once.
+    let again = s131TraceObject(NG2ReplayTrace.entry(exports: [large, s131TraceExport(level: 0, random: 650_000)],
+        limit: room, body: s131TraceBody))
+    t131Check(again["omitted"] == .string("no-room") && again["level"] == .int(3)
+        && again["candidates"] == .array([.object(["level": .int(0), "raw_bytes": .int(large.count), "compressed_bytes": .int(0)])]),
+        "repeated_level_tried_once_and_noted")
+    let none = s131TraceObject(NG2ReplayTrace.entry(exports: [Data(count: 500)], limit: room, body: s131TraceBody))
+    t131Check(none["omitted"] == .string("no-trace") && none["candidates"] == .array([]), "no_export_noted")
+    t131Check(NG2ReplayTrace.entry(exports: [large], limit: 600, body: s131TraceBody) == nil
+        && NG2ReplayTrace.entry(exports: [large], limit: 0, body: s131TraceBody) == nil, "no_trace_key_when_the_note_does_not_fit")
+
+    // No final budget and less than 512 KiB left: the room is what remains
+    // after every later final record at its largest size.
+    let plain = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(142), owner: s131Owner,
+        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7142)])
+    _ = try plain.commitFrame(captureID: 1, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
+    t131Check(plain.terminalRecordLimit == room, "whole_room_with_ample_metadata")
+    for index in 0..<3 {
+        _ = try plain.commitRecord(kind: "test_filler", cycle: 0, payload: ["index": index,
+            "filler": String(repeating: "f", count: 393_000)])
+    }
+    let limited = plain.terminalRecordLimit
+    t131Check(limited > 200 * 1024 && limited < 400 * 1024, "room_shrinks_below_512k_with_other_records")
+    let (fullPlain, plainSize) = try s131FullTrace(limit: limited)
+    t131Check(plainSize + NG2ReplayTrace.envelope <= limited && plainSize + NG2ReplayTrace.envelope > limited - 64,
+        "largest_trace_fills_the_limited_room")
+    let plainRecord = try plain.commitRecord(kind: "terminal", cycle: 0, payload: s131TracePayload(fullPlain))
+    let plainBytes = try plain.recordBytes(plainRecord).count
+    t131Check(!plain.readOnly && plainBytes <= limited && plain.terminalRecordLimit == 0,
+        "terminal_with_trace_commits_in_limited_room")
+    try s131FinishAfterTrace(plain, exportID: t131ID(8142), "limited_room")
+
+    // An irregular final budget: no room while an episode holds its credit,
+    // the whole 512 KiB terminal credit once it is released.
+    let irregular = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(143), owner: s131Owner,
+        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7143)])
+    _ = try irregular.commitFrame(captureID: 1, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
+    let token = try irregular.reserveIrregular(episode: 1, prefix: 0, generation: 1, knownCaptureIDs: [],
+        futureRoles: 0, pinnedCaptureIDs: [])
+    t131Check(irregular.terminalRecordLimit == 0, "no_room_while_irregular_episode_holds_credit")
+    try irregular.releaseIrregular(token)
+    t131Check(irregular.terminalRecordLimit == room, "terminal_credit_room_after_release")
+    let (fullIrregular, irregularSize) = try s131FullTrace(limit: room)
+    t131Check(irregularSize + NG2ReplayTrace.envelope > room - 64, "largest_trace_fills_the_terminal_credit")
+    let irregularRecord = try irregular.commitRecord(kind: "terminal", cycle: 0, payload: s131TracePayload(fullIrregular))
+    let irregularBytes = try irregular.recordBytes(irregularRecord).count
+    t131Check(!irregular.readOnly && irregularBytes <= room
+        && irregular.terminalRecordLimit == 0,
+        "terminal_with_trace_commits_within_final_credit")
+    try s131FinishAfterTrace(irregular, exportID: t131ID(8143), "final_budget")
+}
 func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool = false) throws -> (String, String) {
     // Use the actual continuation/seal reservation methods and clock contract.
     let rootID = t131ID(100), childID = t131ID(101), rootClock = t131ID(7100)
@@ -311,6 +447,8 @@ if s131Case == "diagnostic_seed" {
     let after = try t131Originals(s131Root)
     t131Check(s131Exists(t131ID(2)) && s131Exists(t131ID(3)) && after.allSatisfy { before[$0.key] == $0.value }
         && result["preserved_unknown"] as? Int == 2, "unknown_files_and_broken_metadata_never_retired")
+} else if s131Case == "terminal_trace_room" {
+    try s131TerminalTraceRoom()
 } else if s131Case == "campaign_keep" || s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
     let published = s131Case == "campaign_keep"
     let (root, child) = try s131Campaign(child: true, publishedChild: published, brokenChild: s131Case == "campaign_broken")

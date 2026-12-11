@@ -21,7 +21,8 @@ DIAGNOSTIC_BASELINE_SPOOL_SHA = '9f0a3244fc21a763b35ea2d67893e0d55bac7ac5f5f44fc
 DIAGNOSTIC_CASES = ('diagnostic_active', 'diagnostic_quarantine', 'diagnostic_file_ctime')
 CASES = ('published_keep', 'full_namespace', 'unknown_preserved', 'campaign_keep', 'campaign_unpublished',
          'campaign_broken', 'consumed_uncreated', 'close_unknown', 'recovery_publication',
-         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'legacy_disarmed', 'canonical_session_changed')
+         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'legacy_disarmed', 'canonical_session_changed',
+         'terminal_trace_room')
 STARTUP_CASES = ('startup_published_continuous', 'startup_recovery_publication', 'startup_invalid_metadata',
                  'startup_unpublished_unknown', 'startup_namespace_failure', 'startup_explicit_recovery')
 STAGE_CUTS = ('retention_after_active_sync', 'retention_after_plan_sync', 'retention_after_closed_sync')

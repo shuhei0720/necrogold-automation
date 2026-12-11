@@ -6,6 +6,16 @@
 
 size_t ng2_replay_image_bytes(void){return TRACE_IMAGE_BYTES;}
 
+/* The struct sizes this build records in a trace header, in header order:
+ * image, Scene, signature offset, signature, status, call record, Scene
+ * record, structure input, ABI version, irregular observation. */
+void ng2_replay_layout(uint32_t out[10]){
+    out[0]=(uint32_t)TRACE_IMAGE_BYTES;out[1]=(uint32_t)sizeof(NG2Scene);
+    out[2]=(uint32_t)TRACE_SIGNATURE_OFFSET;out[3]=(uint32_t)TRACE_SIGNATURE_BYTES;
+    out[4]=(uint32_t)sizeof(NG2ControllerStatus);out[5]=TRACE_CALL_RECORD;out[6]=(uint32_t)TRACE_SCENE_RECORD;
+    out[7]=(uint32_t)TRACE_BLOB_BYTES;out[8]=NG2_ABI_VERSION;out[9]=(uint32_t)sizeof(NG2IrregularObservation);
+}
+
 int ng2_replay_restore(NG2Controller *p,const uint8_t *image,size_t size){
     if(!p||!image||size!=TRACE_IMAGE_BYTES)return 0;
     memcpy(p,image,size);

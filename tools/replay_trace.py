@@ -4,8 +4,9 @@
 Each run's terminal record carries ``payload.controller.trace``: every call
 that changed the native controller (arguments, result, Scene and structure
 inputs), the Scene of every observation with the controller status right
-after it, and, when it fitted, a saved controller state image with every
-later signature.  The data are diagnostic only; nothing on the device reads
+after it (and an irregular frame's observation), and, when it fitted, a
+saved controller state image with every later signature.  ``replay`` refuses
+a trace whose struct sizes differ from the controller it compiles.  The data are diagnostic only; nothing on the device reads
 them.  Raw run ZIPs stay outside Git.
 
 Usage::
@@ -57,6 +58,8 @@ KINDS = {1: 'CREATE', 2: 'CREATE_CYCLE', 3: 'OBSERVE', 4: 'OBSERVE_AT', 5: 'OBSE
          26: 'ENABLE_CONTINUOUS', 27: 'ENABLE_INITIAL_RESTART', 28: 'CONTINUOUS_FINISH'}
 SCENE_KINDS = (3, 4, 5, 24)
 VOID_KINDS = (5, 9)
+LAYOUT_FIELDS = ('image_bytes', 'scene_bytes', 'signature_offset', 'signature_bytes', 'status_bytes',
+                 'call_record', 'scene_record', 'blob_bytes', 'abi_version', 'irregular_observation_bytes')
 HEADER_FIELDS = ('version', 'header_bytes', 'level', 'image_bytes', 'scene_bytes', 'signature_offset',
                  'signature_bytes', 'status_bytes', 'call_record', 'scene_record', 'blob_bytes',
                  'calls_total', 'scenes_total', 'blobs_total', 'images_total', 'first_call', 'call_count',
@@ -103,23 +106,25 @@ class Trace:
         h = self.header
         require(h['version'] == 1 and h['header_bytes'] == HEADER and h['call_record'] == CALL.size,
                 'unsupported trace version or layout')
-        require(h['scene_record'] == 16 + h['scene_bytes'] - h['signature_bytes'] + h['status_bytes'],
-                'Scene record size differs')
+        require(h['scene_record'] == 16 + h['scene_bytes'] - h['signature_bytes'] + h['status_bytes']
+                + h['irregular_observation_bytes'], 'Scene record size differs')
         require(h['status_bytes'] == C.sizeof(Status), 'status size differs from this tool')
         at = HEADER
         self.calls = []
         for _ in range(h['call_count']):
-            sequence, kind, _, result, scene, blob, _, *args = CALL.unpack_from(raw, at)
-            self.calls.append(dict(sequence=sequence, kind=kind, result=result, scene=scene, blob=blob, a=args))
+            sequence, kind, _, result, scene, blob, check, *args = CALL.unpack_from(raw, at)
+            self.calls.append(dict(sequence=sequence, kind=kind, result=result, scene=scene, blob=blob,
+                                   check=check, a=args))
             at += CALL.size
         self.scenes = {}
         rest = h['scene_bytes'] - h['signature_bytes']
         for index in range(h['scene_count']):
             call, kind, digest = struct.unpack_from('<IIQ', raw, at)
             body = raw[at + 16:at + 16 + rest]
-            after = raw[at + 16 + rest:at + h['scene_record']]
+            after = raw[at + 16 + rest:at + 16 + rest + h['status_bytes']]
+            observation = raw[at + 16 + rest + h['status_bytes']:at + h['scene_record']]
             self.scenes[h['first_scene'] + index] = dict(call=call, kind=kind, signature_hash=digest,
-                                                         body=body, after=after)
+                                                         body=body, after=after, observation=observation)
             at += h['scene_record']
         self.signatures = {}
         previous = None
@@ -161,6 +166,14 @@ def fnv(data):
     for byte in data:
         value = ((value ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
     return value
+
+
+def check(data):
+    """FNV-1a 32 of an issued command, never 0, as the controller records it."""
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value or 1
 
 
 def status(data):
@@ -275,6 +288,8 @@ def bind(lib):
         function = getattr(lib, 'ng2_controller_' + name)
         function.argtypes, function.restype = argtypes, restype
     lib.ng2_replay_image_bytes.restype = C.c_size_t
+    lib.ng2_replay_layout.argtypes = [C.POINTER(C.c_uint32 * len(LAYOUT_FIELDS))]
+    lib.ng2_replay_layout.restype = None
     lib.ng2_replay_restore.argtypes = [p, ptr, C.c_size_t]
     lib.ng2_replay_state.argtypes = [p, ptr, C.c_size_t]
     lib.ng2_replay_state.restype = C.c_size_t
@@ -325,7 +340,11 @@ def apply(lib, engine, trace, call, buffers):
     if k == 4:
         return f('observe_at')(engine, scene(), a[0], a[1], a[2], a[3], i[4], a[5]), None
     if k == 5:
-        observation = blob()
+        # The observation travels in the Scene record of the same call.
+        require(call['scene'] and call['scene'] - 1 in trace.scenes,
+                'call %d: its irregular observation was not kept' % call['sequence'])
+        observation = C.create_string_buffer(trace.scenes[call['scene'] - 1]['observation'])
+        buffers.append(observation)
         f('observe_irregular_at')(engine, scene(), observation, a[0], a[1], a[2], a[3], i[4], a[5])
         return None, None
     if k == 6:
@@ -364,8 +383,12 @@ def replay(lib, trace, limit=None):
     """Replay from the saved image; returns a report of every difference."""
     h = trace.header
     require(trace.image is not None, 'the trace has no saved state image (level %d)' % h['level'])
-    require(len(trace.image) == lib.ng2_replay_image_bytes(),
-            'controller layout differs: image %d bytes, this build %d' % (len(trace.image), lib.ng2_replay_image_bytes()))
+    built = (C.c_uint32 * len(LAYOUT_FIELDS))()
+    lib.ng2_replay_layout(C.byref(built))
+    for field, value in zip(LAYOUT_FIELDS, built):
+        require(h[field] == value, 'controller layout differs: %s is %d in the trace, %d in this build'
+                % (field, h[field], value))
+    require(len(trace.image) == h['image_bytes'], 'the saved image is cut short')
     calls = [c for c in trace.calls if c['sequence'] >= h['image_call']]
     require(calls and calls[0]['sequence'] == h['image_call'], 'the calls after the image are incomplete')
     engine = lib.ng2_controller_create(1)
@@ -384,8 +407,8 @@ def replay(lib, trace, limit=None):
                 differences.append(dict(call=call['sequence'], kind=name, field='result',
                                         recorded=call['result'], replayed=result))
             if call['kind'] == 6 and result == 1:
-                issued = (command.id, command.kind, command.direction)
-                recorded = (call['a'][4], signed(call['a'][5]), signed(call['a'][6]))
+                issued = (command.id, command.kind, command.direction, check(bytes(command)))
+                recorded = (call['a'][4], signed(call['a'][5]), signed(call['a'][6]), call['check'])
                 if issued != recorded:
                     differences.append(dict(call=call['sequence'], kind=name, field='command',
                                             recorded=recorded, replayed=issued))
@@ -419,8 +442,11 @@ def timeline(trace, ticks=False, out=None):
         if k == 6 and not ticks and call['result'] != 1:
             continue
         name = KINDS.get(k, str(k))
+        values = list(call['a'])
+        while values and not values[-1]:
+            values.pop()
         line = '%6d %-24s r=%-3s a=%s' % (call['sequence'], name, call['result'],
-                                          ','.join(str(signed(v)) for v in call['a'] if v))
+                                          ','.join(str(signed(v)) for v in values))
         if call['scene'] and call['scene'] - 1 in trace.scenes:
             record = trace.scenes[call['scene'] - 1]
             body = record['body']

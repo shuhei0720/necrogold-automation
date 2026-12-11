@@ -5132,3 +5132,58 @@ final class NG2CycleSpool {
         return crc
     }
 }
+
+// TEST142: the controller replay trace in a run's terminal record. Diagnostic
+// only; nothing on the device reads it. The most detailed export whose whole
+// terminal body, with a margin for the record envelope, stays within the
+// Spool's terminal room (terminalRecordLimit) is kept. A trace that does not
+// fit is dropped, never the record: when not even the short omission note
+// fits, the controller gets no trace key at all.
+enum NG2ReplayTrace {
+    static let schema = "ngg2-replay-trace-v1"
+    static let envelope = 1024
+    // The level an export holds, as its header names it (u32 LE at 16).
+    static func level(_ export: Data) -> Int? {
+        guard export.count >= 128, export.prefix(8) == Data("NG2TRACE".utf8) else { return nil }
+        let bytes = [UInt8](export[export.startIndex+16..<export.startIndex+20])
+        let value = Int(bytes[0]) | Int(bytes[1]) << 8 | Int(bytes[2]) << 16 | Int(bytes[3]) << 24
+        return (0...2).contains(value) ? value : nil
+    }
+    static func fits(_ trace: [String: JSONValue], body: [String: JSONValue], limit: Int) -> Bool {
+        guard var controller = body["controller"]?.objectValue else { return false }
+        var candidate = body
+        controller["trace"] = .object(trace); candidate["controller"] = .object(controller)
+        guard let size = try? NG2CycleWire.canonical(candidate).count else { return false }
+        return size + envelope <= limit
+    }
+    static func entry(exports: [Data], limit: Int, body: [String: JSONValue]) -> JSONValue? {
+        var tried: [JSONValue] = [], seen = Set<Int>()
+        for export in exports {
+            guard let level = level(export), seen.insert(level).inserted else { continue }
+            // Base64 is four bytes per three; a larger deflate cannot fit.
+            let capacity = min(export.count, max(0, limit / 4 * 3))
+            var packed = Data(count: max(capacity, 1))
+            let count = capacity == 0 ? 0 : packed.withUnsafeMutableBytes { destination -> Int in
+                export.withUnsafeBytes { source -> Int in
+                    guard let output = destination.bindMemory(to: UInt8.self).baseAddress,
+                          let input = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                    return compression_encode_buffer(output, capacity, input, export.count, nil, COMPRESSION_ZLIB)
+                }
+            }
+            tried.append(.object(["level": .int(level), "raw_bytes": .int(export.count),
+                "compressed_bytes": .int(count)]))
+            guard count > 0 else { continue }
+            packed.count = count
+            let trace: [String: JSONValue] = ["schema": .string(schema), "level": .int(level),
+                "encoding": .string("deflate-raw"), "raw_bytes": .int(export.count),
+                "raw_sha256": .string(SHA256.hash(data: export).map { String(format: "%02x", $0) }.joined()),
+                "compressed_bytes": .int(count), "limit_bytes": .int(limit),
+                "data_base64": .string(packed.base64EncodedString())]
+            if fits(trace, body: body, limit: limit) { return .object(trace) }
+        }
+        let omitted: [String: JSONValue] = ["schema": .string(schema), "level": .int(3),
+            "omitted": .string(tried.isEmpty ? "no-trace" : "no-room"), "limit_bytes": .int(limit),
+            "candidates": .array(tried)]
+        return fits(omitted, body: body, limit: limit) ? .object(omitted) : nil
+    }
+}

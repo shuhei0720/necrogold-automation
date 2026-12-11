@@ -311,18 +311,21 @@ const char *ng2_reason_name(int32_t reason);
  * Every call that may change the controller is recorded once, at its
  * outermost entry; the arguments are kept in declaration order in a[0..6]
  * (int32 values sign-extended), and TICK adds the issued command's id, kind
- * and direction in a[4..6]. Scene inputs and NG2RingResult or
- * NG2IrregularObservation inputs are kept beside the call.
+ * and direction in a[4..6] and an FNV-1a 32 check of the whole command. Scene
+ * inputs (with an irregular frame's NG2IrregularObservation) and NG2RingResult
+ * inputs are kept beside the call.
  *
  * ng2_controller_trace_export returns the bytes the export needs and writes
  * them only when out is not NULL and capacity is enough. Level 0 adds the
  * older saved state image and every later signature, level 1 the newer one,
- * level 2 neither; each level holds every retained call, Scene and structure
- * input. Little-endian layout: a 128-byte header ("NG2TRACE", version 1,
- * level, struct sizes, the signature offset, totals, the exported ranges and
- * the image's first call and Scene), then 80-byte calls, Scene records
- * (call, kind, signature FNV-1a 64, the NG2Scene bytes without its signature,
- * the NG2ControllerStatus after the call), signatures (Scene number, delta
+ * level 2 neither; a level whose image is no longer complete falls back to
+ * the next, and the header names the level written. Each level holds every
+ * retained call, Scene and structure input. Little-endian layout: a 128-byte
+ * header ("NG2TRACE", version 1, level, struct sizes, the signature offset,
+ * totals, the exported ranges and the image's first call and Scene), then
+ * 80-byte calls, Scene records (call, kind, signature FNV-1a 64, the NG2Scene
+ * bytes without its signature, the NG2ControllerStatus after the call, the
+ * NG2IrregularObservation or zeros), signatures (Scene number, delta
  * flag, bytes; a delta is the byte difference from the previous Scene's),
  * structure inputs (call, kind, size, number, NG2RingResult-sized bytes) and
  * the image (the controller bytes before its trace member). */
