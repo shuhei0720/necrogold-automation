@@ -23,7 +23,7 @@ Git外の原Scene/const cutは`test124-firststep/receipt.json` SHAd969880f、数
 - 公開lifecycleで実unitを確認済み、同level・固定mouth/bit/pending/inspected/unresolved/closed・position/visits/entrance・prefixが元refined worldと一致する。未開始state1、同event/command完全一致、begin/outcome0、他entry/upper/lower/商品credit/wait/pendingなし、owner/取消/終了/商品なしに限定する。
 - 元`passage_source_world`は成立し、元strict proofの失格だけが入口になる。元source/票/period/schedule/visual/syncを先にfreezeし、元票D内でのみDATA退役を開始する。元sourceと最新before/sceneの関係、安定prefix、capture順序・非重複・鮮度を検査する。
 - beforeとcurrentはCLEAR/GOODS_UNKNOWN、原点・次セルは正FLOOR、同5field Decision/reason10/FLOORである。原immutable anchor・既採用source/current全てでGOLD/ITEM/DOOR/protectionなしを要求し、既観測の保護対象を消す許可にしない。
-- before→currentの通常Motionが直接strict BLOCKED(0,0)。全変化が原点と次床の両3×3外で、DIRT→STONEまたはDIRT→FLOORだけ。両種類が少なくとも1セルずつ存在する。単なる署名変化、DIRT→FLOORだけ、別方向/別target、近傍変化、FLOOR→UNKNOWN、STONE消失をこの新入口へ広げない。
+- before→currentの通常Motionが直接strict BLOCKED(0,0)。全変化が原点と次床の両3×3外で、DIRT→STONEまたはDIRT→FLOORだけ。両種類が少なくとも1セルずつ存在する。単なる署名変化、DIRT→FLOORだけ、別方向/別target、近傍変化、FLOOR→UNKNOWN、STONE消失をこの新入口へ広げない。（2026-12-10追記: [TEST141](test141-device-stops.md)で、ラベルが1つも変わらない組、つまり照明の揺らぎによる署名の変化だけの組も、同じ直接strict零と他の全条件の下で退役を認めた。材質が変わる組は従来どおり両種類を求める。）
 
 入口の必要条件は原静的cutで確認できるが、元private world一致まで実runで再現したとは主張しない。公開fixtureは下記の正規lifecycleから別に獲得する。
 

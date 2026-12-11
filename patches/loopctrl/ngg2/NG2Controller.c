@@ -7484,18 +7484,28 @@ static void upper_hold(NG2Controller *p){
     p->upper.stage=6;p->upper.valid=0;p->cycle.state=NG2_CYCLE_HELD;
     p->cycle_queued_valid=0;p->s.reason=NG2_REASON_GOODS;++p->cycle.completed_shops;
 }
+/* TEST141: the campaign cadence allocation sizes H2..D3 only. Until H1 is
+ * sent, the route keeps min(parent, base+period), which equals the
+ * pre-TEST141 clamped allocation, so the first input gains no extra delay. */
+static uint64_t upper_budget_parent141(const NG2Controller *p){
+    uint64_t old=p->upper.base_parent+p->upper.allocation_period;
+    if(p->upper.inputs||!p->upper.base_parent||!p->upper.allocation_period
+        ||p->upper.base_parent>=NS_LIMIT-p->upper.allocation_period)return p->upper.parent;
+    return minimum(p->upper.parent,old);
+}
 static int upper_budget(const NG2Controller *p,uint64_t now,uint64_t target){
-    uint64_t last,period=p->model.period_ns;int remaining=p->upper.steps-p->upper.horizontal-p->upper.down;
+    uint64_t last,period=p->model.period_ns,parent=upper_budget_parent141(p);
+    int remaining=p->upper.steps-p->upper.horizontal-p->upper.down;
     if(p->upper.steps<4||p->upper.steps>5||remaining<=0||remaining>p->upper.steps
         ||!ng2_beat_model_valid(&p->model)||p->beat_failed
-        ||now>p->upper.parent||now<p->model.last_ns||now-p->model.last_ns>FRESH)return 0;
+        ||now>parent||now<p->model.last_ns||now-p->model.last_ns>FRESH)return 0;
     if(!target)target=ng2_next_target(&p->model,now,p->s.lead_ns+INITIAL_PREPARATION);
     if(!target||target>=NS_LIMIT||period>(NS_LIMIT-target)/(uint64_t)remaining)return 0;
     last=target+(uint64_t)(remaining-1)*period;
     /* Forecast the earliest visual response, not the maximum normal DATA
      * budget. Actual input/visual checks still use this parent; a pending
      * worker separately owns its unchanged source150ms/worker100ms clocks. */
-    return p->upper.parent>=80000000&&last<=p->upper.parent-80000000;
+    return parent>=80000000&&last<=parent-80000000;
 }
 static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now){
     NG2Decision choice;int i,variant;uint64_t base,allocated,period=0,independent,first;

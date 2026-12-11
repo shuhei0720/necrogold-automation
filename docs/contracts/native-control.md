@@ -52,7 +52,7 @@ FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新
 
 親motion/次ordinalを分離。同nominal/periodのcandidate target/窓を対更新し初reserveで凍結。continuous初回はnotBefore100ms前/取得開始200ms前以降。更新前Dを次actualtickまでmin保持、超過は発行拒否。[061設計](../plans/test061-verified-progress.md)。
 
-[141](../plans/test141-device-stops.md)のV2上部routeは、連続リセマラ（campaign）の構成でだけ、凍結する親の期限を `max(base+period, 初回目標+10拍)` とする。実機ではH1後の各歩が2拍かかるためである。sync/cycle sync/session・root/walkの上限を後から全て適用し、1回だけ凍結して延長しない。各jobの期限は親の期限以下とする。他の構成は `base+period` のまま。各歩の `upper_budget`・静止証明・入力上限・ACKと実変位・UNKNOWN無再送は変えない。
+[141](../plans/test141-device-stops.md)のV2上部routeは、連続リセマラ（campaign）の構成でだけ、凍結する親の期限を `max(base+period, 初回目標+10拍)` とする。実機ではH1後の各歩が2拍かかるためである。sync/cycle sync/session・root/walkの上限を後から全て適用し、1回だけ凍結して延長しない。この大きい親の期限はH2〜D3だけに使い、H1（入力前）の `upper_budget` は従来の `min(親の期限, base+period)` のままとする。各jobの期限は親の期限以下とし、各MOVEは従来どおり `reserve` でそのjobの期限内に限る。他の構成は `base+period` のまま。各歩の `upper_budget`・静止証明・入力上限・ACKと実変位・UNKNOWN無再送は変えない。
 
 [068](../plans/test068-fringe-collection.md)は観測床1歩。[069](../plans/test069-collection-gate.md)開扉/[071](../plans/test071-observed-entry.md)新床回復は各1run1回、独立静止/別ID/元予算必須。069はfreshfit、071は有効HUD/sample≥proof。未送信の開通credit禁止。
 

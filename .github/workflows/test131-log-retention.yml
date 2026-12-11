@@ -217,6 +217,7 @@ jobs:
             tests.test_native_upper_postunit118 \
             tests.test_native_upper_last_slot118 \
             tests.test_native_upper_observation125 \
+            tests.test_native_upper_postunit_material125 \
             tests.test_native_upper_projection124 \
             2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops141.txt"
       - name: Inventory TEST131 host evidence

@@ -32,6 +32,13 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         elif fault == 'item_beyond_wall':
             value.tiles[(-8, -2)] = 'item'
             value.protected.update({(-8, -2), (-9, -2), (-7, -2), (-8, -3), (-8, -1)})
+        elif fault == 'item_behind_near_wall':
+            # A nearer GOLD wall closes the row at x=-3, so the items at
+            # x=-4 and x=-3 are not between the door and that wall.
+            value.tiles[(-3, 0)] = 'gold'
+        elif fault in ('destination_stone', 'destination_door', 'destination_gold'):
+            value.tiles[(-1, 0)] = fault.split('_')[1]
+        elif fault == 'destination_unknown': value.tiles.pop((-1, 0))
         return value
 
     def test_TEST141_unlit_shop_floor_read_as_dirt_takes_one_observation_move(self):
@@ -43,6 +50,24 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         self.assertLessEqual(self.q.cycle().continuation_deadline_ns,
                              state.continuation_deadline_ns)
 
+    def test_TEST141_remote_material_frame_starts_only_a_data_job(self):
+        """Capture 149: after admission a remote-only palette change, with the
+        player still BLOCKED in the door, binds a new DATA job and no input."""
+        source, _, original, moves = self.admitted()
+        latest = framing.deepcopy(source)
+        self.assertNotIn((-5, -3), source.protected)
+        latest.tiles[(-5, -3)] = 'dirt'  # Outside both 3x3 footprints.
+        self.h.now += 10_000_000
+        self.assertEqual(1, self.h.observe_actual(self.h.scene(2, 2, latest, beat=True)))
+        job = self.q.cycle()
+        self.assertEqual((original.job_id + 1, self.h.number, 1, 0),
+                         (job.job_id, job.capture_id, job.pending, job.completed_shops))
+        self.assertEqual(original.prefix, job.prefix)
+        self.assertLessEqual(job.continuation_deadline_ns, original.continuation_deadline_ns)
+        self.assertEqual((0, moves), (self.h.status().input_state, self.h.status().moves))
+        ready, command = self.h.tick()
+        self.assertFalse(ready and command.kind in (3, 4), 'a DATA job owns no input')
+
     def test_TEST141_changed_destination_material_still_refuses_the_ticket(self):
         source, _, _, _ = self.admitted()
         latest = framing.deepcopy(source)
@@ -51,9 +76,11 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         self.h.observe_actual(self.h.scene(2, 2, latest, beat=True))
         self.assertNotEqual(4, self.h.tick()[1].kind)
 
-    def test_TEST141_protection_unknown_stone_open_row_bracket_and_far_item_are_refused(self):
+    def test_TEST141_protection_unknown_stone_open_row_bracket_far_item_and_destination_are_refused(self):
         for fault in ('protected_dirt', 'stone_on_row', 'unknown_on_row', 'open_row',
-                      'no_lower_bracket', 'item_beyond_wall'):
+                      'no_lower_bracket', 'item_beyond_wall', 'item_behind_near_wall',
+                      'destination_stone', 'destination_unknown', 'destination_door',
+                      'destination_gold'):
             with self.subTest(fault=fault):
                 self.setUp()
                 self.FAULT = fault
