@@ -15,9 +15,12 @@ import tempfile
 import unittest
 
 from tests import test_native_occluded_corner097 as old097
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+# This module tests the earlier rule's own guards; the TEST142 general rules
+# run on a copy without them (tests/native_layers.py).
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 UNKNOWN, FLOOR, GOLD, STONE, DIRT, DOOR, ITEM = range(7)
 MOUTH, OUTSIDE, VANTAGE = (-2,-3), (-2,-4), (-1,-2)
 CENTRE = ((-1,-1),(0,-1),(-1,0),(0,0))

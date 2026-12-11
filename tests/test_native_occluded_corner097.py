@@ -16,9 +16,12 @@ from tests import test_native_supported_mouth084 as supported_mouths
 from tests import test_native_corner_vantage086 as original_corners
 from tests import test_native_shadow_passage094 as original_shadow
 from tests import test_native_split_shadow095 as original_split
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+# This module tests the earlier rule's own guards; the TEST142 general rules
+# run on a copy without them (tests/native_layers.py).
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 UNKNOWN, FLOOR, GOLD, STONE, DIRT, DOOR, ITEM = range(7)
 DIRECTIONS = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}
 CENTRE = ((-1, -1), (0, -1), (-1, 0), (0, 0))

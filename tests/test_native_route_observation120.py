@@ -12,6 +12,7 @@ from pathlib import Path
 import random
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests import test_native_controller as native
 from tests import test_native_passage072 as passage
 from tests import test_native_passage_navigation072 as geometry
@@ -21,7 +22,9 @@ from tests import test_native_recovery as mechanics
 from tests import test_native_irregular110 as irregular
 from tests.test_native_beat import NativeSample
 
-CORE = Path(os.environ.get('NECRO120_ROUTE_CORE', native.CORE))
+# The stationary handoff needs pairs the earlier rules leave UNKNOWN; see
+# tests/native_layers.py for why this copy omits block consensus.
+CORE = earlier_rules_core(Path(os.environ.get('NECRO120_ROUTE_CORE', native.CORE)))
 
 
 class NativeRouteObservation120Tests(unittest.TestCase):

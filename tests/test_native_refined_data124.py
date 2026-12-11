@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests import test_native_controller as native
 from tests import test_native_irregular110 as irregular
 from tests import test_native_passage072 as passage
@@ -47,7 +48,9 @@ class NativeRefinedData124Tests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='refined-data124-')
         cls.addClassCleanup(cls.temp.cleanup)
-        source = Path(os.environ.get('NECRO124_REFINED_CORE', str(native.CORE)))
+        # The refined chain needs a pair the earlier rules leave UNKNOWN; see
+        # tests/native_layers.py for why this copy omits block consensus.
+        source = earlier_rules_core(Path(os.environ.get('NECRO124_REFINED_CORE', str(native.CORE))))
         staged = Path(cls.temp.name)/'core'
         staged.mkdir()
         for file in source.iterdir():

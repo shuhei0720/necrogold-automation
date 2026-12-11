@@ -263,7 +263,7 @@ class NativeMotionConsensus142Tests(unittest.TestCase):
         root = CORE.parents[2]
         from tests.native_layers import MACRO
         navigation = (CORE / 'NG2Navigation.c').read_text(encoding='utf-8')
-        self.assertEqual(navigation.count('#ifndef %s\n' % MACRO), 1)
+        self.assertEqual(navigation.count('#ifdef %s\n' % MACRO), 1)
         self.assertNotIn('#define %s' % MACRO, navigation)
         for folder in ('patches', 'Scripts', '.github', 'tools'):
             for path in sorted((root / folder).rglob('*')) if (root / folder).exists() else ():

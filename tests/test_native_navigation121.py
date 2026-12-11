@@ -16,9 +16,12 @@ from tests import test_native_passage_navigation072 as nav
 from tests import test_native_lower_fringe100 as lower100
 from tests import test_native_navigation120 as cap120
 from tests import test_native_shadow_passage094 as shadow094
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+# This module tests the earlier rule's own guards; the TEST142 general rules
+# run on a copy without them (tests/native_layers.py).
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 BASELINE_SHA256 = '6b4faeb6adbee72c60e0ad58f3e253dffd40254b6b17e9bfb24d92e6ae8c3d97'
 MOUTH, INBOARD, VANTAGE = (-3, -2), (-2, -2), (-2, -1)
 WALLS = ((-4, -3), (-3, -3), (1, -3), (2, -3), (3, -3)) + tuple((-3, y) for y in range(-1, 4))

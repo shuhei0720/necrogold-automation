@@ -5,6 +5,7 @@ on:
     branches: [work/test131-log-retention]
     paths:
       - '.github/workflows/test131-log-retention.yml'
+      - 'AGENTS.md'
       - 'necroprobe/log_retention.py'
       - 'patches/loopctrl/apply_ngg2.py'
       - 'patches/loopctrl/check_retention_runtime131.py'
@@ -28,15 +29,36 @@ on:
       - 'patches/loopctrl/test_device_ci131.py'
       - 'patches/loopctrl/verify_package.py'
       - 'test_126_retained.sh'
+      - 'tests/data/real_corpus_labels.json'
+      - 'tests/native_layers.py'
       - 'tests/test_log_retention131.py'
       - 'tests/test_log_retention131_source_ci.py'
+      - 'tests/test_native_clear_stationary095.py'
       - 'tests/test_native_device_stops140.py'
       - 'tests/test_native_full_shop_dirt141.py'
+      - 'tests/test_native_left_observation106.py'
+      - 'tests/test_native_motion067.py'
+      - 'tests/test_native_motion074.py'
+      - 'tests/test_native_motion_consensus142.py'
+      - 'tests/test_native_navigation120.py'
+      - 'tests/test_native_navigation121.py'
+      - 'tests/test_native_observed_mouth104.py'
+      - 'tests/test_native_occluded_corner097.py'
+      - 'tests/test_native_passage_rule142.py'
+      - 'tests/test_native_refined_data124.py'
       - 'tests/test_native_refined_lighting141.py'
+      - 'tests/test_native_revealed_domain113.py'
+      - 'tests/test_native_route_observation120.py'
       - 'tests/test_native_settle139.py'
+      - 'tests/test_native_singleton_dependency122.py'
+      - 'tests/test_native_singleton_stationary095.py'
+      - 'tests/test_native_static075.py'
+      - 'tests/test_native_stationary_texture085.py'
       - 'tests/test_native_upper_cadence141.py'
       - 'tests/test_native_upper_goods137.py'
+      - 'tests/test_real_corpus.py'
       - 'tests/test_retained_entry131.py'
+      - 'tools/real_corpus.py'
   workflow_dispatch:
     inputs:
       lane:
@@ -220,6 +242,26 @@ jobs:
             tests.test_native_upper_postunit_material125 \
             tests.test_native_upper_projection124 \
             2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops141.txt"
+      - name: Verify the general motion and passage rules keep each earlier rule's own proofs
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_motion_consensus142 \
+            tests.test_native_passage_rule142 \
+            tests.test_real_corpus \
+            tests.test_native_motion067 \
+            tests.test_native_motion074 \
+            tests.test_native_static075 \
+            tests.test_native_singleton_stationary095 \
+            tests.test_native_route_observation120 \
+            tests.test_native_left_observation106 \
+            tests.test_native_navigation120 \
+            tests.test_native_navigation121 \
+            tests.test_native_observed_mouth104 \
+            tests.test_native_occluded_corner097 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/general-rules142.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

@@ -16,9 +16,12 @@ from tests import test_native_passage_navigation072 as nav
 from tests import test_native_lower_fringe100 as lower100
 from tests import test_native_navigation116 as neck116
 from tests import test_native_navigation117 as bend117
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+# This module tests the earlier rule's own guards; the TEST142 general rules
+# run on a copy without them (tests/native_layers.py).
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 BASELINE_SHA256 = 'e6893c8a08ddd03065c154ae47c75a9994a5f0372084d6850fa3e41a7c30e1f1'
 MOUTH = (-3, -2)
 CAP = (-4, -3)

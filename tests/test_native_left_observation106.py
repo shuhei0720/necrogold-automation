@@ -8,9 +8,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT/'patches/loopctrl/ngg2'
+# This module tests the earlier rule's own guards; the TEST142 general rules
+# run on a copy without them (tests/native_layers.py).
+CORE = earlier_rules_core(ROOT/'patches/loopctrl/ngg2')
 UNKNOWN, FLOOR, GOLD, STONE, DIRT, DOOR, ITEM = range(7)
 CENTRE = ((-1,-1),(0,-1),(-1,0),(0,0),(-2,0))
 OBSERVED_WALLS = ((-4,-3),(-3,-3),(-2,-3),(-3,-1),(-3,0),(-3,1),(-3,2))

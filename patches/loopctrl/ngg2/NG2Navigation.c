@@ -13,6 +13,15 @@
 #define N (W*H)
 #define CELLS NG2_TILE_COUNT
 #define INF_COST 1000000
+/* The TEST142 general rules (block-consensus motion and the passage wall
+ * gap) are on in every product build.  Host tests of the earlier rules' own
+ * guards compile a copy that defines NG2_TEST_EARLIER_RULES_ONLY, so they
+ * keep testing those rules alone (tests/native_layers.py). */
+#ifdef NG2_TEST_EARLIER_RULES_ONLY
+#define TEST142_RULES 0
+#else
+#define TEST142_RULES 1
+#endif
 static const int ddx[5] = {0,-1,1,0,0};
 static const int ddy[5] = {0,0,0,-1,1};
 /* Python min(tuple) compares direction names, not DIRECTIONS insertion order. */
@@ -489,6 +498,44 @@ static int passage_split_roof_left_vantage(const NG2Scene *s,const Path route[CE
     return route[vantage].cost!=INF_COST&&route[vantage].length==3
         &&route[inboard].cost==INF_COST&&route[mouth].cost==INF_COST;
 }
+/* TEST142 general rule for a passage mouth in the room's upper (y=-3) or
+ * left (x=-3) wall line.  The line is a real wall line (at least three
+ * walls), the mouth is not a wall (FLOOR, or UNKNOWN because it is dark) and
+ * has a wall on both sides along the line, the cell straight outside is not
+ * a wall, and a wall is observed just outside the line beside the mouth: a
+ * wall outside a room is drawn only when a floor next to it is seen, so it
+ * is the passage's own wall.  A dark mouth must also be the only reading of
+ * the dark corner: when its inboard cell touches a cell of the other wall
+ * line that is not a wall, the dark area may be that line's passage (the
+ * marked TEST095 split roof), so the dark gap alone decides nothing.  The
+ * rule only lets the existing approach walk on observed floors toward the
+ * mouth, so an observed FLOOR at or beside the inboard cell must be
+ * reachable.  Like every other passage hypothesis it needs a clear gold
+ * state and no item or protected cell anywhere: goods come first.  No cell
+ * changes meaning. */
+static int passage_wall_gap(const NG2Scene *s,const Path route[CELLS],int side,int k) {
+    int mx=side ? -3 : k,my=side ? k : -3,dx=side ? -1 : 0,dy=side ? 0 : -1;
+    int ax=dy,ay=-dx,ix=mx-dx,iy=my-dy,j,walls=0,d,i;
+    int mouth=tile(s,mx,my),outside=tile(s,mx+dx,my+dy),inboard=tile(s,ix,iy);
+    if (s->gold_state!=NG2_GOLD_CLEAR) return 0;
+    for (i=0;i<CELLS;++i)
+        if (s->protected_cells[i] || s->tiles[i]==NG2_TILE_ITEM) return 0;
+    if ((mouth!=NG2_TILE_FLOOR && mouth!=NG2_TILE_UNKNOWN) ||
+        (outside!=NG2_TILE_FLOOR && outside!=NG2_TILE_UNKNOWN) ||
+        (inboard!=NG2_TILE_FLOOR && inboard!=NG2_TILE_UNKNOWN) ||
+        !passage_wall(s,mx+ax,my+ay) || !passage_wall(s,mx-ax,my-ay) ||
+        !(passage_wall(s,mx+dx+ax,my+dy+ay) || passage_wall(s,mx+dx-ax,my+dy-ay))) return 0;
+    for (j=-3;j<=3;++j) walls+=passage_wall(s,side ? -3 : j,side ? j : -3);
+    if (walls<3) return 0;
+    /* The other line passes beside the inboard only for the corner mouth. */
+    if (mouth==NG2_TILE_UNKNOWN && k==-2 && !passage_wall(s,side ? ix : -3,side ? -3 : iy)) return 0;
+    for (d=0;d<5;++d) {
+        int vx=ix+ddx[d],vy=iy+ddy[d],v=index_of(vx,vy);
+        if ((vx==mx && vy==my) || v<0 || tile(s,vx,vy)!=NG2_TILE_FLOOR) continue;
+        if (route[v].cost!=INF_COST) return 1;
+    }
+    return 0;
+}
 uint32_t ng2_passage_candidates(const NG2Scene *s) {
     Path route[CELLS];uint32_t result=0;int side,k;
     if (!passage_scene(s)) return 0;
@@ -505,7 +552,8 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
         int mx=side ? -3 : k,my=side ? k : -3,dx=side ? -1 : 0,dy=side ? 0 : -1;
         int inboard=index_of(mx-dx,my-dy),mouth=tile(s,mx,my);
         int first=passage_wall(s,mx+dy,my-dx),second=passage_wall(s,mx-dy,my+dx),walls=0,j;
-        if (passage_corner_vantage(s,route,side,k)) result|=UINT32_C(1)<<(side*5+k+2);
+        if (passage_corner_vantage(s,route,side,k) || (TEST142_RULES && passage_wall_gap(s,route,side,k)))
+            result|=UINT32_C(1)<<(side*5+k+2);
         if (inboard<0 || route[inboard].cost==INF_COST ||
             !passage_clear(s,mx,my) || !passage_clear(s,mx+dx,my+dy)) continue;
         if (mouth==NG2_TILE_FLOOR) {
@@ -2975,13 +3023,7 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
     revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
     singleton_dependency_motion122(before,after,direction,views,candidates,out);
     clear_material_unit_motion140(before,after,direction,views,candidates,out);
-#ifndef NG2_TEST_WITHOUT_BLOCK_CONSENSUS
-    /* Host tests of the earlier rules' own guards define this macro; the
-     * product build never does (tests/native_layers.py). */
-    block_consensus_motion(before,after,direction,views,out);
-#else
-    (void)block_consensus_motion;
-#endif
+    if (TEST142_RULES) block_consensus_motion(before,after,direction,views,out);
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
             unlocalized_passage_zero_scene(before,after,direction))){

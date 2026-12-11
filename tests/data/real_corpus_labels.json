@@ -4025,6 +4025,18 @@
    },
    "source": "user",
    "basis": "ユーザー指定（TEST142 3周目の10回目のRS判断画像）: 上の壁が(-4,-3)まで伸び、左壁(-3,-2)が欠けた暗い左上通路"
+  },
+  {
+   "kind": "passage",
+   "zip_sha256": "976ba1f85831af0891c9f6c469db18f5dbf645060e7ee4133fbde1f5db6c2103",
+   "run_id": "574d16dc459844db95c42dd1ed184bcb",
+   "capture": 243,
+   "expect": {
+    "candidate": true,
+    "side": "upper"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: TEST140のRS判断画像（フェードイン中で暗い）。上の壁列(-1,-3)が暗く欠け、外側(-2,-4)に壁。直後の244で(-1,-3)が床、その先(-2,-5)に金壁が写る上通路"
   }
  ]
 }
