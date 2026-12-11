@@ -10,12 +10,13 @@ from pathlib import Path
 from unittest.mock import patch
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests import test_native_controller as fixture
 from tests import test_native_stationary_wait076 as stationary
 from tests import test_native_passage072 as passage
 from tests import test_native_singleton_stationary095 as singleton095
 
-CORE = fixture.CORE
+CORE = earlier_rules_core(fixture.CORE)
 
 
 class NativeClearStationary095Tests(unittest.TestCase):
@@ -154,7 +155,13 @@ class NativeClearStationary095Tests(unittest.TestCase):
 
     def selected_motion(self):
         original = self.lib
-        fixture.NativeControllerTests.motion_selection_wrapper(self)
+        previous = fixture.CORE
+        try:
+            # The selector library is built from the same earlier-rules core.
+            fixture.CORE = CORE
+            fixture.NativeControllerTests.motion_selection_wrapper(self)
+        finally:
+            fixture.CORE = previous
         # The existing test-only result selector preserves actual C matching
         # unless one assessment is explicitly armed. Copy every already bound
         # public declaration so the new profile uses identical pointer ABIs.

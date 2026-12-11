@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests import test_native_controller as controller
 from tests import test_native_revealed_ack113 as ack113
 from tests import test_native_recovery as recovery_fixture
@@ -21,7 +22,7 @@ from tests.test_native_revealed_domain113 import pair as domain_pair, SHIM as DO
 from tests.test_native_revealed_motion108 import DIRS, cell, W, H
 from tests.test_native_recovery import RecoveryStatus
 
-CORE = Path(os.environ.get('NG2_TEST122_CORE', str(controller.CORE)))
+CORE = earlier_rules_core(Path(os.environ.get('NG2_TEST122_CORE', str(controller.CORE))))
 CONTROLLER_CORE = Path(os.environ.get('NG2_TEST122_CONTROLLER_CORE', str(CORE)))
 
 

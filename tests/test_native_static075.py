@@ -11,10 +11,11 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import procedural_pair
 
-CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
+CORE = earlier_rules_core(Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2')
 W, H = 224, 104
 DIRS = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}
 

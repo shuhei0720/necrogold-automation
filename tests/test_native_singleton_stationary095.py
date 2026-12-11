@@ -12,11 +12,12 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import Motion, procedural_pair
 from tests.test_native_stationary_texture085 import stationary_pair, cell, shifted_signature
 
-CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
+CORE = earlier_rules_core(Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2')
 DIRT = ((-5,-3),(-4,-3),(-3,-3),(2,-3),(3,-3),(4,-3),
         (-5,3),(-4,3),(-3,3),(2,3),(3,3),(4,3))
 

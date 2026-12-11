@@ -13,10 +13,11 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.native_layers import earlier_rules_core
 from tests.test_native_controller import Scene
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 W, H = 224, 104
 DIRS = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}
 

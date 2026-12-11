@@ -722,6 +722,14 @@ static int strong_texture(const View *a,const View *b,const Candidate c[73],int 
     }
     return 1;
 }
+/* The camera stayed: what happened to the cell the player pushed. */
+static int still_kind(const NG2Scene *before,const NG2Scene *after,int direction) {
+    int dx=ddx[direction],dy=ddy[direction];
+    if (tile(before,dx,dy)==NG2_TILE_DOOR && tile(after,dx,dy)==NG2_TILE_FLOOR && gate(after,dx,dy)) return NG2_DOOR_OPENED;
+    if (tile(before,dx,dy)==NG2_TILE_DIRT && tile(after,dx,dy)==NG2_TILE_FLOOR &&
+        !protected_at(before,dx,dy) && !protected_at(after,dx,dy)) return NG2_TERRAIN_OPENED;
+    return NG2_BLOCKED;
+}
 static void evaluate_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                             const View views[2],Candidate candidates[73],NG2Motion *out) {
     int support,bad,sx,sy,amount;
@@ -736,11 +744,7 @@ static void evaluate_motion(const NG2Scene *before,const NG2Scene *after,int dir
         if (best>.45 || !unique_gate_translation(before,after,sx,sy) || !strong_texture(&views[0],&views[1],candidates,1,0)) return;
     } else if (!texture_strength(support,bad,75)) return;
     if (sx==0 && sy==0) {
-        int dx=ddx[direction],dy=ddy[direction];
-        out->kind=NG2_BLOCKED;
-        if (tile(before,dx,dy)==NG2_TILE_DOOR && tile(after,dx,dy)==NG2_TILE_FLOOR && gate(after,dx,dy)) out->kind=NG2_DOOR_OPENED;
-        else if (tile(before,dx,dy)==NG2_TILE_DIRT && tile(after,dx,dy)==NG2_TILE_FLOOR &&
-                 !protected_at(before,dx,dy) && !protected_at(after,dx,dy)) out->kind=NG2_TERRAIN_OPENED;
+        out->kind=still_kind(before,after,direction);
     } else if (sx==-9*ddx[direction] && sy==-9*ddy[direction]) {
         out->kind=NG2_MOVED;out->dx=ddx[direction];out->dy=ddy[direction];
     } else {
@@ -2869,6 +2873,65 @@ static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene 
     }
     free(cache);out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
+/* TEST142 general rule: a camera move shifts every part of the picture by
+ * the same amount, while a light change, a dark area or a newly revealed
+ * object changes only some parts.  Each tile-sized block of the play area is
+ * compared with its own mean and contrast (normalized cross-correlation of
+ * the detail image), so it does not depend on one gain for the whole screen
+ * or on a minimum number of textured pixels.  A block votes for a shift when
+ * the correlation is at least 0.6 (25*cov^2 >= 9*var_a*var_b, all integers).
+ * A shift is accepted only when at least four blocks agree, it has at least
+ * twice the votes of any other shift, and at least half of the blocks that
+ * could be compared at that shift agree.  The zero shift proves the camera
+ * stayed; the one-tile shift opposite to the input proves the move.  Any
+ * other shift stays UNKNOWN.  The scene must also allow what the pixels
+ * say: the player stands on an unprotected floor in both frames, and a move
+ * enters an unprotected floor (a player never walks into a wall, a door or
+ * an item).  Tile kinds themselves are not compared: lighting changes them
+ * between frames far more often than the camera is wrong. */
+static int block_votes(const View *a,const View *b,int sx,int sy,int *valid) {
+    int x0,y0,votes=0;
+    *valid=0;
+    for (y0=20;y0<79;y0+=9) for (x0=40;x0<179;x0+=9) {
+        int64_t c=0,sa=0,sb=0,qa=0,qb=0,ab=0,va,vb,cov;
+        int x,y;
+        for (y=y0;y<y0+9 && y<79;++y) for (x=x0;x<x0+9 && x<179;++x) {
+            int64_t av,bv;
+            if (!mask(x,y,0) || !mask(x+sx,y+sy,0)) continue;
+            av=a->normalized[y*W+x];bv=b->normalized[(y+sy)*W+x+sx];
+            if (av<=6 || bv<=6) continue;
+            ++c;sa+=av;sb+=bv;qa+=av*av;qb+=bv*bv;ab+=av*bv;
+        }
+        if (c<40) continue;
+        va=c*qa-sa*sa;vb=c*qb-sb*sb;
+        if (va<9*c*c || vb<9*c*c) continue;
+        ++*valid;cov=c*ab-sa*sb;
+        if (cov>0 && 25*cov*cov>=9*va*vb) ++votes;
+    }
+    return votes;
+}
+static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
+                                   const View views[2],NG2Motion *out) {
+    int n,amount,d,best_votes=0,best_valid=0,second=0,sx=0,sy=0;
+    if (out->kind!=NG2_MOTION_UNKNOWN || out->dx || out->dy ||
+        before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
+        tile(before,0,0)!=NG2_TILE_FLOOR || tile(after,0,0)!=NG2_TILE_FLOOR ||
+        protected_at(before,0,0) || protected_at(after,0,0)) return;
+    for (n=0;n<73;++n) {
+        int tx=0,ty=0,votes,valid;
+        if (n) { amount=(n-1)/4+1;d=(n-1)%4+1;tx=amount*ddx[d];ty=amount*ddy[d]; }
+        votes=block_votes(&views[0],&views[1],tx,ty,&valid);
+        if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
+        else if (votes>second) second=votes;
+    }
+    if (best_votes<4 || best_votes<2*second || 2*best_votes<best_valid) return;
+    if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
+    else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
+             tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR &&
+             !protected_at(before,ddx[direction],ddy[direction])) {
+        out->kind=NG2_MOVED;out->dx=ddx[direction];out->dy=ddy[direction];
+    }
+}
 static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out,int32_t *zero,int gold_dirt) {
     View *views;
     Candidate candidates[73];
@@ -2912,6 +2975,13 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
     revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
     singleton_dependency_motion122(before,after,direction,views,candidates,out);
     clear_material_unit_motion140(before,after,direction,views,candidates,out);
+#ifndef NG2_TEST_WITHOUT_BLOCK_CONSENSUS
+    /* Host tests of the earlier rules' own guards define this macro; the
+     * product build never does (tests/native_layers.py). */
+    block_consensus_motion(before,after,direction,views,out);
+#else
+    (void)block_consensus_motion;
+#endif
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
             unlocalized_passage_zero_scene(before,after,direction))){
