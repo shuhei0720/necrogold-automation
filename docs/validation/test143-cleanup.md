@@ -96,4 +96,9 @@
 | `work/test141-publish-tag5021` | `754f876120a1` | 2026-12-11 | 1/2 | Publish verified build5021 under the TEST141 release tag |
 | `work/test142-publish-tag5025` | `f5b456879d4d` | 2026-12-11 | 1/2 | Publish verified build5025 under the TEST142 release tag |
 
-削除: `main` へ反映した後に行う（結果はこの節に追記する）。
+結果（2026-12-13 03:17 JST）:
+
+- `main` を `29dadef` から `9bd6f06`（整理と記録の道具を含む作業ブランチの先端）へfast-forwardした。以後の幹は `main`。
+- ブランチの削除とタグのpushは、この作業環境のgitの中継で切断され、実行できなかった（`work/test125-startup-diagnostic` の削除と `archive/before-cleanup-2026-12-12` のpushで確認。前日はタグのpushがHTTP 403、GitHub APIでの参照作成も拒否）。
+- 計画3.1に従い、タグを作れない含まれない47本は消していない。含まれる9本は `main` に含まれるので消してよいが、ここからは消せない。
+- 消す場合は、pushできる手元のgitで、上の表のとおり含まれない47本に `archive/<ブランチ名>` のタグを付けてpushしてから消す。含まれる9本はそのまま消せる（GitHubのブランチ一覧の画面からも消せる）。作業中の `claude/magical-mendel-gxjrhk` は消さない。
