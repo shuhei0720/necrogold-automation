@@ -245,8 +245,12 @@ func g131ReplayTraceFailure(_ id: String) -> String? {
         for index in 0..<4 { value |= Int(raw[raw.startIndex + offset + index]) << (8 * index) }
         return value
     }
-    guard raw.prefix(8) == Data("NG2TRACE".utf8), word(8) == 1, word(16) == level else {
-        return "trace_header_level_\(level)_held_\(word(16))"
+    guard raw.prefix(8) == Data("NG2TRACE".utf8), word(8) == 2, word(16) == level else {
+        return "trace_header_version_\(word(8))_level_\(level)_held_\(word(16))"
+    }
+    // Version 2: the decisions written cannot exceed those made, in records of the stated size.
+    guard word(124) == 48 + word(44), word(120) <= word(116), word(120) <= 32 else {
+        return "trace_decisions_made_\(word(116))_written_\(word(120))_record_\(word(124))_scene_\(word(44))"
     }
     guard word(52) >= 1, word(68) == 0, word(72) >= 1 else {
         return "trace_calls_total_\(word(52))_first_\(word(68))_held_\(word(72))"

@@ -5,14 +5,23 @@ Each run's terminal record carries ``payload.controller.trace``: every call
 that changed the native controller (arguments, result, Scene and structure
 inputs), the Scene of every observation with the controller status right
 after it (and an irregular frame's observation), and, when it fitted, a
-saved controller state image with every later signature.  ``replay`` refuses
-a trace whose struct sizes differ from the controller it compiles.  The data are diagnostic only; nothing on the device reads
-them.  Raw run ZIPs stay outside Git.
+saved controller state image with every later signature.  A version 2 trace
+(TEST143) also keeps, for the whole run, the frame on which the controller
+decided about each level: the latest Scene at its first command there and at
+each PAUSE.  ``replay`` refuses a trace whose struct sizes differ from the
+controller it compiles.  The data are diagnostic only; nothing on the device
+reads them.  Raw run ZIPs stay outside Git.
 
 Usage::
 
     replay_trace.py timeline SOURCE [--ticks]
+    replay_trace.py decisions SOURCE [--out DIR]
     replay_trace.py replay SOURCE [--core DIR] [--fp-contract on|off]
+
+``decisions`` lists the kept decisions and, with ``--out``, draws each frame
+(the quarter-size gray picture the controller compares, three times enlarged)
+as a PNG; the capture number names the full picture in the run's ``images/``
+when the phone kept it.
 
 SOURCE is a received run ZIP (``test-126-<run>.zip``), a directory holding
 one, or a terminal record JSON.  ``replay`` compiles the controller with
@@ -64,7 +73,15 @@ HEADER_FIELDS = ('version', 'header_bytes', 'level', 'image_bytes', 'scene_bytes
                  'signature_bytes', 'status_bytes', 'call_record', 'scene_record', 'blob_bytes',
                  'calls_total', 'scenes_total', 'blobs_total', 'images_total', 'first_call', 'call_count',
                  'first_scene', 'scene_count', 'first_blob', 'blob_count', 'signature_count',
-                 'image_present', 'image_call', 'image_scene', 'abi_version', 'irregular_observation_bytes')
+                 'image_present', 'image_call', 'image_scene', 'abi_version', 'irregular_observation_bytes',
+                 'decisions_total', 'decision_count', 'decision_record')
+# A decision: Scene number, TICK sequence, command id, kind, direction, restarts, stored (1: its frame
+# follows the Scene record), the command's source capture, the Scene's capture.
+DECISION = struct.Struct('<IIQiiIIQQ')
+ACTIONS = {0: 'NONE', 1: 'RESUME', 2: 'PAUSE', 3: 'RESTART', 4: 'MOVE', 5: 'DEATH_CONTINUE'}
+PHASES = {0: 'SEARCH', 1: 'FLOOR', 2: 'PAUSE', 3: 'RESTART', 4: 'SYNC', 5: 'WALK', 6: 'FINISH', 7: 'DONE'}
+# The signature the phone records: the 896x416 analysis frame at one quarter.
+FRAMES = {23296: (224, 104)}
 STATUS_FIELDS = (
     [('abi_version', C.c_uint32), ('struct_size', C.c_uint32)]
     + [(name, C.c_int32) for name in ('phase', 'reason', 'terminal', 'goods', 'paused', 'input_state', 'inputs',
@@ -104,11 +121,16 @@ class Trace:
         values = struct.unpack_from('<%dI' % len(HEADER_FIELDS), raw, 8)
         self.header = dict(zip(HEADER_FIELDS, values))
         h = self.header
-        require(h['version'] == 1 and h['header_bytes'] == HEADER and h['call_record'] == CALL.size,
+        require(h['version'] in (1, 2) and h['header_bytes'] == HEADER and h['call_record'] == CALL.size,
                 'unsupported trace version or layout')
         require(h['scene_record'] == 16 + h['scene_bytes'] - h['signature_bytes'] + h['status_bytes']
                 + h['irregular_observation_bytes'], 'Scene record size differs')
         require(h['status_bytes'] == C.sizeof(Status), 'status size differs from this tool')
+        if h['version'] == 1:
+            require(not (h['decisions_total'] or h['decision_count'] or h['decision_record']),
+                    'a version 1 trace cannot hold decisions')
+        else:
+            require(h['decision_record'] == DECISION.size + h['scene_record'], 'decision record size differs')
         at = HEADER
         self.calls = []
         for _ in range(h['call_count']):
@@ -118,13 +140,17 @@ class Trace:
             at += CALL.size
         self.scenes = {}
         rest = h['scene_bytes'] - h['signature_bytes']
-        for index in range(h['scene_count']):
+
+        def scene_record(at):
+            require(at + h['scene_record'] <= len(raw), 'trace length differs from its header')
             call, kind, digest = struct.unpack_from('<IIQ', raw, at)
             body = raw[at + 16:at + 16 + rest]
             after = raw[at + 16 + rest:at + 16 + rest + h['status_bytes']]
             observation = raw[at + 16 + rest + h['status_bytes']:at + h['scene_record']]
-            self.scenes[h['first_scene'] + index] = dict(call=call, kind=kind, signature_hash=digest,
-                                                         body=body, after=after, observation=observation)
+            return dict(call=call, kind=kind, signature_hash=digest, body=body, after=after, observation=observation)
+
+        for index in range(h['scene_count']):
+            self.scenes[h['first_scene'] + index] = scene_record(at)
             at += h['scene_record']
         self.signatures = {}
         previous = None
@@ -145,6 +171,24 @@ class Trace:
             self.blobs[number] = dict(call=call, kind=kind, size=size,
                                       data=raw[at + 16:at + 16 + h['blob_bytes']])
             at += 16 + h['blob_bytes']
+        self.decisions = []
+        for index in range(h['decision_count']):
+            require(at + DECISION.size <= len(raw), 'trace length differs from its header')
+            number, call, command, kind, direction, restarts, stored, source, capture = DECISION.unpack_from(raw, at)
+            record = scene_record(at + DECISION.size)
+            at += h['decision_record']
+            if stored:
+                signature = raw[at:at + h['signature_bytes']]
+                require(len(signature) == h['signature_bytes'], 'trace length differs from its header')
+                at += h['signature_bytes']
+            else:
+                signature = self.signatures.get(number)
+                require(signature is not None, 'decision %d: its frame is not among the kept signatures' % index)
+            require(fnv(signature) == record['signature_hash'],
+                    'decision %d: its frame does not match its Scene record' % index)
+            self.decisions.append(dict(scene=number, call=call, command=command, kind=kind, direction=direction,
+                                       restarts=restarts, stored=stored, source_capture=source, capture=capture,
+                                       record=record, signature=signature))
         self.image = None
         if h['image_present']:
             self.image = raw[at:at + h['image_bytes']]
@@ -159,6 +203,55 @@ class Trace:
             return None
         offset = h['signature_offset']
         return record['body'][:offset] + signature + record['body'][offset:]
+
+
+def gray_png(pixels, width, height, scale=1):
+    """An 8-bit grayscale PNG of ``pixels``, each repeated ``scale`` times in both directions."""
+    require(width > 0 and height > 0 and len(pixels) == width * height, 'frame bytes differ from %dx%d' % (width, height))
+    rows = bytearray()
+    for y in range(height):
+        row = bytes(value for value in pixels[y * width:(y + 1) * width] for _ in range(scale))
+        rows += (b'\0' + row) * scale
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width * scale, height * scale, 8, 0, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(bytes(rows), 9)) + chunk(b'IEND', b''))
+
+
+def decisions(trace, folder=None, out=None):
+    """List the kept decisions; with ``folder``, draw each frame there."""
+    out = out or sys.stdout
+    h = trace.header
+    if h['version'] < 2:
+        print('this trace was recorded before decisions were kept (version %d)' % h['version'], file=out)
+        return
+    print('decisions: %d kept of %d (the frame behind the first command of each level and behind each PAUSE)'
+          % (h['decision_count'], h['decisions_total']), file=out)
+    for index, row in enumerate(trace.decisions):
+        after = status(row['record']['after'])
+        state, _, gold, peak, goods = struct.unpack_from('<5i', row['record']['body'], 8)
+        line = 'restarts %d: scene %d (capture %s), command %d %s' % (
+            row['restarts'], row['scene'], row['capture'] or '?', row['command'],
+            ACTIONS.get(row['kind'], str(row['kind'])))
+        if row['kind'] == 4:
+            line += ' direction %d' % row['direction']
+        if row['source_capture'] != row['capture']:
+            line += ', decided on capture %d' % row['source_capture']
+        line += ' | scene state=%d gold=%d/%d goods=%d | phase=%s xy=(%d,%d) moves=%d' % (
+            state, gold, peak, goods, PHASES.get(after.phase, str(after.phase)), after.x, after.y, after.moves)
+        if folder is not None:
+            size = FRAMES.get(len(row['signature']))
+            if size is None:
+                line += ' | not drawn (a frame of %d bytes has no known size)' % len(row['signature'])
+            else:
+                folder = Path(folder)
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / ('decision-%02d-restarts-%02d-scene-%06d.png' % (index, row['restarts'], row['scene']))
+                path.write_bytes(gray_png(row['signature'], size[0], size[1], 3))
+                line += ' | %s' % path
+        print(line, file=out)
 
 
 def fnv(data):
@@ -296,6 +389,9 @@ def bind(lib):
     lib.ng2_replay_drop_trace.argtypes = [p]
     lib.ng2_replay_trace_depth.argtypes = [p]
     lib.ng2_replay_trace_depth.restype = C.c_uint32
+    if hasattr(lib, 'ng2_replay_decision'):  # not in the shim of a controller from before trace version 2
+        lib.ng2_replay_set_restarts.argtypes, lib.ng2_replay_set_restarts.restype = [p, i32], None
+        lib.ng2_replay_decision.argtypes, lib.ng2_replay_decision.restype = [p, u64, i32, i32, u64], None
     return lib
 
 
@@ -473,6 +569,9 @@ def main(argv=None):
     show = sub.add_parser('timeline')
     show.add_argument('source')
     show.add_argument('--ticks', action='store_true')
+    listed = sub.add_parser('decisions')
+    listed.add_argument('source')
+    listed.add_argument('--out')
     run = sub.add_parser('replay')
     run.add_argument('source')
     run.add_argument('--core', default=str(CORE))
@@ -482,6 +581,9 @@ def main(argv=None):
     trace = Trace(decode(entry))
     if args.command == 'timeline':
         timeline(trace, ticks=args.ticks)
+        return 0
+    if args.command == 'decisions':
+        decisions(trace, args.out)
         return 0
     with tempfile.TemporaryDirectory(prefix='ng2-replay-') as directory:
         lib = build(directory, args.core, args.fp_contract)

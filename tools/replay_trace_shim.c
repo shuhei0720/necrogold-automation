@@ -39,3 +39,16 @@ int ng2_replay_drop_trace(NG2Controller *p){
 uint32_t ng2_replay_trace_depth(const NG2Controller *p){
     return p&&p->trace?(uint32_t)p->trace->depth:0;
 }
+
+/* The decision tests name their own levels and commands. A controller from
+ * before trace version 2 (replay --core) has no decisions. */
+#ifdef TRACE_DECISIONS
+void ng2_replay_set_restarts(NG2Controller *p,int32_t restarts){if(p)p->s.restarts=restarts;}
+void ng2_replay_decision(NG2Controller *p,uint64_t id,int32_t kind,int32_t direction,uint64_t source){
+    NG2Command command;
+    if(!p||!p->trace)return;
+    memset(&command,0,sizeof(command));
+    command.id=id;command.kind=kind;command.direction=direction;command.source_capture_id=source;
+    trace_decision(p,p->trace->calls,&command);
+}
+#endif

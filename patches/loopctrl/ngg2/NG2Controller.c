@@ -397,6 +397,9 @@ struct NG2Controller {
 #define TRACE_SCENE_RECORD (16u+TRACE_SCENE_BYTES+sizeof(NG2ControllerStatus)+sizeof(NG2IrregularObservation))
 #define TRACE_SIGNATURE_RECORD (8u+TRACE_SIGNATURE_BYTES)
 #define TRACE_BLOB_RECORD (16u+TRACE_BLOB_BYTES)
+#define TRACE_DECISIONS 32u
+#define TRACE_DECISION_HEAD 48u
+#define TRACE_DECISION_RECORD (TRACE_DECISION_HEAD+TRACE_SCENE_RECORD)
 typedef struct {
     uint32_t sequence;
     uint16_t kind,reserved;
@@ -412,6 +415,14 @@ typedef struct {
     NG2ControllerStatus after;
     NG2IrregularObservation observation; /* the irregular frame's input, else zero */
 } NG2TraceScene;
+/* A frame on which the controller decided about a level; see trace_decision. */
+typedef struct {
+    uint32_t scene,call,restarts; /* the Scene number, the TICK's sequence, s.restarts at the command */
+    int32_t kind,direction;
+    uint64_t command,source_capture,capture; /* the command and its source; the kept Scene's capture or 0 */
+    NG2TraceScene record;
+    uint8_t signature[TRACE_SIGNATURE_BYTES];
+} NG2TraceDecision;
 struct NG2Trace {
     uint32_t calls,scenes,blobs,images;
     int32_t depth;
@@ -423,6 +434,8 @@ struct NG2Trace {
     uint32_t blob_call[TRACE_BLOBS],blob_kind[TRACE_BLOBS],blob_size[TRACE_BLOBS];
     uint8_t blob[TRACE_BLOBS][TRACE_BLOB_BYTES];
     uint8_t image[TRACE_IMAGES][TRACE_IMAGE_BYTES];
+    uint32_t decisions,decision_level; /* decision_level: s.restarts+1 of the level that has had a command */
+    NG2TraceDecision decision[TRACE_DECISIONS];
 };
 typedef struct { NG2Trace *t; int outer; } NG2TraceGate;
 static void trace_enter(NG2Controller *p,NG2TraceGate *g,int scene_call){
@@ -478,6 +491,25 @@ static void trace_blob(NG2Controller *p,NG2TraceCall *c,const void *data,size_t 
     memset(t->blob[slot],0,TRACE_BLOB_BYTES);memcpy(t->blob[slot],data,size);
     t->blob_call[slot]=c->sequence;t->blob_kind[slot]=c->kind;t->blob_size[slot]=(uint32_t)size;
     c->blob=++t->blobs;
+}
+/* The frames a reader needs to judge what the controller did with a level
+ * (one value of s.restarts): the latest Scene at the first command given in
+ * it, and at each PAUSE, the command given while the level is still seen.
+ * They are kept with their Scene record for the whole run, because the rings
+ * above do not reach back to the earlier levels. Diagnostic only. */
+static void trace_decision(NG2Controller *p,uint32_t call,const NG2Command *out){
+    NG2Trace *t=p->trace;NG2TraceDecision *d;const NG2TraceCall *observed;uint32_t level,number;int first;
+    if(!t||!out)return;
+    level=(uint32_t)p->s.restarts+1u;first=t->decision_level!=level;t->decision_level=level;
+    if((!first&&out->kind!=NG2_ACTION_PAUSE)||!t->scenes)return;
+    number=t->scenes-1;d=&t->decision[t->decisions%TRACE_DECISIONS];
+    d->scene=number;d->call=call;d->restarts=(uint32_t)p->s.restarts;d->kind=out->kind;d->direction=out->direction;
+    d->command=out->id;d->source_capture=out->source_capture_id;
+    d->record=t->scene[number%TRACE_SCENES];
+    observed=&t->call[d->record.call%TRACE_CALLS];
+    d->capture=observed->sequence==d->record.call&&observed->scene==number+1?observed->a[0]:0;
+    memcpy(d->signature,t->signature[number%TRACE_SIGNATURES],TRACE_SIGNATURE_BYTES);
+    t->decisions++;
 }
 static int restart_yield_basis(const NG2Controller *,uint64_t);
 static int restart_yield_ui_source(const NG2Controller *,uint64_t,uint64_t,uint64_t,int);
@@ -11048,7 +11080,7 @@ int ng2_controller_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t lock
     c=trace_leave(&g,NG2_TRACE_TICK,r);
     if(c){c->a[0]=now;c->a[1]=trace_signed(front);c->a[2]=trace_signed(locked);c->a[3]=trace_signed(owner);
         if(r==1&&out){c->a[4]=out->id;c->a[5]=trace_signed(out->kind);c->a[6]=trace_signed(out->direction);
-            c->check=trace_check(out,sizeof(*out));}}
+            c->check=trace_check(out,sizeof(*out));trace_decision(p,c->sequence,out);}}
     return r;
 }
 int ng2_controller_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,int32_t locked,int32_t owner){
@@ -11101,20 +11133,31 @@ static int trace_choose(const NG2Trace *t,int32_t level,int32_t *held){
     if(!trace_image_usable(t,newest))return -1;
     *held=1;return (int)newest;
 }
+static void trace_put_scene(uint8_t *o,const NG2TraceScene *s){
+    trace_put32(o,s->call);trace_put32(o+4,s->kind);trace_put64(o+8,s->signature_hash);
+    memcpy(o+16,s->scene,TRACE_SCENE_BYTES);
+    memcpy(o+16+TRACE_SCENE_BYTES,&s->after,sizeof(s->after));
+    memcpy(o+16+TRACE_SCENE_BYTES+sizeof(s->after),&s->observation,sizeof(s->observation));
+}
 size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t *out,size_t capacity){
     const NG2Trace *t;int image;int32_t held;size_t size,at;uint32_t k,first_call,call_count,first_scene,scene_count;
-    uint32_t first_blob,blob_count,signatures=0,first_signature=0,i;
+    uint32_t first_blob,blob_count,signatures=0,first_signature=0,i,first_decision,decision_count;
     if(!p||!p->trace||level<0||level>2)return 0;
     t=p->trace;image=trace_choose(t,level,&held);
     first_call=trace_first(t->calls,TRACE_CALLS);call_count=t->calls-first_call;
     first_scene=trace_first(t->scenes,TRACE_SCENES);scene_count=t->scenes-first_scene;
     first_blob=trace_first(t->blobs,TRACE_BLOBS);blob_count=t->blobs-first_blob;
     if(image>=0){first_signature=t->image_scene[image];signatures=t->scenes-first_signature;}
+    first_decision=trace_first(t->decisions,TRACE_DECISIONS);decision_count=t->decisions-first_decision;
     size=TRACE_HEADER_BYTES+(size_t)call_count*TRACE_CALL_RECORD+(size_t)scene_count*TRACE_SCENE_RECORD
-        +(size_t)signatures*TRACE_SIGNATURE_RECORD+(size_t)blob_count*TRACE_BLOB_RECORD+(image>=0?TRACE_IMAGE_BYTES:0);
+        +(size_t)signatures*TRACE_SIGNATURE_RECORD+(size_t)blob_count*TRACE_BLOB_RECORD
+        +(size_t)decision_count*TRACE_DECISION_RECORD+(image>=0?TRACE_IMAGE_BYTES:0);
+    /* A decision carries its frame unless the signatures written above hold it. */
+    for(k=first_decision;k<t->decisions;k++)
+        if(t->decision[k%TRACE_DECISIONS].scene-first_signature>=signatures)size+=TRACE_SIGNATURE_BYTES;
     if(!out||capacity<size)return size;
     memset(out,0,TRACE_HEADER_BYTES);memcpy(out,"NG2TRACE",8);
-    trace_put32(out+8,1);trace_put32(out+12,TRACE_HEADER_BYTES);trace_put32(out+16,(uint32_t)held);
+    trace_put32(out+8,2);trace_put32(out+12,TRACE_HEADER_BYTES);trace_put32(out+16,(uint32_t)held);
     trace_put32(out+20,(uint32_t)TRACE_IMAGE_BYTES);trace_put32(out+24,(uint32_t)sizeof(NG2Scene));
     trace_put32(out+28,(uint32_t)TRACE_SIGNATURE_OFFSET);trace_put32(out+32,(uint32_t)TRACE_SIGNATURE_BYTES);
     trace_put32(out+36,(uint32_t)sizeof(NG2ControllerStatus));trace_put32(out+40,TRACE_CALL_RECORD);
@@ -11125,6 +11168,7 @@ size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t 
     trace_put32(out+92,signatures);trace_put32(out+96,image>=0);
     trace_put32(out+100,image>=0?t->image_call[image]:0);trace_put32(out+104,image>=0?t->image_scene[image]:0);
     trace_put32(out+108,NG2_ABI_VERSION);trace_put32(out+112,(uint32_t)sizeof(NG2IrregularObservation));
+    trace_put32(out+116,t->decisions);trace_put32(out+120,decision_count);trace_put32(out+124,(uint32_t)TRACE_DECISION_RECORD);
     at=TRACE_HEADER_BYTES;
     for(k=first_call;k<t->calls;k++,at+=TRACE_CALL_RECORD){
         const NG2TraceCall *c=&t->call[k%TRACE_CALLS];
@@ -11133,13 +11177,7 @@ size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t 
         trace_put32(out+at+16,c->blob);trace_put32(out+at+20,c->check);
         for(i=0;i<7;i++)trace_put64(out+at+24+8*i,c->a[i]);
     }
-    for(k=first_scene;k<t->scenes;k++,at+=TRACE_SCENE_RECORD){
-        const NG2TraceScene *s=&t->scene[k%TRACE_SCENES];
-        trace_put32(out+at,s->call);trace_put32(out+at+4,s->kind);trace_put64(out+at+8,s->signature_hash);
-        memcpy(out+at+16,s->scene,TRACE_SCENE_BYTES);
-        memcpy(out+at+16+TRACE_SCENE_BYTES,&s->after,sizeof(s->after));
-        memcpy(out+at+16+TRACE_SCENE_BYTES+sizeof(s->after),&s->observation,sizeof(s->observation));
-    }
+    for(k=first_scene;k<t->scenes;k++,at+=TRACE_SCENE_RECORD)trace_put_scene(out+at,&t->scene[k%TRACE_SCENES]);
     for(k=first_signature;k<first_signature+signatures;k++,at+=TRACE_SIGNATURE_RECORD){
         const uint8_t *sig=t->signature[k%TRACE_SIGNATURES],*prior=t->signature[(k+TRACE_SIGNATURES-1)%TRACE_SIGNATURES];
         int delta=k>first_signature;
@@ -11151,6 +11189,16 @@ size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t 
         trace_put32(out+at,t->blob_call[slot]);trace_put32(out+at+4,t->blob_kind[slot]);
         trace_put32(out+at+8,t->blob_size[slot]);trace_put32(out+at+12,k);
         memcpy(out+at+16,t->blob[slot],TRACE_BLOB_BYTES);
+    }
+    for(k=first_decision;k<t->decisions;k++){
+        const NG2TraceDecision *d=&t->decision[k%TRACE_DECISIONS];
+        int stored=d->scene-first_signature>=signatures;
+        trace_put32(out+at,d->scene);trace_put32(out+at+4,d->call);trace_put64(out+at+8,d->command);
+        trace_put32(out+at+16,(uint32_t)d->kind);trace_put32(out+at+20,(uint32_t)d->direction);
+        trace_put32(out+at+24,d->restarts);trace_put32(out+at+28,(uint32_t)stored);
+        trace_put64(out+at+32,d->source_capture);trace_put64(out+at+40,d->capture);
+        trace_put_scene(out+at+TRACE_DECISION_HEAD,&d->record);at+=TRACE_DECISION_RECORD;
+        if(stored){memcpy(out+at,d->signature,TRACE_SIGNATURE_BYTES);at+=TRACE_SIGNATURE_BYTES;}
     }
     if(image>=0){memcpy(out+at,t->image[image],TRACE_IMAGE_BYTES);at+=TRACE_IMAGE_BYTES;}
     return at==size?size:0;

@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import replay_trace as rt  # noqa: E402
 import test_native_goal_world as world  # noqa: E402
 from test_native_controller import Scene  # noqa: E402
+from test_replay_trace_tool142 import read_gray_png  # noqa: E402
 
 SECOND = 1_000_000_000
 T0 = 5 * SECOND
@@ -36,6 +37,8 @@ RING = 6112
 IRREGULAR = 288
 SIGNATURE = 23296
 SIGNATURE_OFFSET = 488
+PAUSE, RESTART, MOVE = 2, 3, 4
+DECISIONS = 32
 
 
 def scene(seed, state=2, goods=0):
@@ -423,6 +426,277 @@ class ReplayTraceWorldTests(unittest.TestCase):
         body[8:12] = struct.pack('<i', 1 if body[8] != 1 else 2)
         record['body'] = bytes(body)
         self.assertTrue(rt.replay(self.trace_lib, trace)['differences'])
+
+
+class Watch:
+    """The library with every call passed on; notes each observed Scene and each issued command."""
+
+    def __init__(self, lib, observed, issued):
+        self._lib, self._observed, self._issued = lib, observed, issued
+
+    def __getattr__(self, name):
+        function = getattr(self._lib, name)
+        if name == 'ng2_controller_observe':
+            def observe(engine, scene_reference, capture, *rest):
+                result = function(engine, scene_reference, capture, *rest)
+                self._observed(scene_reference._obj, capture)
+                return result
+            return observe
+        if name == 'ng2_controller_tick':
+            def tick(engine, *rest):
+                result = function(engine, *rest)
+                if result == 1:
+                    self._issued(engine, rest[-1]._obj)
+                return result
+            return tick
+        return function
+
+
+def kept(trace):
+    return [{key: decision[key] for key in ('scene', 'capture', 'command', 'source_capture', 'kind', 'direction',
+                                            'restarts', 'signature')} for decision in trace.decisions]
+
+
+class ReplayTraceDecisionTests(unittest.TestCase):
+    """Trace version 2: the frames on which the controller decided about a level.
+
+    A level is what the game shows between two restarts.  The controller's two decisions about
+    it are to act in it (its first command there, a restart included) and to leave it (a
+    PAUSE: the command it gives while it still sees the level).  The frames just before a stop
+    do not reach back to the earlier levels of a run, so the frame behind each of these commands
+    is kept with the command, for as long as the run lasts.  The goal world has no restart: the
+    shim raises the restart count by hand after chosen commands, and what the trace must hold
+    is noted here from the calls themselves.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix='ng2-trace-decisions-')
+        cls.lib, _, _ = world.compile_world(cls.temp.name, controller=rt.SHIM)
+        cls.trace_lib = rt.bind(C.CDLL(cls.lib._name))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def run_world(self, step):
+        """The goal world run; after every `step` issued commands the restart count goes up by one."""
+        expected, kinds = [], []
+        state = {'signature': None, 'capture': None, 'scenes': 0, 'level': None}
+
+        def observed(observed_scene, capture):
+            state.update(signature=bytes(observed_scene.signature), capture=capture, scenes=state['scenes'] + 1)
+
+        def issued(engine, command):
+            status = rt.Status()
+            self.trace_lib.ng2_controller_status(engine, C.byref(status))
+            first = state['level'] != status.restarts
+            state['level'] = status.restarts
+            if first or command.kind == PAUSE:
+                expected.append(dict(scene=state['scenes'] - 1, capture=state['capture'], command=command.id,
+                                     source_capture=command.source_capture_id, kind=command.kind,
+                                     direction=command.direction, restarts=status.restarts,
+                                     signature=state['signature']))
+            kinds.append(command.kind)
+            if len(kinds) % step == 0:
+                self.trace_lib.ng2_replay_set_restarts(engine, status.restarts + 1)
+
+        run = TracedGoalRun(Watch(self.lib, observed, issued), self.trace_lib, 3, 7, 60 * world.MS, 0).run()
+        return run, expected, kinds
+
+    def test_the_frame_behind_the_first_command_of_each_level_and_behind_each_pause_is_kept(self):
+        run, expected, kinds = self.run_world(3)
+        # The run this is checked on: several levels, steps that are not decisions, and a final PAUSE.
+        self.assertGreater(len(kinds), 6)
+        self.assertEqual(PAUSE, kinds[-1])
+        self.assertNotEqual(0, len(kinds) % 3 - 1)  # the PAUSE is not also the first command of a level
+        self.assertEqual((len(kinds) + 2) // 3 + 1, len(expected))
+        trace = rt.Trace(run.exports[2])
+        self.assertEqual(2, trace.header['version'])
+        self.assertEqual((len(expected), len(expected)),
+                         (trace.header['decisions_total'], trace.header['decision_count']))
+        self.assertEqual(expected, kept(trace))
+        calls = {row['sequence']: row for row in trace.calls}
+        for decision in trace.decisions:
+            # Without a state image the export has no signatures of its own: each decision carries its frame.
+            self.assertEqual(1, decision['stored'])
+            call = calls[decision['call']]
+            self.assertEqual((6, 1, decision['command']), (call['kind'], call['result'], call['a'][4]))
+            self.assertEqual(trace.scenes[decision['scene']], decision['record'])
+
+    def test_a_run_without_a_restart_has_its_first_command_and_its_pause(self):
+        run, expected, kinds = self.run_world(10 ** 9)
+        self.assertEqual([kinds[0], PAUSE], [row['kind'] for row in expected])
+        self.assertEqual(expected, kept(rt.Trace(run.exports[2])))
+
+    def test_every_command_is_kept_when_each_starts_a_level(self):
+        run, expected, kinds = self.run_world(1)
+        self.assertEqual(len(kinds), len(expected))
+        self.assertEqual(expected, kept(rt.Trace(run.exports[2])))
+
+    def test_a_decision_whose_frame_is_among_the_exported_signatures_is_not_written_twice(self):
+        run, expected, _ = self.run_world(3)
+        whole, newer, bare = (rt.Trace(run.exports[level]) for level in (0, 1, 2))
+        self.assertEqual((1, 0), (whole.header['image_present'], whole.header['image_scene']))
+        self.assertEqual([0] * len(expected), [decision['stored'] for decision in whole.decisions])
+        self.assertEqual(expected, kept(whole))
+        first = newer.header['image_scene']
+        self.assertEqual((1, 64), (newer.header['image_present'], first))
+        self.assertEqual([0 if row['scene'] >= first else 1 for row in expected],
+                         [decision['stored'] for decision in newer.decisions])
+        self.assertEqual(expected, kept(newer))
+        # The same decisions cost one signature each only where the export has none of its own.
+        for trace, level in ((whole, 0), (newer, 1)):
+            own = trace.header['image_bytes'] + trace.header['signature_count'] * (8 + SIGNATURE)
+            stored = sum(decision['stored'] for decision in trace.decisions)
+            self.assertEqual((len(expected) - stored) * SIGNATURE,
+                             len(run.exports[2]) - (len(run.exports[level]) - own))
+
+    def test_the_decisions_of_a_device_record_are_listed_and_drawn(self):
+        run, expected, _ = self.run_world(3)
+        raw = run.exports[1]
+        deflater = zlib.compressobj(6, zlib.DEFLATED, -15)
+        packed = deflater.compress(raw) + deflater.flush()
+        trace = {'schema': rt.SCHEMA, 'level': 1, 'encoding': 'deflate-raw', 'raw_bytes': len(raw),
+                 'raw_sha256': hashlib.sha256(raw).hexdigest(), 'compressed_bytes': len(packed),
+                 'limit_bytes': 512 * 1024, 'data_base64': base64.b64encode(packed).decode()}
+        record = {'schema': 'ngg2-cycle-record-v1', 'kind': 'terminal', 'sequence': 1,
+                  'payload': {'controller': {'terminal': 1, 'trace': trace}}}
+        run_id = '0' * 31 + '2'
+        path = Path(self.temp.name) / ('test-126-%s.zip' % run_id)
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('test-126/cycle-%s/records/record-0001-terminal.json' % run_id, json.dumps(record))
+        folder = Path(self.temp.name) / 'drawn'
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = rt.main(['decisions', str(path), '--out', str(folder)])
+        self.assertEqual(0, code)
+        lines = [line for line in output.getvalue().splitlines() if line.startswith('restarts ')]
+        self.assertEqual(len(expected), len(lines))
+        for line, row in zip(lines, expected):
+            self.assertIn('restarts %d: scene %d (capture %d), command %d %s' % (
+                row['restarts'], row['scene'], row['capture'], row['command'], rt.ACTIONS[row['kind']]), line)
+        files = sorted(folder.iterdir())
+        self.assertEqual(len(expected), len(files))
+        for item, row in zip(files, expected):
+            self.assertIn('scene-%06d' % row['scene'], item.name)
+            width, height, pixels = read_gray_png(item.read_bytes())
+            self.assertEqual((224 * 3, 104 * 3), (width, height))
+            # Every pixel of the frame, three times in each direction.
+            self.assertEqual(row['signature'], bytes(pixels[y * 3 * width + x * 3] for y in range(104)
+                                                     for x in range(224)))
+            self.assertEqual(pixels[:width], bytes(value for value in row['signature'][:224] for _ in range(3)))
+
+
+class ReplayTraceDecisionRingTests(ReplayTraceRecordTests):
+    """Which commands are decisions, and the ring that holds them (commands named by the test)."""
+
+    def command(self, number, restarts, kind=MOVE, direction=1, source=0):
+        self.lib.ng2_replay_set_restarts(self.engine, restarts)
+        self.lib.ng2_replay_decision(self.engine, number, kind, direction, source)
+
+    def rows(self, level=2):
+        return [(d['scene'], d['command'], d['kind']) for d in self.trace(level).decisions]
+
+    def test_a_first_command_and_a_pause_are_decisions_and_other_commands_are_not(self):
+        frames = [scene(300 + index) for index in range(7)]
+        plan = [(1, 0, MOVE, True),      # the first command in the level
+                (2, 0, MOVE, False),     # a later step
+                (3, 0, PAUSE, True),     # leaving the level it sees
+                (4, 0, RESTART, False),  # given on the pause menu: no view of a level
+                (5, 1, PAUSE, True),     # the first command of the next level and a PAUSE: one decision
+                (6, 1, PAUSE, True),     # a PAUSE again
+                (7, 2, RESTART, True)]   # a level whose first command is the restart
+        for frame, (number, restarts, kind, _) in zip(frames, plan):
+            self.observe(frame)
+            self.command(number, restarts, kind, direction=number % 4, source=1000 + number)
+        trace = self.trace(2)
+        expected = [(index, number, kind) for index, (number, _, kind, decision) in enumerate(plan) if decision]
+        self.assertEqual(expected, self.rows())
+        self.assertEqual((5, 5), (trace.header['decisions_total'], trace.header['decision_count']))
+        for decision in trace.decisions:
+            index = decision['scene']
+            number, restarts, kind, _ = plan[index]
+            self.assertEqual((index + 1, 1000 + number, number % 4, restarts, bytes(frames[index].signature)),
+                             (decision['capture'], decision['source_capture'], decision['direction'],
+                              decision['restarts'], decision['signature']))
+            self.assertEqual(without_signature(frames[index]), decision['record']['body'])
+            self.assertEqual(trace.scenes[index], decision['record'])
+
+    def test_a_decision_carries_its_frame_only_when_the_export_has_no_signature_of_it(self):
+        frames = [scene(200 + index) for index in range(70)]
+        for index, frame in enumerate(frames):
+            self.observe(frame)
+            if index in (10, 66):
+                self.command(index, index // 64)
+        newer = self.trace(1)
+        self.assertEqual((1, 64, 6), (newer.header['image_present'], newer.header['image_scene'],
+                                      newer.header['signature_count']))
+        self.assertEqual([(10, 1, bytes(frames[10].signature)), (66, 0, bytes(frames[66].signature))],
+                         [(d['scene'], d['stored'], d['signature']) for d in newer.decisions])
+        self.assertEqual([(10, 1), (66, 1)], [(d['scene'], d['stored']) for d in self.trace(2).decisions])
+
+    def test_only_the_newest_decisions_are_kept_and_all_are_counted(self):
+        frames = [scene(100 + index) for index in range(DECISIONS + 8)]
+        for index, frame in enumerate(frames):
+            self.observe(frame)
+            self.command(500 + index, index)
+            self.command(900 + index, index)
+        trace = self.trace(2)
+        self.assertEqual((DECISIONS + 8, DECISIONS), (trace.header['decisions_total'], trace.header['decision_count']))
+        self.assertEqual([(index, 500 + index, bytes(frames[index].signature)) for index in range(8, DECISIONS + 8)],
+                         [(d['scene'], d['command'], d['signature']) for d in trace.decisions])
+
+    def test_a_decision_outlives_the_rings_of_scenes_and_signatures(self):
+        first = scene(77)
+        self.observe(first)
+        self.command(1, 0)
+        for index in range(600):  # more than the 512 Scene records and the 128 signatures
+            self.observe(scene(index % 5))
+        for level in (0, 1, 2):
+            trace = self.trace(level)
+            self.assertNotIn(0, trace.scenes)
+            (decision,) = trace.decisions
+            self.assertEqual((0, 1, 1, bytes(first.signature), without_signature(first)),
+                             (decision['scene'], decision['capture'], decision['stored'], decision['signature'],
+                              decision['record']['body']))
+
+    def test_a_command_before_the_first_observation_has_no_frame_and_is_the_first_of_its_level(self):
+        self.command(500, 0)
+        self.observe(scene(1))
+        self.command(501, 0)
+        self.assertEqual([], self.rows())
+        self.assertEqual((0, 0), (self.trace().header['decisions_total'], self.trace().header['decision_count']))
+        self.observe(scene(2))
+        self.command(502, 1)
+        self.assertEqual([(1, 502, MOVE)], self.rows())
+
+    def test_a_controller_without_its_trace_takes_the_same_commands(self):
+        self.observe(scene(1))
+        self.assertEqual(1, self.lib.ng2_replay_drop_trace(self.engine))
+        self.command(500, 0)
+        self.command(501, 0, PAUSE)
+        self.tick()
+        self.assertEqual(0, self.lib.ng2_controller_trace_export(self.engine, 2, None, 0))
+
+    def test_keeping_decisions_changes_nothing_the_controller_reads(self):
+        other = self.lib.ng2_controller_create_cycle(T0)
+        self.addCleanup(self.lib.ng2_controller_destroy, other)
+        size = self.lib.ng2_replay_image_bytes()
+        states = []
+        saved = (self.now, self.number)
+        for engine in (self.engine, other):
+            self.now, self.number = saved
+            for index in range(5):
+                self.observe(scene(400 + index), engine)
+                if engine == self.engine:
+                    self.lib.ng2_replay_decision(engine, 10 + index, PAUSE, 0, 0)
+            buffer = (C.c_uint8 * size)()
+            self.assertEqual(size, self.lib.ng2_replay_state(engine, buffer, size))
+            states.append(bytes(buffer))
+        self.assertEqual(states[0], states[1])
+        self.assertEqual(5, self.trace().header['decision_count'])
+        self.assertEqual(0, self.trace(engine=other).header['decision_count'])
 
 
 class ReplayTraceLongRunTests(unittest.TestCase):

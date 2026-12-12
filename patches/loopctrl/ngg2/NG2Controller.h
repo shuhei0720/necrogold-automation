@@ -320,15 +320,22 @@ const char *ng2_reason_name(int32_t reason);
  * older saved state image and every later signature, level 1 the newer one,
  * level 2 neither; a level whose image is no longer complete falls back to
  * the next, and the header names the level written. Each level holds every
- * retained call, Scene and structure input. Little-endian layout: a 128-byte
- * header ("NG2TRACE", version 1, level, struct sizes, the signature offset,
- * totals, the exported ranges and the image's first call and Scene), then
+ * retained call, Scene and structure input, and the decisions: the latest
+ * Scene at the first command of each level (one value of restarts) and at
+ * each PAUSE, kept for the whole run (the newest 32). Little-endian layout: a
+ * 128-byte header ("NG2TRACE", version 2, level, struct sizes, the signature
+ * offset, totals, the exported ranges, the image's first call and Scene, and
+ * at 116 the decisions made, those written and their record size), then
  * 80-byte calls, Scene records (call, kind, signature FNV-1a 64, the NG2Scene
  * bytes without its signature, the NG2ControllerStatus after the call, the
  * NG2IrregularObservation or zeros), signatures (Scene number, delta
  * flag, bytes; a delta is the byte difference from the previous Scene's),
- * structure inputs (call, kind, size, number, NG2RingResult-sized bytes) and
- * the image (the controller bytes before its trace member). */
+ * structure inputs (call, kind, size, number, NG2RingResult-sized bytes),
+ * decisions (Scene number, TICK sequence, u64 command id, kind, direction,
+ * restarts, stored, u64 command source capture, u64 Scene capture or 0, the
+ * Scene record, and the signature bytes when stored is 1: a frame among the
+ * signatures above is not written twice) and the image (the controller bytes
+ * before its trace member). */
 enum { NG2_TRACE_CREATE=1, NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE=3, NG2_TRACE_OBSERVE_AT=4,
        NG2_TRACE_OBSERVE_IRREGULAR_AT=5, NG2_TRACE_TICK=6, NG2_TRACE_BEGIN=7, NG2_TRACE_COMPLETE=8,
        NG2_TRACE_CANCEL=9, NG2_TRACE_CYCLE_WORKER_BEGIN=10, NG2_TRACE_CYCLE_ASSESS=11,

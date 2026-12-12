@@ -78,7 +78,7 @@ Swift/fault/実compiler/IPAは[native workflow](../.github/workflows/loopctrl-ge
 
 TEST142より前のrunでは完全Controller再生はできない。原PNG/HUD・取得/処理時刻・prefix/inflight・ACK begin/endを同runで保持し、実Cの部分評価へ渡す。理想clock/合成HUDへ置換せず、途中停止も評価する。
 
-TEST142の配布物以降は、terminal recordの `controller.trace`（[計画](plans/test142-replay-trace.md)）から `replay_trace.py timeline|replay` で時系列の表示と制御全体の再生ができる。再生は製品と同じCを手元でcompileして行い、最初の不一致を報告する。arm64とx86-64の浮動小数点の一致は再生そのもので確かめ、未確認のうちは不一致を原因の証明に使わない。トレースが省略された（`omitted`）runは従来の部分評価に戻る。
+TEST142の配布物以降は、terminal recordの `controller.trace`（[計画](plans/test142-replay-trace.md)）から `replay_trace.py timeline|replay` で時系列の表示と制御全体の再生ができる。TEST143の配布物以降は `replay_trace.py decisions` で、各面の判断の画面（[記録の観点と読み方](logging.md)）を一覧・画像にできる。再生は製品と同じCを手元でcompileして行い、最初の不一致を報告する。arm64とx86-64の浮動小数点の一致は再生そのもので確かめ、未確認のうちは不一致を原因の証明に使わない。トレースが省略された（`omitted`）runは従来の部分評価に戻る。
 
 入力prefixが収録と異なれば先は評価不能。欠落画像・export省略・未知入力を明示し、未収録after frameを流用しない。原トレースは既知の退行検出であり、新操作列への応答や未知配置の合格を示さない。
 
