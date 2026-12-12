@@ -128,6 +128,23 @@ class ReplayCorpusAndExplainTests(unittest.TestCase):
         self.assertTrue(self.row(out, self.empty).startswith('no trace'), out)
         self.assertEqual('different 1, no trace 1, same 1', out.splitlines()[-1])
 
+    def test_corpus_replays_the_runs_a_returned_session_holds_only_as_records(self):
+        # Review of 2026-12-13: a returned folder holds the last run of each
+        # campaign whole, and every other run as runs/test-126-<id>.records.zip
+        # inside session-<id>.zip.  Those runs were skipped without a row.
+        folder = self.corpus.parent / 'returned'
+        folder.mkdir(exist_ok=True)
+        run_id = '0' * 31 + '4'
+        session = folder / 'session-20261213-0900.zip'
+        with zipfile.ZipFile(session, 'w') as archive:
+            archive.writestr('runs/test-126-%s.records.zip' % run_id, self.same.read_bytes())
+            archive.writestr('session.json', '{}')
+        code, out, err = tool('corpus', folder)
+        self.assertEqual(0, code, err)
+        row = self.row(out, 'runs/test-126-%s.records.zip' % run_id)
+        self.assertTrue(row.startswith('same'), out)
+        self.assertEqual('same 1', out.splitlines()[-1])
+
     def test_explain_gives_the_call_that_set_the_stop_reason_and_the_call_that_ended_the_run(self):
         # The world run sees its goods (reason 1) on one call and ends on a
         # later one, as the TEST143 device runs did with their reasons.

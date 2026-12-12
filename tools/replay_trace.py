@@ -62,6 +62,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
+import run_sources
+
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / 'patches/loopctrl/ngg2'
 SHIM = Path(__file__).resolve().parent / 'replay_trace_shim.c'
@@ -314,13 +316,14 @@ def decode(entry):
 
 def load(source):
     """(terminal record, trace entry) from a run ZIP, a directory or a JSON file."""
-    source = Path(source)
-    if source.is_dir():
+    if not isinstance(source, run_sources.Inner):
+        source = Path(source)
+    if not isinstance(source, run_sources.Inner) and source.is_dir():
         candidates = sorted(source.rglob('test-126-*.zip')) or sorted(source.rglob('record-*-terminal.json'))
         require(len(candidates) == 1, 'expected one run ZIP or terminal record in %s' % source)
         source = candidates[0]
     if source.suffix == '.zip':
-        with zipfile.ZipFile(source) as archive:
+        with run_sources.open_zip(source) as archive:
             names = [n for n in archive.namelist() if re.search(r'/records/record-\d+-terminal\.json$', n)]
             require(len(names) == 1, 'expected one terminal record in %s' % source.name)
             terminal = json.loads(archive.read(names[0]))
@@ -589,19 +592,8 @@ def timeline(trace, ticks=False, out=None):
 
 
 def sources(paths):
-    """Every run ZIP and terminal record under the paths, in name order, each once."""
-    found = []
-    for path in map(Path, paths):
-        if path.is_dir():
-            found += sorted(path.rglob('test-126-*.zip')) + sorted(path.rglob('record-*-terminal.json'))
-        else:
-            found.append(path)
-    unique, seen = [], set()
-    for path in found:
-        if path.resolve() not in seen:
-            seen.add(path.resolve())
-            unique.append(path)
-    return unique
+    """Every run ZIP, terminal record and records ZIP of a returned session under the paths, each once."""
+    return run_sources.find(paths)
 
 
 def corpus_rows(lib, items):
@@ -638,7 +630,7 @@ def load_traces(paths):
             continue
         try:
             items.append((str(path), Trace(decode(entry)), None))
-        except (TraceError, ValueError) as failure:
+        except (TraceError, ValueError, struct.error) as failure:  # a header that disagrees with its length
             items.append((str(path), None, str(failure)))
     return items
 

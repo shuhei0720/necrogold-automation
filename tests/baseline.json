@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "21115dcb8fd17c1646ffd0491c3e2450678249c3",
+ "recorded_at_commit": "dd2bf38bfc953d9e3d291a4fe99ec426ae070eb5",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -246,8 +246,8 @@
    "ids": "40eff7c6d3b8"
   },
   "tests.test_device_data_tool": {
-   "tests": 9,
-   "ids": "1eb49140406e"
+   "tests": 10,
+   "ids": "ef7029760781"
   },
   "tests.test_device_recording": {
    "tests": 25,
@@ -272,8 +272,8 @@
    }
   },
   "tests.test_device_report_tool": {
-   "tests": 7,
-   "ids": "e83412f6d909"
+   "tests": 8,
+   "ids": "25453f2d5bdd"
   },
   "tests.test_diagnose_handover130": {
    "tests": 15,
@@ -318,12 +318,12 @@
    "ids": "c20fd21ebc36"
   },
   "tests.test_field_session": {
-   "tests": 38,
-   "ids": "92cd3de5602d"
+   "tests": 39,
+   "ids": "4ea400c42638"
   },
   "tests.test_first_bad_tool": {
-   "tests": 6,
-   "ids": "ad0c62344be0"
+   "tests": 7,
+   "ids": "9d5ba03c3fd3"
   },
   "tests.test_footer_state": {
    "tests": 7,
@@ -2351,16 +2351,16 @@
    "ids": "9533ff962b44"
   },
   "tests.test_regress_tool": {
-   "tests": 25,
-   "ids": "f2b7772b5b51"
+   "tests": 26,
+   "ids": "b8a51faa9a94"
   },
   "tests.test_release_tool": {
-   "tests": 51,
-   "ids": "bb85e04d3962"
+   "tests": 53,
+   "ids": "a496643026a7"
   },
   "tests.test_replay_trace_corpus143": {
-   "tests": 7,
-   "ids": "1f79910b1343"
+   "tests": 9,
+   "ids": "7787e900dbee"
   },
   "tests.test_replay_trace_tool142": {
    "tests": 15,

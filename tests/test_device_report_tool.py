@@ -125,6 +125,20 @@ class DeviceReportTests(unittest.TestCase):
         self.assertEqual(3, len(data['runs']))
         self.assertEqual(2, data['summary']['reached'])
 
+    def test_the_runs_a_returned_session_holds_only_as_records_are_rows_too(self):
+        # Review of 2026-12-13: the runs that are not the last of a campaign are
+        # inside session-<id>.zip as records; they were left out of the rate.
+        last, other = 'a' * 32, 'b' * 32
+        run_zip(self.root, last, terminal(last))
+        with tempfile.TemporaryDirectory() as elsewhere:
+            body = run_zip(elsewhere, other, terminal(other)).read_bytes()
+        with zipfile.ZipFile(self.root / 'session-20261213-0900.zip', 'w') as archive:
+            archive.writestr('runs/test-126-%s.records.zip' % other, body)
+            archive.writestr('session.json', '{}')
+        rows = dr.collect([self.root])
+        self.assertEqual([last, other], sorted(row['run_id'] for row in rows))
+        self.assertFalse([row for row in rows if row.get('error')], rows)
+
     def test_a_zip_without_terminal_record_is_reported_not_fatal(self):
         run_zip(self.root, '6' * 32, None)
         run = '7' * 32

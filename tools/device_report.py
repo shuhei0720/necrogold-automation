@@ -26,6 +26,8 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+import run_sources
+
 REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h
 FIELDS = ('run_id', 'path', 'error', 'outcome', 'reason', 'stage', 'reached', 'restarts', 'moves', 'seconds',
@@ -76,8 +78,11 @@ def from_records(row, record, journal):
 
 
 def read_run(path):
-    """One row for a run ZIP or a terminal record; 'error' says why a row is incomplete."""
-    path = Path(path)
+    """One row for a run ZIP, a run's records ZIP inside a session ZIP, or a terminal record.
+
+    'error' says why a row is incomplete."""
+    if not isinstance(path, run_sources.Inner):
+        path = Path(path)
     row = dict.fromkeys(FIELDS)
     row['path'] = str(path)
     match = re.search(r'([0-9a-f]{32})', path.name)
@@ -85,7 +90,7 @@ def read_run(path):
     try:
         journal = {}
         if path.suffix == '.zip':
-            with zipfile.ZipFile(path) as archive:
+            with run_sources.open_zip(path) as archive:
                 names = [n for n in archive.namelist() if TERMINAL.search(n)]
                 if len(names) != 1:
                     row['error'] = 'no terminal record' if not names else 'more than one terminal record'
@@ -109,18 +114,8 @@ def read_run(path):
 
 
 def collect(paths):
-    found = []
-    for path in map(Path, paths):
-        if path.is_dir():
-            found += sorted(path.rglob('test-126-*.zip')) + sorted(path.rglob('record-*-terminal.json'))
-        else:
-            found.append(path)
-    seen, rows = set(), []
-    for path in found:
-        if path.resolve() not in seen:
-            seen.add(path.resolve())
-            rows.append(read_run(path))
-    return rows
+    """A row for every run under the paths, the runs a returned session holds only as records included."""
+    return [read_run(source) for source in run_sources.find(paths)]
 
 
 def warnings(rows):
