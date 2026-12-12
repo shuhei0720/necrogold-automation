@@ -1,33 +1,45 @@
-"""Run test modules in parallel and compare every test with a recorded baseline.
+"""Run test modules in parallel and compare every test with the recorded baseline.
 
-Why: many older per-TEST modules no longer pass on the product core (a later
-general rule replaced what they pinned) and CI runs only a selected subset.
-Comparing "the failing set before and after" by hand is slow and easy to get
-wrong.  This tool records the outcome of every test method (and failing
-subTest) and reports only what differs from ``tests/baseline.json``:
+Why: this repository keeps every per-TEST module ever written.  Some no longer
+pass (they pin a frozen past state, need device recordings that stay outside
+Git, or a later general rule replaced what they pinned), and CI used to run a
+hand-picked subset.  "Did my change break anything that passed before?" was a
+hand comparison of failing sets.  This tool records the outcome of every test
+method (and failing subTest) of every module in ``tests/baseline.json`` and
+reports only what differs:
 
-    NEW      not passing now, passing (or absent) in the baseline  -> exit 1
-    FIXED    passing now, not passing in the baseline               -> exit 0
-    MISSING  in the baseline but the module/test no longer exists   -> exit 1
+    NEW        not passing now, passing in the baseline
+    FIXED      passing now, not passing in the baseline
+    INVENTORY  the module's set of tests changed (added, removed or renamed)
+    MISSING    a module of the baseline has no file any more
+    UNLISTED   a module file has no row in the baseline
 
-Usage (CPython 3.9 is the iSH target and what CI uses; see tools/dev_setup.sh):
+Any of these (FIXED only with --strict) makes the exit status 1.  The baseline
+is not a skip list: every test still runs, and a change in either direction
+must be recorded with --update-baseline in the same commit, where the diff of
+the baseline shows it to the reviewer.  Removing or skipping a test therefore
+always shows up as INVENTORY or as a new row.
 
-    python3 tools/regress.py --python <python3.9>                 # everything
-    python3 tools/regress.py --python <python3.9> --since origin/main
-    python3 tools/regress.py --python <python3.9> --related patches/loopctrl/ngg2/NG2Ring.c
-    python3 tools/regress.py --python <python3.9> tests.test_native_ring117 test_device_ci131
-    python3 tools/regress.py --python <python3.9> --update-baseline   # after a reviewed change
+Usage (see tools/dev_setup.sh for the interpreters):
+
+    python3 tools/regress.py                          # everything
+    python3 tools/regress.py --since origin/main      # modules related to changed files
+    python3 tools/regress.py --related patches/loopctrl/ngg2/NG2Ring.c
+    python3 tools/regress.py tests.test_native_ring117 test_perception_build
+    python3 tools/regress.py --update-baseline        # after a reviewed change
 
 A module is ``tests.<name>`` for tests/test_*.py and the bare ``<name>`` for
-patches/loopctrl/test_*.py.  Each module runs in its own process with the
-repository root, tests/ and patches/loopctrl/ on sys.path.  Fixture overrides
-(NECRO*/NG2_TEST* environment variables) are removed, as in CI.  The baseline
-is not a skip list: every listed test still runs, and a change in either
-direction is reported.  The iPhone, the IPA build and macOS Swift tests are
-not covered.
+patches/loopctrl/test_*.py.  tests/ runs on the iSH target interpreter (CPython
+3.9, --python); patches/loopctrl/ holds tests of the build tooling and runs on
+the interpreter that runs the tooling (--tool-python, 3.10 or newer).  Each
+module runs in its own process with the repository root, tests/ and
+patches/loopctrl/ on sys.path.  Fixture overrides (NECRO*/NG2_TEST* environment
+variables) are removed, as in CI.  The iPhone, the IPA build and the macOS
+Swift tests are not covered.
 """
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -42,9 +54,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / 'tests/baseline.json'
-SCHEMA = 'regress-baseline-v1'
-GROUPS = (('tests', 'tests.'), ('patches/loopctrl', ''))
+DEV = ROOT / '.dev'
+SCHEMA = 'regress-baseline-v2'
+# directory, module prefix, interpreter role
+GROUPS = (('tests', 'tests.', 'target'), ('patches/loopctrl', '', 'tool'))
 OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]+_)')
+RANK = {'ok': 0, 'skip': 1, 'xfail': 1, 'xpass': 2, 'fail': 3, 'error': 4}
 
 
 # ---------------------------------------------------------------- child
@@ -62,19 +77,18 @@ class _Outcomes(unittest.TestResult):
 
     def _set(self, test, outcome, sub=None):
         row = self.outcomes.setdefault(self._name(test), {'outcome': 'ok', 'subtests': []})
-        rank = {'ok': 0, 'skip': 1, 'xfail': 1, 'xpass': 2, 'fail': 3, 'error': 4}
-        if rank[outcome] > rank[row['outcome']]:
+        if RANK[outcome] > RANK[row['outcome']]:
             row['outcome'] = outcome
         if sub is not None:
             row['subtests'].append(sub)
 
-    def startTest(self, test):
-        super().startTest(test)
-        self.outcomes.setdefault(self._name(test), {'outcome': 'ok', 'subtests': []})
-
     def _text(self, test, kind, err, sub=None):
         name = self._name(test) + ('' if sub is None else ' ' + sub)
         self.texts.append('%s: %s\n%s' % (kind.upper(), name, self._exc_info_to_string(err, test)))
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.outcomes.setdefault(self._name(test), {'outcome': 'ok', 'subtests': []})
 
     def addError(self, test, err):
         super().addError(test, err)
@@ -126,34 +140,42 @@ def child(module, out):
     for failed, _ in result.errors:
         if not isinstance(failed, unittest.TestCase):
             tests.setdefault(str(failed), {'outcome': 'error', 'subtests': []})
-    Path(out).write_text(json.dumps({'module': module, 'load_error': load_error, 'tests': tests,
-                                     'seconds': round(time.monotonic() - started, 1)}))
     # Tracebacks go next to the outcomes (never into the baseline): they are
     # what a person reads to tell a real regression from an environment gap.
     Path(str(out)[:-len('.json')] + '.failures.txt').write_text('\n'.join(result.texts))
+    Path(out).write_text(json.dumps({'module': module, 'load_error': load_error, 'tests': tests,
+                                     'seconds': round(time.monotonic() - started, 1)}))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)  # a test that leaves a thread behind must not hold the run
 
 
-# ---------------------------------------------------------------- parent
+# ---------------------------------------------------------------- modules
 
 def all_modules():
     names = []
-    for directory, prefix in GROUPS:
+    for directory, prefix, _ in GROUPS:
         for path in sorted((ROOT / directory).glob('test_*.py')):
             names.append(prefix + path.stem)
     return names
 
 
-def module_path(module):
-    for directory, prefix in GROUPS:
+def module_group(module):
+    """(path, role) of a module name, or (None, None)."""
+    for directory, prefix, role in GROUPS:
         if prefix and module.startswith(prefix):
             path = ROOT / directory / (module[len(prefix):] + '.py')
-            if path.exists():
-                return path
-        if not prefix and '.' not in module:
+        elif not prefix and '.' not in module:
             path = ROOT / directory / (module + '.py')
-            if path.exists():
-                return path
-    return None
+        else:
+            continue
+        if path.exists():
+            return path, role
+    return None, None
+
+
+def module_path(module):
+    return module_group(module)[0]
 
 
 _LOCAL = None
@@ -212,6 +234,8 @@ def changed_since(ref):
     return [line for line in (out + extra).splitlines() if line and not line.startswith('docs/')]
 
 
+# ---------------------------------------------------------------- running
+
 def ccache_path(directory):
     """A PATH entry that routes cc/gcc/clang through ccache, or None."""
     tool = shutil.which('ccache')
@@ -226,6 +250,11 @@ def ccache_path(directory):
             wrapper.write_text('#!/bin/sh\nexec %s %s "$@"\n' % (shlex.quote(tool), shlex.quote(real)))
             wrapper.chmod(0o755)
     return str(directory)
+
+
+def python_version(python):
+    return subprocess.run([python, '-c', 'import sys;print("%d.%d.%d" % sys.version_info[:3])'],
+                          capture_output=True, text=True, check=True).stdout.strip()
 
 
 def run_module(python, module, directory, env, timeout):
@@ -247,54 +276,65 @@ def run_module(python, module, directory, env, timeout):
     return data
 
 
-def not_passing(result):
-    """The baseline row of one module result, or None when everything passed."""
-    tests = {name: row for name, row in result['tests'].items() if row['outcome'] != 'ok'}
-    if result['run'] == 'ran' and not tests:
-        return None
-    return {'run': result['run'], 'tests': {name: tests[name] for name in sorted(tests)}}
+# ---------------------------------------------------------------- baseline
+
+def ids_digest(tests):
+    return hashlib.sha256('\n'.join(sorted(tests)).encode()).hexdigest()[:12]
 
 
-def compare(results, baseline, selected):
-    new, fixed, missing = [], [], []
-    for module in selected:
-        result = results.get(module)
-        expect = baseline.get(module)
-        if result is None:
-            continue
-        now = not_passing(result)
-        if now is None:
-            if expect is not None:
-                fixed.append((module, 'module passes now'))
-            continue
+def row_of(result, previous=None):
+    """The baseline row of one module result (kind and note are kept)."""
+    row = {'tests': len(result['tests']), 'ids': ids_digest(result['tests'])}
+    if result['run'] != 'ran':
+        row['run'] = result['run']
+    for key in ('kind', 'note'):
+        if previous and previous.get(key):
+            row[key] = previous[key]
+    bad = {name: value for name, value in result['tests'].items() if value['outcome'] != 'ok'}
+    if bad:
+        row['not_passing'] = {name: bad[name] for name in sorted(bad)}
+    return row
+
+
+def is_clean(result):
+    return result['run'] == 'ran' and all(value['outcome'] == 'ok' for value in result['tests'].values())
+
+
+def compare(results, modules):
+    """Differences of the modules that ran from their baseline rows."""
+    new, fixed, inventory = [], [], []
+    for module in sorted(results):
+        result, expect = results[module], modules.get(module)
         if expect is None:
-            new.append((module, '%s; %d not passing' % (now['run'], len(now['tests']))))
-            continue
-        if now['run'] != expect['run']:
-            (new if now['run'] != 'ran' else fixed).append((module, 'run %s -> %s' % (expect['run'], now['run'])))
-        for name, row in now['tests'].items():
-            old = expect['tests'].get(name)
-            if old is None:
-                if expect['run'] == 'ran':
-                    new.append((module, '%s: %s' % (name, row['outcome'])))
-            elif (row['outcome'], row['subtests']) != (old['outcome'], old['subtests']):
-                added = sorted(set(row['subtests']) - set(old['subtests']))
-                gone = sorted(set(old['subtests']) - set(row['subtests']))
-                if row['outcome'] != old['outcome'] or added:
-                    new.append((module, '%s: %s -> %s %s' % (name, old['outcome'], row['outcome'],
-                                                              ('+' + '; '.join(added)) if added else '')))
-                elif gone:
-                    fixed.append((module, '%s: subtests pass now: %s' % (name, '; '.join(gone))))
-        for name in expect['tests']:
-            if name not in now['tests']:
-                if name in result['tests']:
+            continue  # reported as UNLISTED
+        was_run = expect.get('run', 'ran')
+        if result['run'] != was_run:
+            (new if result['run'] != 'ran' else fixed).append((module, 'run: %s -> %s' % (was_run, result['run'])))
+        old = expect.get('not_passing', {})
+        for name, row in sorted(result['tests'].items()):
+            before = old.get(name)
+            if row['outcome'] == 'ok':
+                if before is not None:
                     fixed.append((module, name))
-                elif result['run'] == 'ran':
-                    missing.append((module, name))
-    for module in baseline:
-        if module_path(module) is None:
-            missing.append((module, 'module file no longer exists'))
-    return new, fixed, missing
+                continue
+            if before is None:
+                new.append((module, '%s: %s' % (name, row['outcome'])))
+                continue
+            added = sorted(set(row['subtests']) - set(before['subtests']))
+            gone = sorted(set(before['subtests']) - set(row['subtests']))
+            if row['outcome'] != before['outcome']:
+                better = RANK[row['outcome']] < RANK[before['outcome']]
+                (fixed if better and not added else new).append(
+                    (module, '%s: %s -> %s' % (name, before['outcome'], row['outcome'])))
+            elif added:
+                new.append((module, '%s: more failing subTests: %s' % (name, '; '.join(added))))
+            elif gone:
+                fixed.append((module, '%s: subTests pass now: %s' % (name, '; '.join(gone))))
+        if result['run'] == 'ran' and was_run == 'ran' and ids_digest(result['tests']) != expect.get('ids'):
+            gone = sorted(set(old) - set(result['tests']))
+            inventory.append((module, 'tests %s -> %d%s' % (expect.get('tests'), len(result['tests']),
+                              ('; gone: ' + '; '.join(gone)) if gone else '')))
+    return new, fixed, inventory
 
 
 def main():
@@ -303,15 +343,20 @@ def main():
         return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('modules', nargs='*', help='modules to run (default: all, or the --since/--related set)')
-    parser.add_argument('--python', default=sys.executable, help='the Python to test with (CI/iSH: CPython 3.9)')
+    parser.add_argument('--python', help='interpreter for tests/ (the iSH target, CPython 3.9); '
+                        'default .dev/python/bin/python3.9 when tools/dev_setup.sh made it')
+    parser.add_argument('--tool-python', default=sys.executable,
+                        help='interpreter for patches/loopctrl/ (3.10 or newer; default: this one)')
+    parser.add_argument('--deps', help='directory put on PYTHONPATH for tests/ (Pillow); default .dev/deps')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
     parser.add_argument('--timeout', type=int, default=2400, help='seconds per module')
     parser.add_argument('--since', metavar='REF', help='run modules related to non-doc files changed since REF')
     parser.add_argument('--related', nargs='+', metavar='PATH', help='run modules related to these files')
     parser.add_argument('--baseline', type=Path, default=BASELINE)
     parser.add_argument('--update-baseline', action='store_true',
-                        help='rewrite the baseline rows of the modules that ran (notes are kept)')
-    parser.add_argument('--out', type=Path, help='keep logs and results in this directory')
+                        help='rewrite the baseline rows of the modules that ran (kind and note are kept)')
+    parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
+    parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
     args = parser.parse_args()
 
@@ -326,72 +371,115 @@ def main():
     unknown = [module for module in selected if module_path(module) is None]
     if unknown:
         parser.error('unknown module(s): ' + ', '.join(unknown))
-    version = subprocess.run([args.python, '-c', 'import sys;print(sys.version.split()[0])'],
-                             capture_output=True, text=True, check=True).stdout.strip()
-    stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {'not_passing': {}}
-    baseline = stored['not_passing']
-    if stored.get('python') and stored['python'] != version.rsplit('.', 1)[0]:
-        print('warning: baseline was recorded with Python %s, running %s' % (stored['python'], version), flush=True)
 
-    env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k)}
-    holder = tempfile.TemporaryDirectory(prefix='regress-')
-    directory = args.out or Path(holder.name)
-    directory.mkdir(parents=True, exist_ok=True)
+    target = args.python or (str(DEV / 'python/bin/python3.9') if (DEV / 'python/bin/python3.9').exists()
+                             else sys.executable)
+    deps = args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None)
+    pythons = {'target': target, 'tool': args.tool_python}
+    versions = {role: python_version(path) for role, path in pythons.items()}
+    short = {role: value.rsplit('.', 1)[0] for role, value in versions.items()}
+    stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
+    if stored and stored.get('schema') != SCHEMA:
+        parser.error('%s is not a %s file' % (args.baseline, SCHEMA))
+    modules = stored.get('modules', {})
+    for role in pythons:
+        recorded = stored.get('python', {}).get(role)
+        if recorded and recorded != short[role] and any(module_group(m)[1] == role for m in selected):
+            print('warning: the baseline was recorded with %s Python %s; this run uses %s'
+                  % (role, recorded, versions[role]), flush=True)
+
+    base_env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k)}
+    keep = args.out
+    holder = None
+    if keep:
+        keep.mkdir(parents=True, exist_ok=True)
+        directory = keep
+    else:
+        holder = tempfile.TemporaryDirectory(prefix='regress-')
+        directory = Path(holder.name)
+    cached = False
     if not args.no_ccache:
-        shim = Path(holder.name) / 'ccache-bin'
-        shim.mkdir()
+        shim = Path(tempfile.mkdtemp(prefix='ccache-bin-', dir=str(directory)))
         entry = ccache_path(shim)
         if entry:
-            env['PATH'] = entry + os.pathsep + env.get('PATH', '')
-    print('python %s, %d module(s), %d job(s)%s' % (version, len(selected), args.jobs,
-          ', ccache' if 'ccache-bin' in env.get('PATH', '') else ''), flush=True)
+            base_env['PATH'] = entry + os.pathsep + base_env.get('PATH', '')
+            if DEV.is_dir():
+                base_env.setdefault('CCACHE_DIR', str(DEV / 'ccache'))
+            cached = True
+    envs = {'target': dict(base_env), 'tool': dict(base_env)}
+    if deps:
+        envs['target']['PYTHONPATH'] = deps
+    envs['tool'].pop('PYTHONPATH', None)  # the target's binary wheels are not for the tool interpreter
+    print('tests/ on Python %s, patches/loopctrl/ on Python %s, %d module(s), %d job(s)%s'
+          % (versions['target'], versions['tool'], len(selected), args.jobs, ', ccache' if cached else ''),
+          flush=True)
 
     started = time.monotonic()
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        futures = {pool.submit(run_module, args.python, module, directory, env, args.timeout): module
-                   for module in selected}
+        futures = {}
+        for module in selected:
+            role = module_group(module)[1]
+            futures[pool.submit(run_module, pythons[role], module, directory, envs[role], args.timeout)] = module
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
             result = future.result()
             results[result['module']] = result
-            bad = not_passing(result)
-            if bad is not None or index % 25 == 0 or index == len(selected):
+            clean = is_clean(result)
+            if not clean or index % 25 == 0 or index == len(selected):
+                bad = sum(1 for value in result['tests'].values() if value['outcome'] != 'ok')
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
-                      'ok' if bad is None else '%s, %d not passing' % (bad['run'], len(bad['tests']))), flush=True)
+                      'ok' if clean else '%s, %d not passing' % (result['run'], bad)), flush=True)
     (directory / 'results.json').write_text(json.dumps(results, indent=1, sort_keys=True))
 
-    new, fixed, missing = compare(results, baseline, selected)
+    new, fixed, inventory = compare(results, modules)
+    files = set(all_modules())
+    missing = sorted(module for module in modules if module not in files)
+    unlisted = sorted(module for module in files if module not in modules)
     ran = sum(len(r['tests']) for r in results.values())
-    bad_modules = sum(1 for r in results.values() if not_passing(r) is not None)
-    print('\n%d module(s), %d test(s), %d module(s) not fully passing, %.0fs'
-          % (len(results), ran, bad_modules, time.monotonic() - started))
-    for title, rows in (('NEW (not in the baseline)', new), ('FIXED (baseline says not passing)', fixed),
-                        ('MISSING (in the baseline, gone now)', missing)):
+    passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
+    print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
+          % (len(results), ran, passing, sum(1 for r in results.values() if not is_clean(r)),
+             time.monotonic() - started))
+
+    if args.update_baseline:
+        for module in selected:
+            modules[module] = row_of(results[module], modules.get(module))
+        for module in missing:
+            del modules[module]
+        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), text=True).strip()
+        python = dict(stored.get('python', {}))
+        for role in pythons:
+            if any(module_group(m)[1] == role for m in selected):
+                python[role] = short[role]
+        payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': python}
+        if stored.get('kinds'):
+            payload['kinds'] = stored['kinds']
+        payload['modules'] = {m: modules[m] for m in sorted(modules)}
+        args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
+        rows = sum(1 for row in modules.values() if row.get('not_passing') or row.get('run'))
+        total = sum(row['tests'] for row in modules.values())
+        left = sorted(module for module in files if module not in modules)
+        print('\nbaseline updated: %d module(s), %d test(s), %d module(s) not fully passing%s'
+              % (len(modules), total, rows, ('; still unlisted: ' + ', '.join(left)) if left else ''))
+        return 0
+
+    for title, rows in (('NEW (passing in the baseline)', new), ('FIXED (not passing in the baseline)', fixed),
+                        ('INVENTORY (the set of tests changed)', inventory),
+                        ('MISSING (in the baseline, no file)', [(m, '') for m in missing]),
+                        ('UNLISTED (no baseline row)', [(m, '') for m in unlisted])):
         if rows:
             print('\n%s: %d' % (title, len(rows)))
             for module, text in rows:
                 print('  %s  %s' % (module, text))
-    if args.update_baseline:
-        for module in selected:
-            row = not_passing(results[module])
-            note = (baseline.get(module) or {}).get('note')
-            if row is None:
-                baseline.pop(module, None)
-            else:
-                if note:
-                    row['note'] = note
-                baseline[module] = row
-        for module in [m for m in baseline if module_path(m) is None]:
-            del baseline[module]
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), text=True).strip()
-        payload = {'schema': SCHEMA, 'python': version.rsplit('.', 1)[0], 'recorded_at_commit': commit,
-                   'not_passing': {m: baseline[m] for m in sorted(baseline)}}
-        args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
-        print('\nbaseline updated: %d module(s) not fully passing' % len(baseline))
-        return 0
-    if not new and not missing:
-        print('\nno difference from the baseline' if not fixed else '\nonly improvements; update the baseline')
-    return 1 if new or missing else 0
+    if new and keep:
+        print('\ntracebacks: %s/<module>.failures.txt' % keep)
+    failed = bool(new or inventory or missing or unlisted or (fixed and args.strict))
+    if not failed:
+        print('\nno difference from the baseline' if not fixed
+              else '\nonly improvements; record them with --update-baseline')
+    elif not (new or missing):
+        print('\nrecord the reviewed change with --update-baseline')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
