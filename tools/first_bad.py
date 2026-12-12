@@ -172,6 +172,17 @@ def search(worktree, order, index, tests, python, packages, log=print):
             if outcome not in GOOD:
                 row.update(done=True, never=True, outcome=outcome)
             continue
+        if not row.get('checked_hi'):
+            # --bad is probed, not assumed: one test run alone can pass where
+            # its whole module did not (order, shared state, environment).
+            commit = order[row['hi']]
+            if (commit, test) not in known:
+                run(commit)
+            row['checked_hi'] = True
+            outcome = known[(commit, test)]
+            if outcome in GOOD:
+                row.update(done=True, passes=True, outcome=outcome)
+            continue
         if row['hi'] - row['lo'] <= 1:
             row['done'] = True
             continue
@@ -179,7 +190,7 @@ def search(worktree, order, index, tests, python, packages, log=print):
         if (middle, test) not in known:
             run(middle)
         for name, other in state.items():
-            if other.get('done') or not other['checked_lo'] or (middle, name) not in known:
+            if other.get('done') or not other['checked_lo'] or not other.get('checked_hi') or (middle, name) not in known:
                 continue
             if other['lo'] < index[middle] < other['hi']:
                 if known[(middle, name)] in GOOD:
@@ -190,6 +201,9 @@ def search(worktree, order, index, tests, python, packages, log=print):
     for test, row in state.items():
         if row.get('never'):
             results[test] = {'never_passed': True, 'start': order[row['lo']], 'outcome': row['outcome']}
+        elif row.get('passes'):
+            results[test] = {'never_passed': False, 'passes_at_bad': True, 'start': None,
+                             'bad': order[row['hi']], 'outcome': row['outcome']}
         else:
             bad = order[row['hi']]
             results[test] = {'never_passed': False, 'start': None, 'last_good': order[row['lo']],
@@ -268,6 +282,10 @@ def main(argv=None):
                     if row['never_passed']:
                         subject, plans, files = describe(repo, row['start'])
                         print('  %s: never passed here (%s at %s)' % (test, row['outcome'], subject))
+                    elif row.get('passes_at_bad'):
+                        subject, plans, files = describe(repo, row['bad'])
+                        print('  %s: passes at the bad commit when run alone (%s at %s); '
+                              'run its whole module (tools/regress.py)' % (test, row['outcome'], subject))
                     else:
                         subject, plans, files = describe(repo, row['first_bad'])
                         print('  %s: first not passing at %s (%d files%s)'

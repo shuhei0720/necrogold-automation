@@ -122,6 +122,17 @@ class FirstBad(unittest.TestCase):
         self.assertEqual((False, self.commits['count'], self.commits['unrelated 2']),
                          (row['never_passed'], row['first_bad'], row['last_good']))
 
+    def test_a_test_that_passes_at_the_bad_commit_is_named_so_and_blames_nothing(self):
+        # Review of 2026-12-13: --bad was assumed to fail and was blamed even
+        # when the test passed there (one test run alone, not its module).
+        self.history()
+        self.commit('restore', {'lib.py': 'VALUE = 1\nCOUNT = 4\n'})
+        found, text = self.run_tool('tests.test_demo.Value.test_value')
+        row = found['tests.test_demo.Value.test_value']
+        self.assertEqual((None, True, False, 'ok'),
+                         (row.get('first_bad'), row.get('passes_at_bad'), row['never_passed'], row['outcome']))
+        self.assertIn('passes at the bad commit', text)
+
     def test_the_worktrees_are_removed(self):
         self.history()
         self.run_tool('tests.test_demo.Value.test_value')

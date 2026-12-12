@@ -318,6 +318,11 @@ def run_module(python, module, directory, env, timeout):
     log = Path(directory) / (module + '.log')
     home = Path(directory) / 'home' / module
     temporary = Path(directory) / 'tmp' / module
+    # A kept --out holds the files of the last run: a child that dies before
+    # writing must not be read as that run's result.
+    for old in (out, log, Path(str(out)[:-len('.json')] + '.failures.txt')):
+        if old.exists():
+            old.unlink()
     for private in (home, temporary):
         shutil.rmtree(str(private), ignore_errors=True)
         private.mkdir(parents=True)
@@ -333,7 +338,7 @@ def run_module(python, module, directory, env, timeout):
     finally:
         for private in (home, temporary):
             shutil.rmtree(str(private), ignore_errors=True)
-    if not out.exists():
+    if code != 0 or not out.exists():
         return {'module': module, 'run': 'crash(%d)' % code, 'tests': {},
                 'seconds': round(time.monotonic() - started, 1)}
     data = json.loads(out.read_text())

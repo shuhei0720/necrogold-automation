@@ -163,6 +163,15 @@ class RegressTool(unittest.TestCase):
         self.write('tests/test_alpha.py', PASSING)
         self.assertIn('run: crash(7) -> ran', self.run_tool('--strict', expect=1).stdout)
 
+    def test_a_kept_out_directory_does_not_hide_a_crash_behind_the_last_result(self):
+        # Review of 2026-12-13: the child's file of the previous run was read
+        # when the next child died before writing its own.
+        self.record()
+        out = Path(self.holder.name) / 'out'
+        self.run_tool('--out', str(out), expect=0)
+        self.write('tests/test_alpha.py', 'import os\nos._exit(3)\n')
+        self.assertIn('run: ran -> crash(3)', self.run_tool('--out', str(out), expect=1).stdout)
+
     def test_update_keeps_kind_and_note_and_touches_only_the_modules_that_ran(self):
         self.record()
         data = self.baseline()

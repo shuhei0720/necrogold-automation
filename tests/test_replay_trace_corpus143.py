@@ -171,6 +171,19 @@ class ReplayCorpusAndExplainTests(unittest.TestCase):
         self.assertIn('ng2_controller_tick', functions, out)
         self.assertNotIn('ng2_controller_create', functions, out)
 
+    def test_explain_refuses_a_replay_that_differs_from_the_device_run_unless_asked(self):
+        # Review of 2026-12-13: explain builds with gcc for gcov, the phone with
+        # clang; an explanation of a replay that went another way is not the
+        # device's.  It is refused, or given under a warning when asked for.
+        code, _, err = tool('explain', self.changed)
+        self.assertNotEqual(0, code)
+        self.assertIn('the replay differs from the device run: first difference at call %d (BEGIN result'
+                      % self.changed_call, err)
+        code, out, err = tool('explain', self.changed, '--even-if-different')
+        self.assertEqual(0, code, err)
+        self.assertTrue(out.startswith('warning: the replay differs from the device run: first difference at '
+                                       'call %d (BEGIN result' % self.changed_call), out)
+
     def test_explain_refuses_a_call_that_was_not_replayed(self):
         code, _, err = tool('explain', self.same, '--call', self.trace.header['image_call'] - 1)
         self.assertNotEqual(0, code)

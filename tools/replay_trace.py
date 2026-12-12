@@ -673,10 +673,12 @@ def child(library, raw, limit):
             lib.ng2_controller_status(engine, C.byref(now))
             rows.append((call['sequence'], now.terminal, now.reason))
     if limit < 0:
-        replay(lib, trace, observe=observe)
+        differences = replay(lib, trace, observe=observe)['differences']
         reason_call, terminal_call = stop_calls(rows)
         print(json.dumps({'terminal_call': terminal_call, 'reason_call': reason_call,
-                          'last_call': trace.calls[-1]['sequence'] if trace.calls else None}))
+                          'last_call': trace.calls[-1]['sequence'] if trace.calls else None,
+                          'differences': len(differences),
+                          'first': differences[0] if differences else None}))
     else:
         after = status(replay(lib, trace, limit=limit)['final'])
         print(json.dumps({'terminal': after.terminal, 'reason': after.reason}))
@@ -712,7 +714,12 @@ def line_counts(directory):
     return counts, names
 
 
-def explain(source, call=None, core=CORE, fp_contract='on', trace=None):
+def difference_text(first, count):
+    return 'first difference at call %s (%s %s: recorded %s, replayed %s), %d in all' % (
+        first['call'], first['kind'], first['field'], first['recorded'], first['replayed'], count)
+
+
+def explain(source, call=None, core=CORE, fp_contract='on', trace=None, even_if_different=False):
     """The lines of NG2Controller.c executed by each explained call, the stop-reason lines first.
 
     Without ``call``: the call that set the stop reason and the first call after which the controller is
@@ -745,6 +752,13 @@ def explain(source, call=None, core=CORE, fp_contract='on', trace=None):
             require(call in kept, 'call %s is not among the replayed calls %s-%s' % (
                 call, kept[0] if kept else '-', kept[-1] if kept else '-'))
         found = json.loads(run(-1))
+        # explain builds with gcc (gcov) and the phone with clang: the lines of a
+        # replay that went another way than the device are not the device's.
+        warning = None
+        if found['differences']:
+            warning = 'the replay differs from the device run: ' + difference_text(found['first'],
+                                                                                found['differences'])
+            require(even_if_different, warning + ' (--even-if-different explains it anyway)')
         if call is not None:
             wanted = [call]
         elif found['terminal_call'] is None:
@@ -758,6 +772,7 @@ def explain(source, call=None, core=CORE, fp_contract='on', trace=None):
             ended = json.loads(run(position + 1))
             after, owners = line_counts(directory)
             results.append(explained(trace, text, names, number, found, ended, before, after, owners))
+            results[-1]['warning'] = warning
     return results
 
 
@@ -836,6 +851,8 @@ def main(argv=None):
     why.add_argument('--call', type=int)
     why.add_argument('--core', default=str(CORE))
     why.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    why.add_argument('--even-if-different', action='store_true',
+                     help='explain a replay that differs from the device run, under a warning')
     inner = sub.add_parser('child')  # used by explain; not for direct use
     inner.add_argument('library')
     inner.add_argument('raw')
@@ -851,9 +868,7 @@ def main(argv=None):
         for row in rows:
             if row['result'] == 'different':
                 first = row['first']
-                detail = 'first difference at call %s (%s %s: recorded %s, replayed %s), %d in all' % (
-                    first['call'], first['kind'], first['field'], first['recorded'], first['replayed'],
-                    row['differences'])
+                detail = difference_text(first, row['differences'])
             elif row['result'] == 'same':
                 detail = '%d calls' % row['replayed']
             else:
@@ -865,9 +880,12 @@ def main(argv=None):
         print(', '.join('%s %d' % item for item in sorted(counts.items())))
         return 1 if any(row['result'] in ('different', 'not replayable', 'unreadable') for row in rows) else 0
     if args.command == 'explain':
-        for index, result in enumerate(explain(args.source, args.call, args.core, args.fp_contract)):
+        for index, result in enumerate(explain(args.source, args.call, args.core, args.fp_contract,
+                                               even_if_different=args.even_if_different)):
             if index:
                 print()
+            if result['warning'] and not index:
+                print('warning: ' + result['warning'])
             print('call %d (%s)%s%s: %d lines of %s in %d functions' % (
                 result['call'], result['kind'],
                 ' = ' + ', and '.join(result['roles']) if result['roles'] else '',
