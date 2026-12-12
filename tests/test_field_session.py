@@ -1,0 +1,730 @@
+"""The device-test session (run.sh): an outer layer around test_126_retained.sh.
+
+Every test runs the real module against a throwaway folder with a stand-in
+for test_126_retained.sh that prints, places prepared ZIPs in runtime/ and
+exits as told.  Nothing here talks to a device.
+"""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from necroprobe import field_session  # noqa: E402
+
+CHILD = r'''
+import json, os, shutil, signal, subprocess, sys, time
+root = os.path.dirname(os.path.abspath(__file__))
+calls = os.path.join(root, 'calls')
+number = int(open(calls).read()) + 1 if os.path.exists(calls) else 1
+with open(calls, 'w') as handle:
+    handle.write(str(number))
+with open(os.path.join(root, 'argv-%d.json' % number), 'w') as handle:
+    json.dump({'argv': sys.argv[1:], 'unbuffered': os.environ.get('PYTHONUNBUFFERED'),
+               'stdin_is_pipe': not os.isatty(0) and os.fstat(0).st_mode & 0o170000 == 0o010000}, handle)
+plan = json.load(open(os.path.join(root, 'plan.json')))
+step = plan[number - 1] if number <= len(plan) else {'exit': 9}
+def place():
+    staged = os.path.join(root, 'staged', str(number))
+    if os.path.isdir(staged):
+        for base, _dirs, files in os.walk(staged):
+            for name in files:
+                source = os.path.join(base, name)
+                relative = os.path.relpath(source, staged)
+                target = os.path.join(root, relative)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copyfile(source, target)
+if step.get('trap'):
+    def stop(_signal, _frame):
+        with open(os.path.join(root, 'trapped'), 'w') as handle:
+            handle.write('yes')
+        time.sleep(step.get('collect', 0.3))
+        place()
+        print('処理を停止しました。', flush=True)
+        sys.exit(130)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+for line in step.get('print', []):
+    print(line, flush=True)
+if step.get('raw'):
+    os.write(1, bytes.fromhex(step['raw']))
+if step.get('stderr'):
+    print(step['stderr'], file=sys.stderr, flush=True)
+if step.get('orphan'):
+    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(%r)' % step['orphan']])
+if step.get('trap'):
+    with open(os.path.join(root, 'ready'), 'w') as handle:
+        handle.write('yes')
+    time.sleep(step.get('wait', 30))
+place()
+sys.exit(step.get('exit', 0))
+'''
+
+PNG = b'\x89PNG\r\n\x1a\n' + b'image' * 500
+
+
+def sha256(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def run_zip(run_id, *, images=2, reason=17, trace=True):
+    """Bytes of a run ZIP shaped like the ones the client publishes."""
+    base = 'test-126/cycle-%s/' % run_id
+    body = io.BytesIO()
+    with zipfile.ZipFile(body, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(base + 'archive-journal.json', json.dumps({'run_id': run_id}))
+        archive.writestr(base + 'native-manifest.json', json.dumps({'input_state': 0}))
+        archive.writestr(base + 'records/record-0000-session.json',
+                         json.dumps({'run_id': run_id, 'provenance': {'clock_id': 'c'}}))
+        archive.writestr(base + 'records/record-0002-terminal.json', json.dumps(
+            {'payload': {'controller': {'reason': reason, 'trace': {'calls': list(range(50))} if trace else None}}}))
+        for number in range(images):
+            archive.writestr(base + 'records/record-%04d-frame.json' % (513 + number), json.dumps({'capture_id': number}))
+            archive.writestr(base + 'images/capture-%06d.png' % number, PNG + bytes([number]))
+    return body.getvalue()
+
+
+def row(run_id, index, raw, outcome, *, reason=17, moves=5, restarts=1, stop='unknown', verified=True,
+        diagnostic=False):
+    return {'run_id': run_id, 'index': index, 'predecessor_id': None, 'escrow_sha256': None,
+            'archive_name': 'test-126-%s.zip' % run_id, 'archive_sha256': sha256(raw), 'archive_bytes': len(raw),
+            'outcome': outcome, 'assessment_adopted': outcome in ('target', 'candidate', 'unknown'),
+            'stop_reason': stop, 'controller_reason': reason, 'restarts': restarts, 'moves': moves,
+            'verified': verified, 'diagnostic_only': diagnostic, 'verification_error': None,
+            'diagnostic_collection': None}
+
+
+def identifier(text):
+    return hashlib.md5(text.encode()).hexdigest()
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.holder = tempfile.TemporaryDirectory(prefix='field-session-')
+        self.addCleanup(self.holder.cleanup)
+        self.root = Path(self.holder.name).resolve() / 'necrogold-automation'
+        self.root.mkdir()
+        self.spool = self.root / 'spool'  # the stand-in writes the client's campaign ledger here
+        (self.root / 'fake_child.py').write_text(CHILD)
+        (self.root / 'test_126_retained.sh').write_text(
+            '#!/bin/sh\nexec %s "$(dirname "$0")/fake_child.py" "$@"\n' % sys.executable)
+        (self.root / 'release').mkdir()
+        (self.root / 'release/request.json').write_text(json.dumps({'test': 143, 'build': 5027}))
+        self.plan = []
+        self.said = []
+        self.relay = io.BytesIO()
+        # The session must set this itself; a developer's shell may already have it.
+        inherited = os.environ.pop('PYTHONUNBUFFERED', None)
+        if inherited is not None:
+            self.addCleanup(os.environ.__setitem__, 'PYTHONUNBUFFERED', inherited)
+
+    def ledger(self, name, rows=(), *, revision=30, stop='unknown', start_intent=True, collection_complete=True,
+               recovery_ids=(), state='stopped'):
+        return {'schema': 'necroprobe-continuous-campaign126-v1', 'campaign_id': identifier(name),
+                'revision': revision, 'mode': 'continuous_until_target', 'state': state,
+                'start_intent': start_intent, 'cancel_intent': False, 'complete': collection_complete,
+                'collection_complete': collection_complete, 'stop_reason': stop, 'native_status': None,
+                'runs': list(rows), 'last_error': None, 'recovery_ids': list(recovery_ids), 'index_source': 'live'}
+
+    def leave_ledger(self, call, ledger):
+        """The client's ledger as the child's call leaves it (call None: as it is before the session)."""
+        target = self.spool if call is None else self.root / 'staged' / str(call) / 'spool'
+        target.mkdir(parents=True, exist_ok=True)
+        (target / 'continuous-campaign.json').write_text(json.dumps(ledger, sort_keys=True))
+
+    def campaign(self, call, name, outcomes, *, revision=30, stop='unknown', place_runs=True, recovery_ids=()):
+        """Stage a collected campaign for the child's call: run ZIPs, the bundle and the ledger it leaves."""
+        campaign_id = identifier(name)
+        staged = self.root / 'staged' / str(call) / 'runtime'
+        staged.mkdir(parents=True, exist_ok=True)
+        rows, bodies = [], {}
+        for index, outcome in enumerate(outcomes):
+            run_id = campaign_id if index == 0 else identifier('%s-%d' % (name, index))
+            raw = run_zip(run_id, reason=14 if outcome == 'negative' else 17)
+            bodies[run_id] = raw
+            rows.append(row(run_id, index, raw, outcome, reason=14 if outcome == 'negative' else 17,
+                            stop='handoff_unavailable' if outcome == 'negative' else stop))
+            if place_runs:
+                (staged / ('test-126-%s.zip' % run_id)).write_bytes(raw)
+        ledger = self.ledger(name, rows, revision=revision, stop=stop, recovery_ids=recovery_ids)
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('campaign-index.json', json.dumps(ledger, sort_keys=True))
+            archive.writestr('last-run/' + rows[-1]['archive_name'], bodies[rows[-1]['run_id']])
+        (staged / ('test-126-campaign-%s-r%d.zip' % (campaign_id, revision))).write_bytes(bundle.getvalue())
+        self.leave_ledger(call, ledger)
+        return ledger, bodies
+
+    def write_plan(self):
+        (self.root / 'plan.json').write_text(json.dumps(self.plan))
+
+    def session(self, answers, **options):
+        self.write_plan()
+        answers = list(answers)
+
+        ended = []
+
+        def ask(prompt):
+            self.said.append(prompt)
+            if not answers:
+                ended.append(prompt)
+                # A session that goes on after the end of input would start the game unattended, for ever.
+                if len(ended) > 8:
+                    raise AssertionError('the session keeps asking after the end of input: %r' % ended[-3:])
+                return None  # end of input
+            return answers.pop(0)
+
+        self.left = answers
+        return field_session.Session(self.root, ask=ask, say=self.said.append, relay=self.relay,
+                                     spool=self.spool, clock=lambda: '20261212T113000Z', **options)
+
+    def text(self):
+        return '\n'.join(str(line) for line in self.said)
+
+    def calls(self):
+        path = self.root / 'calls'
+        return int(path.read_text()) if path.exists() else 0
+
+    def returned(self):
+        return self.root / 'runtime/return/20261212T113000Z'
+
+    def journal(self):
+        return json.loads((self.root / 'runtime/session/20261212T113000Z/session.json').read_text())
+
+    def session_zip(self):
+        return zipfile.ZipFile(self.returned() / 'session-20261212T113000Z.zip')
+
+
+class Rounds(Folder):
+    def test_one_round_is_numbered_and_every_run_is_listed_with_the_reach_rate(self):
+        ledger, bodies = self.campaign(1, 'a', ['negative', 'negative', 'unknown'])
+        self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
+        code = self.session(['3', 'q']).run()
+        self.assertEqual(0, code)
+        self.assertEqual(1, self.calls())
+        text = self.text()
+        self.assertIn('1周目を開始します', text)
+        self.assertIn('1周目の結果', text)
+        for line in ('1回目: 商品を確認（対象なし）→ 次の回へ', '2回目: 商品を確認（対象なし）→ 次の回へ',
+                     '3回目: 停止（理由 screen）'):
+            self.assertIn(line, text)
+        self.assertIn('歩数5・リスタート1', text)
+        self.assertIn('商品確認まで進んだ回: 2/3', text)
+        self.assertIn('TEST143 / build5027', text)
+        journal = self.journal()
+        self.assertEqual('necrogold-field-session-v1', journal['schema'])
+        self.assertEqual({'test': 143, 'build': 5027}, journal['client'])
+        self.assertEqual({ledger['campaign_id']: 1}, journal['rounds'])
+        self.assertEqual(1, len(journal['executions']))
+        first = journal['executions'][0]
+        self.assertEqual((1, 0, [3], ledger['campaign_id']),
+                         (first['number'], first['exit'], first['scene']['choices'], first['started_campaign']))
+        self.assertEqual([r['run_id'] for r in ledger['runs']],
+                         [r['run_id'] for r in first['campaigns'][0]['runs']])
+        self.assertEqual(['same'] * 3, [r['archive'] for r in first['campaigns'][0]['runs']])
+        self.assertEqual(1, first['campaigns'][0]['round'])
+        self.assertEqual((None, True), (first['ledger']['before'], first['ledger']['after']['start_intent']))
+        # the child's own lines went to the screen and to the copy, unchanged
+        self.assertIn('停止理由: unknown。'.encode(), self.relay.getvalue())
+        self.assertIn('停止理由: unknown。', (self.root / 'runtime/session/20261212T113000Z/console-01.txt').read_text())
+
+    def test_the_next_round_starts_only_after_enter_and_is_numbered_two(self):
+        self.campaign(1, 'a', ['unknown'])
+        self.campaign(2, 'b', ['negative', 'target'], stop='target')
+        self.plan += [{'print': ['first']}, {'print': ['second']}]
+        code = self.session(['2', '', '', 'q']).run()
+        self.assertEqual(0, code)
+        self.assertEqual(2, self.calls())
+        journal = self.journal()
+        self.assertEqual([1, 2], [r['number'] for r in journal['executions']])
+        self.assertEqual([[2], []], [r['scene']['choices'] for r in journal['executions']])
+        text = self.text()
+        self.assertLess(text.index('1周目の結果'), text.index('2周目を開始します'))
+        self.assertIn('2回目: のろいのゆびわを確認して停止', text)
+        self.assertIn('商品確認まで進んだ回: 2/3', text)  # negative and target reached the goods, the first stop did not
+        self.assertIn('ゲームを通常1-1のポーズ画面に戻してからEnter', text)
+        self.assertEqual('second\n', (self.root / 'runtime/session/20261212T113000Z/console-02.txt').read_text())
+        self.assertEqual('user', journal['closed_by'])
+
+    def test_the_end_of_input_closes_the_session_after_the_round(self):
+        self.campaign(1, 'a', ['candidate'], stop='candidate')
+        self.plan.append({})
+        code = self.session([]).run()  # no terminal: one round, no questions answered
+        self.assertEqual(0, code)
+        self.assertEqual(1, self.calls())
+        self.assertIn('1回目: 指輪の候補を保持して停止', self.text())
+        self.assertTrue((self.returned() / 'session-20261212T113000Z.zip').is_file())
+
+    def test_after_a_failure_nothing_runs_until_enter_and_the_round_is_completed_by_the_recovery(self):
+        ledger, bodies = self.campaign(2, 'a', ['negative', 'unknown'])
+        # call 1: the game ran, the collection did not finish; call 2 (after Enter): the client's own recovery
+        self.leave_ledger(1, self.ledger('a', collection_complete=False, state='pending'))
+        self.plan += [{'print': ['回収は未完了です。今回と未回収の記録を保持しています。'], 'exit': 2},
+                      {'print': ['未回収の記録を回収します。今回は新しいゲームを開始しません。']}]
+        code = self.session(['4', '', 'q']).run()
+        self.assertEqual(0, code)
+        self.assertEqual(2, self.calls())
+        text = self.text()
+        self.assertIn('1周目の記録はまだ回収できていません', text)
+        self.assertIn('自動では次へ進みません', text)
+        self.assertIn('未回収の記録の回収から始めます', text)
+        self.assertIn('1周目の記録を回収しました', text)
+        self.assertNotIn('2周目', text)
+        self.assertIn('商品確認まで進んだ回: 1/2', text)
+        journal = self.journal()
+        self.assertEqual([1, None], [e['number'] for e in journal['executions']])
+        self.assertEqual([2, 0], [e['exit'] for e in journal['executions']])
+        self.assertEqual([4], journal['executions'][0]['scene']['choices'])  # asked once, for the round that was watched
+        self.assertIsNone(journal['executions'][1]['scene'])
+        self.assertEqual(1, journal['executions'][1]['campaigns'][0]['round'])
+        last = ledger['runs'][-1]['run_id']
+        self.assertEqual(bodies[last], (self.returned() / ('test-126-%s.zip' % last)).read_bytes())
+
+    def test_a_failure_the_user_does_not_retry_ends_with_the_code_and_returns_the_screen_text(self):
+        self.plan += [{'print': ['TEST-126: 未完了 / cycle_prepare_timeout。'], 'exit': 2}, {}]
+        code = self.session(['q']).run()
+        self.assertEqual(2, code)
+        self.assertEqual(1, self.calls())
+        text = self.text()
+        self.assertIn('完了していません', text)
+        self.assertIn('自動では次へ進みません', text)
+        self.assertNotIn('止まった場面', text)  # no game was started: nothing to describe
+        journal = self.journal()
+        self.assertEqual(([None], 'user'), ([e['number'] for e in journal['executions']], journal['closed_by']))
+        with self.session_zip() as archive:
+            self.assertIn('cycle_prepare_timeout', archive.read('console/console-01.txt').decode())
+        self.assertEqual(['session-20261212T113000Z.zip'], [p.name for p in self.returned().iterdir()])
+
+    def test_the_restart_request_of_the_client_is_explained(self):
+        self.plan += [{'exit': 4}]
+        self.session(['q']).run()
+        self.assertIn('LoopCtrlの再起動が必要です', self.text())
+
+    def test_a_refused_start_is_not_a_round_and_the_same_ledger_started_later_is(self):
+        # call 1: the start is refused, the ledger stays prepared; call 2 starts the same campaign id
+        self.leave_ledger(1, self.ledger('a', start_intent=False, collection_complete=False, state='prepared'))
+        ledger, _bodies = self.campaign(2, 'a', ['unknown'])
+        self.plan += [{'print': ['TEST-126: ゲームは開始していません。']}, {}]
+        code = self.session(['', '2', 'q']).run()
+        self.assertEqual(0, code)
+        journal = self.journal()
+        self.assertEqual([None, 1], [e['number'] for e in journal['executions']])
+        self.assertEqual({ledger['campaign_id']: 1}, journal['rounds'])
+        text = self.text()
+        self.assertIn('この実行では新しい周回の記録がありません', text)
+        self.assertEqual(1, text.count('止まった場面'))
+        self.assertIn('商品確認まで進んだ回: 0/1', text)
+
+    def test_records_left_from_before_the_session_are_recovered_and_not_counted(self):
+        old, old_bodies = self.campaign(1, 'old', ['negative', 'unknown'])
+        self.leave_ledger(None, self.ledger('old', collection_complete=False, state='pending'))
+        self.campaign(2, 'new', ['unknown'])
+        self.plan += [{'print': ['未回収の記録を回収します。今回は新しいゲームを開始しません。']}, {}]
+        code = self.session(['', '4', 'q']).run()
+        self.assertEqual(0, code)
+        journal = self.journal()
+        self.assertEqual([None, 1], [e['number'] for e in journal['executions']])
+        self.assertIsNone(journal['executions'][0]['campaigns'][0]['round'])
+        text = self.text()
+        self.assertLess(text.index('未回収の記録の回収から始めます'), text.index('前回までの未回収分を回収しました'))
+        self.assertEqual(1, text.count('1周目の結果'))
+        self.assertLess(text.index('前回までの未回収分'), text.index('1周目の結果'))
+        self.assertNotIn('2周目', text)
+        # recovered runs are returned too, but they are not part of this session's rate
+        self.assertIn('商品確認まで進んだ回: 0/1', text)
+        self.assertNotIn('1/3', text)
+        with self.session_zip() as archive:
+            self.assertIn('campaigns/%s-r30.json' % identifier('old'), archive.namelist())
+        self.assertIn('test-126-%s.zip' % old['runs'][-1]['run_id'], [p.name for p in self.returned().iterdir()])
+
+    def test_records_the_device_still_held_are_a_recovery_even_with_a_new_ledger(self):
+        self.campaign(1, 'device', ['unknown'], recovery_ids=[identifier('device')])
+        self.plan.append({'print': ['端末の未回収記録を確認しました。新しいゲームは開始しません。']})
+        self.session(['q']).run()
+        journal = self.journal()
+        self.assertEqual([None], [e['number'] for e in journal['executions']])
+        self.assertIn('前回までの未回収分を回収しました', self.text())
+        self.assertNotIn('止まった場面', self.text())
+
+    def test_without_a_readable_ledger_a_new_bundle_is_taken_as_the_round(self):
+        self.campaign(1, 'a', ['negative', 'unknown'])
+        (self.root / 'staged/1/spool/continuous-campaign.json').unlink()
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        journal = self.journal()
+        self.assertEqual([1], [e['number'] for e in journal['executions']])
+        self.assertEqual({'before': None, 'after': None}, journal['executions'][0]['ledger'])
+        self.assertIn('商品確認まで進んだ回: 1/2', self.text())
+
+    def test_a_campaign_seen_twice_is_returned_once_in_its_newest_revision(self):
+        # call 1 collects one run and stays incomplete; call 2 (recovery) completes the same campaign
+        first, first_bodies = self.campaign(1, 'a', ['negative'], revision=30)
+        self.leave_ledger(1, self.ledger('a', first['runs'], revision=30, collection_complete=False, state='pending'))
+        second, second_bodies = self.campaign(2, 'a', ['negative', 'unknown'], revision=41)
+        self.plan += [{'exit': 2}, {}]
+        self.session(['', '', 'q']).run()
+        journal = self.journal()
+        self.assertEqual([1, None], [e['number'] for e in journal['executions']])
+        self.assertIn('商品確認まで進んだ回: 1/2', self.text())  # counted once, from the newest revision
+        self.assertNotIn('2/3', self.text())
+        last = second['runs'][-1]['run_id']
+        self.assertEqual(sorted(['session-20261212T113000Z.zip', 'test-126-%s.zip' % last]),
+                         sorted(p.name for p in self.returned().iterdir()))
+        with self.session_zip() as archive:
+            names = archive.namelist()
+            self.assertEqual(len(names), len(set(names)))
+            self.assertEqual(['campaigns/%s-r41.json' % second['campaign_id']],
+                             [n for n in names if n.startswith('campaigns/')])
+            self.assertEqual(['runs/test-126-%s.records.zip' % second['runs'][0]['run_id']],
+                             [n for n in names if n.startswith('runs/')])
+
+    def test_only_the_newest_revision_of_a_campaign_is_used(self):
+        self.campaign(1, 'a', ['unknown'], revision=30)
+        self.campaign(1, 'a', ['negative', 'unknown'], revision=41)
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        campaigns = self.journal()['executions'][0]['campaigns']
+        self.assertEqual([41], [c['revision'] for c in campaigns])
+        self.assertEqual(2, len(campaigns[0]['runs']))
+
+    def test_python_crypto_is_passed_on_and_other_options_are_refused_before_anything_runs(self):
+        self.plan.append({})
+        self.session(['q'], options=['--python-crypto']).run()
+        seen = json.loads((self.root / 'argv-1.json').read_text())
+        self.assertEqual(['--until-target', '--python-crypto'], seen['argv'])
+        self.assertEqual('1', seen['unbuffered'])
+        self.assertFalse(seen['stdin_is_pipe'])  # the child keeps the caller's input, only its output is copied
+        self.write_plan()
+        for bad in (['--recovery'], ['--until-target'], ['x'], ['--python-crypto', '--python-crypto']):
+            done = subprocess.run([sys.executable, '-B', '-m', 'necroprobe.field_session', *bad], cwd=str(self.root),
+                                  env=dict(os.environ, PYTHONPATH=str(ROOT)), capture_output=True, text=True,
+                                  stdin=subprocess.DEVNULL)
+            self.assertEqual(2, done.returncode, bad)
+        self.assertEqual(1, self.calls())
+        self.assertEqual(['20261212T113000Z'], sorted(p.name for p in (self.root / 'runtime/session').iterdir()))
+
+
+class Scenes(unittest.TestCase):
+    def test_numbers_free_text_and_omission(self):
+        count = len(field_session.SCENES)
+        self.assertGreaterEqual(count, 6)
+        self.assertEqual({'line': '3', 'choices': [3], 'text': ''}, field_session.parse_scene('3'))
+        self.assertEqual({'line': ' 2,5 ', 'choices': [2, 5], 'text': ''}, field_session.parse_scene(' 2,5 '))
+        self.assertEqual([2, 5], field_session.parse_scene('2 5 2')['choices'])
+        self.assertEqual({'line': '', 'choices': [], 'text': ''}, field_session.parse_scene(''))
+        self.assertEqual({'line': None, 'choices': [], 'text': ''}, field_session.parse_scene(None))
+        told = field_session.parse_scene('扉の前で固まった')
+        self.assertEqual(([], '扉の前で固まった'), (told['choices'], told['text']))
+        mixed = field_session.parse_scene('3 2回目は金壁が見えていた')
+        self.assertEqual(([3], '2回目は金壁が見えていた'), (mixed['choices'], mixed['text']))
+        beyond = field_session.parse_scene(str(count + 1))  # not on the list: kept as the user's words
+        self.assertEqual(([], str(count + 1)), (beyond['choices'], beyond['text']))
+        wide = field_session.parse_scene('３')  # full-width digits from the Japanese keyboard
+        self.assertEqual([3], wide['choices'])
+        long = field_session.parse_scene('あ' * 5000)
+        self.assertLessEqual(len(long['text']), 1000)
+
+    def test_every_scene_has_a_number_and_a_distinct_label(self):
+        labels = [label for _key, label in field_session.SCENES]
+        self.assertEqual(len(labels), len(set(labels)))
+        keys = [key for key, _label in field_session.SCENES]
+        self.assertEqual(len(keys), len(set(keys)))
+        for key in keys:
+            self.assertRegex(key, r'^[a-z_]+$')
+
+
+class Returned(Folder):
+    def test_the_folder_holds_each_last_run_once_and_the_session_archive(self):
+        first, first_bodies = self.campaign(1, 'a', ['negative', 'negative', 'unknown'])
+        second, second_bodies = self.campaign(2, 'b', ['unknown'])
+        self.plan += [{'print': ['one']}, {'print': ['two']}]
+        self.session(['1', '', '6 落ちた', 'q']).run()
+        last_first = first['runs'][-1]['run_id']
+        last_second = second['runs'][-1]['run_id']
+        names = sorted(p.name for p in self.returned().iterdir())
+        self.assertEqual(sorted(['session-20261212T113000Z.zip', 'test-126-%s.zip' % last_first,
+                                 'test-126-%s.zip' % last_second]), names)
+        self.assertEqual(first_bodies[last_first], (self.returned() / ('test-126-%s.zip' % last_first)).read_bytes())
+        with self.session_zip() as archive:
+            self.assertIsNone(archive.testzip())
+            members = sorted(archive.namelist())
+            success = [r['run_id'] for r in first['runs'][:-1]]
+            self.assertEqual(sorted(
+                ['session.json', 'console/console-01.txt', 'console/console-02.txt',
+                 'campaigns/%s-r30.json' % first['campaign_id'], 'campaigns/%s-r30.json' % second['campaign_id']]
+                + ['runs/test-126-%s.records.zip' % run for run in success]), members)
+            # the index is the bundle's own bytes
+            self.assertEqual(first, json.loads(archive.read('campaigns/%s-r30.json' % first['campaign_id'])))
+            # success runs: every record, no image, the same bytes as in the run ZIP
+            for run in success:
+                inner = zipfile.ZipFile(io.BytesIO(archive.read('runs/test-126-%s.records.zip' % run)))
+                original = zipfile.ZipFile(io.BytesIO(first_bodies[run]))
+                kept = inner.namelist()
+                self.assertTrue(kept)
+                self.assertFalse([n for n in kept if '/images/' in n or n.endswith('.png')])
+                self.assertEqual(sorted(n for n in original.namelist() if '/images/' not in n), sorted(kept))
+                for name in kept:
+                    self.assertEqual(original.read(name), inner.read(name))
+            record = json.loads(archive.read('session.json'))
+            self.assertEqual('user', record['closed_by'])
+            self.assertEqual([[1], [6]], [r['scene']['choices'] for r in record['executions']])
+            self.assertEqual('落ちた', record['executions'][1]['scene']['text'])
+            listed = {f['name']: f for f in record['returned']}
+            self.assertEqual({'test-126-%s.zip' % last_first, 'test-126-%s.zip' % last_second}, set(listed))
+            for name, item in listed.items():
+                raw = (self.returned() / name).read_bytes()
+                self.assertEqual((len(raw), sha256(raw)), (item['bytes'], item['sha256']))
+        text = self.text()
+        self.assertIn('runtime/return/20261212T113000Z', text)
+        self.assertIn('3個', text)
+
+    def test_a_run_archive_that_differs_from_the_index_is_marked_and_still_returned(self):
+        ledger, bodies = self.campaign(1, 'a', ['negative', 'unknown'])
+        self.plan.append({})
+        session = self.session(['', 'q'])
+        staged = self.root / 'staged/1/runtime'
+        last = ledger['runs'][-1]['run_id']
+        (staged / ('test-126-%s.zip' % last)).write_bytes(bodies[last] + b'x')  # not the bytes the index names
+        (staged / ('test-126-%s.zip' % ledger['runs'][0]['run_id'])).unlink()   # and one is not there at all
+        session.run()
+        runs = self.journal()['executions'][0]['campaigns'][0]['runs']
+        self.assertEqual(['absent', 'changed'], [r['archive'] for r in runs])
+        text = self.text()
+        self.assertIn('索引と一致しません', text)
+        self.assertIn('見つかりません', text)
+        # the differing file is still returned as it is, the index says what it should have been
+        self.assertEqual(bodies[last] + b'x', (self.returned() / ('test-126-%s.zip' % last)).read_bytes())
+        with self.session_zip() as archive:
+            self.assertFalse([n for n in archive.namelist() if n.startswith('runs/')])
+
+    def test_files_that_were_in_runtime_are_neither_changed_nor_removed(self):
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        old = {'test-126-%s.zip' % identifier('old'): run_zip(identifier('old')),
+               'test-126-campaign-%s-r9.zip' % identifier('old'): b'old bundle', 'note.txt': b'keep'}
+        for name, raw in old.items():
+            (runtime / name).write_bytes(raw)
+            os.utime(str(runtime / name), (1_700_000_000, 1_700_000_000))
+        self.campaign(1, 'a', ['negative', 'unknown'])
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        for name, raw in old.items():
+            self.assertEqual(raw, (runtime / name).read_bytes())
+            self.assertEqual(1_700_000_000, int((runtime / name).stat().st_mtime))
+        # nothing of an earlier test is returned with this session
+        self.assertNotIn('test-126-%s.zip' % identifier('old'), [p.name for p in self.returned().iterdir()])
+        staged = {p.name: p.read_bytes() for p in (self.root / 'staged/1/runtime').iterdir()}
+        for name, raw in staged.items():
+            self.assertEqual(raw, (runtime / name).read_bytes())
+
+    def test_an_unfinished_session_is_closed_by_the_next_start(self):
+        ledger, bodies = self.campaign(1, 'a', ['unknown'])
+        self.plan += [{}, {}]
+        first = self.session(['', ''])
+        # the process dies while the second round runs: the journal has round one, nothing was returned yet
+        original = field_session.Session.close
+        field_session.Session.close = lambda *_args, **_kwargs: (_ for _ in ()).throw(SystemExit(99))
+        try:
+            with self.assertRaises(SystemExit):
+                first.run()
+        finally:
+            field_session.Session.close = original
+        self.assertFalse(self.returned().exists())
+        self.said.clear()
+        answers = ['q']
+        second = field_session.Session(self.root, ask=lambda prompt: answers.pop(0) if answers else None,
+                                       say=self.said.append, relay=self.relay, spool=self.spool,
+                                       clock=lambda: '20261212T120000Z')
+        second.run()
+        self.assertIn('前回のセッション 20261212T113000Z を閉じました', self.text())
+        self.assertTrue((self.returned() / 'session-20261212T113000Z.zip').is_file())
+        self.assertEqual(bodies[ledger['campaign_id']],
+                         (self.returned() / ('test-126-%s.zip' % ledger['campaign_id'])).read_bytes())
+        record = json.loads(zipfile.ZipFile(self.returned() / 'session-20261212T113000Z.zip').read('session.json'))
+        self.assertEqual('next_start', record['closed_by'])
+        self.assertTrue((self.root / 'runtime/return/20261212T120000Z').is_dir())
+
+    def test_a_second_session_in_the_same_second_gets_its_own_folder(self):
+        self.plan += [{}, {}]
+        self.session(['q']).run()
+        self.session(['q']).run()
+        names = sorted(p.name for p in (self.root / 'runtime/return').iterdir())
+        self.assertEqual(2, len(names))
+        self.assertEqual('20261212T113000Z', names[0])
+        self.assertTrue(names[1].startswith('20261212T113000Z-'), names)
+
+
+class Child(Folder):
+    def test_bytes_that_are_not_text_pass_through_unchanged(self):
+        self.plan.append({'raw': 'fffe00e38182', 'stderr': 'to stderr'})
+        self.session(['q']).run()
+        console = (self.root / 'runtime/session/20261212T113000Z/console-01.txt').read_bytes()
+        self.assertIn(bytes.fromhex('fffe00e38182'), console)
+        self.assertIn(b'to stderr', console)
+        self.assertEqual(console, self.relay.getvalue())
+
+    def test_a_process_that_keeps_the_output_open_does_not_hold_the_session(self):
+        self.plan.append({'print': ['done'], 'orphan': 20})
+        started = time.monotonic()
+        self.session(['q']).run()
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertIn(b'done', self.relay.getvalue())
+
+    def test_a_child_killed_by_a_signal_is_reported_like_a_shell_would(self):
+        self.assertEqual(143, field_session.exit_status(-15))
+        self.assertEqual(130, field_session.exit_status(-2))
+        self.assertEqual(3, field_session.exit_status(3))
+
+    def launch(self):
+        self.write_plan()
+        return subprocess.Popen([sys.executable, '-B', '-m', 'necroprobe.field_session'], cwd=str(self.root),
+                                env=dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(Path(self.holder.name) / 'home')),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+
+    def wait_for(self, name, process):
+        deadline = time.monotonic() + 20
+        while not (self.root / name).exists():
+            self.assertIsNone(process.poll(), process.stdout.read().decode(errors='replace')
+                              if process.poll() is not None else '')
+            self.assertLess(time.monotonic(), deadline, 'the stand-in never wrote ' + name)
+            time.sleep(0.05)
+
+    def finished(self, process):
+        try:
+            output = process.communicate(timeout=30)[0].decode(errors='replace')
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            self.fail('the session did not end')
+        return output
+
+    def shell_child(self):
+        """A stand-in written like test_126_retained.sh: a shell that traps INT and TERM around a waited child.
+
+        A shell cannot trap a signal that was already ignored when it started, so this (not a Python
+        stand-in) shows that the session leaves the signals of its child untouched.
+        """
+        (self.root / 'test_126_retained.sh').write_text(
+            '#!/bin/sh\n'
+            'cd "$(dirname "$0")"\n'
+            'echo 1 > calls\n'
+            'sleep 30 &\n'
+            'pid=$!\n'
+            'stop() {\n'
+            "    trap '' INT TERM\n"
+            '    echo yes > trapped\n'
+            '    kill -TERM "$pid" 2>/dev/null || true\n'
+            '    wait "$pid" 2>/dev/null || true\n'
+            '    sleep 0.5\n'
+            '    if [ -d staged/1 ]; then cp -R staged/1/. .; fi\n'
+            "    echo '処理を停止しました。'\n"
+            '    exit 130\n'
+            '}\n'
+            'trap stop INT TERM\n'
+            'echo running\n'
+            'echo yes > ready\n'
+            'wait "$pid"\n')
+
+    def test_ctrl_c_reaches_the_child_and_the_session_waits_for_it_before_returning_files(self):
+        ledger, bodies = self.campaign(1, 'a', ['unknown'])
+        self.shell_child()
+        process = self.launch()
+        self.wait_for('ready', process)
+        os.killpg(process.pid, signal.SIGINT)  # the terminal sends Ctrl-C to the whole foreground group
+        output = self.finished(process)
+        self.assertEqual(130, process.returncode, output)
+        self.assertEqual('yes', (self.root / 'trapped').read_text().strip())  # the child's own trap ran
+        self.assertIn('処理を停止しました。', output)
+        sessions = list((self.root / 'runtime/return').iterdir())
+        self.assertEqual(1, len(sessions), output)
+        names = sorted(p.name for p in sessions[0].iterdir())
+        # what the child saved while it stopped is part of the returned files
+        self.assertIn('test-126-%s.zip' % ledger['campaign_id'], names)
+        record = json.loads(zipfile.ZipFile(sessions[0] / ('session-%s.zip' % sessions[0].name)).read('session.json'))
+        self.assertEqual((130, 'cancelled'), (record['executions'][0]['exit'], record['closed_by']))
+        self.assertTrue(record['executions'][0]['interrupted'])
+        self.assertEqual(1, self.calls())
+
+    def test_a_termination_request_is_passed_to_the_child(self):
+        self.shell_child()
+        process = self.launch()
+        self.wait_for('ready', process)
+        os.kill(process.pid, signal.SIGTERM)  # only the session itself is told to stop
+        output = self.finished(process)
+        self.assertEqual(130, process.returncode, output)
+        self.assertEqual('yes', (self.root / 'trapped').read_text().strip())
+        self.assertEqual(1, len(list((self.root / 'runtime/return').iterdir())), output)
+
+    def test_ctrl_c_while_waiting_for_the_user_still_returns_the_files(self):
+        ledger, bodies = self.campaign(1, 'a', ['unknown'])
+        self.plan.append({'print': ['stopped by itself']})
+        self.write_plan()
+        reader, writer = os.pipe()  # an input that stays open: the session waits at its question
+        try:
+            process = subprocess.Popen(
+                [sys.executable, '-B', '-m', 'necroprobe.field_session'], cwd=str(self.root),
+                env=dict(os.environ, PYTHONPATH=str(ROOT), HOME=str(Path(self.holder.name) / 'home')),
+                stdin=reader, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+            deadline = time.monotonic() + 20
+            while not list((self.root / 'runtime').glob('session/*/console-01.txt')) or self.calls() < 1:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+            time.sleep(1.0)  # the child has ended; the session is at "止まった場面"
+            os.killpg(process.pid, signal.SIGINT)
+            output = self.finished(process)
+        finally:
+            os.close(reader)
+            os.close(writer)
+        sessions = list((self.root / 'runtime/return').iterdir())
+        self.assertEqual(1, len(sessions), output)
+        self.assertIn('test-126-%s.zip' % ledger['campaign_id'], [p.name for p in sessions[0].iterdir()])
+        self.assertNotIn('Traceback', output)
+
+
+class Entry(unittest.TestCase):
+    def test_run_sh_only_changes_directory_and_starts_the_module(self):
+        script = (ROOT / 'run.sh').read_text()
+        self.assertEqual(0, subprocess.run(['sh', '-n', str(ROOT / 'run.sh')]).returncode)
+        lines = [line for line in script.splitlines() if line and not line.startswith('#')]
+        self.assertEqual(['set -eu', 'cd "$(dirname "$0")"', 'exec python3 -m necroprobe.field_session "$@"'], lines)
+
+    def test_the_wrapped_entry_is_the_retained_one_with_its_options(self):
+        self.assertEqual(['sh', 'test_126_retained.sh', '--until-target'], field_session.COMMAND)
+        retained = (ROOT / 'test_126_retained.sh').read_text()
+        for option in ('--until-target)', '--python-crypto)'):
+            self.assertIn(option, retained)
+
+    def test_the_module_needs_only_the_standard_library(self):
+        code = ('import sys; import necroprobe.field_session; '
+                'print(sorted(m for m in sys.modules if m.startswith("necroprobe.")))')
+        done = subprocess.run([sys.executable, '-B', '-c', code], cwd=str(ROOT), capture_output=True, text=True)
+        self.assertEqual("['necroprobe.field_session']", done.stdout.strip(), done.stderr)
+
+    def test_the_reason_names_are_the_ones_of_the_controller(self):
+        source = (ROOT / 'patches/loopctrl/ngg2/NG2Controller.c').read_text()
+        table = re.search(r'const char \*ng2_reason_name\(int32_t reason\)\{\s*static const char \*const names\[\]=\{(.*?)\};',
+                          source, re.S)
+        self.assertIsNotNone(table)
+        self.assertEqual(tuple(re.findall(r'"([a-z_]+)"', table.group(1))), field_session.REASONS)
+
+    def test_check_names_the_version_without_starting_anything(self):
+        done = subprocess.run([sys.executable, '-B', '-m', 'necroprobe.field_session', '--check'], cwd=str(ROOT),
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertTrue(done.stdout.startswith('necrogold-field-session-v1'), done.stdout)
+        self.assertFalse((ROOT / 'runtime/session').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

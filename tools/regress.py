@@ -14,11 +14,14 @@ reports only what differs:
     MISSING    a module of the baseline has no file any more
     UNLISTED   a module file has no row in the baseline
 
-Any of these (FIXED only with --strict) makes the exit status 1.  The baseline
-is not a skip list: every test still runs, and a change in either direction
-must be recorded with --update-baseline in the same commit, where the diff of
-the baseline shows it to the reviewer.  Removing or skipping a test therefore
-always shows up as INVENTORY or as a new row.
+    UNSTEADY   not passing in the full run, passing alone, not a listed timed test
+    INTERPRETER  a side ran on another interpreter than the baseline was recorded with
+
+Any of these (FIXED and INTERPRETER only with --strict) makes the exit status
+1.  The baseline is not a skip list: every test still runs, and a change in
+either direction must be recorded with --update-baseline in the same commit,
+where the diff of the baseline shows it to the reviewer.  Removing or skipping
+a test therefore always shows up as INVENTORY or as a new row.
 
 Usage (see tools/dev_setup.sh for the interpreters):
 
@@ -31,7 +34,11 @@ Usage (see tools/dev_setup.sh for the interpreters):
 A module is ``tests.<name>`` for tests/test_*.py and the bare ``<name>`` for
 patches/loopctrl/test_*.py.  tests/ runs on the iSH target interpreter (CPython
 3.9, --python); patches/loopctrl/ holds tests of the build tooling and runs on
-the interpreter that runs the tooling (--tool-python, 3.10 or newer).  Each
+the tool interpreter (--tool-python, 3.10 or newer).  tools/dev_setup.sh pins
+both, each with its own Pillow, under .dev/; the baseline names the exact
+interpreters it was recorded with ("CPython 3.9.25, Pillow 11.3.0"), a strict
+run on anything else fails, and the baseline takes another interpreter only
+when every module of that side is recorded again (--accept-interpreter).  Each
 module runs in its own process with the repository root, tests/ and
 patches/loopctrl/ on sys.path, and with its own empty HOME and TMPDIR: some
 modules take the client's lock file, keep a compiled engine under ~/.necroprobe
@@ -42,8 +49,10 @@ The iPhone, the IPA build and the macOS Swift tests are not covered.
 
 A few tests measure real time (a 0.15 s budget against a 0.1 s sleep) and can
 fail while every core is busy.  A module with a result worse than its baseline
-row is therefore run once more alone; what passes then is reported as FLAKY
-and does not fail the run, what still fails is NEW.
+row is therefore run once more alone; what still fails is NEW.  What passes
+alone is forgiven (FLAKY, reported) only for the tests the baseline lists
+under "timed" with the reason; for any other test it is UNSTEADY and fails
+the run, because a test that depends on what runs beside it hides regressions.
 
 CI splits the run over several machines and compares once:
 
@@ -70,8 +79,8 @@ import unittest
 ROOT = Path(os.environ.get('REGRESS_ROOT') or Path(__file__).resolve().parents[1]).resolve()
 BASELINE = ROOT / 'tests/baseline.json'
 DEV = ROOT / '.dev'
-SCHEMA = 'regress-baseline-v2'
-RESULTS = 'regress-results-v1'
+SCHEMA = 'regress-baseline-v3'
+RESULTS = 'regress-results-v2'
 # directory, module prefix, interpreter role
 GROUPS = (('tests', 'tests.', 'target'), ('patches/loopctrl', '', 'tool'))
 OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]+_)')
@@ -268,9 +277,39 @@ def ccache_path(directory):
     return str(directory)
 
 
-def python_version(python):
-    return subprocess.run([python, '-c', 'import sys;print("%d.%d.%d" % sys.version_info[:3])'],
-                          capture_output=True, text=True, check=True).stdout.strip()
+IDENTITY = (
+    'import platform, sys\n'
+    'try:\n'
+    '    import PIL\n'
+    '    pillow = "Pillow " + PIL.__version__\n'
+    'except Exception:\n'
+    '    pillow = "no Pillow"\n'
+    'print("%s %d.%d.%d, %s" % ((platform.python_implementation(),) + tuple(sys.version_info[:3]) + (pillow,)))\n')
+
+
+def interpreter_identity(python, env, directory):
+    """What decides a result besides the sources, e.g. "CPython 3.9.25, Pillow 11.3.0"."""
+    return subprocess.run([python, '-B', '-c', IDENTITY], capture_output=True, text=True, check=True,
+                          env=env, cwd=str(directory)).stdout.strip()
+
+
+def other_interpreters(stored, python, selected):
+    """Sides of the selection that ran on another interpreter than the baseline's: [(role, used, recorded)]."""
+    rows = []
+    for role in sorted(python):
+        recorded = stored.get('python', {}).get(role)
+        if recorded and recorded != python[role] and any(module_group(module)[1] == role for module in selected):
+            rows.append((role, python[role], recorded))
+    return rows
+
+
+def timed_tests(stored):
+    """The closed list of tests that may fail while the machine is busy: {test id: reason}."""
+    timed = stored.get('timed', {})
+    if type(timed) is not dict or any(type(key) is not str or type(value) is not str or not value.strip()
+                                      for key, value in timed.items()):
+        raise ValueError('"timed" maps a test id to the reason it depends on real time')
+    return timed
 
 
 def run_module(python, module, directory, env, timeout):
@@ -369,18 +408,15 @@ def worse_than_baseline(result, modules):
 
 
 def execute(selected, args, stored):
-    """Run the selected modules; returns ({module: result}, interpreters, flaky, directory holder)."""
-    target = args.python or (str(DEV / 'python/bin/python3.9') if (DEV / 'python/bin/python3.9').exists()
-                             else sys.executable)
-    deps = args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None)
-    pythons = {'target': target, 'tool': args.tool_python}
-    versions = {role: python_version(path) for role, path in pythons.items()}
-    for role in pythons:
-        recorded = stored.get('python', {}).get(role)
-        if recorded and recorded != versions[role].rsplit('.', 1)[0] \
-                and any(module_group(m)[1] == role for m in selected):
-            print('warning: the baseline was recorded with %s Python %s; this run uses %s'
-                  % (role, recorded, versions[role]), flush=True)
+    """Run the selected modules; returns ({module: result}, interpreters, flaky, unsteady, directory, holder)."""
+    def pinned(given, name, binary):
+        return given or (str(DEV / name / 'bin' / binary) if (DEV / name / 'bin' / binary).exists()
+                         else sys.executable)
+
+    pythons = {'target': pinned(args.python, 'python', 'python3.9'),
+               'tool': pinned(args.tool_python, 'tool-python', 'python3.13')}
+    packages = {'target': args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None),
+                'tool': args.tool_deps or (str(DEV / 'tool-deps') if (DEV / 'tool-deps').is_dir() else None)}
 
     base_env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k)}
     holder = None
@@ -400,11 +436,15 @@ def execute(selected, args, stored):
             base_env.setdefault('CCACHE_DIR', str(DEV / 'ccache') if DEV.is_dir()
                                 else str(Path.home() / '.cache' / 'ccache'))
             cached = True
-    envs = {'target': dict(base_env), 'tool': dict(base_env)}
-    if deps:
-        envs['target']['PYTHONPATH'] = deps
-    envs['tool'].pop('PYTHONPATH', None)  # the target's binary wheels are not for the tool interpreter
-    print('tests/ on Python %s, patches/loopctrl/ on Python %s, %d module(s), %d job(s)%s'
+    envs = {}
+    for role in pythons:
+        # Each side sees only its own packages: a binary wheel is built for one interpreter.
+        envs[role] = dict(base_env)
+        envs[role].pop('PYTHONPATH', None)
+        if packages[role]:
+            envs[role]['PYTHONPATH'] = packages[role]
+    versions = {role: interpreter_identity(pythons[role], envs[role], directory) for role in pythons}
+    print('tests/ on %s; patches/loopctrl/ on %s; %d module(s), %d job(s)%s'
           % (versions['target'], versions['tool'], len(selected), args.jobs, ', ccache' if cached else ''),
           flush=True)
 
@@ -423,8 +463,9 @@ def execute(selected, args, stored):
                 bad = sum(1 for value in result['tests'].values() if value['outcome'] != 'ok')
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
                       'ok' if clean else '%s, %d not passing' % (result['run'], bad)), flush=True)
-    flaky = {}
+    flaky, unsteady = {}, {}
     modules = stored.get('modules', {})
+    timed = timed_tests(stored)
     for module in sorted(results) if not args.no_retry else ():
         first = worse_than_baseline(results[module], modules)
         if not first:
@@ -436,15 +477,19 @@ def execute(selected, args, stored):
         again = run_module(pythons[role], module, directory, envs[role], args.timeout)
         second = worse_than_baseline(again, modules)
         if second < first:  # something passes alone and nothing else stopped passing
-            flaky[module] = sorted(text for _, text in first - second)
+            alone = sorted(text for _, text in first - second)
+            forgiven = [text for text in alone if text.split(': ', 1)[0] in timed]
+            if forgiven:
+                flaky[module] = forgiven
+            if len(forgiven) < len(alone):
+                unsteady[module] = [text for text in alone if text not in forgiven]
             results[module] = again
         print('[  alone  ] %-52s %s' % (module, 'passes alone: %d' % len(first - second) if second < first
                                          else 'the same alone'), flush=True)
     (directory / 'results.json').write_text(json.dumps(
-        {'schema': RESULTS, 'python': {role: value.rsplit('.', 1)[0] for role, value in versions.items()},
-         'seconds': round(time.monotonic() - started), 'modules': results, 'flaky': flaky},
-        indent=1, sort_keys=True))
-    return results, {role: value.rsplit('.', 1)[0] for role, value in versions.items()}, flaky, directory, holder
+        {'schema': RESULTS, 'python': versions, 'seconds': round(time.monotonic() - started),
+         'modules': results, 'flaky': flaky, 'unsteady': unsteady}, indent=1, sort_keys=True))
+    return results, versions, flaky, unsteady, directory, holder
 
 
 def show_tracebacks(new, directories, limit=600):
@@ -478,7 +523,7 @@ def show_tracebacks(new, directories, limit=600):
 
 def gather(directories):
     """The results of earlier --results-only runs, each module exactly once."""
-    results, python, flaky = {}, {}, {}
+    results, python, flaky, unsteady = {}, {}, {}, {}
     for directory in directories:
         data = json.loads((Path(directory) / 'results.json').read_text())
         if data.get('schema') != RESULTS:
@@ -490,8 +535,9 @@ def gather(directories):
             if module in results:
                 raise SystemExit('module %s is in more than one result set' % module)
             results[module] = result
-        flaky.update(data.get('flaky', {}))
-    return results, python, flaky
+        flaky.update(data['flaky'])
+        unsteady.update(data['unsteady'])
+    return results, python, flaky, unsteady
 
 
 def main():
@@ -502,9 +548,10 @@ def main():
     parser.add_argument('modules', nargs='*', help='modules to run (default: all, or the --since/--related set)')
     parser.add_argument('--python', help='interpreter for tests/ (the iSH target, CPython 3.9); '
                         'default .dev/python/bin/python3.9 when tools/dev_setup.sh made it')
-    parser.add_argument('--tool-python', default=sys.executable,
-                        help='interpreter for patches/loopctrl/ (3.10 or newer; default: this one)')
+    parser.add_argument('--tool-python', help='interpreter for patches/loopctrl/ (3.10 or newer); default '
+                        '.dev/tool-python/bin/python3.13 when tools/dev_setup.sh made it, else this one')
     parser.add_argument('--deps', help='directory put on PYTHONPATH for tests/ (Pillow); default .dev/deps')
+    parser.add_argument('--tool-deps', help='the same for patches/loopctrl/; default .dev/tool-deps')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
     parser.add_argument('--timeout', type=int, default=2400, help='seconds per module')
     parser.add_argument('--since', metavar='REF', help='run modules related to non-doc files changed since REF')
@@ -518,6 +565,9 @@ def main():
     parser.add_argument('--baseline', type=Path, default=BASELINE)
     parser.add_argument('--update-baseline', action='store_true',
                         help='rewrite the baseline rows of the modules that ran (kind and note are kept)')
+    parser.add_argument('--accept-interpreter', action='store_true',
+                        help='with --update-baseline: record a side on another interpreter than before; '
+                        'every module of that side must be in the run')
     parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
     parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
@@ -532,13 +582,17 @@ def main():
     stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
     if stored and stored.get('schema') != SCHEMA:
         parser.error('%s is not a %s file' % (args.baseline, SCHEMA))
+    try:
+        timed = timed_tests(stored)
+    except ValueError as error:
+        parser.error('%s: %s' % (args.baseline, error))
     modules = stored.get('modules', {})
     files = set(all_modules())
 
     started = time.monotonic()
     holder = None
     if args.compare:
-        results, python, flaky = gather(args.compare)
+        results, python, flaky, unsteady = gather(args.compare)
         selected = sorted(results)
         whole = True
         places = list(args.compare)
@@ -561,24 +615,34 @@ def main():
                 parser.error('--shard is I/N with 1 <= I <= N')
             selected = sorted(selected)[int(match.group(1)) - 1::int(match.group(2))]
             whole = False
-        results, python, flaky, directory, holder = execute(selected, args, stored)
+        results, python, flaky, unsteady, directory, holder = execute(selected, args, stored)
         places = [directory]
     ran = sum(len(r['tests']) for r in results.values())
     passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
     print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
           % (len(results), ran, passing, sum(1 for r in results.values() if not is_clean(r)),
              time.monotonic() - started))
-    if flaky:
-        print('\nFLAKY (not passing while the machine was busy, passing alone): %d'
-              % sum(len(rows) for rows in flaky.values()))
-        for module in sorted(flaky):
-            for text in flaky[module]:
-                print('  %s  %s' % (module, text))
+    for title, rows in (('FLAKY (a timed test not passing while the machine was busy, passing alone)', flaky),
+                        ('UNSTEADY (not passing in the full run, passing alone, not listed as timed)', unsteady)):
+        if rows:
+            print('\n%s: %d' % (title, sum(len(texts) for texts in rows.values())))
+            for module in sorted(rows):
+                for text in rows[module]:
+                    print('  %s  %s' % (module, text))
     if args.results_only:
         print('results kept in %s' % args.out)
         return 0
 
     new, fixed, inventory = compare(results, modules)
+    for test in sorted(timed):
+        module = test.rsplit('.', 2)[0]
+        if module in results and results[module]['run'] == 'ran' and test not in results[module]['tests']:
+            inventory.append((module, 'timed test %s is not in the module' % test))
+    interpreters = other_interpreters(stored, python, selected)
+    if interpreters:
+        print('\nINTERPRETER (not the one the baseline was recorded with): %d' % len(interpreters))
+        for role, used, recorded in interpreters:
+            print('  %s  %s (baseline: %s)' % (role, used, recorded))
     missing = sorted(module for module in modules if module not in files)
     unlisted = sorted(module for module in files if module not in modules)
     # A split run that lost a part must not look like a whole run that passed.
@@ -588,6 +652,17 @@ def main():
     if args.update_baseline:
         if args.compare and (not_run or stale):
             parser.error('the result sets do not cover the module files exactly')
+        for role, used, recorded in interpreters:
+            rest = sorted(module for module in files if module_group(module)[1] == role and module not in results)
+            if not args.accept_interpreter or rest:
+                parser.error('the %s side of the baseline was recorded with %s and this run used %s: run '
+                             'sh tools/dev_setup.sh, or record every module of that side again with '
+                             '--accept-interpreter%s'
+                             % (role, recorded, used, (' (not in this run: %d)' % len(rest)) if rest else ''))
+        if unsteady:
+            print('\nnothing recorded: a result that passes only alone is neither a pass nor a failure. '
+                  'Run again, or list the test under "timed" in the baseline with the reason.')
+            return 1
         for module in selected:
             modules[module] = row_of(results[module], modules.get(module))
         for module in missing:
@@ -598,8 +673,9 @@ def main():
             if any(module_group(m)[1] == role for m in selected):
                 recorded[role] = value
         payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': recorded}
-        if stored.get('kinds'):
-            payload['kinds'] = stored['kinds']
+        for key in ('kinds', 'timed'):
+            if stored.get(key):
+                payload[key] = stored[key]
         payload['modules'] = {m: modules[m] for m in sorted(modules)}
         args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
         rows = sum(1 for row in modules.values() if row.get('not_passing') or row.get('run'))
@@ -621,13 +697,14 @@ def main():
                 print('  %s  %s' % (module, text))
     if new:
         show_tracebacks(new, places)
-    failed = bool(new or inventory or missing or unlisted or not_run or stale or (fixed and args.strict))
+    failed = bool(new or inventory or missing or unlisted or not_run or stale or unsteady
+                  or ((fixed or interpreters) and args.strict))
     if not failed:
         if fixed:
             print('\nonly improvements; record them with --update-baseline')
         else:
             print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
-    elif not (new or missing or not_run or stale):
+    elif not (new or missing or not_run or stale or unsteady or interpreters):
         print('\nrecord the reviewed change with --update-baseline')
     del holder
     return 1 if failed else 0

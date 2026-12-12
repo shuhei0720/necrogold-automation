@@ -1,9 +1,12 @@
 {
- "schema": "regress-baseline-v2",
+ "schema": "regress-baseline-v3",
  "recorded_at_commit": "5fdc15cdfd5e96ef612a2ea28b11b9e1caf11fd2",
  "python": {
   "target": "3.9",
   "tool": "3.13"
+ },
+ "timed": {
+  "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.15 s budget against a 0.1 s sleep in the stand-in server"
  },
  "modules": {
   "test_apply_ngg2": {

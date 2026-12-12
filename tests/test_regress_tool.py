@@ -8,6 +8,8 @@ be changed by an explicit update that keeps the reviewer's notes.
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,7 @@ import textwrap
 import unittest
 
 TOOL = Path(__file__).resolve().parents[1] / 'tools/regress.py'
+IDENTITY = re.compile(r'^CPython [0-9]+\.[0-9]+\.[0-9]+, (Pillow [0-9.]+|no Pillow)$')
 
 PASSING = '''
 import unittest
@@ -64,6 +67,21 @@ class RegressTool(unittest.TestCase):
 
     def record(self):
         self.run_tool('--update-baseline', expect=0)
+
+    def rewrite_baseline(self, change):
+        data = self.baseline()
+        change(data)
+        (self.root / 'tests/baseline.json').write_text(json.dumps(data, indent=1) + '\n')
+
+    def list_timed(self, test, reason='measures real time'):
+        self.rewrite_baseline(lambda data: data.setdefault('timed', {}).__setitem__(test, reason))
+
+    def split_run(self, name):
+        parts = []
+        for index in (1, 2):
+            parts.append(str(Path(self.holder.name) / ('%s%d' % (name, index))))
+            self.run_tool('--shard', '%d/2' % index, '--results-only', '--out', parts[-1], expect=0)
+        return parts
 
     def test_first_run_lists_every_module_as_unlisted_and_fails(self):
         done = self.run_tool(expect=1)
@@ -256,19 +274,31 @@ class RegressTool(unittest.TestCase):
                 self.assertFalse(first, 'the machine was busy')
         ''' % str(Path(self.holder.name) / 'ran-once')
 
-    def test_a_test_that_passes_alone_is_flaky_and_one_that_fails_again_is_new(self):
+    def test_a_test_that_passes_alone_fails_the_run_unless_the_baseline_lists_it_as_timed(self):
         self.record()
         self.write('tests/test_alpha.py', self.flaky_module().replace('def test_busy', 'def test_two'))
+        mark = Path(self.holder.name) / 'ran-once'
         out = Path(self.holder.name) / 'flaky'
-        done = self.run_tool('--out', str(out), expect=0)
-        self.assertIn('FLAKY (not passing while the machine was busy, passing alone): 1', done.stdout)
+        done = self.run_tool('--out', str(out), expect=1)
+        self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
         self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
         self.assertNotIn('NEW (', done.stdout)
+        self.assertNotIn('FLAKY', done.stdout)
         self.assertIn('the machine was busy', (out / 'first-run.tests.test_alpha.failures.txt').read_text())
         self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']},
-                         json.loads((out / 'results.json').read_text())['flaky'])
+                         json.loads((out / 'results.json').read_text())['unsteady'])
+        # Listed in the baseline with its reason: forgiven, and still reported.
+        self.list_timed('tests.test_alpha.T.test_two')
+        mark.unlink()
+        done = self.run_tool('--out', str(out), expect=0)
+        self.assertIn('FLAKY (a timed test not passing while the machine was busy, passing alone): 1', done.stdout)
+        self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
+        self.assertNotIn('UNSTEADY', done.stdout)
+        results = json.loads((out / 'results.json').read_text())
+        self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']}, results['flaky'])
+        self.assertEqual({}, results['unsteady'])
         # The same module without the second chance.
-        (Path(self.holder.name) / 'ran-once').unlink()
+        mark.unlink()
         done = self.run_tool('--no-retry', expect=1)
         self.assertIn('NEW (passing in the baseline): 1', done.stdout)
         # A test that fails alone as well stays NEW, and the retry does not hide it.
@@ -276,6 +306,22 @@ class RegressTool(unittest.TestCase):
         done = self.run_tool(expect=1)
         self.assertIn('NEW (passing in the baseline): 1', done.stdout)
         self.assertNotIn('FLAKY', done.stdout)
+        self.assertNotIn('UNSTEADY', done.stdout)
+
+    def test_a_timed_entry_names_a_test_of_its_module_with_a_reason_and_survives_an_update(self):
+        self.record()
+        self.list_timed('tests.test_alpha.T.test_two', 'a 0.15 s budget against a 0.1 s sleep')
+        self.run_tool('--update-baseline', expect=0)
+        self.assertEqual({'tests.test_alpha.T.test_two': 'a 0.15 s budget against a 0.1 s sleep'},
+                         self.baseline()['timed'])
+        self.run_tool('--strict', expect=0)
+        self.list_timed('tests.test_alpha.T.test_gone')
+        done = self.run_tool(expect=1)
+        self.assertIn('timed test tests.test_alpha.T.test_gone is not in the module', done.stdout)
+        self.rewrite_baseline(lambda data: data.__setitem__('timed', {'tests.test_alpha.T.test_two': ''}))
+        done = self.run_tool()
+        self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+        self.assertIn('timed', done.stderr)
 
     def test_the_traceback_of_a_new_failure_is_printed_also_for_a_split_run(self):
         self.record()
@@ -294,18 +340,93 @@ class RegressTool(unittest.TestCase):
         self.assertIn("AssertionError: 'left' != 'right'", done.stdout)
         self.assertIn('last words', done.stdout)
 
-    def test_a_flaky_failure_is_not_recorded_and_is_carried_through_a_split_run(self):
+    def test_a_result_that_passes_only_alone_is_never_recorded_and_is_carried_through_a_split_run(self):
         self.write('tests/test_alpha.py', self.flaky_module())
-        self.record()  # no row yet: the first, busy result must not become the baseline
+        mark = Path(self.holder.name) / 'ran-once'
+        # The first, busy result is recorded neither as failing nor as passing.
+        done = self.run_tool('--update-baseline', expect=1)
+        self.assertIn('UNSTEADY', done.stdout)
+        self.assertFalse((self.root / 'tests/baseline.json').exists())
+        self.record()
         self.assertNotIn('not_passing', self.baseline()['modules']['tests.test_alpha'])
-        (Path(self.holder.name) / 'ran-once').unlink()
-        parts = []
-        for index in (1, 2):
-            parts.append(str(Path(self.holder.name) / ('part%d' % index)))
-            self.run_tool('--shard', '%d/2' % index, '--results-only', '--out', parts[-1], expect=0)
-        done = self.run_tool('--compare', *parts, '--strict', expect=0)
-        self.assertIn('FLAKY (not passing while the machine was busy, passing alone): 1', done.stdout)
+        mark.unlink()
+        done = self.run_tool('--compare', *self.split_run('unlisted'), '--strict', expect=1)
+        self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
+        self.list_timed('tests.test_alpha.T.test_busy')
+        mark.unlink()
+        done = self.run_tool('--compare', *self.split_run('listed'), '--strict', expect=0)
+        self.assertIn('FLAKY (a timed test not passing while the machine was busy, passing alone): 1', done.stdout)
         self.assertIn('no difference from the baseline', done.stdout)
+
+    def test_the_baseline_names_both_interpreters_exactly(self):
+        self.record()
+        python = self.baseline()['python']
+        self.assertEqual({'target', 'tool'}, set(python))
+        for value in python.values():
+            self.assertRegex(value, IDENTITY)
+
+    def set_interpreter(self, role, value):
+        self.rewrite_baseline(lambda data: data['python'].__setitem__(role, value))
+
+    def test_another_interpreter_is_named_and_fails_a_strict_run_of_that_side_only(self):
+        self.record()
+        self.set_interpreter('tool', 'CPython 3.0.0, no Pillow')
+        done = self.run_tool(expect=0)
+        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
+        self.assertRegex(done.stdout, r'(?m)^  tool  CPython [0-9.]+, .* \(baseline: CPython 3\.0\.0, no Pillow\)$')
+        done = self.run_tool('--strict', expect=1)
+        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
+        # Modules of the other side are judged as before.
+        done = self.run_tool('tests.test_alpha', 'tests.test_beta', '--strict', expect=0)
+        self.assertNotIn('INTERPRETER', done.stdout)
+        # A split run carries the interpreters of its parts to the comparison.
+        done = self.run_tool('--compare', *self.split_run('interpreter'), '--strict', expect=1)
+        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
+        self.assertNotIn('NEW (', done.stdout)
+
+    def test_the_baseline_takes_another_interpreter_only_with_the_whole_side_recorded_again(self):
+        self.write('patches/loopctrl/test_delta.py', PASSING)
+        self.record()
+        self.set_interpreter('tool', 'CPython 3.0.0, no Pillow')
+        before = (self.root / 'tests/baseline.json').read_text()
+        for arguments in (['--update-baseline'], ['test_gamma', '--update-baseline'],
+                          ['test_gamma', '--update-baseline', '--accept-interpreter']):
+            done = self.run_tool(*arguments)
+            self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+            self.assertIn('--accept-interpreter', done.stderr)
+            self.assertEqual(before, (self.root / 'tests/baseline.json').read_text())
+        # The other side can be recorded as before; the whole side takes the new interpreter.
+        self.run_tool('tests.test_alpha', '--update-baseline', expect=0)
+        self.assertEqual('CPython 3.0.0, no Pillow', self.baseline()['python']['tool'])
+        self.run_tool('test_gamma', 'test_delta', '--update-baseline', '--accept-interpreter', expect=0)
+        self.assertRegex(self.baseline()['python']['tool'], IDENTITY)
+        self.assertIn('no difference from the baseline', self.run_tool('--strict', expect=0).stdout)
+
+    def test_each_side_runs_on_its_pinned_interpreter_with_its_own_packages(self):
+        # .dev/ as tools/dev_setup.sh leaves it; the stand-ins mark the process and pass on to this interpreter.
+        for name, binary, side in (('python', 'python3.9', 'target'), ('tool-python', 'python3.13', 'tool')):
+            path = self.root / '.dev' / name / 'bin' / binary
+            path.parent.mkdir(parents=True)
+            path.write_text('#!/bin/sh\nSIDE=%s exec %s "$@"\n' % (side, shlex.quote(sys.executable)))
+            path.chmod(0o755)
+        for name, side in (('deps', 'target'), ('tool-deps', 'tool')):
+            (self.root / '.dev' / name).mkdir()
+            (self.root / '.dev' / name / 'side_package.py').write_text('NAME = %r\n' % side)
+        probe = '''
+        import os, unittest
+        import side_package
+        class T(unittest.TestCase):
+            def test_side(self):
+                self.assertEqual(%r, os.environ.get('SIDE'))
+                self.assertEqual(%r, side_package.NAME)
+        '''
+        self.write('tests/test_alpha.py', probe % ('target', 'target'))
+        self.write('patches/loopctrl/test_gamma.py', probe % ('tool', 'tool'))
+        out = Path(self.holder.name) / 'sides'
+        self.run_tool('--results-only', '--out', str(out), expect=0)
+        results = json.loads((out / 'results.json').read_text())['modules']
+        for module in ('tests.test_alpha', 'test_gamma'):
+            self.assertEqual({'ok'}, {row['outcome'] for row in results[module]['tests'].values()}, module)
 
 
 if __name__ == '__main__':
