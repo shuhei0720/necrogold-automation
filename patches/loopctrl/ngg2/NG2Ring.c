@@ -840,6 +840,27 @@ static int price_white(const RingObservation *observation,const NG2RingCoverage 
     for(int s=0;s<3;s++)if(box_contains(out->item_boxes[s],x,y))return 0;
     return (int)((observation->white[y][x/64]>>(x%64))&1);
 }
+/* TEST143: a price is one white text line drawn under its item. Split one
+ * column group into blank-separated rows from sy+69 to sy+90. When exactly
+ * one row has >=18 white pixels inside the unchanged measuring window, is
+ * the last row, is at most 9 rows high and ends by sy+89 (a blank row
+ * follows it), that row is the price; weaker rows above it are the item's
+ * own highlight. The box stays clipped to the window as before. Any other
+ * shape keeps the old union box. */
+static int price_line(const RingObservation *observation,const NG2RingCoverage *out,
+                      int start,int last,int sy,int y_end,int *y0,int *y1,int *ink){
+    int runs=0,current=-1,price=-1,strong=0,begin[22],end[22],count[22];
+    if(sy<0||y_end<=sy+69||y_end>sy+91||sy+91>RING_HH)return 0;
+    for(int y=sy+69;y<sy+91;y++) {
+        int n=0;for(int x=start;x<=last;x++)n+=price_white(observation,out,x,y);
+        if(!n){current=-1;continue;}
+        if(current<0){current=runs++;begin[current]=y;count[current]=0;}
+        end[current]=y;if(y<y_end)count[current]+=n;
+    }
+    for(int r=0;r<runs;r++)if(count[r]>=18){strong++;price=r;}
+    if(strong!=1||price!=runs-1||end[price]-begin[price]+1>9||end[price]>sy+89)return 0;
+    *y0=begin[price];*y1=end[price]<y_end?end[price]:y_end-1;*ink=count[price];return 1;
+}
 static void price_witness(const RingObservation *observation,const NG2RingRow *row,NG2RingCoverage *out) {
     int left=row->left,sy=row->sy;
     int last=-1000,start=-1,x0=left-54,x1=left+126,baseline=0;
@@ -855,8 +876,9 @@ static void price_witness(const RingObservation *observation,const NG2RingRow *r
         if(ink) {if(start<0)start=x;last=x;}
         if(start>=0&&((!ink&&x-last>3)||x==x1)) {
             int matched=-1,y0=RING_HH,y1=0,ink_count=0;
-            for(int y=sy+69;y<y_end;y++)for(int xx=start;xx<=last;xx++)
-                if(price_white(observation,out,xx,y)){if(y<y0)y0=y;if(y>y1)y1=y;ink_count++;}
+            if(!price_line(observation,out,start,last,sy,y_end,&y0,&y1,&ink_count))
+                for(int y=sy+69;y<y_end;y++)for(int xx=start;xx<=last;xx++)
+                    if(price_white(observation,out,xx,y)){if(y<y0)y0=y;if(y>y1)y1=y;ink_count++;}
             /* The target-only offer proof already requires eighteen white
              * pixels for each real price. An icon/name fragment with less
              * support is not a fourth price. The full target sweep and the
@@ -3781,7 +3803,7 @@ static int coverage121_negative_certificate(const NG2RingResult *result) {
         if(!partial_tail121(&result->partial[s],row,group))return 0;
         for(int j=0;j<s;j++)if(result->partial[s].cx==result->partial[j].cx&&result->partial[s].sy==result->partial[j].sy)return 0;
     }
-    int top=RING_HH,bottom=0;
+    int lower=-1;
     for(int s=0;s<3;s++) {
         const int32_t *price=w->price_boxes[s];
         if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
@@ -3790,10 +3812,10 @@ static int coverage121_negative_certificate(const NG2RingResult *result) {
            ||price[1]<row->sy+69||price[1]+price[3]>row->sy+89)return 0;
         for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
         for(int k=0;k<s;k++)if(!memcmp(price,w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-        if(price[1]<top)top=price[1];
-        if(price[1]+price[3]>bottom)bottom=price[1]+price[3];
     }
-    if(!group&&bottom-top>9)return 0;
+    /* TEST143: the producer's shared row rule (one baseline, at most one
+     * lower price). The grouped policy keeps its per-price range only. */
+    if(!group&&!ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,row->sy,&lower))return 0;
     return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
         &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
 }
@@ -4693,8 +4715,15 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
 #if NG2_HAS_RING_BANK
     if(!status)status=partial_positive124(rgba,&observation,options,result,sign_count);
 #endif
+    if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE&&!ng2_ring_negative_certificate(result)) {
+        /* TEST143: a producer claim that its own policy certificate rejects
+         * is an unproved coverage, never a failed job and never absence.
+         * The result stays UNKNOWN so the controller's safe continuations
+         * (newer image, one observation step) remain available. */
+        result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
+        result->certificate.failure_flags|=NG2_RING_COV_CERTIFICATE;
+    }
     if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE) {
-        if(!ng2_ring_negative_certificate(result)){status=NG2_RING_KERNEL;goto done;}
         result->outcome=NG2_RING_NEGATIVE;result->reason=NG2_RING_EXPOSED_TARGET_ABSENT;
         result->rows[result->selected_row].outcome=NG2_RING_NEGATIVE;
         result->rows[result->selected_row].reason=NG2_RING_EXPOSED_TARGET_ABSENT;

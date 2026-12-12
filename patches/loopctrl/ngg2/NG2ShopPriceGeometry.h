@@ -10,6 +10,34 @@ typedef struct {
     int boxes[3][4],ink[3];
 } NG2ShopPriceGeometry;
 
+/* TEST143: the one price-row layout shared by the Ring producer, the Ring
+ * certificate and the Controller's independent witness. Every price is one
+ * line (height 1..9). Ordinary prices share one baseline band (span <=9px
+ * inside sy+69..sy+89). At most one taller item (a chest) draws its price
+ * lower, as one full 7..9-row line inside sy+82..sy+91 (FR-117): top
+ * sy+82..sy+84, bottom <=sy+91 and below the band. A box clipped by a
+ * measuring window keeps its top. Writes the lower slot (-1 when all share
+ * the band). Geometry only: no item authority. */
+static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *lower_slot){
+    int found=-2,choices=0;
+    for(int s=0;s<3;++s)
+        if(boxes[s][0]<0||boxes[s][1]<0||boxes[s][2]<1||boxes[s][3]<1||boxes[s][3]>9)return 0;
+    if(sy<0||sy>414)return 0;
+    for(int lower=-1;lower<3;++lower){
+        int top=414,bottom=0;
+        for(int s=0;s<3;++s)if(s!=lower){
+            if(boxes[s][1]<top)top=boxes[s][1];
+            if(boxes[s][1]+boxes[s][3]>bottom)bottom=boxes[s][1]+boxes[s][3];
+        }
+        if(top<sy+69||bottom>sy+89||bottom-top>9)continue;
+        if(lower<0){*lower_slot=-1;return 1;}
+        if(boxes[lower][1]<sy+82||boxes[lower][1]>sy+84||boxes[lower][1]+boxes[lower][3]>sy+91
+           ||boxes[lower][1]+boxes[lower][3]<=bottom)continue;
+        found=lower;++choices;
+    }
+    if(choices!=1)return 0;
+    *lower_slot=found;return 1;
+}
 static inline int ng2_spg_hud(int x,int y){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
         {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};

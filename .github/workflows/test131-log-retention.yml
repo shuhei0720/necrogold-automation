@@ -20,6 +20,7 @@ on:
       - 'patches/loopctrl/ngg2/NG2Ring.c'
       - 'patches/loopctrl/ngg2/NG2Ring.h'
       - 'patches/loopctrl/ngg2/NG2Runtime.swift'
+      - 'patches/loopctrl/ngg2/NG2ShopPriceGeometry.h'
       - 'patches/loopctrl/ngg2_retention131_fixture_helpers.swift'
       - 'patches/loopctrl/ngg2_retention131_recovery_fixture_helpers.swift'
       - 'patches/loopctrl/ngg2_retention131_runtime_gates.swift'
@@ -52,6 +53,7 @@ on:
       - 'tests/test_native_observed_mouth104.py'
       - 'tests/test_native_occluded_corner097.py'
       - 'tests/test_native_passage_rule142.py'
+      - 'tests/test_native_price_line143.py'
       - 'tests/test_native_refined_data124.py'
       - 'tests/test_native_refined_lighting141.py'
       - 'tests/test_native_replay_trace142.py'
@@ -63,6 +65,7 @@ on:
       - 'tests/test_native_singleton_stationary095.py'
       - 'tests/test_native_static075.py'
       - 'tests/test_native_stationary_texture085.py'
+      - 'tests/test_native_top_return143.py'
       - 'tests/test_native_upper_cadence141.py'
       - 'tests/test_native_upper_goods137.py'
       - 'tests/test_native_vantage_replan108.py'
@@ -299,6 +302,26 @@ jobs:
             tests.test_native_replay_trace142 \
             tests.test_replay_trace_tool142 \
             2>&1 | tee "$RUNNER_TEMP/test131-host/replay-trace142.txt"
+      - name: Verify one shared price row and the return of an already classified top row
+        shell: bash
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          "${{ steps.python39.outputs.python-path }}" -B -m unittest -v \
+            tests.test_native_price_line143 \
+            tests.test_native_top_return143 \
+            tests.test_native_goods_coverage121 \
+            tests.test_native_price_geometry117 \
+            tests.test_native_price_independent_goods122 \
+            tests.test_native_two_sign_goods123 \
+            tests.test_native_single_sign_shop103 \
+            tests.test_native_shop_coverage102 \
+            tests.test_native_ring117 \
+            tests.test_native_partial_roles107 \
+            tests.test_native_partial_top_wall123 \
+            tests.test_native_top_projection106 \
+            tests.test_native_partial_rebind100 \
+            2>&1 | tee "$RUNNER_TEMP/test131-host/device-stops143.txt"
       - name: Inventory TEST131 host evidence
         if: always()
         shell: bash

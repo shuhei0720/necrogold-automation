@@ -2,6 +2,7 @@
  * Calls are serialized by the adapter; begin runs on main while that caller
  * is blocked. No callback, shared global state, HTTP model or clock is used. */
 #include "NG2Controller.h"
+#include "NG2ShopPriceGeometry.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -358,6 +359,12 @@ struct NG2Controller {
     NG2RestartYield restart_yield;
     NG2ControllerContinuousStatus campaign;
     NG2InitialRestart initial_restart;
+    /* TEST143: top-row (y=-5) ITEM columns of each classified PARTIAL
+     * anchor that a same-position rebind replaced. Valid only for the same
+     * owner, level, inputs, moves and restarts. Data only: no MOVE credit. */
+    uint32_t cycle_top_seen;
+    uint64_t cycle_top_seen_owner,cycle_top_seen_level;
+    int32_t cycle_top_seen_inputs,cycle_top_seen_moves,cycle_top_seen_restarts;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1066,6 +1073,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
      * the first walk horizon survive a proven new game level. */
     p->level_input_base=p->s.inputs;p->level_move_base=p->s.moves;
     p->cycle_partial_rebind_used=p->cycle_full_framing=p->cycle_full_spent=0;
+    p->cycle_top_seen=0;
     p->cycle_full_source_valid=p->cycle_full_data_active=p->cycle_full_data_blocked=0;
     memset(&p->entry,0,sizeof(p->entry));
     memset(&p->lower,0,sizeof(p->lower));
@@ -3679,7 +3687,7 @@ static int credit_unit_move(NG2Controller *p,const NG2Scene *before,const NG2Sce
     p->opened_entry_parent=p->opened_entry_recovery_ns=0;
     if(ng2_entered_gate(before,scene,direction,p->s.x,p->s.y,motion->kind,&entered))p->entrance=entered;
     p->s.x+=motion->dx;p->s.y+=motion->dy;++p->s.moves;
-    p->cycle_partial_rebind_used=0;
+    p->cycle_partial_rebind_used=0;p->cycle_top_seen=0;
     if(p->s.x < -16||p->s.x>16||p->s.y < -16||p->s.y>16){finish(p,end,NG2_REASON_LIMIT);return 0;}
     if(p->visits[(p->s.y+16)*33+p->s.x+16]<UINT16_MAX)++p->visits[(p->s.y+16)*33+p->s.x+16];
     p->s.lead_confirmed=1;p->latest_verified_ns=p->observe_now;
@@ -4382,7 +4390,7 @@ static int cycle_coverage121_witness(const NG2Controller *p,const NG2RingResult 
         if(!cycle_partial_tail121(&result->partial[s],row,group))return 0;
         for(int j=0;j<s;j++)if(result->partial[s].cx==result->partial[j].cx&&result->partial[s].sy==result->partial[j].sy)return 0;
     }
-    int top=414,bottom=0;
+    int lower=-1;
     for(int s=0;s<3;s++) {
         const int32_t *price=w->price_boxes[s];
         if(!cycle_binary_cell(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
@@ -4390,10 +4398,11 @@ static int cycle_coverage121_witness(const NG2Controller *p,const NG2RingResult 
            ||!cycle_zero_box(w->name_boxes[s])||!cycle_box(price)||price[0]<row->left+36*s-11
            ||price[0]+price[2]>row->left+36*s+12||price[1]<row->sy+69||price[1]+price[3]>row->sy+89)return 0;
         for(int k=0;k<s;k++)if(!memcmp(price,w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-        if(price[1]<top)top=price[1];
-        if(price[1]+price[3]>bottom)bottom=price[1]+price[3];
     }
-    if(!group&&bottom-top>9)return 0;
+    /* TEST143: the same shared row rule as the producer and the Ring
+     * certificate (one baseline, at most one lower price), re-checked here
+     * on the numeric certificate against this controller's own anchor. */
+    if(!group&&!ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,row->sy,&lower))return 0;
     return cycle_binary_cell(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
         &&cycle_binary_cell(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
 }
@@ -5472,14 +5481,34 @@ static int cycle_partial_side_palette(const NG2Controller *p,const NG2Scene *sce
     }
     return items>=3&&right-left+1==items;
 }
-enum { CYCLE_TOP_ALIAS=1,CYCLE_TOP_ITEM=2,CYCLE_TOP_DATA=4 };
+enum { CYCLE_TOP_ALIAS=1,CYCLE_TOP_ITEM=2,CYCLE_TOP_DATA=4,CYCLE_TOP_RETURN=8 };
+/* TEST143: the top-row ITEM columns already classified from this standing
+ * position (same owner, level, inputs, moves and restarts), else none. */
+static uint32_t cycle_top_seen_mask(const NG2Controller *p){
+    if(!p->cycle_top_seen||p->cycle_top_seen_owner!=p->s.started_ns
+        ||p->cycle_top_seen_level!=p->cycle.level_id||p->cycle_top_seen_inputs!=p->s.inputs
+        ||p->cycle_top_seen_moves!=p->s.moves||p->cycle_top_seen_restarts!=p->s.restarts)return 0;
+    return p->cycle_top_seen;
+}
+/* Called by a same-position rebind before it replaces a classified PARTIAL
+ * UNKNOWN anchor. The anchor's top-row ITEM columns stay known while the
+ * observer stays still; any verified move or new level clears them. */
+static void cycle_top_seen_note(NG2Controller *p){
+    const NG2Scene *a=&p->cycle_anchor;uint32_t mask=cycle_top_seen_mask(p);int x;
+    if(p->cycle.pending||p->cycle.status!=NG2_RING_OK||p->cycle.outcome!=NG2_RING_UNKNOWN
+        ||p->cycle.coverage!=NG2_RING_COVERAGE_INCOMPLETE||!p->cycle.partial||p->cycle.full_seen
+        ||p->cycle.candidate_latched||a->state!=NG2_FLOOR||a->goods!=NG2_GOODS_PARTIAL)return;
+    for(x=-11;x<=11;++x)if(tile(a,x,-5)==NG2_TILE_ITEM)mask|=1u<<(x+11);
+    p->cycle_top_seen=mask;p->cycle_top_seen_owner=p->s.started_ns;p->cycle_top_seen_level=p->cycle.level_id;
+    p->cycle_top_seen_inputs=p->s.inputs;p->cycle_top_seen_moves=p->s.moves;p->cycle_top_seen_restarts=p->s.restarts;
+}
 /* Separate an observed top duplicate from the unchanged real row beneath it.
  * Every other cell still uses the old quiet/shielded rule. The exact ITEM
  * mask explains only its own top margins; it is not a general protection or
  * GOLD exception. A duplicate may contract to its old supported wall rail,
  * retaining the larger old ITEM potential. New ITEM/material evidence still
  * requires a new normal job. */
-static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene){
+static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,uint32_t seen){
     const NG2Scene *a=&p->cycle_anchor;
     int i,x,left=12,right=-12,items=0,roles=0;
     if(!p->cycle_refresh_safe||p->cycle_framing_credit||!cycle_opened_partial(p,NG2_UP)
@@ -5504,7 +5533,11 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene)
         if(top){
             if(!a->protected_cells[i]||!scene->protected_cells[i])return 0;
             if(old==next)continue;
-            if(next==NG2_TILE_ITEM&&(old==NG2_TILE_UNKNOWN||old==NG2_TILE_FLOOR
+            /* TEST143: a column that was ITEM in an earlier classified
+             * anchor from this position returns; it is not new evidence. */
+            if(next==NG2_TILE_ITEM&&(seen>>(cx+11)&1u)&&(old==NG2_TILE_UNKNOWN
+                    ||old==NG2_TILE_FLOOR||old==NG2_TILE_DIRT))roles|=CYCLE_TOP_RETURN;
+            else if(next==NG2_TILE_ITEM&&(old==NG2_TILE_UNKNOWN||old==NG2_TILE_FLOOR
                     ||old==NG2_TILE_DIRT||old==NG2_TILE_GOLD))roles|=CYCLE_TOP_ITEM;
             else if(old==NG2_TILE_ITEM&&(next==NG2_TILE_UNKNOWN||next==NG2_TILE_FLOOR
                     ||next==NG2_TILE_DIRT))roles|=CYCLE_TOP_ALIAS;
@@ -5531,7 +5564,10 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene)
  * every real lower product, wall and other protected cell is immutable. */
 static int cycle_partial_top_alias(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->cycle_anchor;int x,i,left=12,right=-12,changed=0;
-    if(cycle_partial_top_roles(p,scene)==CYCLE_TOP_ALIAS)return 1;
+    int roles=cycle_partial_top_roles(p,scene,cycle_top_seen_mask(p));
+    /* A contraction and a return to an already classified copy share one
+     * static proof; any never-classified ITEM column needs a new job. */
+    if(roles&&!(roles&~(CYCLE_TOP_ALIAS|CYCLE_TOP_RETURN)))return 1;
     if(p->cycle_framing_credit||!cycle_opened_partial(p,NG2_UP))return 0;
     for(x=-11;x<=11;++x)if(tile(a,x,-5)==NG2_TILE_ITEM){
         if(left==12)left=x;
@@ -6144,7 +6180,7 @@ static int cycle_new_item_protects(const NG2Scene *before,const NG2Scene *after,
 static int cycle_top_projection_growth(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->cycle_anchor;int i,x,left=12,right=-12,items=0;
     if(p->cycle_partial_rebind_used||!cycle_opened_partial(p,NG2_UP))return 0;
-    if(cycle_partial_top_roles(p,scene)&(CYCLE_TOP_ITEM|CYCLE_TOP_DATA))return 1;
+    if(cycle_partial_top_roles(p,scene,0)&(CYCLE_TOP_ITEM|CYCLE_TOP_DATA))return 1;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],next=scene->tiles[i],cx=i%23-11,cy=i/23-5;
         if(old!=next){
@@ -6197,7 +6233,7 @@ static int cycle_rebind_exposed_partial(NG2Controller *p,const NG2Scene *scene,u
         }
     }
     if(!new_items||!ng2_motion(a,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
-    p->cycle_partial_rebind_used=1;
+    p->cycle_partial_rebind_used=1;cycle_top_seen_note(p);
     cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);
     p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
     return 1;
@@ -6251,7 +6287,7 @@ static int cycle_rebind_composed_upper(NG2Controller *p,const NG2Scene *scene,ui
     p->upper_partial_refresh.job=p->cycle.job_id;p->upper_partial_refresh.capture=p->cycle.capture_id;
     p->upper_partial_refresh.prefix=prefix;p->upper_partial_refresh.parent=parent;
     p->upper_partial_refresh.hold=hold;p->upper_partial_refresh.sync=sync;
-    ++p->cycle_retry_used;
+    ++p->cycle_retry_used;cycle_top_seen_note(p);
     if(p->s.last_capture_id!=id)cycle_scene(p,scene,id,start,end,prefix);
     cycle_latch(p,scene,now);cycle_bind(p,scene,id,start,prefix);
     p->cycle.hold_started_ns=hold;p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,sync);
@@ -6296,6 +6332,7 @@ static int cycle_rebind_changed_partial(NG2Controller *p,const NG2Scene *scene,u
     }
     if(!changed||!ng2_motion(a,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
     if(top_growth)p->cycle_partial_rebind_used=1;
+    cycle_top_seen_note(p);
     if(p->s.last_capture_id!=id)cycle_scene(p,scene,id,start,end,prefix);
     cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);
     p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
@@ -6337,7 +6374,7 @@ static int cycle_top_wall_data123(const NG2Controller *p,const NG2Scene *scene){
             ||a->protected_cells[at]!=scene->protected_cells[at])return 0;
     }
     roles=*scene;roles.tiles[wall]=a->tiles[wall];
-    if(cycle_partial_top_roles(p,&roles)!=CYCLE_TOP_ITEM)return 0;
+    if(cycle_partial_top_roles(p,&roles,0)!=CYCLE_TOP_ITEM)return 0;
     return ng2_motion(a,scene,NG2_UP,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
 /* No old MOVE/PAUSE is rescued. One fresh immutable normal PARTIAL job
@@ -6366,7 +6403,7 @@ static int cycle_rebind_top_wall123(NG2Controller *p,const NG2Scene *scene,uint6
         ||p->s.last_capture_id!=id||p->s.last_capture_start_ns!=start||p->s.last_capture_end_ns!=end
         ||memcmp(scene,&p->scene,sizeof(*scene))||now<end||now>start+CYCLE_CAPTURE_BUDGET
         ||!parent||now>parent||!cycle_top_wall_data123(p,scene))return 0;
-    ++p->cycle_retry_used;p->cycle_partial_rebind_used=1;
+    ++p->cycle_retry_used;p->cycle_partial_rebind_used=1;cycle_top_seen_note(p);
     cycle_latch(p,scene,now);cycle_bind(p,scene,id,start,prefix);
     p->cycle.hold_started_ns=hold;
     p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,sync);
