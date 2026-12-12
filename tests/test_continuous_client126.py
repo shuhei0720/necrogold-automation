@@ -256,8 +256,6 @@ class ContinuousClient126Tests(unittest.TestCase):
 
     def test_shell_has_126_identity_and_rejects_conflicting_modes_before_device_use(self):
         shell = ROOT/'test_126.sh'
-        if not shell.exists():
-            shell = ROOT/'test_125.sh'
         syntax = subprocess.run(['sh', '-n', str(shell)], capture_output=True, text=True)
         self.assertEqual(0, syntax.returncode, syntax.stderr)
         refused = subprocess.run(['sh', str(shell), '--until-target', '--recovery'], capture_output=True, text=True)

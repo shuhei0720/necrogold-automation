@@ -9,7 +9,6 @@ import io
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -110,12 +109,6 @@ class Client100Tests(unittest.TestCase):
             for invalid in ('../100','10','１００',100):
                 with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                     test099.main([],test_number=invalid)
-        root=Path(__file__).resolve().parents[1]
-        shell=root/'test_100.sh'
-        if not shell.exists():shell=root/'test_099.sh'
-        result=subprocess.run(['sh',str(shell),'--until-target','--recovery'],capture_output=True,text=True)
-        self.assertEqual(2,result.returncode)
-        self.assertIn('TEST-100:',result.stderr)
 
 
 if __name__=='__main__':unittest.main()

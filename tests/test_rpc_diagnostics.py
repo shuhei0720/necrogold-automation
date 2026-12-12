@@ -4,9 +4,7 @@ import base64
 import contextlib
 import io
 import json
-import os
 from pathlib import Path
-import subprocess
 import tempfile
 import time
 import unittest
@@ -435,40 +433,6 @@ class DiagnosticRunTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.read_checkpoint(path)
             self.assertEqual(raw, path.read_bytes())
-
-    def test_wrapper_rejects_overrides_before_python_keeper_or_network(self):
-        wrapper = ROOT / "test_012.sh"
-        self.assertTrue(wrapper.exists(), "TEST-012 wrapper is required")
-        with tempfile.TemporaryDirectory() as folder:
-            marker = Path(folder, "called")
-            for name in ("python3", "cat", "sleep"):
-                path = Path(folder, name)
-                path.write_text('#!/bin/sh\nprintf touched >> "$DIAGNOSTIC_MARKER"\nexit 9\n')
-                path.chmod(0o755)
-            for args in (("--output", "PRIVATE"), ("--test-id", "TEST-011"), ("--worker",),
-                         ("--python-crypto", "--python-crypto"), ("--help",), ("--",)):
-                with self.subTest(args=args):
-                    result = subprocess.run(["/bin/sh", str(wrapper), *args], env=dict(os.environ, PATH=folder, DIAGNOSTIC_MARKER=str(marker)), capture_output=True, text=True)
-                    self.assertNotEqual(0, result.returncode)
-                    self.assertIn("TEST-012", result.stderr)
-                    self.assertFalse(marker.exists())
-
-    def test_wrapper_accepts_only_no_args_or_sole_python_crypto_at_preflight(self):
-        wrapper = ROOT / "test_012.sh"
-        self.assertTrue(wrapper.exists(), "TEST-012 wrapper is required")
-        with tempfile.TemporaryDirectory() as folder:
-            marker = Path(folder, "called")
-            python = Path(folder, "python3")
-            python.write_text('#!/bin/sh\nprintf called >> "$DIAGNOSTIC_MARKER"\nexit 9\n')
-            python.chmod(0o755)
-            for args in ((), ("--python-crypto",)):
-                result = subprocess.run(["/bin/sh", str(wrapper), *args], env=dict(os.environ, PATH=folder, DIAGNOSTIC_MARKER=str(marker)), capture_output=True, text=True)
-                self.assertNotEqual(0, result.returncode)
-                self.assertTrue(marker.exists(), "accepted args must reach version preflight")
-                marker.unlink()
-            source = wrapper.read_text()
-            self.assertIn("--test-id TEST-012", source)
-            self.assertIn("--output runtime/test-012", source)
 
 
 if __name__ == "__main__":

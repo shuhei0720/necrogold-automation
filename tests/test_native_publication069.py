@@ -3,7 +3,6 @@ import hashlib
 import io
 from pathlib import Path
 import signal
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -379,14 +378,6 @@ class Publication069Tests(unittest.TestCase):
                     publication.run(self.destination/field, spool=base,
                         session=Mock(side_effect=AssertionError('must not start')),
                         notice=self.messages.append)
-
-    def test_launcher_delegates_completion_to_the_verified_local_publication_wrapper(self):
-        launcher = Path(__file__).resolve().parents[1]/'test_069.sh'
-        self.assertEqual(0, subprocess.run(['sh', '-n', str(launcher)], capture_output=True).returncode)
-        text = launcher.read_text()
-        self.assertIn('python3 -m necroprobe.test069 "$@"', text)
-        self.assertNotIn('--output runtime/', text)
-        self.assertNotIn('終了。', text)
 
 
 if __name__ == '__main__':

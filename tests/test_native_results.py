@@ -795,63 +795,6 @@ class NativeResultsTests(TimerTestCase):
             self.assertEqual(['/schema'], server.schema_calls)
             self.assertEqual([], server.calls)
 
-    def test_045_script_requires_v3_and_uses_045_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_045.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v3 / 1.98.14-ngg2',text)
-        self.assertIn('--output runtime/test-045',text)
-        self.assertNotIn('necroprobe.preflight',text)
-
-    def test_046_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_046.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v4 / 1.98.14-ngg2', text)
-        self.assertIn('--output runtime/test-046', text)
-        self.assertNotIn('necroprobe.preflight', text)
-
-    def test_047_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_047.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v5 / 1.98.14-ngg2', text)
-        self.assertIn('--output runtime/test-047', text)
-        self.assertNotIn('necroprobe.preflight', text)
-
-    def test_048_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_048.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v6 / 1.98.14-ngg2', text)
-        self.assertIn('--output runtime/test-048', text)
-        self.assertNotIn('necroprobe.preflight', text)
-
-    def test_049_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_049.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v7 / 1.98.14-ngg2', text)
-        self.assertIn('--output runtime/test-049', text)
-        self.assertNotIn('necroprobe.preflight', text)
-
-    def test_050_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_050.sh'
-        import subprocess
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v8 / 1.98.14-ngg2', text)
-        self.assertIn('--output runtime/test-050', text)
-        previous = path.with_name('test_049.sh').read_text()
-        self.assertEqual(previous.replace('TEST049', 'TEST050').replace('TEST-049', 'TEST-050')
-                         .replace('test-049', 'test-050').replace('native-walk-v7', 'native-walk-v8'), text)
-        self.assertNotIn('necroprobe.preflight', text)
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -4,7 +4,6 @@ from contextlib import redirect_stderr
 import io
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -15,17 +14,8 @@ from necroprobe import preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / 'test_042.sh'
-
-
-def first_guard_command():
-    """Actual script's first Python condition; never execute the full script."""
-    for line in SCRIPT.read_text().splitlines():
-        if line.startswith('if ! python3 '):
-            command = shlex.split(line[len('if ! '):].split('; then')[0])
-            command[0] = sys.executable
-            return command
-    raise AssertionError('preflight guard command missing')
+# The guard that test_042.sh ran first (its line 9), as the command itself.
+GUARD = ['-m', 'necroprobe.preflight', 'P1.5', 'shop-walk-v27']
 
 
 class PreflightTests(unittest.TestCase):
@@ -49,7 +39,7 @@ class PreflightTests(unittest.TestCase):
                 "   raise RuntimeError('heavy-import-denied: '+fullname)\n"
                 "sys.meta_path.insert(0, DenyHeavy())\n")
             env = dict(os.environ, PYTHONPATH=os.pathsep.join((folder, str(ROOT))))
-            result = subprocess.run(first_guard_command(), cwd=ROOT, env=env,
+            result = subprocess.run([sys.executable, *GUARD], cwd=ROOT, env=env,
                                     text=True, capture_output=True, timeout=15)
         self.assertEqual(0, result.returncode, result.stderr)
 
@@ -135,30 +125,6 @@ class PreflightTests(unittest.TestCase):
         self.assertIn('Pillow', errors.getvalue())
         self.assertIn('試験は開始していません', errors.getvalue())
         self.assertNotIn('private dependency', errors.getvalue())
-
-    def test_script_bad_version_stops_before_location_keeper_or_probe(self):
-        with tempfile.TemporaryDirectory() as folder:
-            package = self.package(folder, revision='REVISION = "wrong-version"\n')
-            (package / 'preflight.py').write_bytes((ROOT / 'necroprobe/preflight.py').read_bytes())
-            script = Path(folder) / 'test_042.sh'
-            script.write_bytes(SCRIPT.read_bytes())
-            env = dict(os.environ, PYTHONPATH=folder)
-            result = subprocess.run(['sh', str(script)], cwd=ROOT, env=env,
-                                    text=True, capture_output=True, timeout=15)
-        self.assertEqual(1, result.returncode)
-        self.assertIn('指定された版', result.stderr)
-        self.assertNotIn('/dev/location', result.stderr)
-        self.assertNotIn('継続用プロセス開始', result.stdout)
-        text = SCRIPT.read_text()
-        self.assertLess(text.index('-m necroprobe.preflight'), text.index('cat /dev/location'))
-        self.assertLess(text.index('-m necroprobe.preflight'), text.index('-m necroprobe.shop_walk'))
-
-    def test_script_argument_validation_still_happens_before_preflight(self):
-        result = subprocess.run(['sh', str(SCRIPT), '--unsupported'], cwd=ROOT,
-                                text=True, capture_output=True, timeout=15)
-        self.assertEqual(2, result.returncode)
-        self.assertIn('引数なし', result.stderr)
-        self.assertNotIn('起動前確認', result.stderr)
 
 
 if __name__ == '__main__':

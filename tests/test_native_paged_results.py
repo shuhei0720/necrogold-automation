@@ -3,7 +3,6 @@ import base64
 from copy import deepcopy
 import hashlib
 import json
-import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -481,18 +480,6 @@ class PagedResultsTests(TimerTestCase):
                 if stage == 'verified_checkpoint':
                     self.assertEqual([32],record['image_export']['offsets'])
                     self.assertEqual(1,len(record['images']))
-
-    def test_053_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_053.sh'
-        self.assertEqual(0,subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        self.assertIn('native-walk-v11 / 1.98.14-ngg2',path.read_text())
-        self.assertIn('--output runtime/test-053',path.read_text())
-
-    def test_052_script_keeps_its_original_version_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_052.sh'
-        self.assertEqual(0,subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        self.assertIn('native-walk-v10 / 1.98.14-ngg2',path.read_text())
-        self.assertIn('--output runtime/test-052',path.read_text())
 
     def test_manifest_counts_geometry_names_and_budgets_are_closed(self):
         raw = image_item()

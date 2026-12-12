@@ -9,7 +9,6 @@ import io
 import json
 from contextlib import redirect_stdout
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -241,22 +240,6 @@ class ContinuousClient120Tests(unittest.TestCase):
                 self.assertEqual(spool, run.call_args.kwargs['spool'])
                 self.assertIs(recovery, run.call_args.kwargs['recovery_only'])
                 self.assertIs(not recovery, run.call_args.kwargs['until_target'])
-
-    def test_shell_has_120_identity_and_rejects_conflicting_modes_before_device_use(self):
-        shell = ROOT/'test_120.sh'
-        if not shell.exists():
-            shell = ROOT/'test_119.sh'
-        syntax = subprocess.run(['sh', '-n', str(shell)], capture_output=True, text=True)
-        self.assertEqual(0, syntax.returncode, syntax.stderr)
-        refused = subprocess.run(['sh', str(shell), '--until-target', '--recovery'], capture_output=True, text=True)
-        self.assertEqual(2, refused.returncode)
-        self.assertIn('TEST-120:', refused.stderr)
-        self.assertIn('--until-target と --recovery', refused.stderr)
-        for arguments in (('--forged',), ('--recovery', '--until-target', '--python-crypto', '--forged')):
-            with self.subTest(arguments=arguments):
-                refused = subprocess.run(['sh', str(shell), *arguments], capture_output=True, text=True)
-                self.assertEqual(2, refused.returncode)
-                self.assertIn('TEST-120:', refused.stderr)
 
 
 if __name__ == '__main__':

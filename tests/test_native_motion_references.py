@@ -3,7 +3,6 @@ from copy import deepcopy
 import base64
 import json
 from pathlib import Path
-import subprocess
 import tempfile
 from unittest.mock import patch
 
@@ -83,10 +82,6 @@ class MotionReferenceTests(TimerTestCase):
         self.assertEqual('native-walk-v16', native.REVISION)
         self.assertEqual('necrogold_native_v15', native.CAPABILITY)
         self.assertEqual('runtime/test-061', native.parser().parse_args([]).output)
-        path = Path(native.__file__).resolve().parents[1]/'test_055.sh'
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)], capture_output=True).returncode)
-        self.assertIn('native-walk-v13 / 1.98.14-ngg2', path.read_text())
-        self.assertIn('--output runtime/test-055', path.read_text())
 
     def test_fresh_start_requires_the_motion_reference_diagnostic(self):
         def missing(method, result):

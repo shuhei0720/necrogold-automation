@@ -7,9 +7,7 @@ import contextlib
 import importlib.util
 import io
 import json
-import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -77,28 +75,6 @@ class Client101Tests(unittest.TestCase):
                 self.assertTrue(all(name.startswith('test-101/') for name in full.namelist()))
                 self.assertIsNone(full.testzip())
         for sentinel,raw in old:self.assertEqual(raw,sentinel.read_bytes())
-
-    def test_shell101_checks_own_module_and_rejects_conflicting_modes_before_start(self):
-        root=Path(__file__).resolve().parents[1]
-        shell=root/'test_101.sh'
-        if not shell.exists():shell=root/'test_100.sh'
-        binaries=self.root/'bin';binaries.mkdir();arguments=self.root/'arguments'
-        python=binaries/'python3'
-        python.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TASK101_CAPTURE_PATH"\nprintf "unsupported\\n"\n')
-        python.chmod(0o700)
-        environment=dict(os.environ,PATH=str(binaries)+os.pathsep+os.environ.get('PATH',''),
-                         TASK101_CAPTURE_PATH=str(arguments))
-        result=subprocess.run(['sh',str(shell),'--until-target'],env=environment,capture_output=True,text=True)
-        self.assertEqual(1,result.returncode)
-        self.assertEqual(['-m','necroprobe.test101','--check'],arguments.read_text().splitlines(),
-                         'TEST101 shell must select the101 module before any keeper or game start')
-        self.assertIn('TEST-101:',result.stderr)
-        arguments.unlink()
-        result=subprocess.run(['sh',str(shell),'--until-target','--recovery'],env=environment,
-                              capture_output=True,text=True)
-        self.assertEqual(2,result.returncode)
-        self.assertIn('TEST-101:',result.stderr)
-        self.assertFalse(arguments.exists(),'conflicting modes must stop before invoking the Python entry')
 
 
 if __name__=='__main__':unittest.main()

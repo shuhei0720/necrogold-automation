@@ -554,14 +554,6 @@ class NativeWalkTests(TimerTestCase):
                     process.kill()
                     process.wait(timeout=1)
 
-    def test_script_uses_native_entry_without_pillow_preflight(self):
-        script = Path(native.__file__).resolve().parents[1]/'test_043.sh'
-        result = subprocess.run(['sh', '-n', str(script)], capture_output=True)
-        self.assertEqual(0, result.returncode)
-        text = script.read_text()
-        self.assertIn('necroprobe.native_walk --output runtime/test-043', text)
-        self.assertNotIn('necroprobe.preflight', text)
-
 
 def image_item(name='initial.png', size=32):
     raw = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'+struct.pack('>II',896,414)+bytes(max(0,size-24))

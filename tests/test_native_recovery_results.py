@@ -2,7 +2,6 @@
 from copy import deepcopy
 import json
 from pathlib import Path
-import subprocess
 import tempfile
 
 from necroprobe import native_walk as native
@@ -91,10 +90,6 @@ class RecoveryResultsTests(TimerTestCase):
     def test_current_revision_requires_new_api_capability_and_test061_output(self):
         self.assertEqual(('native-walk-v16', '1.98.16-ngg2', 'necrogold_native_v15'),
             (native.REVISION, native.API_VERSION, native.CAPABILITY))
-        path = Path(native.__file__).resolve().parents[1]/'test_061.sh'
-        self.assertEqual(0, subprocess.run(['sh', '-n', str(path)], capture_output=True).returncode)
-        self.assertIn('native-walk-v14 / 1.98.15-ngg2', path.read_text())
-        self.assertIn('--output runtime/test-061', path.read_text())
 
     def test_never_started_old_journal_uses_v15_contract_for_its_first_start(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True) as server:

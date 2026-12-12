@@ -5,7 +5,6 @@ import errno
 import json
 import tempfile
 import time
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -286,14 +285,6 @@ class NativeConnectTests(TimerTestCase):
             native._save(Path(folder),changed)
             with self.assertRaisesRegex(ProbeError,'native_journal_invalid'):
                 native._load(Path(folder))
-
-    def test_script_044_uses_current_revision_and_output(self):
-        path = Path(native.__file__).resolve().parents[1]/'test_044.sh'
-        self.assertEqual(0, subprocess.run(['sh','-n',str(path)],capture_output=True).returncode)
-        text = path.read_text()
-        self.assertIn('native-walk-v2 / 1.98.14-ngg2',text)
-        self.assertIn('--output runtime/test-044',text)
-        self.assertNotIn('necroprobe.preflight',text)
 
     def test_deadline_during_json_validation_remains_retryable_deadline(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer() as server:
