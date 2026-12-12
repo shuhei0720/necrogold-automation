@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "0c42f30e42915f60dde9df47981a4c36c50dd013",
+ "recorded_at_commit": "7785ade27e34d329fb23605833d54d6d683ee4a2",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -270,6 +270,10 @@
      "subtests": []
     }
    }
+  },
+  "tests.test_device_report_tool": {
+   "tests": 7,
+   "ids": "e83412f6d909"
   },
   "tests.test_diagnose_handover130": {
    "tests": 15,
@@ -2475,6 +2479,10 @@
   "tests.test_release_tool": {
    "tests": 46,
    "ids": "8d22b78daa0d"
+  },
+  "tests.test_replay_trace_corpus143": {
+   "tests": 7,
+   "ids": "1f79910b1343"
   },
   "tests.test_replay_trace_tool142": {
    "tests": 15,

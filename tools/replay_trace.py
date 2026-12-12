@@ -17,6 +17,18 @@ Usage::
     replay_trace.py timeline SOURCE [--ticks]
     replay_trace.py decisions SOURCE [--out DIR]
     replay_trace.py replay SOURCE [--core DIR] [--fp-contract on|off]
+    replay_trace.py corpus PATH... [--core DIR] [--fp-contract on|off]
+    replay_trace.py explain SOURCE [--call N] [--core DIR] [--fp-contract on|off]
+
+``corpus`` replays every trace found under the PATHs (run ZIPs, folders of
+them, terminal records) with one core and prints, per run, ``same`` or the
+first call that differs; run it on every received trace with the recorded
+core (expect ``same``) and with a changed core (the first difference should be
+the intended one).  ``explain`` names the lines of NG2Controller.c executed by
+one call (default: the call after which the controller first reports
+terminal), with the lines that set the stop reason first.  It compiles the
+core with ``gcc --coverage`` and replays twice in child processes, up to the
+call before and up to the call, and subtracts the line counts of ``gcov``.
 
 ``decisions`` lists the kept decisions and, with ``--out``, draws each frame
 (the quarter-size gray picture the controller compares, three times enlarged)
@@ -118,6 +130,7 @@ class Trace:
 
     def __init__(self, raw):
         require(len(raw) >= HEADER and raw[:8] == MAGIC, 'not an NG2TRACE export')
+        self.raw = bytes(raw)
         values = struct.unpack_from('<%dI' % len(HEADER_FIELDS), raw, 8)
         self.header = dict(zip(HEADER_FIELDS, values))
         h = self.header
@@ -324,9 +337,14 @@ def compiler():
 
 def build(directory, core=CORE, fp_contract='on'):
     """Compile the controller with the replay shim and the other native files."""
+    return bind(C.CDLL(str(compile_library(directory, core, fp_contract))))
+
+
+def compile_library(directory, core=CORE, fp_contract='on', coverage=False):
+    """The path of the shared library; with coverage, the shim (and so NG2Controller.c) counts lines."""
     directory, core = Path(directory), Path(core)
-    cc = compiler()
-    require(cc, 'no C compiler')
+    cc = shutil.which('gcc') if coverage else compiler()
+    require(cc, 'explain needs gcc and gcov' if coverage else 'no C compiler')
     controller_flags = ['-O0']
     if fp_contract == 'on':
         controller_flags += ['-ffp-contract=on']
@@ -338,14 +356,16 @@ def build(directory, core=CORE, fp_contract='on'):
     sources = [(SHIM, controller_flags), (core / 'NG2Beat.c', controller_flags),
                (core / 'NG2Navigation.c', strict), (core / 'NG2Perception.c', strict)]
     objects = []
+    instrument = ['--coverage'] if coverage else []
     for source, flags in sources:
         obj = directory / (source.stem + '.o')
-        subprocess.run([cc, '-std=c99', *flags, '-fPIC', '-I', str(core), '-c', str(source), '-o', str(obj)],
+        extra = instrument if source == SHIM else []
+        subprocess.run([cc, '-std=c99', *flags, *extra, '-fPIC', '-I', str(core), '-c', str(source), '-o', str(obj)],
                        check=True, capture_output=True)
         objects.append(str(obj))
     library = directory / 'replay.so'
-    subprocess.run([cc, '-shared', *objects, '-lm', '-o', str(library)], check=True, capture_output=True)
-    return bind(C.CDLL(str(library)))
+    subprocess.run([cc, '-shared', *instrument, *objects, '-lm', '-o', str(library)], check=True, capture_output=True)
+    return library
 
 
 def bind(lib):
@@ -482,8 +502,11 @@ def apply(lib, engine, trace, call, buffers):
     return f(name)(engine, *arguments()), None
 
 
-def replay(lib, trace, limit=None):
-    """Replay from the saved image; returns a report of every difference."""
+def replay(lib, trace, limit=None, observe=None):
+    """Replay from the saved image; returns a report of every difference.
+
+    observe(call, engine), when given, is called after each replayed call.
+    """
     h = trace.header
     require(trace.image is not None, 'the trace has no saved state image (level %d)' % h['level'])
     built = (C.c_uint32 * len(LAYOUT_FIELDS))()
@@ -523,6 +546,8 @@ def replay(lib, trace, limit=None):
                     if getattr(after, field) != getattr(recorded, field):
                         differences.append(dict(call=call['sequence'], kind=name, field='status.' + field,
                                                 recorded=getattr(recorded, field), replayed=getattr(after, field)))
+            if observe is not None:
+                observe(call, engine)
         final = Status()
         lib.ng2_controller_status(engine, C.byref(final))
         return dict(image_call=h['image_call'], image_scene=h['image_scene'], replayed=replayed,
@@ -563,6 +588,232 @@ def timeline(trace, ticks=False, out=None):
         print(line, file=out)
 
 
+def sources(paths):
+    """Every run ZIP and terminal record under the paths, in name order, each once."""
+    found = []
+    for path in map(Path, paths):
+        if path.is_dir():
+            found += sorted(path.rglob('test-126-*.zip')) + sorted(path.rglob('record-*-terminal.json'))
+        else:
+            found.append(path)
+    unique, seen = [], set()
+    for path in found:
+        if path.resolve() not in seen:
+            seen.add(path.resolve())
+            unique.append(path)
+    return unique
+
+
+def corpus_rows(lib, items):
+    """items: (name, Trace or None, error). One row per item: same, different (first difference), or why not."""
+    rows = []
+    for name, trace, error in items:
+        row = dict(source=name, result=None, replayed=0, first=None, differences=0, reason=error)
+        if trace is None:
+            row['result'] = 'no trace' if error is None else 'unreadable'
+            rows.append(row)
+            continue
+        try:
+            report = replay(lib, trace)
+        except TraceError as failure:
+            row.update(result='not replayable', reason=str(failure))
+        else:
+            row.update(replayed=report['replayed'], differences=len(report['differences']),
+                       first=report['differences'][0] if report['differences'] else None,
+                       result='different' if report['differences'] else 'same')
+        rows.append(row)
+    return rows
+
+
+def load_traces(paths):
+    items = []
+    for path in sources(paths):
+        try:
+            _, entry = load(path)
+        except TraceError as failure:
+            items.append((str(path), None, None if 'no controller trace' in str(failure) else str(failure)))
+            continue
+        except (OSError, ValueError, zipfile.BadZipFile) as failure:
+            items.append((str(path), None, '%s: %s' % (type(failure).__name__, failure)))
+            continue
+        try:
+            items.append((str(path), Trace(decode(entry)), None))
+        except (TraceError, ValueError) as failure:
+            items.append((str(path), None, str(failure)))
+    return items
+
+
+# A line that stores a stop reason, or passes one (a name or the stored one) to a call on the controller.
+REASON_LINE = re.compile(r'\bs\.reason\s*=[^=]|\bs\.terminal\s*=[^=]'
+                         r'|\b(?!(?:if|while|for|switch|return|sizeof)\b)\w+\(p\b[^;]*?(?:\bNG2_REASON_\w+|\bs\.reason\b)')
+CONTROLLER = 'NG2Controller.c'
+
+
+def stop_calls(rows):
+    """rows: (sequence, terminal, reason) after each call.  (the call that last changed the reason before the
+    run ended, the first call after which it is terminal); a run that never ends gives (None, None)."""
+    previous, changed = 0, None
+    for sequence, terminal, reason in rows:
+        if reason != previous:
+            previous, changed = reason, sequence
+        if terminal:
+            return (changed if changed is not None else sequence), sequence
+    return None, None
+
+
+def child(library, raw, limit):
+    """Run in a child process: replay up to limit calls (-1: all, printing the first terminal call)."""
+    lib = bind(C.CDLL(library))
+    trace = Trace(Path(raw).read_bytes())
+    rows = []
+
+    def observe(call, engine):
+        if not rows or not rows[-1][1]:
+            now = Status()
+            lib.ng2_controller_status(engine, C.byref(now))
+            rows.append((call['sequence'], now.terminal, now.reason))
+    if limit < 0:
+        replay(lib, trace, observe=observe)
+        reason_call, terminal_call = stop_calls(rows)
+        print(json.dumps({'terminal_call': terminal_call, 'reason_call': reason_call,
+                          'last_call': trace.calls[-1]['sequence'] if trace.calls else None}))
+    else:
+        after = status(replay(lib, trace, limit=limit)['final'])
+        print(json.dumps({'terminal': after.terminal, 'reason': after.reason}))
+    return 0
+
+
+def reason_names(core):
+    """{code: name} of the stop reasons declared in the core's NG2Controller.h."""
+    header = Path(core) / 'NG2Controller.h'
+    text = header.read_text(errors='replace') if header.exists() else ''
+    return {int(code): name for name, code in re.findall(r'\bNG2_REASON_(\w+)\s*=\s*(\d+)', text)}
+
+
+def line_counts(directory):
+    """{line: count} of NG2Controller.c from the gcda of the last child run."""
+    out = subprocess.run(['gcov', '--json-format', '--stdout', 'replay_trace_shim.gcda'], cwd=str(directory),
+                         check=True, capture_output=True, text=True).stdout
+    counts, names = {}, {}
+    decoder = json.JSONDecoder()
+    position = 0
+    while position < len(out):
+        while position < len(out) and out[position].isspace():
+            position += 1
+        if position >= len(out):
+            break
+        document, position = decoder.raw_decode(out, position)
+        for entry in document.get('files', []):
+            if Path(entry['file']).name == CONTROLLER:
+                for line in entry['lines']:
+                    counts[line['line_number']] = counts.get(line['line_number'], 0) + line['count']
+                    if line.get('function_name'):
+                        names[line['line_number']] = line['function_name']
+    return counts, names
+
+
+def explain(source, call=None, core=CORE, fp_contract='on', trace=None):
+    """The lines of NG2Controller.c executed by each explained call, the stop-reason lines first.
+
+    Without ``call``: the call that set the stop reason and the first call after which the controller is
+    terminal (one call when they are the same; the last call when the run never ended).  A list, one per call.
+    """
+    if trace is None:
+        _, entry = load(source)
+        trace = Trace(decode(entry))
+    require(require_gcov(), 'explain needs gcov')
+    names = reason_names(core)
+    text = (Path(core) / CONTROLLER).read_text(errors='replace').split('\n')
+    image_call = trace.header['image_call']
+    kept = [row['sequence'] for row in trace.calls if row['sequence'] >= image_call]
+    results = []
+    with tempfile.TemporaryDirectory(prefix='ng2-explain-') as directory:
+        directory = Path(directory)
+        library = compile_library(directory, core, fp_contract, coverage=True)
+        raw = directory / 'trace.bin'
+        raw.write_bytes(trace.raw)
+        gcda = directory / 'replay_trace_shim.gcda'
+
+        def run(limit):
+            if gcda.exists():
+                gcda.unlink()
+            done = subprocess.run([sys.executable, str(Path(__file__).resolve()), 'child', str(library), str(raw),
+                                   str(limit)], cwd=str(directory), capture_output=True, text=True)
+            require(done.returncode == 0, 'the replay child failed: ' + done.stderr.strip()[-400:])
+            return done.stdout
+        if call is not None:
+            require(call in kept, 'call %s is not among the replayed calls %s-%s' % (
+                call, kept[0] if kept else '-', kept[-1] if kept else '-'))
+        found = json.loads(run(-1))
+        if call is not None:
+            wanted = [call]
+        elif found['terminal_call'] is None:
+            wanted = [found['last_call']]
+        else:
+            wanted = sorted({found['reason_call'], found['terminal_call']})
+        for number in wanted:
+            position = kept.index(number)
+            run(position)
+            before, _ = line_counts(directory)
+            ended = json.loads(run(position + 1))
+            after, owners = line_counts(directory)
+            results.append(explained(trace, text, names, number, found, ended, before, after, owners))
+    return results
+
+
+def explained(trace, text, names, call, found, ended, before, after, owners):
+    """One call's part of explain."""
+    executed = sorted(line for line, count in after.items() if count > before.get(line, 0))
+    functions = {}
+    for line in executed:
+        functions.setdefault(owners.get(line) or function_of(text, line), []).append(line)
+    # gcov counts lines, so a line such as ``if(late)finish(p,now,NG2_REASON_BEAT);`` counts
+    # whether or not it stopped; the reason after the call tells which of them did.
+    reason = names.get(ended['reason'], str(ended['reason'])) if ended['reason'] else None
+    mark = re.compile(r'\bNG2_REASON_%s\b' % reason) if reason else None
+    candidates = [(line, text[line - 1].strip()) for line in executed
+                  if 0 < line <= len(text) and REASON_LINE.search(text[line - 1])]
+    roles = []
+    if call == found['terminal_call']:
+        roles.append('the first call after which the controller is terminal')
+    if call == found['reason_call']:
+        roles.append('the call that set its stop reason')
+    kind = next(KINDS.get(row['kind'], str(row['kind'])) for row in trace.calls if row['sequence'] == call)
+    return dict(call=call, kind=kind, roles=roles, lines=executed, functions=functions,
+                terminal=ended['terminal'], reason=reason, reason_code=ended['reason'],
+                named_lines=[row for row in candidates if mark and mark.search(row[1])],
+                other_lines=[row for row in candidates if not (mark and mark.search(row[1]))])
+
+
+def require_gcov():
+    return shutil.which('gcov') is not None
+
+
+def function_of(text, line):
+    """The name of the C function whose body holds the line (the nearest definition above it)."""
+    pattern = re.compile(r'^(?:static\s+)?(?:inline\s+)?[A-Za-z_][\w \*]*?\b([A-Za-z_]\w*)\s*\([^;]*$')
+    for number in range(min(line, len(text)) - 1, -1, -1):
+        match = pattern.match(text[number])
+        if match and not text[number].startswith((' ', '\t')):
+            return match.group(1)
+    return '?'
+
+
+def ranges(lines):
+    parts, start, last = [], None, None
+    for line in lines:
+        if start is None:
+            start = last = line
+        elif line == last + 1:
+            last = line
+        else:
+            parts.append(str(start) if start == last else '%d-%d' % (start, last))
+            start = last = line
+    if start is not None:
+        parts.append(str(start) if start == last else '%d-%d' % (start, last))
+    return ', '.join(parts)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -576,7 +827,63 @@ def main(argv=None):
     run.add_argument('source')
     run.add_argument('--core', default=str(CORE))
     run.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    many = sub.add_parser('corpus')
+    many.add_argument('paths', nargs='+')
+    many.add_argument('--core', default=str(CORE))
+    many.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    why = sub.add_parser('explain')
+    why.add_argument('source')
+    why.add_argument('--call', type=int)
+    why.add_argument('--core', default=str(CORE))
+    why.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    inner = sub.add_parser('child')  # used by explain; not for direct use
+    inner.add_argument('library')
+    inner.add_argument('raw')
+    inner.add_argument('limit', type=int)
     args = parser.parse_args(argv)
+    if args.command == 'child':
+        return child(args.library, args.raw, args.limit)
+    if args.command == 'corpus':
+        items = load_traces(args.paths)
+        with tempfile.TemporaryDirectory(prefix='ng2-corpus-') as directory:
+            lib = build(directory, args.core, args.fp_contract)
+            rows = corpus_rows(lib, items)
+        for row in rows:
+            if row['result'] == 'different':
+                first = row['first']
+                detail = 'first difference at call %s (%s %s: recorded %s, replayed %s), %d in all' % (
+                    first['call'], first['kind'], first['field'], first['recorded'], first['replayed'],
+                    row['differences'])
+            elif row['result'] == 'same':
+                detail = '%d calls' % row['replayed']
+            else:
+                detail = row['reason'] or ''
+            print('%-14s %s  %s' % (row['result'], row['source'], detail))
+        counts = {}
+        for row in rows:
+            counts[row['result']] = counts.get(row['result'], 0) + 1
+        print(', '.join('%s %d' % item for item in sorted(counts.items())))
+        return 1 if any(row['result'] in ('different', 'not replayable', 'unreadable') for row in rows) else 0
+    if args.command == 'explain':
+        for index, result in enumerate(explain(args.source, args.call, args.core, args.fp_contract)):
+            if index:
+                print()
+            print('call %d (%s)%s%s: %d lines of %s in %d functions' % (
+                result['call'], result['kind'],
+                ' = ' + ', and '.join(result['roles']) if result['roles'] else '',
+                '; stop reason after the call: %s (%d)' % (result['reason'], result['reason_code'])
+                if result['reason'] else '', len(result['lines']), CONTROLLER, len(result['functions'])))
+            for title, rows in (('executed lines that name this reason:', result['named_lines']),
+                                ('other executed lines that can set a reason (a condition on the same line'
+                                 ' may have been false):', result['other_lines'])):
+                if rows:
+                    print(title)
+                    for line, source_text in rows:
+                        print('  %6d  %s' % (line, source_text[:160]))
+            print('functions (in source order):')
+            for name, lines in sorted(result['functions'].items(), key=lambda item: item[1][0]):
+                print('  %-40s %s' % (name, ranges(lines)))
+        return 0
     _, entry = load(args.source)
     trace = Trace(decode(entry))
     if args.command == 'timeline':

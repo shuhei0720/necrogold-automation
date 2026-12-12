@@ -1,0 +1,149 @@
+"""tools/device_report.py: one line per returned run, read from its terminal record.
+
+The records here are synthetic and carry only the fields the report reads, in
+the layout of a device run ZIP (test-126/cycle-<run>/records/...).
+"""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import device_report as dr  # noqa: E402
+
+SECOND = 1000000000
+ENVIRONMENT = {'schema': 'ngg2-environment-v1', 'os': 'iOS 18.6', 'machine': 'iPhone16,2', 'processors': 6,
+               'physical_memory': 8 * 1024 ** 3, 'uptime_ns': 5 * SECOND, 'thermal_state': 'fair',
+               'low_power': False, 'bundle_version': '5027'}
+
+
+def terminal(run, *, outcome='negative', reason='goods', restarts=2, moves=10, environment=True, trace=False):
+    start = 100 * SECOND
+    controller = {'reason_name': reason, 'restarts': restarts, 'moves': moves, 'inputs': moves + restarts,
+                  'goods': 1 if outcome != 'unknown' else 0, 'started_ns': start,
+                  'walk_started_ns': start + 2 * SECOND, 'first_move_ns': start + 3 * SECOND,
+                  'ended_ns': start + 23 * SECOND, 'capture_count': 120, 'accepted_frames': 110,
+                  'discarded_frames': 10, 'stop_detail': {'stage': 'cycle_observe', 'valid': True},
+                  'events': [{'kind': 4, 'begin_ns': start + i * SECOND, 'end_ns': start + i * SECOND + (i + 1) * 10000000}
+                             for i in range(4)] + [{'kind': 3, 'begin_ns': start, 'end_ns': start + 300000000}]}
+    if environment:
+        controller['environment'] = dict(ENVIRONMENT)
+    if trace:
+        controller['trace'] = {'schema': 'ngg2-replay-trace-v1', 'raw_bytes': 10, 'compressed_bytes': 5}
+    return {'schema': 'ngg2-cycle-record-v1', 'kind': 'terminal', 'run_id': run,
+            'payload': {'controller': controller, 'cycle': {'outcome': outcome, 'coverage': 'complete'}}}
+
+
+def run_zip(folder, run, record, *, revision='native-irregular-v1', profile='normal-1-1-irregular-v1'):
+    path = Path(folder) / ('test-126-%s.zip' % run)
+    base = 'test-126/cycle-%s/' % run
+    with zipfile.ZipFile(path, 'w') as archive:
+        if record is not None:
+            archive.writestr(base + 'records/record-0002-terminal.json', json.dumps(record))
+        archive.writestr(base + 'archive-journal.json', json.dumps({'revision': revision, 'profile': profile}))
+        archive.writestr(base + 'native-manifest.json', json.dumps({'profile': profile}))
+    return path
+
+
+class DeviceReportTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+
+    def test_a_run_reports_result_reason_counts_and_times(self):
+        run = 'a' * 32
+        row = dr.read_run(run_zip(self.root, run, terminal(run)))
+        self.assertEqual(run, row['run_id'])
+        self.assertEqual('negative', row['outcome'])
+        self.assertEqual('goods', row['reason'])
+        self.assertTrue(row['reached'])
+        self.assertEqual((2, 10), (row['restarts'], row['moves']))
+        self.assertAlmostEqual(23.0, row['seconds'])
+        self.assertAlmostEqual(3.0, row['to_first_move'])
+        self.assertAlmostEqual(2.1, row['seconds_per_move'])  # (23 - 2) s of walking / 10 moves
+        self.assertAlmostEqual(0.025, row['move_ack_mean'])  # 10, 20, 30, 40 ms
+        self.assertAlmostEqual(0.04, row['move_ack_max'])
+        self.assertEqual((120, 10), (row['captures'], row['discarded']))
+        self.assertEqual('5027', row['build'])
+        self.assertEqual('iPhone16,2', row['environment']['machine'])
+
+    def test_unknown_or_stopped_runs_do_not_count_as_reached(self):
+        for outcome, reason in (('unknown', 'screen'), ('unknown', 'goods')):
+            with self.subTest(outcome=outcome, reason=reason):
+                run = ('b' if reason == 'screen' else 'c') * 32
+                row = dr.read_run(run_zip(self.root, run, terminal(run, outcome=outcome, reason=reason)))
+                self.assertFalse(row['reached'])
+        run = 'd' * 32
+        record = terminal(run)
+        del record['payload']['cycle']
+        self.assertEqual('none', dr.read_run(run_zip(self.root, run, record))['outcome'])
+
+    def test_a_run_without_environment_is_marked_and_has_no_build(self):
+        run = 'e' * 32
+        row = dr.read_run(run_zip(self.root, run, terminal(run, environment=False)))
+        self.assertIsNone(row['environment'])
+        self.assertIsNone(row['build'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root)]))
+        self.assertIn('environment', out.getvalue())
+        self.assertIn('なし', out.getvalue())
+
+    def test_differing_builds_or_revisions_are_warned_about(self):
+        first, second = 'f' * 32, '1' * 32
+        run_zip(self.root, first, terminal(first))
+        other = terminal(second)
+        other['payload']['controller']['environment']['bundle_version'] = '5025'
+        run_zip(self.root, second, other)
+        rows = dr.collect([self.root])
+        self.assertEqual(sorted([first, second]), sorted(row['run_id'] for row in rows))
+        warnings = dr.warnings(rows)
+        self.assertTrue(any('5025' in line and '5027' in line for line in warnings), warnings)
+        third = '2' * 32
+        run_zip(self.root, third, terminal(third), revision='native-irregular-v2')
+        self.assertTrue(any('native-irregular-v2' in line for line in dr.warnings(dr.collect([self.root]))))
+
+    def test_the_summary_counts_reached_runs_and_totals(self):
+        for run, outcome, reason in (('3' * 32, 'negative', 'goods'), ('4' * 32, 'target', 'goods'),
+                                     ('5' * 32, 'unknown', 'screen')):
+            run_zip(self.root, run, terminal(run, outcome=outcome, reason=reason))
+        summary = dr.summary(dr.collect([self.root]))
+        self.assertEqual((2, 3), (summary['reached'], summary['runs']))
+        self.assertEqual({'goods': 2, 'screen': 1}, summary['reasons'])
+        self.assertEqual(6, summary['restarts'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root), '--json']))
+        data = json.loads(out.getvalue())
+        self.assertEqual(3, len(data['runs']))
+        self.assertEqual(2, data['summary']['reached'])
+
+    def test_a_zip_without_terminal_record_is_reported_not_fatal(self):
+        run_zip(self.root, '6' * 32, None)
+        run = '7' * 32
+        run_zip(self.root, run, terminal(run))
+        rows = dr.collect([self.root])
+        broken = [row for row in rows if row.get('error')]
+        self.assertEqual(1, len(broken))
+        self.assertIn('terminal', broken[0]['error'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(1, dr.main([str(self.root)]))
+        self.assertIn('6' * 32, out.getvalue())
+
+    def test_trace_presence_is_reported(self):
+        run = '8' * 32
+        self.assertTrue(dr.read_run(run_zip(self.root, run, terminal(run, trace=True)))['trace'])
+        run = '9' * 32
+        self.assertFalse(dr.read_run(run_zip(self.root, run, terminal(run)))['trace'])
+
+
+if __name__ == '__main__':
+    unittest.main()

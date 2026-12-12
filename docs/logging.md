@@ -17,11 +17,11 @@
 | 問い | 使う記録 | 道具 | 状態 |
 | --- | --- | --- | --- |
 | 何が起きたか | トレースの全呼び出し・全観測の判定と直後の状態 | `replay_trace.py timeline` | あり |
-| なぜ止まったか | 停止理由・最後の64〜128観測の画面・保存状態からの再生 | `replay_trace.py replay` | あり。停止した分岐の表示（`explain`）は計画 |
+| なぜ止まったか | 停止理由・最後の64〜128観測の画面・保存状態からの再生。理由を決めた呼び出しと確定した呼び出しで実行されたC行 | `replay_trace.py replay`・`explain` | あり |
 | 止まらない誤りはどの画面で決めたか | 各面の最初の操作とポーズの画面（終了まで保持） | `replay_trace.py decisions` | TEST143の配布物から |
 | 画像の判定は正しかったか | PNGと全観測の判定 | `tools/real_corpus.py` | あり |
-| 直せば進むか・成功を壊さないか | 受領済み全トレースの再生 | `replay_trace.py corpus` | 計画 |
-| 速さ・到達率 | 呼び出しの時刻・索引 | `tools/device_report.py` | 計画 |
+| 直せば進むか・成功を壊さないか | 受領済み全トレースの再生 | `replay_trace.py corpus` | あり。状態の大きさが変わるコアでは再生できない（下記） |
+| 速さ・到達率 | 終了記録の結果・停止理由・時刻・移動のACK時間・取得数・端末状態 | `tools/device_report.py` | あり |
 | どの版・どんな端末状態か | 版はsession記録。端末状態は終了記録の `controller.environment`（iOS・機種・発熱・省電力・CPU数・メモリ・起動からの時間・ビルド番号） | 同上 | TEST143の配布物から（macOS CIと実機は未確認） |
 | 人が何を見たか | 返却フォルダの場面の番号 | `run.sh` | TEST143の配布物から |
 
@@ -38,9 +38,20 @@
 python3 tools/replay_trace.py timeline <ZIP>
 python3 tools/replay_trace.py decisions <ZIP> --out <フォルダ>
 python3 tools/replay_trace.py replay <ZIP>
+python3 tools/replay_trace.py explain <ZIP> [--call N]
+python3 tools/replay_trace.py corpus <ZIPかフォルダ>...
+python3 tools/device_report.py <ZIPかフォルダ>... [--json]
 ```
 
 `decisions` の取得番号は `images/capture-NNNNNN.png` の番号と同じ。PNGが残っていればそれが原寸の画面で、無ければ `--out` に書いた縮小像を使う。`replay` は今のコアで再生する。記録した版のコアで再生する場合は、その版のsourceの `patches/loopctrl/ngg2` を `--core` に渡す（状態の大きさが違うコアは拒否される）。
+
+`explain` は、停止理由を決めた呼び出しと、制御が終了状態になった最初の呼び出しについて（同じなら1つ）、実行された `NG2Controller.c` の行と関数を出す。理由が先の呼び出しで記録され、後の呼び出し（ポーズ画面など）で `terminal(p,now,p->s.reason)` により確定することがあるため、2つを分けて出す。`--call N` で任意の呼び出しを指定できる。作り方: コアを `gcc --coverage` で作り、別プロセスで「その呼び出しの前まで」と「その呼び出しまで」を再生し、`gcov` の行の回数の差を取る。行の回数なので、`if(条件)finish(p,now,NG2_REASON_BEAT);` のような1行は条件が偽でも数えられる。そのため停止理由の名前（呼び出し後の状態の `reason`）を含む行を「この理由を名指す行」として先に出し、他の理由の行は「条件が偽だった可能性がある行」として分ける。gccとgcovが要る（Linuxのgcc 13で確認。macOSは未確認）。TEST143の実機2件では、記録した版のコアで、理由を決めた呼び出し（`cycle_failure(…SCREEN)` と `cycle_failure(…CAPTURE)`）と確定した呼び出し（`terminal(p,now,p->s.reason)`）を示した。
+
+`corpus` は、渡したZIP・フォルダ（`test-126-*.zip` と `record-*-terminal.json` を探す）の全トレースを1つのコアで再生し、回ごとに `same`（全呼び出しの結果・命令・状態が記録と一致）か、最初に違った呼び出しを出す。トレースの無い回は `no trace`。記録した版のコアで全回が `same` になることを確かめてから、変更後のコアで再生し、最初の違いが意図した変更の場所かを見る。違い・再生不能・読めない回があれば終了コード1。
+
+制約: 保存状態は制御の構造体そのものなので、構造体の大きさが変わったコアでは旧トレースは `not replayable`（`controller layout differs`）になる。TEST143の修正後のコアは保存状態が40 byte大きく、TEST143の実機トレース2件は今のコアでは再生できない。この場合、画像の判定の変化は [実画像コーパス](../tools/real_corpus.py) で、制御の変化は合成世界の試験で確かめる。
+
+`device_report` は終了記録から、回ごとに結果（商品確認まで到達したか）・停止理由・リスタート数・移動数・入力数・開始から終了まで・最初の移動まで・1移動あたりの時間・ACK時間（平均・最大）・取得と破棄の数・ビルド番号・トレースの有無を出し、最後に到達率と停止理由の内訳をまとめる。版・記録の形式・profileが混ざっている、または端末状態の有無が回で違うときは警告する。終了記録が無い・読めないZIPがあれば終了コード1。
 
 ## 見送ったもの
 
