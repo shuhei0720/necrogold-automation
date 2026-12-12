@@ -42,24 +42,76 @@
 
 ### 3.2 過去の版の足場を消す
 
-消すのは「過去の版を出すための足場」で、今の製品・今の試験から到達しないもの。
+消すのは「過去の版を出すための足場」で、今の製品・今の試験から到達しないもの。対象は2026-12-13（日本時間）に確定した。
 
-| 種類 | 対象 | 残すもの |
+| 種類 | 消す | 残す |
 | --- | --- | --- |
-| 直下の起動スクリプト | `test_010.sh`〜`test_125.sh`、`test_126_managed.sh`、`start_probe.sh`、`recover_087.sh`、`evidence_088.sh`、`diagnose_startup125.py` | `test_126.sh`、`test_126_retained.sh`（iSHの入口） |
-| workflow | 既存11本すべて | 新しい `ci.yml`・`release.yml`（3.4） |
-| 版ごとのCI照合 | `patches/loopctrl/run_test*_host.py`、`run_test*_python39.py`、`test_device_ci*.py`、`tools/ci_host_local.py`、`tests/test_log_retention131_source_ci.py` | ビルドと検証の道具（`apply_patch.py`・`apply_ngg2.py`・`verify_package.py`・`check_*.py`）とそのSwift試験 |
-| 到達しない入口 | `necroprobe/test070.py`〜`test085.py`（どのモジュール・試験からも読まれない） | iSHの入口が読む37モジュールと、残る試験が読むモジュール |
+| 直下の起動スクリプト（120） | `test_010.sh`〜`test_125.sh`（116本）、`test_126_managed.sh`、`start_probe.sh`、`recover_087.sh`、`evidence_088.sh` | `run.sh`、`test_126.sh`、`test_126_retained.sh`（iSHの入口）、`diagnose_startup125.py`（iSHで使う診断。試験14本の対象） |
+| workflow（11） | `ci.yml`・`docs.yml`・`release.yml` 以外の全部 | 新しい3本（3.4） |
+| 旧CIのランナー（72）とそのデータ（4） | `patches/loopctrl/run_test*_host.py`（50）、`run_test*_python39.py`（21）、`tools/ci_host_local.py`、`patches/loopctrl/test111-fixture-exceptions.json`・`test112-…`・`test113-…`、`test116-spool-proof.json` | ビルドと検証の道具（`apply_patch.py`・`apply_ngg2.py`・`verify_package.py`・`check_*.py` 46本）とそのSwift試験・fixture |
+| 到達しない入口（16） | `necroprobe/test070.py`〜`test085.py` | iSHの入口が読む37モジュールと、残る試験が読むモジュール |
 
-旧Python制御（`shop_walk`・`gold_scan`・`native_scan` など）はiSHの入口からは読まれないが、nativeの試験110〜157本が比較の基準や画像の生成に使っているので残す。`legacy/r12/` 40ファイル・G1・native 37ファイルは変えない。
+旧Python制御（`shop_walk`・`gold_scan`・`native_scan` など）はiSHの入口からは読まれないが、nativeの試験110〜157本が比較の基準や画像の生成に使っているので残す。`legacy/r12/` 40ファイル・G1・native 37ファイルは変えない。workflowが実行しない `check_*.py` 40本（TEST131以降の旧CIも実行していなかった）は今回は触らない。
 
-手順と確かめ方:
+#### 試験の扱い
 
-1. 新しいCI（3.4）が先に合格してから消す。旧CI照合は消す対象なので、消した後の合否は新しい基準（3.3）で見る。
-2. 種類ごとに消して全試験を走らせる。新しく不合格になった試験は、その試験の対象が消した足場そのもの（過去の版のworkflowの文面・照合スクリプト・起動スクリプト）なら一緒に消し、そうでなければ消したファイルを戻す。
-3. 消した試験ごとに、参照していた製品ファイルを列挙し、残って合格している試験が同じ製品ファイルを参照していることを機械的に確かめる（参照が0になる製品ファイルがあれば戻す）。
-4. 製品のbytesが変わっていないこと: native 37ファイル・G1・`legacy/r12/`・iSHの入口が読む37モジュール・`test_126*.sh` のGit blobが整理の前後で同一。
-5. 消した一覧・戻した一覧・残した理由を整理の記録に書く。
+規則は1つ。**消える足場だけを対象にする試験は足場と一緒に消し、製品や残る道具も確かめている試験は、その部分を残す。** 旧CIの試験50モジュール（416本）は1本ずつ実行して開いたファイルを記録し（audit hook）、消えるファイルを開くか・残るファイルを開くかで分けた。`tests/` 側は消えるファイルを名指しする試験メソッドを読んで分けた。
+
+モジュールごと消す（40）:
+
+- `patches/loopctrl/test_device_ci.py`、`test_device_ci081.py`〜`087.py`、`090.py`〜`117.py`（36モジュール・202本。旧ランナーの選択・旧workflowの文面）。
+- `patches/loopctrl/test_focused_ci.py`（10本。`loopctrl-geometry.yml` と `run_test061_host.py`）。
+- `tests/test_log_retention131_source_ci.py`（6本）、`tests/test_handover130_source_ci.py`（5本）: 旧ランナーの範囲の照合。役割は `tools/release.py` の製品のdigestとsealの照合が持つ。
+- `tests/test_managed_handover128.py`（9本）: 対象は `test_126_managed.sh` だけ（python3は代役）。
+
+クラスを消して残りを残す（11モジュール。残すクラスの本文は変えない）:
+
+- `test_device_ci118.py`〜`126.py`: `DeviceHostSelectionNNNTests` を消す（113本）。`DeviceImplementationCapabilityNNNTests`（53本）は `apply_ngg2.py`・`verify_package.py`・実物の `ngg2.patch` の試験なので残す。
+- `test_device_ci127.py`: `StorageAdmissionSelection127Tests`（6本）を消し、`StorageAdmissionCapability127Tests`（6本）を残す。
+- `test_device_ci128.py`: `StorageHandoverSelection128Tests`（6本）を消し、`StorageHandoverCapability128Tests`（6本）と `LegacyStorageCoupling128Tests`（2本）を残す。
+- 消すクラスだけが使うモジュール直下の補助（`host_runner`・`python39_runner`・`job_source` など）と、使われなくなったimportも消す。`test_device_ci130.py`・`131.py`（各6本）は128・130を補助として読むだけで、変えない。
+
+消える試験に入っていた製品の検査を移す（移した後に元を消す）:
+
+| 検査 | 今ある場所 | 移す先 | 移し方 |
+| --- | --- | --- | --- |
+| legacy保存の保護（登録してからdispatch、保守中だけのtimer guard、読み取り専用の例外3つ） | `run_test128_host.py` の `legacy_storage_coupling`（関数。TEST130以降のランナーは呼んでいない） | `patches/loopctrl/source_checks.py`（新規。関数を1文字も変えずに置く） | `LegacyStorageCoupling128Tests` の `host_runner()` 2箇所を `module('source_checks')` に替える。assertは変えない |
+| 生成した数値の塊がnativeの定数と同じ（`generate_closed105.py` × `closed_container_features105.json` × `NG2Ring.c`、開始と終了の印が各1回） | `test_device_ci105.py`〜`109.py` の `test_native_delta_baseline_and_preserved_source_helpers_are_closed` の途中 | `patches/loopctrl/test_generated_constants.py`（新規） | 109の該当行（生成器の読み込みから `assertIn(block,source,…)` まで）をそのまま1試験にする。移した後、`NG2Ring.c` の塊の数字を一時的に1つ変えて不合格になることを確かめ、戻す |
+| iSHの入口113〜115の継承・要求capability・`--check` の版・`--recovery` の振り分け・読み取り専用の診断の範囲（`tap` を拒否） | `test_device_ci113.py`・`114.py`・`115.py` の入口の試験（各1本） | `tests/test_entry_inheritance113.py`（新規、iSH側の解釈系で走る） | 3本をそのまま写し、起動スクリプト（`test_113.sh` など）を読む文だけを外す。3.9で通らない場合は止めて報告する（弱めない） |
+
+メソッドを消す（対象が直下の起動スクリプトだけ。24本）:
+
+- `tests/test_client101.py`: `test_shell101_checks_own_module_and_rejects_conflicting_modes_before_start`
+- `tests/test_continuous_client118.py`〜`125.py`（8本）: `test_shell_has_NNN_identity_and_rejects_conflicting_modes_before_device_use`
+- `tests/test_native_connect.py`: `test_script_044_uses_current_revision_and_output`
+- `tests/test_native_paged_results.py`: `test_052_script_keeps_its_original_version_and_output`、`test_053_script_…`
+- `tests/test_native_publication069.py`: `test_launcher_delegates_completion_to_the_verified_local_publication_wrapper`
+- `tests/test_native_results.py`: `test_045_script_requires_v3_and_uses_045_output`、`test_046_script_…`〜`test_050_script_keeps_its_original_version_and_output`（6本）
+- `tests/test_native_walk.py`: `test_script_uses_native_entry_without_pillow_preflight`
+- `tests/test_preflight.py`: `test_script_bad_version_stops_before_location_keeper_or_probe`、`test_script_argument_validation_still_happens_before_preflight`
+- `tests/test_rpc_diagnostics.py`: `test_wrapper_rejects_overrides_before_python_keeper_or_network`、`test_wrapper_accepts_only_no_args_or_sole_python_crypto_at_preflight`
+
+起動スクリプトを読む文だけを外す（残るモジュールへのassertは変えない。5本）:
+
+- `tests/test_client100.py` `test_test100_entry_routes_own_spool_and_preserves_closed_test_number`: 末尾の `root=…` から `test_100.sh`/`test_099.sh` を実行して確かめる6行。
+- `tests/test_native_motion_references.py` `test_client_055_revision_capability_and_output`: `test_055.sh` を読む末尾4行。
+- `tests/test_native_recovery_results.py` `test_current_revision_requires_new_api_capability_and_test061_output`: `test_061.sh` を読む末尾4行。
+- `tests/test_continuous_client126.py` `test_shell_has_126_identity_…`: `test_126.sh` が無いとき `test_125.sh` を使う2行（`test_126.sh` は残るので到達しない）。
+- `tests/test_preflight.py` `test_script_preflight_never_imports_walking_rpc_or_native_modules`: `first_guard_command()` の代わりに `test_042.sh` の9行目と同じ命令 `[sys.executable, '-m', 'necroprobe.preflight', 'P1.5', 'shop-walk-v27']` を直接書き、`SCRIPT` と `first_guard_command` を消す。この試験は今の基準で不合格の行なので、外した後も同じ結果であること（FIXEDが出たら理由を記録してから基準を更新する）。
+
+消える先へのMarkdownのリンクは7本（`docs/testing.md` 3、`docs/context.md` 1、`docs/rules/testing.md` 1、`docs/fix-records.md` 1、`patches/loopctrl/README.md` 1）。今の流れを説明している文は新しいworkflowへ書き直し、履歴の文はタグ `archive/before-cleanup-2026-12-12` のGitHub上のURLへ向ける。READMEの `test_126_managed.sh` は過去のReleaseの入口の説明なので文として残してよい。
+
+#### 手順と確かめ方
+
+1. 条件: 新しいCIの試し運転（`release.yml`、`publish: false`）で全試験とmacOSのビルドが成功していること。旧workflowが実行していたSwiftのcase 185件は `patches/loopctrl/mac-cases.json` の185件と集合として同じ（照合済み）。
+2. 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付けてpushする。
+3. 検査を移す（上の表の3件）。この時点で全て合格のまま（元の試験も移した先も通る）。コミットする。
+4. 一覧のとおりに消す・外す。コミットは種類ごとに分ける（直下のスクリプトとその試験／旧CIのランナー・データ・試験／workflow／入口16本）。
+5. 変えた・足した試験モジュールを `python3 tools/regress.py <モジュール…>` で走らせる。出てよい行は、メソッドを消したモジュールの INVENTORY、消したモジュールの MISSING、新しい3モジュールの UNLISTED だけ。NEW・FIXEDが1行でも出たら、消したものを戻して原因を見る。問題が無ければ `--update-baseline` で記録する。
+6. 残す試験の結果が同じこと: 残したクラス（capability 77本・legacy保護2本）と外しただけの5本が整理の前と同じく合格。
+7. 製品のbytesが変わっていないこと: `git diff --stat archive/before-cleanup-2026-12-12 HEAD -- patches/loopctrl/ngg2 patches/loopctrl/ngg2.patch patches/loopctrl/ngg1.patch patches/loopctrl/source-manifest.json patches/loopctrl/ngg2-manifest.json legacy necroprobe run.sh test_126.sh test_126_retained.sh diagnose_startup125.py` に出るのが入口16本の削除だけ。`python3 tools/release.py product --since archive/before-cleanup-2026-12-12` に出るのが、上の表の削除222件と `patches/loopctrl/source_checks.py` の追加だけ。
+8. `python3 tools/check_docs.py` が合格（切れたリンク0）。pushしてCIの `verdict` が成功。
+9. 消した一覧・移した検査・残した理由・確かめた結果を整理の記録（`docs/validation/test143-cleanup.md`）に書く。
 
 ### 3.3 全試験の基準
 
@@ -211,3 +263,54 @@
 - native契約の値の変更、保存の予算・期限の変更、`test-126` という端末側の保存名の変更。
 - 文書の場所の移動、課金サービス・大型runnerの導入。
 - 停止しても次の周へ進む試験専用モード。
+
+## 9. 引き継ぎ（2026-12-13 日本時間）
+
+判断の要る部分（記録の第2版・端末状態・公開の安全弁・整理の対象の確定）は終わった。ここから先は決めた内容の実行で、[開発フロー](../development-flow.md)の「モデルの使い分けと使用量」により安価なモデルで進める。最上位モデルへ戻すのは下の「戻す場面」だけ。指示範囲（整理・開発フロー・記録・実機手順の全部を取り込んでから実機試験を1回で依頼）は減らさない。
+
+### 今の状態
+
+- 作業ブランチ `claude/magical-mendel-gxjrhk`（push済み）。`main` は29dadefのまま。何も公開していない。`release/request.json` は test143-build5027 の試し運転（`publish: false`）。
+- CI: 3dafaf7で全試験が基準と一致（成功）。試し運転（223ddc9）: macOSのSwift 5 checker 185件・IPAのビルド・照合が成功。その回の `verdict` は基準の1行（旧ランナーの範囲の試験が error→fail）で止まり、3dafaf7で記録済み。全部が緑の試し運転は、整理の後に `prepare` し直す時に取る。
+- 実機では何も確かめていない（記録の第2版・`controller.environment`・`run.sh` を含む）。
+
+### 作業の注意
+
+- 長い命令は裏で走らせて通知を待つ（前面の長い命令はユーザーの発言で止まる）。試験は変えた部分だけ手元で走らせ、全試験はpush後のCI（`verdict` のjobのログ）で見る。
+- 手元の解釈系は `sh tools/dev_setup.sh` が作る `.dev/`。`tests/` は3.9.25、`patches/loopctrl/` は道具側。Swiftは手元で動かない（macOSの `build` jobだけ）。
+- 受領ZIPは非公開の `shuhei0720/necrogold-device-data`（手元の複製 `/home/user/necrogold-device-data`）。公開リポジトリへ入れない。信頼できないZIPは `python3 -I` で読む。
+- `release.py approve`・公開・`main` 以外のブランチの削除は、下の順番が来るまで実行しない。補助のエージェントは安価なモデルを名指しして起動する。
+
+### 残りの作業（この順番）
+
+1. **整理の実行**（3.2の手順のとおり）。先に `origin/claude/tender-wozniak-gxl3mj`（227e293）の `tests/test_native_goods113.py` の修正（FR-139-GOODS113-RESTYPE）を取り込む。終わったら `main` をfast-forwardし、3.1のとおり、含まれない47本の先端と要旨を整理の記録に書いてからブランチを消す（ユーザー承認済み）。
+2. **記録の道具**（3.5。各Red→Green、試験名は5章）。
+   - `tools/device_report.py`: 返却ZIP（複数可）から、結果・停止理由・リスタート1回／1歩／商品確認までの時間・取得の遅れ・`environment` の有無・版の食い違いの警告を出す。
+   - `tools/replay_trace.py corpus DIR… [--core DIR]`: 受領済みの全トレースを指定のコアで再生し、トレースごとに「相違なし」か最初に相違した呼び出し番号と項目を出す。
+   - `tools/replay_trace.py explain SOURCE [--call N]`: 止まった呼び出し（既定は最後）だけについて、実行された関数と行を出す。作り方: コアを `--coverage` で作り、N−1回目まで再生して `__gcov_reset()`、N回目を再生して `__gcov_dump()`、`gcov` の結果から `NG2Controller.c` の実行行を拾う。停止理由を設定した行を先頭に示す。
+3. **開発フロー**。
+   - 起動スクリプトの版の文字列（`test_126.sh`・`test_126_retained.sh`）が実際の `--check` の出力と一致することを確かめる試験。
+   - workflowの性質の試験（`tests/test_workflows.py`）: runnerは `ubuntu-latest`／`macos-26` だけ、`continue-on-error: true` なし、`uses:` はSHA固定、`persist-credentials: false`。
+   - `native.yml`: 宣言なしでSwiftの5 checkerだけを走らせる手動のworkflow（SwiftのRedを見るため）。SwiftのRedの定義（新しいcaseを足したコミットで、そのcaseだけがassertで不合格）を開発フローに書く。
+   - 基準の監査: 整理の後に不合格で残る行（約68モジュール・164本。うちskip 52）について、不合格の文面を集めて系統に分ける（`docs/validation/test143-baseline-audit.md`）。分類は3.3の4つ。機械的に説明がつかない行だけ `tools/first_bad.py`（最初に不合格になったコミットを探す）にかけ、それでも説明がつかない行は一覧にして最上位モデルへ戻す。
+   - `ci.yml` のpaths（文書だけの変更で走らない）、上流コミットを道具から読む、Release本文へFLAKYの行、`regress.py` の `PYTHON*` 環境変数の除去。
+   - 文書（3.7）: README・AGENTS・`docs/context.md`・`docs/development-flow.md`・`docs/testing.md`・`docs/rules/testing.md` を新しいCIと配布の手順（`prepare` → 試し運転 → `approve`）に合わせる。AGENTSの保存先を `main` に、受領ZIPの保管先（非公開リポジトリ）を明記。今も有効なユーザー指示を落とさない（対応表で確かめる）。`docs/fix-families.md` と `check_docs.py` の照合。レビュー結果を `docs/reviews/test143-foundation.md` に保存（設計レビューのP0-2は対応済み。網羅・安全のレビューは完了していない＝未実施と書く）。
+4. **実機試験の手順**（3.6、`necroprobe/field_session.py`）。試験が無い振る舞いに試験を足す（各試験は、対応する1箇所の書き換えで不合格になること）:
+   - 索引と違うZIPの回の記録を返却物の記録に入れない（`run['archive'] == 'same'` の時だけ入れる）。
+   - 子の実行中に取り消した周の後は、次の周を尋ねずに終わる（`closed_by = 'cancelled'` の後の `break`）。
+   - 周の前から変わっていないまとめZIPを読み直さない（`before.get(name) != after[name]`）。
+   - 書いた `session-<id>.zip` を `testzip()` で確かめる。
+   - 一度決まった `closed_by` を後の `close` が上書きしない。
+   - `rate()` の `and not run.get('diagnostic_only')` は結果が変わらない条件なので消す（消して全試験が同じ結果）。
+   - 追加: 回ごとの `returned` の印、`session.json` を最後に書く、`close()` が失敗した時の表示と終了コード、`client` に `product`（完全ソースの宣言のdigest）。
+   - READMEの手順（`sh run.sh`、返却フォルダ）、`tools/device_data.py add` が返却フォルダを受け取ること。
+5. **独立した差分レビュー1回**（安価なモデル。対象: トレース第2版・`controller.environment`・公開の安全弁・整理・道具・`field_session`）。結果を `docs/reviews/test143-foundation.md` に保存する。
+6. **配布**: 全部が入ったら `python3 tools/release.py prepare --test 143 --build <次の番号> --previous-tag test142-build5025` → pushして試し運転が全部緑 → `release/notes/test143.md`・README・status を仕上げる → `main` で `approve` → 公開物を匿名で取得して照合し記録 → 実機試験を1回で依頼（IPAと完全ソースの両方のリンク、iSHは新しいフォルダ、`sh run.sh`）。
+
+### 戻す場面（最上位モデル）
+
+- 基準の監査で説明がつかない不合格が残った時（退行の疑いの切り分け）。
+- レビューの指摘の採否（P0は修正、P1/P2は理由と次工程を記録）。
+- `approve`（公開）の直前の確認と、整理で「戻す」判断が必要になった時（NEW・FIXEDが出た、3.9で通らない、製品のbytesが変わった）。
+- 制御・画像判定・native契約に触れる変更が必要になった時。
+
