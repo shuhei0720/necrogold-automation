@@ -1,0 +1,3313 @@
+{
+ "schema": "regress-baseline-v2",
+ "recorded_at_commit": "e6b3c0aabdddbccff2c1083c7d979f9708f0a974",
+ "python": {
+  "target": "3.9",
+  "tool": "3.13"
+ },
+ "modules": {
+  "test_apply_ngg2": {
+   "tests": 49,
+   "ids": "3c3d2c281ff4"
+  },
+  "test_apply_patch": {
+   "tests": 12,
+   "ids": "29def6131207"
+  },
+  "test_check_ngg2": {
+   "tests": 40,
+   "ids": "962d161de9fd",
+   "not_passing": {
+    "test_check_ngg2.Test061PublicSelectionTests.test_actual_Runtime_response_requires_api16_and_rejects_same_source_api15": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "test_check_ngg2.Test061PublicSelectionTests.test_three_new_faults_are_separate_and_match_current_Runtime_once": {
+     "outcome": "fail",
+     "subtests": [
+      "(label='recovery-actual-commit')"
+     ]
+    }
+   }
+  },
+  "test_check_ngg2_rpc": {
+   "tests": 5,
+   "ids": "b07d8a302a84"
+  },
+  "test_device_ci": {
+   "tests": 11,
+   "ids": "3177f55b1e38",
+   "not_passing": {
+    "test_device_ci.DeviceNativeWorkflowTests.test_changed_dispatch_boundary_runs_focused_runtime_before_ipa_and_keeps_evidence": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "test_device_ci.DeviceNativeWorkflowTests.test_default_native_lane_is_device": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "test_device_ci.DeviceNativeWorkflowTests.test_device_still_builds_and_verifies_actual_ipa_without_a_condition": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "test_device_ci.DeviceNativeWorkflowTests.test_device_uses_only_selected_host_contracts_before_the_existing_build": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci081": {
+   "tests": 3,
+   "ids": "4522800de069"
+  },
+  "test_device_ci082": {
+   "tests": 3,
+   "ids": "d9a78b42b437"
+  },
+  "test_device_ci083": {
+   "tests": 3,
+   "ids": "15a068e3a75b"
+  },
+  "test_device_ci084": {
+   "tests": 3,
+   "ids": "d6b28a8f2673"
+  },
+  "test_device_ci085": {
+   "tests": 3,
+   "ids": "4f11da34771c"
+  },
+  "test_device_ci086": {
+   "tests": 3,
+   "ids": "86d288abca5e"
+  },
+  "test_device_ci087": {
+   "tests": 3,
+   "ids": "646a99790151"
+  },
+  "test_device_ci090": {
+   "tests": 4,
+   "ids": "958a0e5778c4",
+   "not_passing": {
+    "test_device_ci090.DeviceHostSelection090Tests.test_device_lane_selects_current_runner_and_reuses_unchanged_runtime_proofs": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci091": {
+   "tests": 4,
+   "ids": "a22796fb1eb0",
+   "not_passing": {
+    "test_device_ci091.DeviceHostSelection091Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci092": {
+   "tests": 4,
+   "ids": "c34c3a9c8852",
+   "not_passing": {
+    "test_device_ci092.DeviceHostSelection092Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci093": {
+   "tests": 4,
+   "ids": "c37370ba6639",
+   "not_passing": {
+    "test_device_ci093.DeviceHostSelection093Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci094": {
+   "tests": 5,
+   "ids": "c962ea177ebb",
+   "not_passing": {
+    "test_device_ci094.DeviceHostSelection094Tests.test_device_lane_selects094_and_current_focused_native_components": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci095": {
+   "tests": 5,
+   "ids": "cfd7bbcfa52f",
+   "not_passing": {
+    "test_device_ci095.DeviceHostSelection095Tests.test_device_lane_095_runs_current_runtime_wire_and_target_only_boundaries": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci096": {
+   "tests": 5,
+   "ids": "210842896fa0",
+   "not_passing": {
+    "test_device_ci096.DeviceHostSelection096Tests.test_device_lane_096_replaces_only_obsolete_pause_fixture_with_current_boundaries": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci097": {
+   "tests": 5,
+   "ids": "50a88c195025",
+   "not_passing": {
+    "test_device_ci097.DeviceHostSelection097Tests.test_device_lane_097_preserves_prior_profiles_and_runs_current_c_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci098": {
+   "tests": 5,
+   "ids": "93c1b7e8aab0",
+   "not_passing": {
+    "test_device_ci098.DeviceHostSelection098Tests.test_device_lane_098_preserves_prior_profiles_and_runs_current_c_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci099": {
+   "tests": 6,
+   "ids": "ab0e147c3cf3",
+   "not_passing": {
+    "test_device_ci099.DeviceHostSelection099Tests.test_device_lane_099_preserves_prior_profiles_and_runs_current_c_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci100": {
+   "tests": 6,
+   "ids": "c04a76c24757",
+   "not_passing": {
+    "test_device_ci100.DeviceHostSelection100Tests.test_device_lane_100_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci101": {
+   "tests": 6,
+   "ids": "1895ef34f031",
+   "not_passing": {
+    "test_device_ci101.DeviceHostSelection101Tests.test_device_lane_100_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci102": {
+   "tests": 6,
+   "ids": "f01166174a06",
+   "not_passing": {
+    "test_device_ci102.DeviceHostSelection102Tests.test_device_lane_102_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci103": {
+   "tests": 6,
+   "ids": "b16ef3778b8f",
+   "not_passing": {
+    "test_device_ci103.DeviceHostSelection103Tests.test_device_lane_103_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci104": {
+   "tests": 6,
+   "ids": "5cddd8ab44fb",
+   "not_passing": {
+    "test_device_ci104.DeviceHostSelection104Tests.test_device_lane_104_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci105": {
+   "tests": 6,
+   "ids": "aab0551fa47d",
+   "not_passing": {
+    "test_device_ci105.DeviceHostSelection105Tests.test_device_lane_105_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci106": {
+   "tests": 6,
+   "ids": "e52f5338eabf",
+   "not_passing": {
+    "test_device_ci106.DeviceHostSelection106Tests.test_device_lane_106_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci107": {
+   "tests": 6,
+   "ids": "732e3608e52c",
+   "not_passing": {
+    "test_device_ci107.DeviceHostSelection107Tests.test_device_lane_107_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci108": {
+   "tests": 6,
+   "ids": "475564053544",
+   "not_passing": {
+    "test_device_ci108.DeviceHostSelection108Tests.test_device_lane_108_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci109": {
+   "tests": 6,
+   "ids": "257b53296ef8",
+   "not_passing": {
+    "test_device_ci109.DeviceHostSelection109Tests.test_device_lane_109_preserves_profiles_and_skips_unchanged_mac_callbacks": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci110": {
+   "tests": 7,
+   "ids": "887693029801",
+   "not_passing": {
+    "test_device_ci110.DeviceHostSelection110Tests.test_device_lane_keeps_previous_selectors_and_requires_current_mac_fixtures": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "test_device_ci110.DeviceHostSelection110Tests.test_native_delta_keeps_all_36_sources_and_only_the_approved_changes": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci111": {
+   "tests": 7,
+   "ids": "56e1a58f9141",
+   "not_passing": {
+    "test_device_ci111.DeviceHostSelection111Tests.test_device111_keeps_old_lanes_and_selects_only_focused_current_mac": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci112": {
+   "tests": 7,
+   "ids": "f9a02fd498f2",
+   "not_passing": {
+    "test_device_ci112.DeviceHostSelection112Tests.test_device112_keeps_old_lanes_and_selects_only_focused_current_mac": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci113": {
+   "tests": 8,
+   "ids": "e20b7af4b0a2",
+   "not_passing": {
+    "test_device_ci113.DeviceHostSelection113Tests.test_device113_selects_current_boundary_without_old_runtime_api_red": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci114": {
+   "tests": 8,
+   "ids": "cfa3c62b7b1f",
+   "not_passing": {
+    "test_device_ci114.DeviceHostSelection114Tests.test_workflow_selects_only_current114_boundaries_and_pinned_python39": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci115": {
+   "tests": 8,
+   "ids": "2ff94683c432",
+   "not_passing": {
+    "test_device_ci115.DeviceHostSelection115Tests.test_workflow_selects_115_callbacks_and_actual_pinned_python39": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci116": {
+   "tests": 10,
+   "ids": "3939d12d562d",
+   "not_passing": {
+    "test_device_ci116.DeviceHostSelection116Tests.test_workflow_uses_actual_pinned_python39_without_replaying_old_device_profiles": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci117": {
+   "tests": 8,
+   "ids": "5c7fa21eca23",
+   "not_passing": {
+    "test_device_ci117.DeviceHostSelection117Tests.test_every_focused_step_excludes_unrelated_history_for_117_and_unknown_profiles": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_device_ci118": {
+   "tests": 14,
+   "ids": "76121eb1dc43",
+   "not_passing": {
+    "test_device_ci118.DeviceHostSelection118Tests.test_all_prior_profile_lanes_keep_their_exact_step_selection": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='119')"
+     ]
+    }
+   }
+  },
+  "test_device_ci119": {
+   "tests": 19,
+   "ids": "594d3b445d13",
+   "not_passing": {
+    "test_device_ci119.DeviceHostSelection119Tests.test_prior_094_through_118_lanes_keep_their_exact_selected_steps": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='094', lane='device')",
+      "(profile='094', lane='focused')",
+      "(profile='094', lane='full')",
+      "(profile='095', lane='device')",
+      "(profile='095', lane='focused')",
+      "(profile='095', lane='full')",
+      "(profile='096', lane='device')",
+      "(profile='096', lane='focused')",
+      "(profile='096', lane='full')",
+      "(profile='097', lane='device')",
+      "(profile='097', lane='focused')",
+      "(profile='097', lane='full')",
+      "(profile='098', lane='device')",
+      "(profile='098', lane='focused')",
+      "(profile='098', lane='full')",
+      "(profile='099', lane='device')",
+      "(profile='099', lane='focused')",
+      "(profile='099', lane='full')",
+      "(profile='100', lane='device')",
+      "(profile='100', lane='focused')",
+      "(profile='100', lane='full')",
+      "(profile='101', lane='device')",
+      "(profile='101', lane='focused')",
+      "(profile='101', lane='full')",
+      "(profile='102', lane='device')",
+      "(profile='102', lane='focused')",
+      "(profile='102', lane='full')",
+      "(profile='103', lane='device')",
+      "(profile='103', lane='focused')",
+      "(profile='103', lane='full')",
+      "(profile='104', lane='device')",
+      "(profile='104', lane='focused')",
+      "(profile='104', lane='full')",
+      "(profile='105', lane='device')",
+      "(profile='105', lane='focused')",
+      "(profile='105', lane='full')",
+      "(profile='106', lane='device')",
+      "(profile='106', lane='focused')",
+      "(profile='106', lane='full')",
+      "(profile='107', lane='device')",
+      "(profile='107', lane='focused')",
+      "(profile='107', lane='full')",
+      "(profile='108', lane='device')",
+      "(profile='108', lane='focused')",
+      "(profile='108', lane='full')",
+      "(profile='109', lane='device')",
+      "(profile='109', lane='focused')",
+      "(profile='109', lane='full')",
+      "(profile='110', lane='device')",
+      "(profile='110', lane='focused')",
+      "(profile='110', lane='full')",
+      "(profile='111', lane='device')",
+      "(profile='111', lane='focused')",
+      "(profile='111', lane='full')",
+      "(profile='112', lane='device')",
+      "(profile='112', lane='focused')",
+      "(profile='112', lane='full')",
+      "(profile='113', lane='device')",
+      "(profile='113', lane='focused')",
+      "(profile='113', lane='full')",
+      "(profile='114', lane='device')",
+      "(profile='114', lane='focused')",
+      "(profile='114', lane='full')",
+      "(profile='115', lane='device')",
+      "(profile='115', lane='focused')",
+      "(profile='115', lane='full')",
+      "(profile='116', lane='device')",
+      "(profile='116', lane='focused')",
+      "(profile='116', lane='full')",
+      "(profile='117', lane='device')",
+      "(profile='117', lane='focused')",
+      "(profile='117', lane='full')",
+      "(profile='118', lane='device')",
+      "(profile='118', lane='focused')",
+      "(profile='118', lane='full')"
+     ]
+    }
+   }
+  },
+  "test_device_ci120": {
+   "tests": 19,
+   "ids": "7d62310f346f"
+  },
+  "test_device_ci121": {
+   "tests": 20,
+   "ids": "d000ae3a88c5"
+  },
+  "test_device_ci122": {
+   "tests": 20,
+   "ids": "3440ad5000fa"
+  },
+  "test_device_ci123": {
+   "tests": 20,
+   "ids": "649793b99202"
+  },
+  "test_device_ci124": {
+   "tests": 20,
+   "ids": "3115e0668992"
+  },
+  "test_device_ci125": {
+   "tests": 20,
+   "ids": "e8c89668da50"
+  },
+  "test_device_ci126": {
+   "tests": 14,
+   "ids": "8481db8c01b1"
+  },
+  "test_device_ci127": {
+   "tests": 12,
+   "ids": "c92cd2e33eff"
+  },
+  "test_device_ci128": {
+   "tests": 14,
+   "ids": "8fafa5c4acb0"
+  },
+  "test_device_ci130": {
+   "tests": 6,
+   "ids": "f41aad57f41a"
+  },
+  "test_device_ci131": {
+   "tests": 6,
+   "ids": "4c79392e97fd"
+  },
+  "test_focused_ci": {
+   "tests": 10,
+   "ids": "7695c04f350a",
+   "not_passing": {
+    "test_focused_ci.FocusedNativeWorkflowTests.test_actual_build_profile_package_and_raw_evidence_remain_in_order": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "test_package": {
+   "tests": 18,
+   "ids": "53cfe8448506"
+  },
+  "test_perception_build": {
+   "tests": 154,
+   "ids": "6de1380b0476"
+  },
+  "tests.test_beat_sync": {
+   "tests": 14,
+   "ids": "e3cc0382e2b6"
+  },
+  "tests.test_bootstrap": {
+   "tests": 14,
+   "ids": "237c913057e4"
+  },
+  "tests.test_campaign099": {
+   "tests": 22,
+   "ids": "6e601d39e777"
+  },
+  "tests.test_campaign_diagnostics114": {
+   "tests": 12,
+   "ids": "7d25d5f30206"
+  },
+  "tests.test_campaign_startup125": {
+   "tests": 14,
+   "ids": "4d3869ff0271"
+  },
+  "tests.test_candidate_handoff": {
+   "tests": 10,
+   "ids": "12d8d669dcfa"
+  },
+  "tests.test_capture": {
+   "tests": 12,
+   "ids": "17ba44fd3249"
+  },
+  "tests.test_checkpoint_encoding": {
+   "tests": 10,
+   "ids": "319f2aa45e12",
+   "not_passing": {
+    "tests.test_checkpoint_encoding.CheckpointEncodingTests.test_actual_test038_report_preserves_values_and_validates_with_current_identity": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_client100": {
+   "tests": 4,
+   "ids": "0ad73911f2e2"
+  },
+  "tests.test_client101": {
+   "tests": 2,
+   "ids": "73dff741146f"
+  },
+  "tests.test_client111": {
+   "tests": 7,
+   "ids": "2e73ffb4038e"
+  },
+  "tests.test_client112": {
+   "tests": 7,
+   "ids": "8c1eb26f23a8"
+  },
+  "tests.test_client_drain113": {
+   "tests": 8,
+   "ids": "c1dd2f4d84a4"
+  },
+  "tests.test_continuous_client116": {
+   "tests": 30,
+   "ids": "596a448b4952"
+  },
+  "tests.test_continuous_client117": {
+   "tests": 14,
+   "ids": "1ffa9519cc5a"
+  },
+  "tests.test_continuous_client118": {
+   "tests": 11,
+   "ids": "82965eec6379"
+  },
+  "tests.test_continuous_client119": {
+   "tests": 11,
+   "ids": "18ba70850e84"
+  },
+  "tests.test_continuous_client120": {
+   "tests": 11,
+   "ids": "a1bc59b70553"
+  },
+  "tests.test_continuous_client121": {
+   "tests": 11,
+   "ids": "b33c8c1867b2"
+  },
+  "tests.test_continuous_client122": {
+   "tests": 11,
+   "ids": "e6b7fa7473ee"
+  },
+  "tests.test_continuous_client123": {
+   "tests": 11,
+   "ids": "37a536b058ae"
+  },
+  "tests.test_continuous_client124": {
+   "tests": 11,
+   "ids": "cc8186bcd733"
+  },
+  "tests.test_continuous_client125": {
+   "tests": 11,
+   "ids": "c3010fdf93d5"
+  },
+  "tests.test_continuous_client126": {
+   "tests": 14,
+   "ids": "914ba7a0758c"
+  },
+  "tests.test_continuous_walk": {
+   "tests": 10,
+   "ids": "5e8dbd44cd20"
+  },
+  "tests.test_corridor_motion": {
+   "tests": 7,
+   "ids": "afff63351f96",
+   "not_passing": {
+    "tests.test_corridor_motion.CorridorTests.test_actual_last_step_then_one_gate_probe_through_driver": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_corridor_motion.CorridorTests.test_correspondence_must_be_unique_and_image_direction_independent": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_corridor_motion.CorridorTests.test_expanded_evidence_minimum_and_all_candidate_competition": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_corridor_motion.CorridorTests.test_original_coarse_thresholds_gate_additional_confirmation": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_corridor_motion.CorridorTests.test_periodic_texture_ties_cannot_pass_unique_geometry": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_corridor_motion.CorridorTests.test_sparse_stationary_frame_opening_and_entry_have_distinct_results": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_cycle_http098": {
+   "tests": 4,
+   "ids": "5a5f0e70fa06"
+  },
+  "tests.test_cycle_recovery_only098": {
+   "tests": 5,
+   "ids": "40eff7c6d3b8"
+  },
+  "tests.test_device_data_tool": {
+   "tests": 7,
+   "ids": "e9306bbed033"
+  },
+  "tests.test_device_recording": {
+   "tests": 25,
+   "ids": "f9703f2fbe51",
+   "not_passing": {
+    "tests.test_device_recording.DeviceRecordingTests.test_required_test054_recorded_failure_is_not_game_success": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_device_recording.DeviceRecordingTests.test_required_test057_partial_checkpoint_is_not_complete_export": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_device_recording.DeviceRecordingTests.test_required_test058_complete_recording_is_not_goods_acceptance": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_device_recording.DeviceRecordingTests.test_required_test059_incomplete_two_run_recording_is_unknown": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_diagnose_handover130": {
+   "tests": 15,
+   "ids": "dbb0fe067408"
+  },
+  "tests.test_direct_walk": {
+   "tests": 12,
+   "ids": "f3bb6116396c",
+   "not_passing": {
+    "tests.test_direct_walk.DirectWalkTests.test_actual_goods_candidate_with_beat_failure_is_directly_held": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_dispatch_window": {
+   "tests": 6,
+   "ids": "e3aef98cadc8"
+  },
+  "tests.test_evidence088": {
+   "tests": 4,
+   "ids": "e017e4d96af4"
+  },
+  "tests.test_evidence_handover128": {
+   "tests": 55,
+   "ids": "7fd0e1e1c364",
+   "not_passing": {
+    "tests.test_evidence_handover128.EvidenceHandoverLease129Tests.test_inventory_replay_refreshes_before_200_second_idle_boundary_without_rebinding_raw_catalog": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLease129Tests.test_mid_volume_fresh_preview_retains_its_original_300_second_job_bound": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLease129Tests.test_replayed_files_refresh_at_200_mid_volume_and_bind_ready_completion_to_same_proof": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLease129Tests.test_unknown_retire_never_runs_time_based_preview_or_reposts_the_intent": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_changed_refresh_preserves_verified_volumes_and_never_retires": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_completed_marker_without_its_durable_intent_is_rejected_before_rotation": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_default_preview_has_no_chunks_custody_ack_or_game_calls": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_empty_catalog_gets_verified_zero_volume_proof_and_releases_native_operation": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_empty_retire_without_completed_receipt_retains_unknown_intent_and_never_succeeds": {
+     "outcome": "fail",
+     "subtests": [
+      "(changes={'state': 'blocked', 'phase': 'preview', 'reason': 'unpublished', 'pending_count': 1})",
+      "(changes={'state': 'failed', 'phase': 'none', 'reason': 'quota'})",
+      "(changes={})"
+     ]
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_explicit_handover_verifies_full_bundle_then_refreshes_before_one_retire": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_host_custody_change_during_final_native_refresh_never_sends_retire": {
+     "outcome": "fail",
+     "subtests": [
+      "(stage='native_refresh', basename='bundle-index.json')",
+      "(stage='native_refresh', basename='inventory.ndjson')",
+      "(stage='native_refresh', basename='volume-000000.zip')",
+      "(stage='verified_journal', basename='bundle-index.json')",
+      "(stage='verified_journal', basename='inventory.ndjson')",
+      "(stage='verified_journal', basename='volume-000000.zip')"
+     ]
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_long_preview_has_throttled_phase_heartbeat": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_never_received_retire_is_atomically_closed_then_stops_until_next_explicit_invocation": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_queued_restart_required_stops_without_waiting_for_status_or_reset": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_resume_prunes_only_safe_current_operation_partials_after_matching_ready": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_stop_during_durable_retire_intent_never_dispatches_the_request": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_unknown_or_changed_catalog_preserves_every_uncommitted_partial": {
+     "outcome": "error",
+     "subtests": [
+      "(unknown=False)",
+      "(unknown=True)"
+     ]
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_unknown_resolution_restart_required_keeps_intent_and_stops_without_game": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_unknown_resume_reverifies_custody_before_any_resolution_rpc": {
+     "outcome": "error",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_unknown_retire_is_not_replayed_and_next_invocation_uses_status_only": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_evidence_handover128.EvidenceHandoverLifecycle128Tests.test_unpublished_and_restart_required_do_not_transfer_or_reset_input": {
+     "outcome": "fail",
+     "subtests": [
+      "(pending=False)",
+      "(pending=True)"
+     ]
+    }
+   }
+  },
+  "tests.test_evidence_handover130": {
+   "tests": 20,
+   "ids": "c20fd21ebc36",
+   "not_passing": {
+    "tests.test_evidence_handover130.CompressedLifecycle130Tests.test_changed_refresh_or_bad_remaining_never_retires_or_keeps_uncommitted_volume": {
+     "outcome": "fail",
+     "subtests": [
+      "(changed=False)",
+      "(changed=True)"
+     ]
+    }
+   }
+  },
+  "tests.test_footer_state": {
+   "tests": 7,
+   "ids": "08d808c1821f",
+   "not_passing": {
+    "tests.test_footer_state.FooterStateTests.test_actual_state_scene_movement_and_next_door_input": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_footer_state.FooterStateTests.test_final_pause_uses_actual_footer_and_never_retries": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_footer_state.FooterStateTests.test_pause_ack_then_capture_failure_is_not_retried": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_foreground_refresh": {
+   "tests": 4,
+   "ids": "9ce88aac15ce"
+  },
+  "tests.test_foreground_window": {
+   "tests": 5,
+   "ids": "7fdd0bcca47b",
+   "not_passing": {
+    "tests.test_foreground_window.ForegroundWindowTests.test_actual_test036_two_up_steps_keep_floor_and_next_up_route": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_forensic_orphan116": {
+   "tests": 10,
+   "ids": "68e2a9ac3c05"
+  },
+  "tests.test_gate_sequence": {
+   "tests": 9,
+   "ids": "5cf12aa9626e",
+   "not_passing": {
+    "tests.test_gate_sequence.GateSequenceTests.test_actual_three_goods_pause_and_closed_gate_plan": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_gold_scan": {
+   "tests": 5,
+   "ids": "f86e6fa110a3",
+   "not_passing": {
+    "tests.test_gold_scan.GoldScanTests.test_05_test022_device_gold_behind_pause_icon": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_handover130_source_ci": {
+   "tests": 5,
+   "ids": "6707a00c6792"
+  },
+  "tests.test_http_and_cli": {
+   "tests": 6,
+   "ids": "3c6bbb890ea7"
+  },
+  "tests.test_http_diagnostics": {
+   "tests": 13,
+   "ids": "c5d76ecbdb43",
+   "not_passing": {
+    "tests.test_http_diagnostics.HttpDiagnosticTests.test_socket_header_timeout_is_classified": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_initial_restart117": {
+   "tests": 11,
+   "ids": "e05af18d3100"
+  },
+  "tests.test_input_path": {
+   "tests": 36,
+   "ids": "8100deaa45e2"
+  },
+  "tests.test_json075": {
+   "tests": 5,
+   "ids": "5a1765f03850"
+  },
+  "tests.test_log_retention131": {
+   "tests": 36,
+   "ids": "9ba828c162b8"
+  },
+  "tests.test_log_retention131_source_ci": {
+   "tests": 6,
+   "ids": "ef8b07c9a5ac",
+   "not_passing": {
+    "tests.test_log_retention131_source_ci.SourceSelection131Tests.test_checkout_matches_the_previous_release_delta_and_repository_scope": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_managed_handover128": {
+   "tests": 9,
+   "ids": "2cca66db976b"
+  },
+  "tests.test_motion_budget": {
+   "tests": 9,
+   "ids": "f154ba161e4a",
+   "not_passing": {
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-001.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-099.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-101.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-102.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-103.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-104.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged (frame='run-105.jpg')": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_motion_luts": {
+   "tests": 9,
+   "ids": "189942186d77",
+   "not_passing": {
+    "tests.test_motion_luts.MotionLutTests.test_test035_all_73_scores_match_original_pillow_on_real_pairs": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_motion_stats": {
+   "tests": 5,
+   "ids": "7881016bb45a",
+   "not_passing": {
+    "tests.test_motion_stats.MotionStatsTests.test_05_optional_real_frames_and_legacy_fixture_pairs": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_beat": {
+   "tests": 12,
+   "ids": "1e3166407c21",
+   "not_passing": {
+    "tests.test_native_beat.NativeBeatTests.test_ties_even_positive_modulo_circle_and_candidate_math": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_blocked067": {
+   "tests": 6,
+   "ids": "18b90fc89804"
+  },
+  "tests.test_native_bottom_shop103": {
+   "tests": 6,
+   "ids": "d335e11015ff"
+  },
+  "tests.test_native_bottom_shop_controller103": {
+   "tests": 5,
+   "ids": "977997b82bf1"
+  },
+  "tests.test_native_cadence067": {
+   "tests": 6,
+   "ids": "c903001b2a02"
+  },
+  "tests.test_native_cadence070": {
+   "tests": 8,
+   "ids": "d05fd404aefc"
+  },
+  "tests.test_native_classification111": {
+   "tests": 14,
+   "ids": "0dd3075c3564"
+  },
+  "tests.test_native_clear_stationary095": {
+   "tests": 6,
+   "ids": "d8800f4d345e",
+   "not_passing": {
+    "tests.test_native_clear_stationary095.NativeClearStationary095Tests.test_known_motion_or_failed_decode_cannot_fall_back_at_observation_or_begin": {
+     "outcome": "fail",
+     "subtests": [
+      "(stage='begin', result=0, kind=0)",
+      "(stage='begin', result=1, kind=1)",
+      "(stage='begin', result=1, kind=3)",
+      "(stage='begin', result=1, kind=4)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_clipped_entry081": {
+   "tests": 6,
+   "ids": "b469301a876e",
+   "not_passing": {
+    "tests.test_native_clipped_entry081.NativeClippedEntry081Tests.test_original_deadline_actual_commit_prefix_and_total_budgets_remain_fixed": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='deadline_late')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_closed_door_palette121": {
+   "tests": 6,
+   "ids": "68ed148b5caf"
+  },
+  "tests.test_native_closed_floor113": {
+   "tests": 3,
+   "ids": "04511b5f1fa7"
+  },
+  "tests.test_native_closed_gate078": {
+   "tests": 8,
+   "ids": "759b9100b331"
+  },
+  "tests.test_native_closed_mouth080": {
+   "tests": 6,
+   "ids": "794459902e37"
+  },
+  "tests.test_native_closed_offer105": {
+   "tests": 4,
+   "ids": "6fc29d08165a"
+  },
+  "tests.test_native_closed_price106": {
+   "tests": 7,
+   "ids": "9c8d13411bb4"
+  },
+  "tests.test_native_closed_price_controller106": {
+   "tests": 5,
+   "ids": "e844a0dd4e27",
+   "not_passing": {
+    "tests.test_native_closed_price_controller106.NativeClosedPriceController106Tests.test_target_candidate_and_forged_closed_price_never_restart": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_closed_refresh081": {
+   "tests": 6,
+   "ids": "99180fed0e34"
+  },
+  "tests.test_native_collection068": {
+   "tests": 9,
+   "ids": "84b293ac4bb1",
+   "not_passing": {
+    "tests.test_native_collection068.NativeCollection068Tests.test_literal_legacy_recovery_keeps_its_api_uuid_clock_and_complete_image_evidence": {
+     "outcome": "fail",
+     "subtests": [
+      "(revision='native-walk-v10')",
+      "(revision='native-walk-v13')",
+      "(revision='native-walk-v14')",
+      "(revision='native-walk-v9')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_collection069": {
+   "tests": 11,
+   "ids": "c75858e1e769"
+  },
+  "tests.test_native_compat070": {
+   "tests": 8,
+   "ids": "bb840f9315d4"
+  },
+  "tests.test_native_connect": {
+   "tests": 25,
+   "ids": "0e02facb657d",
+   "not_passing": {
+    "tests.test_native_connect.NativeConnectTests.test_legacy_journal_and_event_projection_drop_arbitrary_fields": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_continuous116": {
+   "tests": 6,
+   "ids": "358161d31646"
+  },
+  "tests.test_native_continuous_shop116": {
+   "tests": 8,
+   "ids": "56ec74a917a5",
+   "not_passing": {
+    "tests.test_native_continuous_shop116.NativeContinuousEarlyFull116Tests.test_late_unit_new_normal_data_two_zeros_one_observation_then_real_negative_restart": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_controller": {
+   "tests": 184,
+   "ids": "574671dccffe",
+   "not_passing": {
+    "tests.test_native_controller.NativeControllerTests.test_acknowledged_unknown_waits_for_same_command_moved_observation": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_before_target_plus_eighty_ms_and_tween_wait_for_real_motion": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_continuous_source_decision_and_each_after_pending_action_field_are_independent": {
+     "outcome": "error",
+     "subtests": [
+      "(phase='after', field=1)",
+      "(phase='after', field=2)",
+      "(phase='after', field=5)",
+      "(phase='pending', field=1)",
+      "(phase='pending', field=2)",
+      "(phase='pending', field=5)",
+      "(phase='source', field=1)",
+      "(phase='source', field=2)",
+      "(phase='source', field=3)",
+      "(phase='source', field=4)",
+      "(phase='source', field=5)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_fresh_post_ack_earliest_start_three_unknown_attempts_no_old_fallback": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_fresh_unknown_primary_has_three_original_horizon_attempts_without_fallback": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_full_resolution_thirty_five_then_thirty_six_pixels_all_four_directions": {
+     "outcome": "fail",
+     "subtests": [
+      "(direction=1)",
+      "(direction=2)",
+      "(direction=3)",
+      "(direction=4)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_motion_reference_unit_no_fallback_without_reissue_or_across_next_ordinal": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_motion_reference_unit_three_attempts_keep_one_ack_row_and_original_deadline": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_next_unreserved_child_deadline_equality_and_plus_one_are_unchanged": {
+     "outcome": "fail",
+     "subtests": [
+      "(late=1)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_quantized_gold_bracket_keeps_controller_probe_and_stop_guards": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_required_test051_actual77_79_reissue_same_up_after_synthetic_lead_in": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_required_test052_three_flickers_before_initial_publication": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_required_test053_original_reference_after_reissue": {
+     "outcome": "fail",
+     "subtests": [
+      "(after_capture=110)",
+      "(after_capture=111)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_required_test057_actual053_identical_tiles_keep_original_authority": {
+     "outcome": "fail",
+     "subtests": [
+      "(after_capture=110)",
+      "(after_capture=111)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_required_test057_actual055_classification_and_original_down_motion": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_same_then_fresh_and_fresh_then_fresh_share_two_and_eight": {
+     "outcome": "fail",
+     "subtests": [
+      "(first_same=True)"
+     ]
+    },
+    "tests.test_native_controller.NativeControllerTests.test_three_unknown_motion_observations_stop_without_lead_retry": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_controller.NativeControllerTests.test_unknown_and_tween_share_three_attempt_budget": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_corner_vantage086": {
+   "tests": 6,
+   "ids": "e1c8456fc421"
+  },
+  "tests.test_native_current_data118": {
+   "tests": 8,
+   "ids": "31040cbdec60"
+  },
+  "tests.test_native_current_view114": {
+   "tests": 12,
+   "ids": "22901db69154"
+  },
+  "tests.test_native_cycle094": {
+   "tests": 29,
+   "ids": "93e766e6aa58"
+  },
+  "tests.test_native_cycle_binary095": {
+   "tests": 5,
+   "ids": "30a357d9674f"
+  },
+  "tests.test_native_cycle_client094": {
+   "tests": 34,
+   "ids": "12b041f42d8e"
+  },
+  "tests.test_native_cycle_client095": {
+   "tests": 3,
+   "ids": "77268a007587"
+  },
+  "tests.test_native_cycle_diagnostic098": {
+   "tests": 2,
+   "ids": "6a3f4ed610bd"
+  },
+  "tests.test_native_dark_side109": {
+   "tests": 7,
+   "ids": "096c714f1e30"
+  },
+  "tests.test_native_device061": {
+   "tests": 3,
+   "ids": "ec0aa907625e"
+  },
+  "tests.test_native_device064": {
+   "tests": 5,
+   "ids": "0e9d18bddd92"
+  },
+  "tests.test_native_device065": {
+   "tests": 6,
+   "ids": "5a3e7d13ffe1"
+  },
+  "tests.test_native_device066": {
+   "tests": 6,
+   "ids": "4c5365d5c146"
+  },
+  "tests.test_native_device_stops140": {
+   "tests": 11,
+   "ids": "2ad1f476a0a8"
+  },
+  "tests.test_native_diagonal_entry110": {
+   "tests": 7,
+   "ids": "bbf7ce5c0c97"
+  },
+  "tests.test_native_dirt_ticket079": {
+   "tests": 6,
+   "ids": "d4e535dee0a5"
+  },
+  "tests.test_native_door072": {
+   "tests": 7,
+   "ids": "16907beb6b1b"
+  },
+  "tests.test_native_earlier_rules_on_product142": {
+   "tests": 2,
+   "ids": "892d0fa86b62"
+  },
+  "tests.test_native_early_full116": {
+   "tests": 4,
+   "ids": "46cc467d180b",
+   "not_passing": {
+    "tests.test_native_early_full116.NativeEarlyFull116Tests.test_late_unit_new_normal_data_two_zeros_one_observation_then_real_negative_restart": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_edge068": {
+   "tests": 6,
+   "ids": "07d5e216a220"
+  },
+  "tests.test_native_empty_corridor119": {
+   "tests": 2,
+   "ids": "1e1f9e32ba99"
+  },
+  "tests.test_native_entered112": {
+   "tests": 7,
+   "ids": "ca64d7d48c29"
+  },
+  "tests.test_native_entered_current119": {
+   "tests": 7,
+   "ids": "e43ccd9ec0c9"
+  },
+  "tests.test_native_entry_corridor102": {
+   "tests": 8,
+   "ids": "41f22324253b"
+  },
+  "tests.test_native_entry_episode102": {
+   "tests": 12,
+   "ids": "aa1705b16c6b"
+  },
+  "tests.test_native_export_batch": {
+   "tests": 20,
+   "ids": "4e39504c7457",
+   "not_passing": {
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v10_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v10_suffix_survives_repeated_interruption_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": [
+      "(replayed=1)",
+      "(replayed=2)",
+      "(replayed=3)"
+     ]
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v11_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v11_suffix_survives_repeated_interruption_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": [
+      "(replayed=1)",
+      "(replayed=2)",
+      "(replayed=3)"
+     ]
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v12_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v12_suffix_survives_repeated_interruption_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": [
+      "(replayed=1)",
+      "(replayed=2)",
+      "(replayed=3)"
+     ]
+    },
+    "tests.test_native_export_batch.ExportBatchTests.test_literal_v9_nonzero_checkpoint_keeps_per_chunk_saves_and_read_only_recovery": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_first_gold083": {
+   "tests": 5,
+   "ids": "f3188ed4269a"
+  },
+  "tests.test_native_first_gold101": {
+   "tests": 8,
+   "ids": "fc89772d8d31"
+  },
+  "tests.test_native_floor_moments118": {
+   "tests": 6,
+   "ids": "41f861665d03"
+  },
+  "tests.test_native_fringe068": {
+   "tests": 6,
+   "ids": "30dba1381832"
+  },
+  "tests.test_native_full_data110": {
+   "tests": 10,
+   "ids": "2e173c6e9df6"
+  },
+  "tests.test_native_full_footprint102": {
+   "tests": 4,
+   "ids": "db7af016fdb2",
+   "not_passing": {
+    "tests.test_native_full_footprint102.NativeFullFootprint102Tests.test_exact_dilation_cannot_be_bypassed_by_removing_all_old_buffer_conflicts": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='target_unknown')"
+     ]
+    },
+    "tests.test_native_full_footprint102.NativeFullFootprint102Tests.test_new_footprint_keeps_original_static_roi_horizon_candidate_and_unknown_guards": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='unknown')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_full_framing101": {
+   "tests": 9,
+   "ids": "9e747d2af549"
+  },
+  "tests.test_native_full_halo_data122": {
+   "tests": 8,
+   "ids": "7b5081f53def"
+  },
+  "tests.test_native_full_shop_dirt141": {
+   "tests": 4,
+   "ids": "48a717a2414d"
+  },
+  "tests.test_native_full_wait108": {
+   "tests": 7,
+   "ids": "677e16f4819d"
+  },
+  "tests.test_native_gate064": {
+   "tests": 6,
+   "ids": "d1c5c208070d",
+   "not_passing": {
+    "tests.test_native_gate064.NativeGate064Tests.test_gate_local_gold_protected_and_blocker_changes_are_not_coalesced": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='far_gold')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_gate069": {
+   "tests": 8,
+   "ids": "8e61523e1b36"
+  },
+  "tests.test_native_goal_world": {
+   "tests": 3,
+   "ids": "0a1f93aa4d8d",
+   "not_passing": {
+    "tests.test_native_goal_world.NativeGoalWorldTests.test_160_fixed_goal_executions_reach_goods_on_six_consecutive_world_beats": {
+     "outcome": "fail",
+     "subtests": [
+      "(case='E-I', latency=60000000, phase=0)",
+      "(case='E-I', latency=60000000, phase=1)",
+      "(case='E-I', latency=60000000, phase=32500000)",
+      "(case='E-I', latency=60000000, phase=60000001)",
+      "(case='E-I', latency=60000000, phase=64999999)",
+      "(case='E-I', latency=70000000, phase=0)",
+      "(case='E-I', latency=70000000, phase=1)",
+      "(case='E-I', latency=70000000, phase=25000001)",
+      "(case='E-I', latency=70000000, phase=37500000)",
+      "(case='E-I', latency=70000000, phase=74999999)",
+      "(case='E-I', latency=80000000, phase=0)",
+      "(case='E-I', latency=80000000, phase=1)",
+      "(case='E-I', latency=80000000, phase=84999999)",
+      "(case='E-I', latency=85000000, phase=45000000)",
+      "(case='E-I', latency=85000000, phase=70000001)",
+      "(case='E-W', latency=60000000, phase=0)",
+      "(case='E-W', latency=60000000, phase=1)",
+      "(case='E-W', latency=60000000, phase=32500000)",
+      "(case='E-W', latency=60000000, phase=60000001)",
+      "(case='E-W', latency=60000000, phase=64999999)",
+      "(case='E-W', latency=70000000, phase=0)",
+      "(case='E-W', latency=70000000, phase=1)",
+      "(case='E-W', latency=70000000, phase=25000001)",
+      "(case='E-W', latency=70000000, phase=37500000)",
+      "(case='E-W', latency=70000000, phase=74999999)",
+      "(case='E-W', latency=80000000, phase=0)",
+      "(case='E-W', latency=80000000, phase=1)",
+      "(case='E-W', latency=80000000, phase=84999999)",
+      "(case='E-W', latency=85000000, phase=45000000)",
+      "(case='E-W', latency=85000000, phase=70000001)",
+      "(case='N-I', latency=60000000, phase=0)",
+      "(case='N-I', latency=60000000, phase=1)",
+      "(case='N-I', latency=60000000, phase=32500000)",
+      "(case='N-I', latency=60000000, phase=60000001)",
+      "(case='N-I', latency=60000000, phase=64999999)",
+      "(case='N-I', latency=70000000, phase=0)",
+      "(case='N-I', latency=70000000, phase=1)",
+      "(case='N-I', latency=70000000, phase=25000001)",
+      "(case='N-I', latency=70000000, phase=37500000)",
+      "(case='N-I', latency=70000000, phase=74999999)",
+      "(case='N-I', latency=80000000, phase=0)",
+      "(case='N-I', latency=80000000, phase=1)",
+      "(case='N-I', latency=80000000, phase=84999999)",
+      "(case='N-I', latency=85000000, phase=45000000)",
+      "(case='N-I', latency=85000000, phase=70000001)",
+      "(case='N-W', latency=60000000, phase=0)",
+      "(case='N-W', latency=60000000, phase=1)",
+      "(case='N-W', latency=60000000, phase=32500000)",
+      "(case='N-W', latency=60000000, phase=60000001)",
+      "(case='N-W', latency=60000000, phase=64999999)",
+      "(case='N-W', latency=70000000, phase=0)",
+      "(case='N-W', latency=70000000, phase=1)",
+      "(case='N-W', latency=70000000, phase=25000001)",
+      "(case='N-W', latency=70000000, phase=37500000)",
+      "(case='N-W', latency=70000000, phase=74999999)",
+      "(case='N-W', latency=80000000, phase=0)",
+      "(case='N-W', latency=80000000, phase=1)",
+      "(case='N-W', latency=80000000, phase=84999999)",
+      "(case='N-W', latency=85000000, phase=45000000)",
+      "(case='N-W', latency=85000000, phase=70000001)",
+      "(case='S-I', latency=60000000, phase=0)",
+      "(case='S-I', latency=60000000, phase=1)",
+      "(case='S-I', latency=60000000, phase=32500000)",
+      "(case='S-I', latency=60000000, phase=60000001)",
+      "(case='S-I', latency=60000000, phase=64999999)",
+      "(case='S-I', latency=70000000, phase=0)",
+      "(case='S-I', latency=70000000, phase=1)",
+      "(case='S-I', latency=70000000, phase=25000001)",
+      "(case='S-I', latency=70000000, phase=37500000)",
+      "(case='S-I', latency=70000000, phase=74999999)",
+      "(case='S-I', latency=80000000, phase=0)",
+      "(case='S-I', latency=80000000, phase=1)",
+      "(case='S-I', latency=80000000, phase=84999999)",
+      "(case='S-I', latency=85000000, phase=45000000)",
+      "(case='S-I', latency=85000000, phase=70000001)",
+      "(case='S-W', latency=60000000, phase=0)",
+      "(case='S-W', latency=60000000, phase=1)",
+      "(case='S-W', latency=60000000, phase=32500000)",
+      "(case='S-W', latency=60000000, phase=60000001)",
+      "(case='S-W', latency=60000000, phase=64999999)",
+      "(case='S-W', latency=70000000, phase=0)",
+      "(case='S-W', latency=70000000, phase=1)",
+      "(case='S-W', latency=70000000, phase=25000001)",
+      "(case='S-W', latency=70000000, phase=37500000)",
+      "(case='S-W', latency=70000000, phase=74999999)",
+      "(case='S-W', latency=80000000, phase=0)",
+      "(case='S-W', latency=80000000, phase=1)",
+      "(case='S-W', latency=80000000, phase=84999999)",
+      "(case='S-W', latency=85000000, phase=45000000)",
+      "(case='S-W', latency=85000000, phase=70000001)",
+      "(case='W-I', latency=60000000, phase=0)",
+      "(case='W-I', latency=60000000, phase=1)",
+      "(case='W-I', latency=60000000, phase=32500000)",
+      "(case='W-I', latency=60000000, phase=60000001)",
+      "(case='W-I', latency=60000000, phase=64999999)",
+      "(case='W-I', latency=70000000, phase=0)",
+      "(case='W-I', latency=70000000, phase=1)",
+      "(case='W-I', latency=70000000, phase=25000001)",
+      "(case='W-I', latency=70000000, phase=37500000)",
+      "(case='W-I', latency=70000000, phase=74999999)",
+      "(case='W-I', latency=80000000, phase=0)",
+      "(case='W-I', latency=80000000, phase=1)",
+      "(case='W-I', latency=80000000, phase=84999999)",
+      "(case='W-I', latency=85000000, phase=45000000)",
+      "(case='W-I', latency=85000000, phase=70000001)",
+      "(case='W-W', latency=60000000, phase=0)",
+      "(case='W-W', latency=60000000, phase=1)",
+      "(case='W-W', latency=60000000, phase=32500000)",
+      "(case='W-W', latency=60000000, phase=60000001)",
+      "(case='W-W', latency=60000000, phase=64999999)",
+      "(case='W-W', latency=70000000, phase=0)",
+      "(case='W-W', latency=70000000, phase=1)",
+      "(case='W-W', latency=70000000, phase=25000001)",
+      "(case='W-W', latency=70000000, phase=37500000)",
+      "(case='W-W', latency=70000000, phase=74999999)",
+      "(case='W-W', latency=80000000, phase=0)",
+      "(case='W-W', latency=80000000, phase=1)",
+      "(case='W-W', latency=80000000, phase=84999999)",
+      "(case='W-W', latency=85000000, phase=45000000)",
+      "(case='W-W', latency=85000000, phase=70000001)"
+     ]
+    },
+    "tests.test_native_goal_world.NativeGoalWorldTests.test_slow_capture_before_fourth_move_stops_at_original_deadline_and_holds_pause": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_goal_world.NativeGoalWorldTests.test_slow_prepare_before_fourth_move_never_sends_after_original_deadline": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_gold_stationary092": {
+   "tests": 4,
+   "ids": "5d5a95edc191"
+  },
+  "tests.test_native_goods111": {
+   "tests": 10,
+   "ids": "aaafe8b21d8c",
+   "not_passing": {
+    "tests.test_native_goods111.NativeGoods111Tests.test_first_incomplete_proof_is_kept_when_no_independent_proof_completes": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_goods111.NativeGoods111Tests.test_incomplete_earlier_side_does_not_hide_independent_complete_footprint": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_goods113": {
+   "tests": 18,
+   "ids": "574120c08b1a"
+  },
+  "tests.test_native_goods_coverage121": {
+   "tests": 7,
+   "ids": "b91d3e1ae595"
+  },
+  "tests.test_native_handoff099": {
+   "tests": 8,
+   "ids": "8969d2bff928"
+  },
+  "tests.test_native_hud_unit090": {
+   "tests": 1,
+   "ids": "0c3a1e18ca38",
+   "not_passing": {
+    "setUpClass (tests.test_native_hud_unit090.NativeHudUnit090Tests)": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_icon066": {
+   "tests": 6,
+   "ids": "53244e5ac58e"
+  },
+  "tests.test_native_icon084": {
+   "tests": 5,
+   "ids": "063b9249fc1c"
+  },
+  "tests.test_native_image_price111": {
+   "tests": 7,
+   "ids": "c0e24e09faa4"
+  },
+  "tests.test_native_initial_gold107": {
+   "tests": 7,
+   "ids": "c4e5fc61303c"
+  },
+  "tests.test_native_initial_restart_controller117": {
+   "tests": 13,
+   "ids": "dd455ceff993"
+  },
+  "tests.test_native_initial_scene091": {
+   "tests": 8,
+   "ids": "8c61b3bd886c"
+  },
+  "tests.test_native_initial_uncertain113": {
+   "tests": 3,
+   "ids": "8693db6a3629"
+  },
+  "tests.test_native_irregular110": {
+   "tests": 30,
+   "ids": "71b351904f2d"
+  },
+  "tests.test_native_irregular_client110": {
+   "tests": 34,
+   "ids": "fad118f81713"
+  },
+  "tests.test_native_irregular_producer110": {
+   "tests": 11,
+   "ids": "bde856ce6553"
+  },
+  "tests.test_native_left_observation106": {
+   "tests": 5,
+   "ids": "31adb480d408"
+  },
+  "tests.test_native_lower_fringe100": {
+   "tests": 6,
+   "ids": "fb21b1de86e7"
+  },
+  "tests.test_native_lower_observation104": {
+   "tests": 9,
+   "ids": "b01d764a6ab3"
+  },
+  "tests.test_native_lower_shop_controller101": {
+   "tests": 5,
+   "ids": "2d5a4427a2a5"
+  },
+  "tests.test_native_materials082": {
+   "tests": 7,
+   "ids": "327dbb6d0ccc"
+  },
+  "tests.test_native_motion067": {
+   "tests": 6,
+   "ids": "b531ad35bd08"
+  },
+  "tests.test_native_motion074": {
+   "tests": 11,
+   "ids": "8a73d1f73d01"
+  },
+  "tests.test_native_motion075": {
+   "tests": 10,
+   "ids": "9feded98a0e3"
+  },
+  "tests.test_native_motion_cadence": {
+   "tests": 8,
+   "ids": "371ed5991a7c"
+  },
+  "tests.test_native_motion_consensus142": {
+   "tests": 15,
+   "ids": "08a72a625f30"
+  },
+  "tests.test_native_motion_references": {
+   "tests": 18,
+   "ids": "bd7d531f9f1f"
+  },
+  "tests.test_native_navigation": {
+   "tests": 30,
+   "ids": "af87ddb661e1",
+   "not_passing": {
+    "tests.test_native_navigation.NativeNavigationTests.test_actual037_single_partial_gold_step_retains_stone_evidence": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required034_to042_route_motion_and_all73_score_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test045_subtile_motion_replay": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test049_navigation_strict_optimization_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test051_target_drift_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test052_startup_flickers_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test053_reference_motion_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test054_latest_route_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test056_floor_stability_and_three_recorded_moves": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test057_recorded_right_and_pending_up": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test058_recorded_two_left_and_unexecuted_down": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    },
+    "tests.test_native_navigation.NativeNavigationTests.test_required_test059_recorded_three_up_and_unexecuted_fourth": {
+     "outcome": "fail",
+     "subtests": [
+      "(profile='strict_o2')",
+      "(profile='unchanged_o0')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_navigation116": {
+   "tests": 6,
+   "ids": "5d3df6a1865f"
+  },
+  "tests.test_native_navigation117": {
+   "tests": 5,
+   "ids": "7e0c0f8d87ed"
+  },
+  "tests.test_native_navigation120": {
+   "tests": 6,
+   "ids": "351bb77eb168"
+  },
+  "tests.test_native_navigation121": {
+   "tests": 8,
+   "ids": "ec466c742d17"
+  },
+  "tests.test_native_nonfloor_diagnostics084": {
+   "tests": 3,
+   "ids": "1ec9eae51831"
+  },
+  "tests.test_native_nontransitive142": {
+   "tests": 45,
+   "ids": "4558e6c64d66"
+  },
+  "tests.test_native_observation072": {
+   "tests": 8,
+   "ids": "c1ff3f1f22ab",
+   "not_passing": {
+    "tests.test_native_observation072.NativeObservation072Tests.test_current_floor_refresh_rejects_changed_action_protection_and_old_input_authority": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='begun')",
+      "(fault='deadline_equal')",
+      "(fault='deadline_plus')",
+      "(fault='door')",
+      "(fault='gold')",
+      "(fault='item')",
+      "(fault='moved')",
+      "(fault='next')",
+      "(fault='origin')",
+      "(fault='partial')",
+      "(fault='protected')",
+      "(fault='sent_unknown')",
+      "(fault='stone')",
+      "(fault='tween')",
+      "(fault='unknown')",
+      "(fault='unstable')",
+      "(fault='visible')",
+      "(fault='wrong_prefix')"
+     ]
+    },
+    "tests.test_native_observation072.NativeObservation072Tests.test_current_hud_fifty_ms_preparation_and_original_budgets_remain_required": {
+     "outcome": "fail",
+     "subtests": [
+      "(limit='proof')",
+      "(limit='session')",
+      "(limit='walk')",
+      "(preparation_plus_one=0)",
+      "(preparation_plus_one=1)"
+     ]
+    },
+    "tests.test_native_observation072.NativeObservation072Tests.test_exhausted_same_chain_reobserves_floor_before_a_new_future_ticket": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_observation072.NativeObservation072Tests.test_goods_cancellation_phase_and_owner_guards_preempt_observing_or_issued_refresh": {
+     "outcome": "fail",
+     "subtests": [
+      "(stage='issued', fault='cancel')",
+      "(stage='issued', fault='foreground')",
+      "(stage='issued', fault='goods')",
+      "(stage='issued', fault='locked')",
+      "(stage='issued', fault='owner')",
+      "(stage='issued', fault='phase')",
+      "(stage='observing', fault='cancel')",
+      "(stage='observing', fault='foreground')",
+      "(stage='observing', fault='goods')",
+      "(stage='observing', fault='locked')",
+      "(stage='observing', fault='owner')",
+      "(stage='observing', fault='phase')"
+     ]
+    },
+    "tests.test_native_observation072.NativeObservation072Tests.test_independent_floor_proof_and_published_ticket_keep_full_current_permission": {
+     "outcome": "fail",
+     "subtests": [
+      "(stage='issued', fault='gold')",
+      "(stage='issued', fault='item')",
+      "(stage='issued', fault='moved')",
+      "(stage='issued', fault='next')",
+      "(stage='issued', fault='origin')",
+      "(stage='issued', fault='overlap')",
+      "(stage='issued', fault='partial')",
+      "(stage='issued', fault='protected')",
+      "(stage='issued', fault='tween')",
+      "(stage='issued', fault='unknown')",
+      "(stage='issued', fault='unstable')",
+      "(stage='issued', fault='wrong_prefix')",
+      "(stage='observing', fault='gold')",
+      "(stage='observing', fault='item')",
+      "(stage='observing', fault='moved')",
+      "(stage='observing', fault='next')",
+      "(stage='observing', fault='origin')",
+      "(stage='observing', fault='overlap')",
+      "(stage='observing', fault='partial')",
+      "(stage='observing', fault='protected')",
+      "(stage='observing', fault='tween')",
+      "(stage='observing', fault='unknown')",
+      "(stage='observing', fault='unstable')",
+      "(stage='observing', fault='wrong_prefix')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_observed_mouth104": {
+   "tests": 7,
+   "ids": "36a376f1fc21"
+  },
+  "tests.test_native_observed_shop_controller104": {
+   "tests": 6,
+   "ids": "57a3b9a774ab",
+   "not_passing": {
+    "tests.test_native_observed_shop_controller104.NativeObservedShopController104Tests.test_normal_target_and_incomplete_results_never_acquire_restart_authority": {
+     "outcome": "fail",
+     "subtests": [
+      "(target=False, unknown=True)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_occluded_corner097": {
+   "tests": 8,
+   "ids": "8f4b907f531e"
+  },
+  "tests.test_native_offer_controller105": {
+   "tests": 5,
+   "ids": "c6f4494623e4",
+   "not_passing": {
+    "tests.test_native_offer_controller105.NativeOfferController105Tests.test_normal_target_candidate_and_unobserved_price_never_restart": {
+     "outcome": "fail",
+     "subtests": [
+      "(target=False, name=True, price=1)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_offer_coverage104": {
+   "tests": 8,
+   "ids": "f432c44796f6",
+   "not_passing": {
+    "tests.test_native_offer_coverage104.NativeOfferCoverage104Tests.test_raw_caps_prices_extra_groups_and_lower_container_price_remain_observed": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_offer_geometry105": {
+   "tests": 3,
+   "ids": "69c5add54270"
+  },
+  "tests.test_native_offer_witness109": {
+   "tests": 12,
+   "ids": "b34694eb1106",
+   "not_passing": {
+    "tests.test_native_offer_witness109.NativeOfferWitness109Tests.test_half_hue_gain_texture_visibility_and_bright_bounds_are_independent": {
+     "outcome": "fail",
+     "subtests": [
+      "(kwargs={'flat': True})",
+      "(kwargs={'half_black': 31})",
+      "(kwargs={'upper': (40, 23, 19)})",
+      "(kwargs={'upper': (40, 24, 20)})",
+      "(kwargs={'upper': (41, 23, 20)})",
+      "(kwargs={'upper': (45, 26, 23)})"
+     ]
+    },
+    "tests.test_native_offer_witness109.NativeOfferWitness109Tests.test_supported_extra_price_missing_price_and_fourth_item_remain_incomplete": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_offer_witness109.NativeOfferWitnessController109Tests.test_target_candidate_and_incomplete_price_keep_restart_closed": {
+     "outcome": "fail",
+     "subtests": [
+      "(kwargs={'missing_price': 1})"
+     ]
+    }
+   }
+  },
+  "tests.test_native_open_edge109": {
+   "tests": 7,
+   "ids": "6eeaa5e7c11f",
+   "not_passing": {
+    "tests.test_native_open_edge109.NativeOpenEdge109Tests.test_icon_core_and_every_visible_search_pixel_must_remain_central": {
+     "outcome": "fail",
+     "subtests": [
+      "(direction=1, cx=150, sy=None)",
+      "(direction=1, cx=195, sy=201)",
+      "(direction=1, cx=195, sy=70)",
+      "(direction=1, cx=620, sy=None)",
+      "(direction=2, cx=180, sy=None)",
+      "(direction=2, cx=650, sy=None)"
+     ]
+    },
+    "tests.test_native_open_edge109.NativeOpenEdge109Tests.test_old_unknown_entry_history_does_not_inherit_direct_opening_edge_domain": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_open_edge109.NativeOpenEdge109Tests.test_target_upper_bound_or_name_priority_does_not_gain_edge_permission": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='row_edge')",
+      "(fault='safe_partial')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_open_entry077": {
+   "tests": 6,
+   "ids": "27379ae88126"
+  },
+  "tests.test_native_open_full108": {
+   "tests": 7,
+   "ids": "df2cc152185b",
+   "not_passing": {
+    "tests.test_native_open_full108.NativeOpenFull108Tests.test_old_unknown_entry_history_does_not_borrow_the_direct_opening_geometry": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_open_full108.NativeOpenFull108Tests.test_target_candidate_upper_bound_and_strong_word_precede_new_entry": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='hud')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_opened_entry093": {
+   "tests": 6,
+   "ids": "837e40e5654b"
+  },
+  "tests.test_native_opened_fade100": {
+   "tests": 7,
+   "ids": "8539082007a9"
+  },
+  "tests.test_native_opened_gold_quiet124": {
+   "tests": 8,
+   "ids": "f32aa49f1a8a"
+  },
+  "tests.test_native_opened_growth106": {
+   "tests": 4,
+   "ids": "24f9856f5cb7"
+  },
+  "tests.test_native_opening091": {
+   "tests": 5,
+   "ids": "e22bdeac0135"
+  },
+  "tests.test_native_outer_floor083": {
+   "tests": 5,
+   "ids": "cda70e930028"
+  },
+  "tests.test_native_paged_results": {
+   "tests": 28,
+   "ids": "74a14b67ff73",
+   "not_passing": {
+    "tests.test_native_paged_results.PagedResultsTests.test_manifest_processing_and_zero_or_already_verified_exports_still_check_the_attempt_deadline": {
+     "outcome": "error",
+     "subtests": [
+      "(stage='empty_checkpoint')",
+      "(stage='manifest_validation')",
+      "(stage='verified_checkpoint')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_palette_zero113": {
+   "tests": 3,
+   "ids": "c7dbe9b6a7f9"
+  },
+  "tests.test_native_partial116": {
+   "tests": 4,
+   "ids": "e8ac30ac3acc"
+  },
+  "tests.test_native_partial_begin120": {
+   "tests": 6,
+   "ids": "9b0422636973"
+  },
+  "tests.test_native_partial_continuation095": {
+   "tests": 5,
+   "ids": "b79c914ef8ff",
+   "not_passing": {
+    "tests.test_native_partial_continuation095.NativePartialContinuation095Tests.test_only_remote_unprotected_dirt_to_floor_or_unknown_is_admitted": {
+     "outcome": "fail",
+     "subtests": [
+      "(point=(8, 1), old='dirt', new='door', protected=False)",
+      "(point=(8, 1), old='dirt', new='gold', protected=False)",
+      "(point=(8, 1), old='dirt', new='stone', protected=False)",
+      "(point=(8, 1), old='door', new='floor', protected=False)",
+      "(point=(8, 1), old='floor', new='unknown', protected=False)",
+      "(point=(8, 1), old='stone', new='unknown', protected=False)",
+      "(point=(8, 1), old='unknown', new='floor', protected=False)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_partial_continuation125": {
+   "tests": 10,
+   "ids": "27a232db0099"
+  },
+  "tests.test_native_partial_entry097": {
+   "tests": 7,
+   "ids": "dde43519dfd6"
+  },
+  "tests.test_native_partial_framing097": {
+   "tests": 9,
+   "ids": "21c30b066d5c"
+  },
+  "tests.test_native_partial_fringe101": {
+   "tests": 5,
+   "ids": "8d7331661008"
+  },
+  "tests.test_native_partial_positive124": {
+   "tests": 9,
+   "ids": "65bd122a52f8"
+  },
+  "tests.test_native_partial_reacquire098": {
+   "tests": 9,
+   "ids": "0a66502c79fd",
+   "not_passing": {
+    "tests.test_native_partial_reacquire098.NativePartialReacquire098Tests.test_floor_loss_does_not_expand_unopened_wrong_direction_near_or_protected_authority": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='gold')",
+      "(fault='new_floor')",
+      "(fault='no_ack')",
+      "(fault='stone')",
+      "(fault='wrong_ack')"
+     ]
+    },
+    "tests.test_native_partial_reacquire098.NativePartialReacquire098Tests.test_material_rejection_diagnostic_uses_cycle_anchor_not_pre_door_ticket": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_partial_rebind100": {
+   "tests": 6,
+   "ids": "212ee577524d"
+  },
+  "tests.test_native_partial_refresh104": {
+   "tests": 8,
+   "ids": "0ac68422149c"
+  },
+  "tests.test_native_partial_remote109": {
+   "tests": 8,
+   "ids": "17de55f1b05e"
+  },
+  "tests.test_native_partial_roles107": {
+   "tests": 7,
+   "ids": "8d0d338ebad0"
+  },
+  "tests.test_native_partial_top_wall123": {
+   "tests": 11,
+   "ids": "48aba492c68d"
+  },
+  "tests.test_native_partial_wall_refresh105": {
+   "tests": 4,
+   "ids": "93b6b88ea8a2"
+  },
+  "tests.test_native_passage072": {
+   "tests": 22,
+   "ids": "5f941ec0d8bf"
+  },
+  "tests.test_native_passage115": {
+   "tests": 17,
+   "ids": "82e13b357aff"
+  },
+  "tests.test_native_passage_ack110": {
+   "tests": 10,
+   "ids": "3684d98a05ff"
+  },
+  "tests.test_native_passage_motion082": {
+   "tests": 8,
+   "ids": "7698ac413c6b"
+  },
+  "tests.test_native_passage_navigation072": {
+   "tests": 8,
+   "ids": "e18eaa736bd4"
+  },
+  "tests.test_native_passage_palette077": {
+   "tests": 6,
+   "ids": "ad278f9dc0e9"
+  },
+  "tests.test_native_passage_rule142": {
+   "tests": 12,
+   "ids": "57d741b52cd0"
+  },
+  "tests.test_native_passage_source119": {
+   "tests": 6,
+   "ids": "c1c470cc47b6"
+  },
+  "tests.test_native_passage_unsent076": {
+   "tests": 6,
+   "ids": "eaaa2892667a"
+  },
+  "tests.test_native_perception": {
+   "tests": 20,
+   "ids": "9e1b6c3639af",
+   "not_passing": {
+    "tests.test_native_perception.NativePerceptionTests.test_known_floor_public_entry": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_padding_ignored": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_known_image_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test046_capture_replay": {
+     "outcome": "fail",
+     "subtests": [
+      "(path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000001.png')",
+      "(path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000002.png')",
+      "(path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000003.png')",
+      "(path='test046-received/test-046/native-f75a2068fe0a47fb93cbd66fd3b257a2/images/capture-000001.png')",
+      "(path='test046-received/test-046/native-f75a2068fe0a47fb93cbd66fd3b257a2/images/capture-000002.png')"
+     ]
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test048_strict_optimization_parity": {
+     "outcome": "fail",
+     "subtests": [
+      "(manifest='test043-fixtures.json', path='test034/test-034/shop-walk-20261106T140451Z-f63e9222/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test034/test-034/shop-walk-20261106T140451Z-f63e9222/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test034/test-034/shop-walk-20261106T140451Z-f63e9222/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test034/test-034/shop-walk-20261106T140451Z-f63e9222/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test034/test-034/shop-walk-20261106T140451Z-f63e9222/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/last.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-104.jpg')",
+      "(manifest='test043-fixtures.json', path='test035-device/test-035/shop-walk-20261106T191812Z-c714f451/run-105.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/last.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test036-device/test-036/shop-walk-20261106T194732Z-79edded7/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test037-device/test-037/shop-walk-20261106T235017Z-cbf3069e/run-107.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/last.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test038-device/test-038/shop-walk-20261107T001204Z-d092b093/run-104.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test039-device/test-039/shop-walk-20261107T002832Z-db3121e8/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test040-device/test-040/shop-walk-20261107T005013Z-1417ec19/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test041-device/test-041/shop-walk-20261107T015727Z-27180009/run-103.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/found.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/initial.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/last.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/run-001.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/run-099.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/run-101.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/run-102.jpg')",
+      "(manifest='test043-fixtures.json', path='test042-device/test-042/shop-walk-20261107T023831Z-8e996bd6/run-104.jpg')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000001.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000002.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000005.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000013.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000016.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000017.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000018.png')",
+      "(manifest='test046-fixtures.json', path='test045-received/capture-000019.png')",
+      "(manifest='test047-fixtures.json', path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000001.png')",
+      "(manifest='test047-fixtures.json', path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000002.png')",
+      "(manifest='test047-fixtures.json', path='test046-received/test-046/native-29db434581e343c2b39ee7285f6d4202/images/capture-000003.png')",
+      "(manifest='test047-fixtures.json', path='test046-received/test-046/native-f75a2068fe0a47fb93cbd66fd3b257a2/images/capture-000001.png')",
+      "(manifest='test047-fixtures.json', path='test046-received/test-046/native-f75a2068fe0a47fb93cbd66fd3b257a2/images/capture-000002.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000001.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000002.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000005.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000012.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000016.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000017.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000018.png')",
+      "(manifest='test049-fixtures.json', path='test048-received/test-048/native-04b0862b291a4af1b5112d07b2d135aa/images/capture-000019.png')"
+     ]
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test056_original_floor_labels_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test057_original_partial_checkpoint_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test058_original_complete_capture_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_required_test059_original_partial_capture_and_strict_parity": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_perception.NativePerceptionTests.test_sanitized_real_images_and_buffer_boundaries": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_plural_stationary103": {
+   "tests": 8,
+   "ids": "67b1415515d2"
+  },
+  "tests.test_native_plural_wait103": {
+   "tests": 6,
+   "ids": "1fd2c4056769"
+  },
+  "tests.test_native_positive114": {
+   "tests": 2,
+   "ids": "9843ee03ed9c"
+  },
+  "tests.test_native_preinput_refresh118": {
+   "tests": 11,
+   "ids": "d0ea63a199d1"
+  },
+  "tests.test_native_preserved_sparse097": {
+   "tests": 8,
+   "ids": "fc675963ff21"
+  },
+  "tests.test_native_price_fragments118": {
+   "tests": 4,
+   "ids": "56b51a7ec99f"
+  },
+  "tests.test_native_price_geometry117": {
+   "tests": 3,
+   "ids": "97e755192983"
+  },
+  "tests.test_native_price_independent_goods122": {
+   "tests": 4,
+   "ids": "e0e6bb375ab7"
+  },
+  "tests.test_native_price_line143": {
+   "tests": 7,
+   "ids": "95ebe1df537e"
+  },
+  "tests.test_native_profile081": {
+   "tests": 8,
+   "ids": "d75886b3f10d"
+  },
+  "tests.test_native_proof_scheduling085": {
+   "tests": 1,
+   "ids": "76eaa6e10d66",
+   "not_passing": {
+    "setUpClass (tests.test_native_proof_scheduling085.NativeProofScheduling085Tests)": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_publication069": {
+   "tests": 15,
+   "ids": "1296d447cbde"
+  },
+  "tests.test_native_raster": {
+   "tests": 15,
+   "ids": "e0827213fee5"
+  },
+  "tests.test_native_recovery": {
+   "tests": 29,
+   "ids": "2fc9be85e6e3",
+   "not_passing": {
+    "tests.test_native_recovery.NativeRecoveryTests.test_three_unknown_results_keep_one_command_and_fixed_visual_budget": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_recovery_results": {
+   "tests": 15,
+   "ids": "ea277af9361d"
+  },
+  "tests.test_native_recovery_world": {
+   "tests": 3,
+   "ids": "02673cc2581f",
+   "not_passing": {
+    "tests.test_native_recovery_world.NativeRecoveryWorldTests.test_slow_camera_all_directions_wood_and_iron_reach_full_goods": {
+     "outcome": "fail",
+     "subtests": [
+      "(case='E-I')"
+     ]
+    },
+    "tests.test_native_recovery_world.NativeRecoveryWorldTests.test_turn_left_then_up_open_enter_and_hold_goods": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_rect_icon110": {
+   "tests": 7,
+   "ids": "71f809bb10d4"
+  },
+  "tests.test_native_refined_data124": {
+   "tests": 14,
+   "ids": "d5ea6b34671c"
+  },
+  "tests.test_native_refined_lighting141": {
+   "tests": 3,
+   "ids": "a09095f65d42"
+  },
+  "tests.test_native_release070": {
+   "tests": 3,
+   "ids": "8907b4abfa33"
+  },
+  "tests.test_native_replay_trace142": {
+   "tests": 19,
+   "ids": "8fd9b178b71b"
+  },
+  "tests.test_native_restart_yield112": {
+   "tests": 17,
+   "ids": "7717a8375564"
+  },
+  "tests.test_native_results": {
+   "tests": 39,
+   "ids": "8d2268599fee",
+   "not_passing": {
+    "tests.test_native_results.NativeResultsTests.test_failed_results_recover_v1_to_v8_journals_without_get_or_start": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_results.NativeResultsTests.test_fresh_native_v13_capability_starts_exactly_once": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_results.NativeResultsTests.test_started_and_unknown_v1_to_v8_journals_recover_without_schema_or_start": {
+     "outcome": "fail",
+     "subtests": [
+      "(revision='native-walk-v1', state='running')",
+      "(revision='native-walk-v1', state='unknown')",
+      "(revision='native-walk-v2', state='running')",
+      "(revision='native-walk-v2', state='unknown')",
+      "(revision='native-walk-v3', state='running')",
+      "(revision='native-walk-v3', state='unknown')",
+      "(revision='native-walk-v4', state='running')",
+      "(revision='native-walk-v4', state='unknown')",
+      "(revision='native-walk-v5', state='running')",
+      "(revision='native-walk-v5', state='unknown')",
+      "(revision='native-walk-v6', state='running')",
+      "(revision='native-walk-v6', state='unknown')",
+      "(revision='native-walk-v7', state='running')",
+      "(revision='native-walk-v7', state='unknown')",
+      "(revision='native-walk-v8', state='running')",
+      "(revision='native-walk-v8', state='unknown')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_revealed_ack113": {
+   "tests": 2,
+   "ids": "fada24a018f1"
+  },
+  "tests.test_native_revealed_domain113": {
+   "tests": 9,
+   "ids": "79d3b31c8173"
+  },
+  "tests.test_native_revealed_gate079": {
+   "tests": 8,
+   "ids": "fde2731b763f"
+  },
+  "tests.test_native_revealed_motion108": {
+   "tests": 12,
+   "ids": "9dff9cdfd158"
+  },
+  "tests.test_native_revealed_route090": {
+   "tests": 3,
+   "ids": "de45c0be16d5"
+  },
+  "tests.test_native_revealed_singleton096": {
+   "tests": 11,
+   "ids": "ddf2ca944caf"
+  },
+  "tests.test_native_ring094": {
+   "tests": 14,
+   "ids": "1286d850fabd"
+  },
+  "tests.test_native_ring114": {
+   "tests": 15,
+   "ids": "7d6c092c72a8",
+   "not_passing": {
+    "tests.test_native_ring114.NativePhysicalPair114Tests.test_unobserved_third_sku_price_or_outer_cap_never_becomes_absence": {
+     "outcome": "fail",
+     "subtests": [
+      "(upper=False, fault='third_price')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_ring117": {
+   "tests": 8,
+   "ids": "349da61eadde"
+  },
+  "tests.test_native_ring_bank094": {
+   "tests": 20,
+   "ids": "a1d3899b52be"
+  },
+  "tests.test_native_route_observation120": {
+   "tests": 9,
+   "ids": "cbd8244d7a1f"
+  },
+  "tests.test_native_scan": {
+   "tests": 3,
+   "ids": "a8ac3bdc72ab"
+  },
+  "tests.test_native_settle139": {
+   "tests": 12,
+   "ids": "3d804a58cbfe"
+  },
+  "tests.test_native_shadow_floor084": {
+   "tests": 5,
+   "ids": "56eff2921279"
+  },
+  "tests.test_native_shadow_passage094": {
+   "tests": 6,
+   "ids": "fcf36acba80d"
+  },
+  "tests.test_native_shared_zero115": {
+   "tests": 2,
+   "ids": "3e1ce1694e69"
+  },
+  "tests.test_native_shop066": {
+   "tests": 4,
+   "ids": "2f90361e1d4a",
+   "not_passing": {
+    "tests.test_native_shop066.NativeShop066Tests.test_partial_interior_changed_authority_or_motion_is_not_coalesced": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='gold')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_shop071": {
+   "tests": 5,
+   "ids": "f547274d765a"
+  },
+  "tests.test_native_shop115": {
+   "tests": 11,
+   "ids": "95ed57970e99"
+  },
+  "tests.test_native_shop117": {
+   "tests": 14,
+   "ids": "8e80a008f494"
+  },
+  "tests.test_native_shop_controller102": {
+   "tests": 5,
+   "ids": "7bf5bc4ee311",
+   "not_passing": {
+    "tests.test_native_shop_controller102.NativeShopController102Tests.test_normal_classifier_target_and_incomplete_result_hold_without_restart": {
+     "outcome": "fail",
+     "subtests": [
+      "(target=False, unknown=True)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_shop_coverage102": {
+   "tests": 12,
+   "ids": "1b2f075ba18a"
+  },
+  "tests.test_native_shop_framing083": {
+   "tests": 6,
+   "ids": "e3329b8aaf48"
+  },
+  "tests.test_native_shop_geometry101": {
+   "tests": 6,
+   "ids": "8881ba5f88e9"
+  },
+  "tests.test_native_side_gate081": {
+   "tests": 8,
+   "ids": "7258e6eacebd"
+  },
+  "tests.test_native_side_opening098": {
+   "tests": 8,
+   "ids": "eb367e4f6143"
+  },
+  "tests.test_native_side_price119": {
+   "tests": 8,
+   "ids": "78a4d7f3b122"
+  },
+  "tests.test_native_side_shop100": {
+   "tests": 9,
+   "ids": "f597f23120a4"
+  },
+  "tests.test_native_side_shop_controller100": {
+   "tests": 5,
+   "ids": "6589a799d828"
+  },
+  "tests.test_native_single_gold086": {
+   "tests": 1,
+   "ids": "52a667dfc20b",
+   "not_passing": {
+    "setUpClass (tests.test_native_single_gold086.NativeSingleGold086Tests)": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_single_gold117": {
+   "tests": 5,
+   "ids": "68a969f88cda"
+  },
+  "tests.test_native_single_offer108": {
+   "tests": 13,
+   "ids": "2a6e8239f16b"
+  },
+  "tests.test_native_single_sign_controller103": {
+   "tests": 6,
+   "ids": "663f84fb7883"
+  },
+  "tests.test_native_single_sign_shop103": {
+   "tests": 8,
+   "ids": "6567a80e2fc0"
+  },
+  "tests.test_native_singleton_dependency122": {
+   "tests": 10,
+   "ids": "f3be05dbf70e"
+  },
+  "tests.test_native_singleton_phase112": {
+   "tests": 10,
+   "ids": "82e19addf001"
+  },
+  "tests.test_native_singleton_stationary095": {
+   "tests": 8,
+   "ids": "7503d4cdf234"
+  },
+  "tests.test_native_solid_corner098": {
+   "tests": 6,
+   "ids": "e59d3f02435d"
+  },
+  "tests.test_native_sparse_gate080": {
+   "tests": 8,
+   "ids": "43d32b0cad48"
+  },
+  "tests.test_native_split_roof108": {
+   "tests": 7,
+   "ids": "a01d50ac6ad9"
+  },
+  "tests.test_native_split_shadow095": {
+   "tests": 6,
+   "ids": "c43e1252714f"
+  },
+  "tests.test_native_static075": {
+   "tests": 5,
+   "ids": "fc5bc9674b4f"
+  },
+  "tests.test_native_stationary117": {
+   "tests": 8,
+   "ids": "991158cb5ea1"
+  },
+  "tests.test_native_stationary_qualification117": {
+   "tests": 3,
+   "ids": "4c3b4247d034"
+  },
+  "tests.test_native_stationary_support117": {
+   "tests": 3,
+   "ids": "4bd2acfeba94"
+  },
+  "tests.test_native_stationary_texture085": {
+   "tests": 6,
+   "ids": "8b356ae2cd1b",
+   "not_passing": {
+    "tests.test_native_stationary_texture085.NativeStationaryTexture085Tests.test_public_controller_observe_proof_reaches_ready_before_original_w": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_stationary_wait076": {
+   "tests": 8,
+   "ids": "9b3f79f4b441",
+   "not_passing": {
+    "tests.test_native_stationary_wait076.NativeStationaryWait076Tests.test_ready_or_issued_unknown_does_not_reopen_the_same_wait": {
+     "outcome": "fail",
+     "subtests": [
+      "(issued=False)",
+      "(issued=True)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_stop099": {
+   "tests": 6,
+   "ids": "163d970b93aa"
+  },
+  "tests.test_native_structural_cycle096": {
+   "tests": 7,
+   "ids": "a60f58bdc6f4"
+  },
+  "tests.test_native_structural_shop096": {
+   "tests": 12,
+   "ids": "1e8882b5bdd6"
+  },
+  "tests.test_native_supported_mouth084": {
+   "tests": 5,
+   "ids": "6176dd6c41de"
+  },
+  "tests.test_native_target_only095": {
+   "tests": 13,
+   "ids": "109ca660e055"
+  },
+  "tests.test_native_terrain071": {
+   "tests": 6,
+   "ids": "f02ccd9bd737"
+  },
+  "tests.test_native_terrain_axis091": {
+   "tests": 1,
+   "ids": "e6a27d0781c0",
+   "not_passing": {
+    "setUpClass (tests.test_native_terrain_axis091.NativeTerrainAxis091Tests)": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_thin_gate090": {
+   "tests": 3,
+   "ids": "09cdbf34905c"
+  },
+  "tests.test_native_top_projection106": {
+   "tests": 4,
+   "ids": "eccea8d3ce47"
+  },
+  "tests.test_native_top_return143": {
+   "tests": 7,
+   "ids": "84ccbc889cbc"
+  },
+  "tests.test_native_torch_floor119": {
+   "tests": 5,
+   "ids": "a3e3e7bfbf3e"
+  },
+  "tests.test_native_transferred_view124": {
+   "tests": 9,
+   "ids": "470fe2bc0b67"
+  },
+  "tests.test_native_two_sign_goods123": {
+   "tests": 8,
+   "ids": "eb2dc54abb7b"
+  },
+  "tests.test_native_ui073": {
+   "tests": 10,
+   "ids": "7c3b32286c0b"
+  },
+  "tests.test_native_unissued111": {
+   "tests": 10,
+   "ids": "18f8f2924076",
+   "not_passing": {
+    "tests.test_native_unissued111.NativeRemoteLate111Tests.test_remote_palette_late_zero_retires_old_window_and_obtains_new_prepared_id": {
+     "outcome": "fail",
+     "subtests": []
+    },
+    "tests.test_native_unissued111.NativeRemoteLate111Tests.test_remote_palette_requires_expired_unstarted_known_input": {
+     "outcome": "fail",
+     "subtests": [
+      "(variant='ack')",
+      "(variant='cancel')",
+      "(variant='equal_deadline')",
+      "(variant='expired_budget')",
+      "(variant='started')",
+      "(variant='unknown')"
+     ]
+    }
+   }
+  },
+  "tests.test_native_unknown_wait103": {
+   "tests": 7,
+   "ids": "892a03d0888d"
+  },
+  "tests.test_native_unlocalized_passage092": {
+   "tests": 7,
+   "ids": "c38f357a1102",
+   "not_passing": {
+    "tests.test_native_unlocalized_passage092.NativeUnlocalizedPassage092Tests.test_gold_stationary_proof_keeps_unsent_ticket_timing_and_credit": {
+     "outcome": "fail",
+     "subtests": [
+      "(preparation=44000000)"
+     ]
+    }
+   }
+  },
+  "tests.test_native_unsent_continuous": {
+   "tests": 12,
+   "ids": "9e6fe614eb1e"
+  },
+  "tests.test_native_upper118": {
+   "tests": 7,
+   "ids": "1c96cbd3d100"
+  },
+  "tests.test_native_upper_adoption111": {
+   "tests": 3,
+   "ids": "081643085a45"
+  },
+  "tests.test_native_upper_begin118": {
+   "tests": 8,
+   "ids": "ee564383baed"
+  },
+  "tests.test_native_upper_cadence141": {
+   "tests": 10,
+   "ids": "c9a5f9e07fdc"
+  },
+  "tests.test_native_upper_entry112": {
+   "tests": 17,
+   "ids": "12db673c4bc3"
+  },
+  "tests.test_native_upper_goods137": {
+   "tests": 9,
+   "ids": "76890f34c257"
+  },
+  "tests.test_native_upper_last_slot118": {
+   "tests": 3,
+   "ids": "4ff7890707f4"
+  },
+  "tests.test_native_upper_material122": {
+   "tests": 9,
+   "ids": "dd7574de8da1"
+  },
+  "tests.test_native_upper_observation125": {
+   "tests": 6,
+   "ids": "14ceca657a74"
+  },
+  "tests.test_native_upper_postunit118": {
+   "tests": 3,
+   "ids": "eeb951c808f6"
+  },
+  "tests.test_native_upper_postunit_material125": {
+   "tests": 8,
+   "ids": "2d158c071049"
+  },
+  "tests.test_native_upper_projection124": {
+   "tests": 12,
+   "ids": "e0947c1441a2"
+  },
+  "tests.test_native_upper_single_controller118": {
+   "tests": 4,
+   "ids": "3f60d76d47af"
+  },
+  "tests.test_native_upper_single_face118": {
+   "tests": 7,
+   "ids": "159116f7d1f7"
+  },
+  "tests.test_native_upper_snapshot118": {
+   "tests": 3,
+   "ids": "06dae9d2b5c9"
+  },
+  "tests.test_native_vantage_replan108": {
+   "tests": 10,
+   "ids": "00092aec6add"
+  },
+  "tests.test_native_view074": {
+   "tests": 10,
+   "ids": "53d0fae0f105"
+  },
+  "tests.test_native_wait_diagnostics082": {
+   "tests": 3,
+   "ids": "678bb408fde0",
+   "not_passing": {
+    "tests.test_native_wait_diagnostics082.NativeWaitDiagnostics082Tests.test_mask_zero_metadata_issued_clock_and_goods_do_not_create_false_trace": {
+     "outcome": "fail",
+     "subtests": [
+      "(fault='issued')",
+      "(fault='mask_zero')"
+     ]
+    },
+    "tests.test_native_wait_diagnostics082.NativeWaitDiagnostics082Tests.test_ready_unknown_motion_records_only_real_nonzero_scene_diff": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_wait_entry087": {
+   "tests": 1,
+   "ids": "885d1a26846d",
+   "not_passing": {
+    "setUpClass (tests.test_native_wait_entry087.NativeWaitEntry087Tests)": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_native_walk": {
+   "tests": 35,
+   "ids": "619785bd438a"
+  },
+  "tests.test_navigation_colours": {
+   "tests": 5,
+   "ids": "165f1f294d87",
+   "not_passing": {
+    "tests.test_navigation_colours.ColourTests.test_actual_frames_parity": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_navigation_stats": {
+   "tests": 4,
+   "ids": "eb664f85c905",
+   "not_passing": {
+    "tests.test_navigation_stats.NavigationStatsTests.test_03_optional_real_frames_and_full_navigation_parity": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_owned_worker": {
+   "tests": 3,
+   "ids": "6ec828f92406"
+  },
+  "tests.test_partial_gold_motion": {
+   "tests": 17,
+   "ids": "bb179d5150ae",
+   "not_passing": {
+    "tests.test_partial_gold_motion.ActualNativeParityTests.test_test037_all_scores_and_public_decision_match_pillow": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_partial_gold_motion.PartialGoldMotionTests.test_actual_down_step_through_driver": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_precise_dispatch": {
+   "tests": 8,
+   "ids": "a25ef5c4e9af"
+  },
+  "tests.test_preflight": {
+   "tests": 8,
+   "ids": "3813f56c5982",
+   "not_passing": {
+    "tests.test_preflight.PreflightTests.test_script_preflight_never_imports_walking_rpc_or_native_modules": {
+     "outcome": "fail",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_protocol": {
+   "tests": 13,
+   "ids": "51b87f5f5418"
+  },
+  "tests.test_real_corpus": {
+   "tests": 18,
+   "ids": "138fb2254fb2"
+  },
+  "tests.test_recover087": {
+   "tests": 3,
+   "ids": "9533ff962b44"
+  },
+  "tests.test_replay_trace_tool142": {
+   "tests": 10,
+   "ids": "b8a9583c3c1a"
+  },
+  "tests.test_restart_loop": {
+   "tests": 10,
+   "ids": "021c9debdadd"
+  },
+  "tests.test_restart_speed": {
+   "tests": 7,
+   "ids": "59eb3a2b24bf"
+  },
+  "tests.test_restart_yield112": {
+   "tests": 24,
+   "ids": "72341620e726"
+  },
+  "tests.test_resume_once": {
+   "tests": 6,
+   "ids": "cc9027f6e98b"
+  },
+  "tests.test_retained_entry131": {
+   "tests": 10,
+   "ids": "a02c9e982f57"
+  },
+  "tests.test_ring_accuracy089": {
+   "tests": 1,
+   "ids": "07bac4b19327"
+  },
+  "tests.test_ring_backend089": {
+   "tests": 4,
+   "ids": "31ea1b2ad0a4"
+  },
+  "tests.test_ring_early089": {
+   "tests": 6,
+   "ids": "72bcec9a05ac"
+  },
+  "tests.test_ring_native089": {
+   "tests": 4,
+   "ids": "861d508c0683"
+  },
+  "tests.test_ring_publication089": {
+   "tests": 2,
+   "ids": "89ccd8a77b54"
+  },
+  "tests.test_ring_status092": {
+   "tests": 5,
+   "ids": "c98372295f8b"
+  },
+  "tests.test_route_preparation": {
+   "tests": 10,
+   "ids": "212a12821123"
+  },
+  "tests.test_route_sequence": {
+   "tests": 19,
+   "ids": "13a954edf3e1",
+   "not_passing": {
+    "tests.test_route_sequence.MixedMotionTests.test_actual040_replay_has_unique_signed_diagonal_with_native_axis_parity": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_route_sequence.MixedNativeParityTests.test_actual040_all109_native_axis_and_pillow_scores_are_identical": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_route_sequence.MixedPlannerTests.test_actual040_corner_is_safe_but_omission_path_over_dirt_is_not": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_rpc_diagnostics": {
+   "tests": 30,
+   "ids": "a9a584c9d322"
+  },
+  "tests.test_session": {
+   "tests": 17,
+   "ids": "8166765f38bf"
+  },
+  "tests.test_shop_labels": {
+   "tests": 7,
+   "ids": "155c7999452c",
+   "not_passing": {
+    "tests.test_shop_labels.ShopLabelTests.test_actual_open_screen_allows_one_final_pause_without_resend": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_shop_labels.ShopLabelTests.test_actual_opening_keeps_partial_and_selects_single_entry": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_shop_navigation": {
+   "tests": 22,
+   "ids": "fbb5d4e084a5",
+   "not_passing": {
+    "tests.test_shop_navigation.ShopNavigationBurstTests.test_10_optional_test024_turn_and_straight_route": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_shop_navigation.ShopNavigationTests.test_05_optional_recorded_native_images": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_shop_navigation.ShopNavigationTests.test_07_optional_test019_left_shop_bright_frame": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_shop_navigation.ShopNavigationTests.test_08_test023_up_step_with_changing_illumination": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_shop_walk": {
+   "tests": 63,
+   "ids": "50426994d9d3"
+  },
+  "tests.test_source_geometry": {
+   "tests": 16,
+   "ids": "56602178c99f"
+  },
+  "tests.test_source_info": {
+   "tests": 17,
+   "ids": "b0a5bed2bde8"
+  },
+  "tests.test_speed_integration": {
+   "tests": 9,
+   "ids": "c50e86200254"
+  },
+  "tests.test_start_admission126": {
+   "tests": 15,
+   "ids": "dab2d2f92e2f"
+  },
+  "tests.test_startup_diagnostic125": {
+   "tests": 14,
+   "ids": "f33dc5f47303"
+  },
+  "tests.test_startup_timing": {
+   "tests": 10,
+   "ids": "001671daeb7d"
+  },
+  "tests.test_state_only": {
+   "tests": 16,
+   "ids": "49063c1a7d75",
+   "not_passing": {
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_035": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_036": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_037": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_038": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_039": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_state_only.ActualStateOnlyTests.test_actual_goods_latch_survives_state_only_and_beat_failure": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_stop_integration": {
+   "tests": 6,
+   "ids": "7459f110962b",
+   "not_passing": {
+    "tests.test_stop_integration.StopIntegrationTests.test_ctrl_c_during_decode": {
+     "outcome": "error",
+     "subtests": []
+    },
+    "tests.test_stop_integration.StopIntegrationTests.test_ctrl_c_during_rpc": {
+     "outcome": "error",
+     "subtests": []
+    },
+    "tests.test_stop_integration.StopIntegrationTests.test_ctrl_c_during_save": {
+     "outcome": "error",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_storage_admission127": {
+   "tests": 15,
+   "ids": "35669c8ad817"
+  },
+  "tests.test_sync_handoff": {
+   "tests": 10,
+   "ids": "d22ece8bd737"
+  },
+  "tests.test_target_assessment087": {
+   "tests": 6,
+   "ids": "ba22912c2838"
+  },
+  "tests.test_target_performance088": {
+   "tests": 2,
+   "ids": "8f6948a08d96"
+  },
+  "tests.test_target_progress088": {
+   "tests": 2,
+   "ids": "141bc00e470e"
+  },
+  "tests.test_target_publication087": {
+   "tests": 6,
+   "ids": "d9f464e3f262"
+  },
+  "tests.test_timer_compat": {
+   "tests": 28,
+   "ids": "2fbd49927633"
+  },
+  "tests.test_timing_selection": {
+   "tests": 8,
+   "ids": "3774b226f53a",
+   "not_passing": {
+    "tests.test_timing_selection.TimingSelectionTests.test_actual_static_scene_initial_single": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_trial_refresh": {
+   "tests": 15,
+   "ids": "7f08673c90ce",
+   "not_passing": {
+    "tests.test_trial_refresh.TrialRefreshTests.test_test034_stationary_pair_and_floor_scope_are_preserved": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_walk_approach": {
+   "tests": 6,
+   "ids": "9789b7aba334",
+   "not_passing": {
+    "tests.test_walk_approach.ApproachTests.test_actual_first_route_aligns_with_observed_corridor": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_walk_approach.ApproachTests.test_actual_right_step_survives_state_scene_motion_pipeline": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_walk_burst": {
+   "tests": 12,
+   "ids": "d6aecff55c4b"
+  },
+  "tests.test_walk_doorway": {
+   "tests": 11,
+   "ids": "9e8e29496c76",
+   "not_passing": {
+    "tests.test_walk_doorway.DoorwayTests.test_actual_fallback_needs_matching_gold_and_closed_gate": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_walk_doorway.DoorwayTests.test_actual_two_steps_continue_with_one_open_door_input": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_walk_doorway.DoorwayTests.test_driver_actual_movement_and_entry_context": {
+     "outcome": "skip",
+     "subtests": []
+    },
+    "tests.test_walk_doorway.DoorwayTests.test_nonfinite_or_ambiguous_intensity_cannot_use_structural_fallback": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_walk_obstacles": {
+   "tests": 8,
+   "ids": "3891b58007fc",
+   "not_passing": {
+    "tests.test_walk_obstacles.ObstacleTests.test_actual_test026_door_points_up_not_away": {
+     "outcome": "skip",
+     "subtests": []
+    }
+   }
+  },
+  "tests.test_walk_sequence": {
+   "tests": 9,
+   "ids": "7e1b85aadaee"
+  },
+  "tests.test_worker_diagnostics": {
+   "tests": 13,
+   "ids": "04683fbc7ac1"
+  }
+ }
+}

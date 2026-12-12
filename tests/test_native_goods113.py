@@ -41,6 +41,11 @@ class Goods113Base(unittest.TestCase):
         finally:
             native.CORE = previous
         cls.lib = full.NativeFullFraming101Tests.lib
+        # The borrowed TEST100 harness creates its engine with this constructor,
+        # but NativeOpenedFade100Tests.setUpClass, which declares it, never runs
+        # here. The default c_int restype truncates a heap pointer above 4GB.
+        cls.lib.ng2_controller_create_cycle.argtypes = [C.c_uint64]
+        cls.lib.ng2_controller_create_cycle.restype = C.c_void_p
         cls.lib.ng2_motion.argtypes = [C.POINTER(native.Scene), C.POINTER(native.Scene),
                                       C.c_int32, C.POINTER(Motion)]
         cls.tmp = tempfile.TemporaryDirectory(prefix='goods113-')
