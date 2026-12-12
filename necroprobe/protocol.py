@@ -8,6 +8,7 @@ import http.client
 import json
 from pathlib import Path
 import secrets
+import socket
 import time
 
 from .crypto import Crypto, mac
@@ -41,7 +42,9 @@ class HttpTransport:
 
     @staticmethod
     def _error_kind(exc):
-        if isinstance(exc, TimeoutError):
+        # CPython 3.9 (the iSH target) raises socket.timeout, which is a
+        # TimeoutError only from 3.10 on.
+        if isinstance(exc, (TimeoutError, socket.timeout)):
             return "timeout"
         code = getattr(exc, "errno", None)
         if code == errno.ECONNREFUSED:
