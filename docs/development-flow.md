@@ -18,6 +18,27 @@
 8. **速さより系統の解消を優先する。** 短い反復の方針（下の節）は、この節の条件を満たした上で適用する。
 9. **CIの前に手元で変えた部分を通す。** 変えたモジュールと関連する試験を `python3 tools/regress.py`（`--related` / `--since`）で基準と比べ、NEW・FIXEDが無いことを確かめてからpushする。一般規則を外したコピーで実行する旧規則の試験を製品のコアでも実行した結果（`tests/test_native_earlier_rules_on_product142.py`）も手元で合格させる。前版との製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。全試験はpushした後の[CI](../.github/workflows/ci.yml)が基準と比べる（`verdict` のjob）。手元の回帰で異常終了したモジュールは比較できていないものとして扱う。
 
+## 毎回の流れと道具（2026-12-13 整理後）
+
+幹は `main`。作業は `claude/*` のブランチで行い、区切りごとに `main` へ反映する（ユーザー承認済み）。版ごとのCIのランナーと起動スクリプトは整理で消した（[整理の記録](validation/test143-cleanup.md)）。
+
+1. **受領した結果を読む。**
+   - 受領したZIP（`sh run.sh` の返却フォルダごと）を `python3 tools/device_data.py add <フォルダ>` で非公開の `shuhei0720/necrogold-device-data` へ保管する。公開リポジトリへは入れない。
+   - `python3 tools/device_report.py <ZIP…>` で、回ごとの結果・停止理由・時間・版の食い違いを見る。
+   - 止まった回は `python3 tools/replay_trace.py explain <ZIP>` で、停止理由を設定した呼び出しと止まった呼び出しで実行された行を見る。判断の画面は `decisions`、時系列は `timeline`。読み方は[記録の観点と読み方](logging.md)。
+   - 停止を系統に分け、[系統別索引](fix-families.md)から同じ系統の過去の対策を集める（上の節の1）。
+2. **直す。** 期待値を実画像・記録に結びつけたassertion Red→最小Green（[試験規則](rules/testing.md)）。画像の判定を変えたら `python3 tools/real_corpus.py` で全受領画像の逆転0件。制御を変えたら `python3 tools/replay_trace.py corpus <受領フォルダ>` で全トレースを新しいコアで再生し、最初の相違が意図した修正だけであることを確かめる。コアの状態の大きさが変わった版では旧トレースを再生できないので、記録した版のコアへ変更だけを当てて再生する。
+3. **手元で変えた部分を通す。** `python3 tools/regress.py --since <基点>`（または変えたモジュールを名指し）で、NEW・FIXEDが無いこと。基準で不合格の行の理由は[基準の監査](validation/test143-baseline-audit.md)にある。理由の分からない不合格は `python3 tools/first_bad.py <試験>` で、最初に不合格になったコミットを探す。
+4. **pushする。** [CI](../.github/workflows/ci.yml) が全試験を4分割で基準と比べる（`verdict`）。文書だけの変更では動かず、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を確かめる。CIはpushのたびに自動で動くので、通常の修正のために別の検査を手で起動しない。
+5. **SwiftのRed。** Swiftは手元で動かない。Swiftの試験を足すときは、先にcaseだけを足したコミット（checkerと `patches/loopctrl/mac-cases.json` の両方）をpushし、[native workflow](../.github/workflows/native.yml) を手動で実行して、そのcaseだけがassertで不合格になることを見る（compileの失敗はRedに数えない）。その後に製品を直し、同じworkflowで全caseの合格を見る。
+6. **配布する。**
+   1. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` が `release/request.json`（`publish: false`）を書く。製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。
+   2. pushすると[配布のworkflow](../.github/workflows/release.yml)が試し運転する。宣言の検査の後、全試験（CIと同じ）・Swiftの試験（native workflow）・macOSのビルド（未署名IPA、compilerとsealの照合、完全ソース）を並行して行う。全部が成功するまで直す。
+   3. 版の説明 `release/notes/testN.md`・README・status を仕上げる（`tools/check_docs.py` が版の名前の一致を確かめる）。
+   4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
+   5. 公開物を認証なしで取得してSHA-256を照合し、記録する。
+   6. 実機試験を1回で依頼する（IPAと完全ソースのリンク、iSHは新しいフォルダ、`sh run.sh`、返却フォルダ）。
+
 ## モデルの使い分けと使用量（2026-12-13 日本時間）
 
 ユーザー指示: 「使用量を考慮して進めて欲しい」「タスクの区切れ目で最上位モデルを使うべきか見極めて、モデルの切り替えを依頼して。切り替えの必要がなければそのまま実行して」。AIの側から使用量の残りは見えない。ユーザーが残量を伝えた場合はそれを基準にする。
@@ -48,7 +69,8 @@ TEST061受領後の最新ユーザー指示: **ユーザーの実機テストを
 | --- | --- |
 | 単体・関連回帰 | 変更した処理と失敗箇所を毎回確認。既存のassert・拒否条件を維持する |
 | 結合・並行処理 | 通信、取得、入力、取消、queue間の受渡し等を変更した場合に、その境界を確認する |
-| フルCI・大規模合成試験 | 商品到達が安定した節目、大きな契約/構造変更、広い影響や未解決リスクの具体的根拠がある場合に実施。通常修正の既定経路にしない |
+| Pythonの全試験 | pushごとにCIが自動で基準と比べる（2026-12-13から。過去の修正を壊していないことを毎回確かめるため）。手元では変えた部分と関連だけを通す |
+| Swiftの合成試験・macOSのビルド | 配布の試し運転で実施。Swiftの試験を足したときはnative workflowを手動で。通常修正のために単独で起動しない |
 | IPA・配布物 | native変更時に必要なビルドとseal/来歴/実compiler/配布物/source同一性確認を行う。client/資料だけの変更で不要なIPA更新を求めない |
 | レビュー | 通常は独立した差分レビュー1回。大きな変更のみ下記8工程の重点レビューを適用する |
 
@@ -58,7 +80,7 @@ TEST061受領後の最新ユーザー指示: **ユーザーの実機テストを
 
 主指標は実機の商品確認までの到達率。0歩/移動/開扉/入店/商品確認を区別し、途中の歩数増加や試験件数だけを成功にしない。関係のないリファクタリング・試験基盤の修理を同じ修正へ混ぜない。必要になった場合は原因とscopeを明示する。
 
-既存workflowがフル実行しか提供していない場合、通常修正のために機械的に起動せず、必要な検査とIPA作成だけの経路を整備する。未整備の短いCI経路を運用済みとは書かない。今回の方針記録と受領ログ解析だけではCIやIPA作成を開始しない。
+2026-12-13の整理で、Pythonの全試験はpushごとのCIが自動で基準と比べ（標準runner、文書だけの変更では動かない）、Swiftの試験とmacOSのビルドは配布の試し運転（Swiftは手動のnative workflowも可）だけで動く形にした。通常修正のためにmacOSのビルドを機械的に起動しない。今回の方針記録と受領ログ解析だけではIPA作成を開始しない。
 
 ## Xを必要最低限十分にする
 

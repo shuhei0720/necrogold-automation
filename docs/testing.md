@@ -47,7 +47,7 @@ rootへ相対配置する。AI目視は暫定、商品未観測は陰性にし�
 
 ## TEST061の対象選択
 
-native（Swift・実compiler・IPA・seal）は、`release/request.json` を変えたpushで動く[release workflow](../.github/workflows/release.yml)のmacOSのjobが確かめる（`publish: false` の試し運転でも同じ手順。2026-12-13までの `loopctrl-geometry.yml` と版ごとのランナーは整理で削除）。実機ログに直結する変更は、先に手元で変更部の単体・関連回帰（`tools/regress.py`）を通す。未変更Runtime故障/worldを通常反復の前提にしない。私有画像の要る試験は基準の行として扱い、localと別集計。
+nativeは、`release/request.json` を変えたpushで動く[release workflow](../.github/workflows/release.yml)が確かめる。Swiftの5 checkerとmac-casesは[native workflow](../.github/workflows/native.yml)（release workflowが呼ぶ。Swiftの試験を足したときは手動でも動かせる）、実compiler・IPA・sealはmacOSの `build` のjob（`publish: false` の試し運転でも同じ手順。2026-12-13までの `loopctrl-geometry.yml` と版ごとのランナーは整理で削除）。実機ログに直結する変更は、先に手元で変更部の単体・関連回帰（`tools/regress.py`）を通す。未変更Runtime故障/worldを通常反復の前提にしない。私有画像の要る試験は基準の行として扱い、localと別集計。
 
 `test_native_recovery_world.py` は独立地形の四方向×木鉄扉8例、LEFT→UPの曲がり、画像処理遅延だけの例を検査する。取得24/復号60/解析16ms・周期105ms・ACK295msは合成。移動途中35pxではUNKNOWN、36pxの確認後に再同期し、開扉→進入→商品/PAUSEまで通す。拍の空きも記録し毎拍成功と呼ばない。
 
@@ -70,7 +70,7 @@ Patch・compile/package監査:
 python3 -m unittest discover -s patches/loopctrl -p 'test_*.py' -v
 ```
 
-Swift/実compiler/IPAは[release workflow](../.github/workflows/release.yml)のmacOSのbuild job、暗号clientを含むPythonの全試験は[CI](../.github/workflows/ci.yml)。単独成功は全工程完了ではない。
+Swiftの試験は[native workflow](../.github/workflows/native.yml)、実compiler/IPAは[release workflow](../.github/workflows/release.yml)のmacOSの `build` のjob、暗号clientを含むPythonの全試験は[CI](../.github/workflows/ci.yml)。単独成功は全工程完了ではない。
 
 ## 原トレース再生方針
 

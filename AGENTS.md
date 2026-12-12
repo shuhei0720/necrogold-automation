@@ -33,12 +33,12 @@
 
 最新ユーザー指定: 配布リンクを期限切れにしない。検証済み未署名IPA/完全sourceはGitHubの固定Release assetへ保存し、一時署名URLを既定にしない。過去の「公開releaseを作らない」はこの配布指定で変更。秘密値/個人設定/実機raw資料は公開しない。
 
-保存先は `shuhei0720/necrogold-automation`、既承認branch `work/p1-capture-probe`。コード・資料の保存はユーザー承認済みであり、保存だけを理由に再確認しない。完全なファイルを保存し、省略コードを配布しない。
+保存先は `shuhei0720/necrogold-automation` の `main`（作業branchから区切りごとに反映。2026-12-12承認）。受領した実機ZIPは非公開の `shuhei0720/necrogold-device-data` に保管し、公開repositoryへ入れない。コード・資料の保存はユーザー承認済みであり、保存だけを理由に再確認しない。完全なファイルを保存し、省略コードを配布しない。
 
-説明は日本語、日付は日本時間。変更内容・実施した検証・未確認を具体的に示す。native/cap変更時は新IPAを実ビルドし、seal/来歴/実compiler/配布物/全source ZIPを照合する。
+説明は日本語、日付は日本時間。変更内容・実施した検証・未確認を具体的に示す。native/cap変更時は新IPAを実ビルドし、seal/来歴/実compiler/配布物/全source ZIPを照合する。配布は `tools/release.py` のprepare→試し運転→`main`でapprove（[開発フロー](docs/development-flow.md)の毎回の流れ）。
 
 **新しい実装・試験版を返す際は、必ず具体的な実機テストを依頼する。** 2026-11-11以降は、通常1-1ポーズから「候補までリスタート→金壁/通路候補→商店→全商品確認」を一連とし、手動で金可視配置へ揃える依頼を既定にしない。 検証済みIPA/完全source・必要な更新/再起動・iSHコマンド・終了後の `runtime/test-NNN` 全ZIP返却を示す。回収済みrunを追加回収目的で再実行しない。同run回復は終了後に回収未完了が明示された場合だけ、同じLoopCtrl起動状態・source・runtimeで行う。
 
-TEST069以降はiSH原本から全画像検証済みrun別ZIPを`runtime/test-NNN-<run_id>.zip`へ保存する。全照合前の終了表示/未公開runを残した次start/通常回収の手動再実行を既定にしない。返却は表示ZIP、複数回は全run分。TEST099の連続試運転は索引＋最後のrun全ZIPを返却し、全run原本を残して必要分を追加依頼する。
+TEST069以降はiSH原本から全画像検証済みrun別ZIPを`runtime/test-NNN-<run_id>.zip`へ保存する。全照合前の終了表示/未公開runを残した次start/通常回収の手動再実行を既定にしない。返却は表示ZIP、複数回は全run分。TEST099の連続試運転は索引＋最後のrun全ZIPを返却し、全run原本を残して必要分を追加依頼する。2026-12-13以降の入口は `sh run.sh` で、返却は終了時に表示される `runtime/return/<session>/` の中身（各周の最後のrun全ZIP＋全runの記録）。
 
 文書更新や受領ログ解析だけの報告では、形式的な新IPA作成・回収済みテストの再実行を要求しない。実機の主指標は商品確認までの到達率とし、歩数増加やCI件数だけを成功にしない。
