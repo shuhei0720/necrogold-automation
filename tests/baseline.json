@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "223ddc913c8996aa0979ec86b02fb2b1693fcbf1",
+ "recorded_at_commit": "0c42f30e42915f60dde9df47981a4c36c50dd013",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -37,473 +37,49 @@
    "tests": 5,
    "ids": "b07d8a302a84"
   },
-  "test_device_ci": {
-   "tests": 11,
-   "ids": "3177f55b1e38",
-   "not_passing": {
-    "test_device_ci.DeviceNativeWorkflowTests.test_changed_dispatch_boundary_runs_focused_runtime_before_ipa_and_keeps_evidence": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "test_device_ci.DeviceNativeWorkflowTests.test_default_native_lane_is_device": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "test_device_ci.DeviceNativeWorkflowTests.test_device_still_builds_and_verifies_actual_ipa_without_a_condition": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "test_device_ci.DeviceNativeWorkflowTests.test_device_uses_only_selected_host_contracts_before_the_existing_build": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci081": {
-   "tests": 3,
-   "ids": "4522800de069"
-  },
-  "test_device_ci082": {
-   "tests": 3,
-   "ids": "d9a78b42b437"
-  },
-  "test_device_ci083": {
-   "tests": 3,
-   "ids": "15a068e3a75b"
-  },
-  "test_device_ci084": {
-   "tests": 3,
-   "ids": "d6b28a8f2673"
-  },
-  "test_device_ci085": {
-   "tests": 3,
-   "ids": "4f11da34771c"
-  },
-  "test_device_ci086": {
-   "tests": 3,
-   "ids": "86d288abca5e"
-  },
-  "test_device_ci087": {
-   "tests": 3,
-   "ids": "646a99790151"
-  },
-  "test_device_ci090": {
-   "tests": 4,
-   "ids": "958a0e5778c4",
-   "not_passing": {
-    "test_device_ci090.DeviceHostSelection090Tests.test_device_lane_selects_current_runner_and_reuses_unchanged_runtime_proofs": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci091": {
-   "tests": 4,
-   "ids": "a22796fb1eb0",
-   "not_passing": {
-    "test_device_ci091.DeviceHostSelection091Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci092": {
-   "tests": 4,
-   "ids": "c34c3a9c8852",
-   "not_passing": {
-    "test_device_ci092.DeviceHostSelection092Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci093": {
-   "tests": 4,
-   "ids": "c37370ba6639",
-   "not_passing": {
-    "test_device_ci093.DeviceHostSelection093Tests.test_device_lane_selects_current_runner_without_historical_runtime_suites": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci094": {
-   "tests": 5,
-   "ids": "c962ea177ebb",
-   "not_passing": {
-    "test_device_ci094.DeviceHostSelection094Tests.test_device_lane_selects094_and_current_focused_native_components": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci095": {
-   "tests": 5,
-   "ids": "cfd7bbcfa52f",
-   "not_passing": {
-    "test_device_ci095.DeviceHostSelection095Tests.test_device_lane_095_runs_current_runtime_wire_and_target_only_boundaries": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci096": {
-   "tests": 5,
-   "ids": "210842896fa0",
-   "not_passing": {
-    "test_device_ci096.DeviceHostSelection096Tests.test_device_lane_096_replaces_only_obsolete_pause_fixture_with_current_boundaries": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci097": {
-   "tests": 5,
-   "ids": "50a88c195025",
-   "not_passing": {
-    "test_device_ci097.DeviceHostSelection097Tests.test_device_lane_097_preserves_prior_profiles_and_runs_current_c_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci098": {
-   "tests": 5,
-   "ids": "93c1b7e8aab0",
-   "not_passing": {
-    "test_device_ci098.DeviceHostSelection098Tests.test_device_lane_098_preserves_prior_profiles_and_runs_current_c_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci099": {
-   "tests": 6,
-   "ids": "ab0e147c3cf3",
-   "not_passing": {
-    "test_device_ci099.DeviceHostSelection099Tests.test_device_lane_099_preserves_prior_profiles_and_runs_current_c_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci100": {
-   "tests": 6,
-   "ids": "c04a76c24757",
-   "not_passing": {
-    "test_device_ci100.DeviceHostSelection100Tests.test_device_lane_100_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci101": {
-   "tests": 6,
-   "ids": "1895ef34f031",
-   "not_passing": {
-    "test_device_ci101.DeviceHostSelection101Tests.test_device_lane_100_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci102": {
-   "tests": 6,
-   "ids": "f01166174a06",
-   "not_passing": {
-    "test_device_ci102.DeviceHostSelection102Tests.test_device_lane_102_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci103": {
-   "tests": 6,
-   "ids": "b16ef3778b8f",
-   "not_passing": {
-    "test_device_ci103.DeviceHostSelection103Tests.test_device_lane_103_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci104": {
-   "tests": 6,
-   "ids": "5cddd8ab44fb",
-   "not_passing": {
-    "test_device_ci104.DeviceHostSelection104Tests.test_device_lane_104_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci105": {
-   "tests": 6,
-   "ids": "aab0551fa47d",
-   "not_passing": {
-    "test_device_ci105.DeviceHostSelection105Tests.test_device_lane_105_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci106": {
-   "tests": 6,
-   "ids": "e52f5338eabf",
-   "not_passing": {
-    "test_device_ci106.DeviceHostSelection106Tests.test_device_lane_106_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci107": {
-   "tests": 6,
-   "ids": "732e3608e52c",
-   "not_passing": {
-    "test_device_ci107.DeviceHostSelection107Tests.test_device_lane_107_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci108": {
-   "tests": 6,
-   "ids": "475564053544",
-   "not_passing": {
-    "test_device_ci108.DeviceHostSelection108Tests.test_device_lane_108_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci109": {
-   "tests": 6,
-   "ids": "257b53296ef8",
-   "not_passing": {
-    "test_device_ci109.DeviceHostSelection109Tests.test_device_lane_109_preserves_profiles_and_skips_unchanged_mac_callbacks": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci110": {
-   "tests": 7,
-   "ids": "887693029801",
-   "not_passing": {
-    "test_device_ci110.DeviceHostSelection110Tests.test_device_lane_keeps_previous_selectors_and_requires_current_mac_fixtures": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "test_device_ci110.DeviceHostSelection110Tests.test_native_delta_keeps_all_36_sources_and_only_the_approved_changes": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci111": {
-   "tests": 7,
-   "ids": "56e1a58f9141",
-   "not_passing": {
-    "test_device_ci111.DeviceHostSelection111Tests.test_device111_keeps_old_lanes_and_selects_only_focused_current_mac": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci112": {
-   "tests": 7,
-   "ids": "f9a02fd498f2",
-   "not_passing": {
-    "test_device_ci112.DeviceHostSelection112Tests.test_device112_keeps_old_lanes_and_selects_only_focused_current_mac": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci113": {
-   "tests": 8,
-   "ids": "e20b7af4b0a2",
-   "not_passing": {
-    "test_device_ci113.DeviceHostSelection113Tests.test_device113_selects_current_boundary_without_old_runtime_api_red": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci114": {
-   "tests": 8,
-   "ids": "cfa3c62b7b1f",
-   "not_passing": {
-    "test_device_ci114.DeviceHostSelection114Tests.test_workflow_selects_only_current114_boundaries_and_pinned_python39": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci115": {
-   "tests": 8,
-   "ids": "2ff94683c432",
-   "not_passing": {
-    "test_device_ci115.DeviceHostSelection115Tests.test_workflow_selects_115_callbacks_and_actual_pinned_python39": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci116": {
-   "tests": 10,
-   "ids": "3939d12d562d",
-   "not_passing": {
-    "test_device_ci116.DeviceHostSelection116Tests.test_workflow_uses_actual_pinned_python39_without_replaying_old_device_profiles": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "test_device_ci117": {
-   "tests": 8,
-   "ids": "5c7fa21eca23",
-   "not_passing": {
-    "test_device_ci117.DeviceHostSelection117Tests.test_every_focused_step_excludes_unrelated_history_for_117_and_unknown_profiles": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
   "test_device_ci118": {
-   "tests": 14,
-   "ids": "76121eb1dc43",
-   "not_passing": {
-    "test_device_ci118.DeviceHostSelection118Tests.test_all_prior_profile_lanes_keep_their_exact_step_selection": {
-     "outcome": "fail",
-     "subtests": [
-      "(profile='119')"
-     ]
-    }
-   }
+   "tests": 5,
+   "ids": "9f4970a8a781"
   },
   "test_device_ci119": {
-   "tests": 19,
-   "ids": "594d3b445d13",
-   "not_passing": {
-    "test_device_ci119.DeviceHostSelection119Tests.test_prior_094_through_118_lanes_keep_their_exact_selected_steps": {
-     "outcome": "fail",
-     "subtests": [
-      "(profile='094', lane='device')",
-      "(profile='094', lane='focused')",
-      "(profile='094', lane='full')",
-      "(profile='095', lane='device')",
-      "(profile='095', lane='focused')",
-      "(profile='095', lane='full')",
-      "(profile='096', lane='device')",
-      "(profile='096', lane='focused')",
-      "(profile='096', lane='full')",
-      "(profile='097', lane='device')",
-      "(profile='097', lane='focused')",
-      "(profile='097', lane='full')",
-      "(profile='098', lane='device')",
-      "(profile='098', lane='focused')",
-      "(profile='098', lane='full')",
-      "(profile='099', lane='device')",
-      "(profile='099', lane='focused')",
-      "(profile='099', lane='full')",
-      "(profile='100', lane='device')",
-      "(profile='100', lane='focused')",
-      "(profile='100', lane='full')",
-      "(profile='101', lane='device')",
-      "(profile='101', lane='focused')",
-      "(profile='101', lane='full')",
-      "(profile='102', lane='device')",
-      "(profile='102', lane='focused')",
-      "(profile='102', lane='full')",
-      "(profile='103', lane='device')",
-      "(profile='103', lane='focused')",
-      "(profile='103', lane='full')",
-      "(profile='104', lane='device')",
-      "(profile='104', lane='focused')",
-      "(profile='104', lane='full')",
-      "(profile='105', lane='device')",
-      "(profile='105', lane='focused')",
-      "(profile='105', lane='full')",
-      "(profile='106', lane='device')",
-      "(profile='106', lane='focused')",
-      "(profile='106', lane='full')",
-      "(profile='107', lane='device')",
-      "(profile='107', lane='focused')",
-      "(profile='107', lane='full')",
-      "(profile='108', lane='device')",
-      "(profile='108', lane='focused')",
-      "(profile='108', lane='full')",
-      "(profile='109', lane='device')",
-      "(profile='109', lane='focused')",
-      "(profile='109', lane='full')",
-      "(profile='110', lane='device')",
-      "(profile='110', lane='focused')",
-      "(profile='110', lane='full')",
-      "(profile='111', lane='device')",
-      "(profile='111', lane='focused')",
-      "(profile='111', lane='full')",
-      "(profile='112', lane='device')",
-      "(profile='112', lane='focused')",
-      "(profile='112', lane='full')",
-      "(profile='113', lane='device')",
-      "(profile='113', lane='focused')",
-      "(profile='113', lane='full')",
-      "(profile='114', lane='device')",
-      "(profile='114', lane='focused')",
-      "(profile='114', lane='full')",
-      "(profile='115', lane='device')",
-      "(profile='115', lane='focused')",
-      "(profile='115', lane='full')",
-      "(profile='116', lane='device')",
-      "(profile='116', lane='focused')",
-      "(profile='116', lane='full')",
-      "(profile='117', lane='device')",
-      "(profile='117', lane='focused')",
-      "(profile='117', lane='full')",
-      "(profile='118', lane='device')",
-      "(profile='118', lane='focused')",
-      "(profile='118', lane='full')"
-     ]
-    }
-   }
+   "tests": 6,
+   "ids": "9ee13e00bb2b"
   },
   "test_device_ci120": {
-   "tests": 19,
-   "ids": "7d62310f346f"
+   "tests": 6,
+   "ids": "a06bc91838cf"
   },
   "test_device_ci121": {
-   "tests": 20,
-   "ids": "d000ae3a88c5"
+   "tests": 6,
+   "ids": "3269760e5d18"
   },
   "test_device_ci122": {
-   "tests": 20,
-   "ids": "3440ad5000fa"
+   "tests": 6,
+   "ids": "3c21ac88e639"
   },
   "test_device_ci123": {
-   "tests": 20,
-   "ids": "649793b99202"
+   "tests": 6,
+   "ids": "83b2bbbb014a"
   },
   "test_device_ci124": {
-   "tests": 20,
-   "ids": "3115e0668992"
+   "tests": 6,
+   "ids": "a578da5c8dcd"
   },
   "test_device_ci125": {
-   "tests": 20,
-   "ids": "e8c89668da50"
+   "tests": 6,
+   "ids": "04d6be8f8218"
   },
   "test_device_ci126": {
-   "tests": 14,
-   "ids": "8481db8c01b1"
+   "tests": 6,
+   "ids": "bec833bcbae3"
   },
   "test_device_ci127": {
-   "tests": 12,
-   "ids": "c92cd2e33eff"
+   "tests": 6,
+   "ids": "20acbea935c0"
   },
   "test_device_ci128": {
-   "tests": 14,
-   "ids": "8fafa5c4acb0"
+   "tests": 8,
+   "ids": "49cd2989764f"
   },
   "test_device_ci130": {
    "tests": 6,
@@ -513,15 +89,9 @@
    "tests": 6,
    "ids": "4c79392e97fd"
   },
-  "test_focused_ci": {
-   "tests": 10,
-   "ids": "7695c04f350a",
-   "not_passing": {
-    "test_focused_ci.FocusedNativeWorkflowTests.test_actual_build_profile_package_and_raw_evidence_remain_in_order": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+  "test_generated_constants": {
+   "tests": 1,
+   "ids": "94f80e74fa49"
   },
   "test_package": {
    "tests": 18,
@@ -574,8 +144,8 @@
    "ids": "0ad73911f2e2"
   },
   "tests.test_client101": {
-   "tests": 2,
-   "ids": "73dff741146f"
+   "tests": 1,
+   "ids": "53a304f00751"
   },
   "tests.test_client111": {
    "tests": 7,
@@ -598,36 +168,36 @@
    "ids": "1ffa9519cc5a"
   },
   "tests.test_continuous_client118": {
-   "tests": 11,
-   "ids": "82965eec6379"
+   "tests": 10,
+   "ids": "00ef06dcd9de"
   },
   "tests.test_continuous_client119": {
-   "tests": 11,
-   "ids": "18ba70850e84"
+   "tests": 10,
+   "ids": "b17478168f50"
   },
   "tests.test_continuous_client120": {
-   "tests": 11,
-   "ids": "a1bc59b70553"
+   "tests": 10,
+   "ids": "e46b55676898"
   },
   "tests.test_continuous_client121": {
-   "tests": 11,
-   "ids": "b33c8c1867b2"
+   "tests": 10,
+   "ids": "163449259c92"
   },
   "tests.test_continuous_client122": {
-   "tests": 11,
-   "ids": "e6b7fa7473ee"
+   "tests": 10,
+   "ids": "53d4f8c5d54b"
   },
   "tests.test_continuous_client123": {
-   "tests": 11,
-   "ids": "37a536b058ae"
+   "tests": 10,
+   "ids": "db0460c7139f"
   },
   "tests.test_continuous_client124": {
-   "tests": 11,
-   "ids": "cc8186bcd733"
+   "tests": 10,
+   "ids": "a59cbad55392"
   },
   "tests.test_continuous_client125": {
-   "tests": 11,
-   "ids": "c3010fdf93d5"
+   "tests": 10,
+   "ids": "15b6c788b4ba"
   },
   "tests.test_continuous_client126": {
    "tests": 14,
@@ -723,6 +293,10 @@
    "tests": 6,
    "ids": "d604e7bf7d06"
   },
+  "tests.test_entry_inheritance113": {
+   "tests": 3,
+   "ids": "a0b8a262d94f"
+  },
   "tests.test_evidence088": {
    "tests": 4,
    "ids": "e017e4d96af4"
@@ -795,10 +369,6 @@
     }
    }
   },
-  "tests.test_handover130_source_ci": {
-   "tests": 5,
-   "ids": "6707a00c6792"
-  },
   "tests.test_http_and_cli": {
    "tests": 6,
    "ids": "3c6bbb890ea7"
@@ -828,20 +398,6 @@
   "tests.test_log_retention131": {
    "tests": 36,
    "ids": "9ba828c162b8"
-  },
-  "tests.test_log_retention131_source_ci": {
-   "tests": 6,
-   "ids": "ef8b07c9a5ac",
-   "not_passing": {
-    "tests.test_log_retention131_source_ci.SourceSelection131Tests.test_checkout_matches_the_previous_release_delta_and_repository_scope": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
-  },
-  "tests.test_managed_handover128": {
-   "tests": 9,
-   "ids": "2cca66db976b"
   },
   "tests.test_motion_budget": {
    "tests": 9,
@@ -1024,8 +580,8 @@
    "ids": "bb840f9315d4"
   },
   "tests.test_native_connect": {
-   "tests": 25,
-   "ids": "0e02facb657d",
+   "tests": 24,
+   "ids": "86c2bb5e86d7",
    "not_passing": {
     "tests.test_native_connect.NativeConnectTests.test_legacy_journal_and_event_projection_drop_arbitrary_fields": {
      "outcome": "error",
@@ -1983,8 +1539,8 @@
    "ids": "cda70e930028"
   },
   "tests.test_native_paged_results": {
-   "tests": 28,
-   "ids": "74a14b67ff73",
+   "tests": 26,
+   "ids": "1d2c06e8609b",
    "not_passing": {
     "tests.test_native_paged_results.PagedResultsTests.test_manifest_processing_and_zero_or_already_verified_exports_still_check_the_attempt_deadline": {
      "outcome": "error",
@@ -2317,8 +1873,8 @@
    }
   },
   "tests.test_native_publication069": {
-   "tests": 15,
-   "ids": "1296d447cbde"
+   "tests": 14,
+   "ids": "351d794e5679"
   },
   "tests.test_native_raster": {
    "tests": 15,
@@ -2379,8 +1935,8 @@
    "ids": "7717a8375564"
   },
   "tests.test_native_results": {
-   "tests": 39,
-   "ids": "8d2268599fee",
+   "tests": 33,
+   "ids": "1ab705c2738a",
    "not_passing": {
     "tests.test_native_results.NativeResultsTests.test_failed_results_recover_v1_to_v8_journals_without_get_or_start": {
      "outcome": "fail",
@@ -2845,8 +2401,8 @@
    }
   },
   "tests.test_native_walk": {
-   "tests": 35,
-   "ids": "619785bd438a"
+   "tests": 34,
+   "ids": "68ac8281bb38"
   },
   "tests.test_navigation_colours": {
    "tests": 5,
@@ -2891,8 +2447,8 @@
    "ids": "a25ef5c4e9af"
   },
   "tests.test_preflight": {
-   "tests": 8,
-   "ids": "3813f56c5982",
+   "tests": 6,
+   "ids": "f596b1c3a71f",
    "not_passing": {
     "tests.test_preflight.PreflightTests.test_script_preflight_never_imports_walking_rpc_or_native_modules": {
      "outcome": "fail",
@@ -2991,8 +2547,8 @@
    }
   },
   "tests.test_rpc_diagnostics": {
-   "tests": 30,
-   "ids": "a9a584c9d322"
+   "tests": 28,
+   "ids": "05e9ff2e8262"
   },
   "tests.test_session": {
    "tests": 17,

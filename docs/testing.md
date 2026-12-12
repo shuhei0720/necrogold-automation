@@ -37,7 +37,7 @@ local再生203paths。`tests/test_native_perception.py` の `required_profile_fi
 
 rootへ相対配置する。AI目視は暫定、商品未観測は陰性にしない。元ZIPもGit外へ置き、`NECRO_TEST055_RECORDING_ZIP=/private/test-054.zip`、`NECRO_TEST058_RECORDING_ZIP=/private/test-057.zip`、`NECRO_TEST059_RECORDING_ZIP=/private/test-058.zip`、`NECRO_TEST060_RECORDING_ZIP=/private/test-059.zip` をexportする。SHA256は対応test/manifestに固定。
 
-[native workflow](../.github/workflows/loopctrl-geometry.yml) は私有資料31methodを名前の厳密照合で除外する。原記録は057未完了、058商品未達、059複数runであり、整合性と到達を分ける。未収録操作の未来画像は使わない。local・CI除外・旧skipは別集計。既知調整画像/同run隣接画像は未見評価に数えない。
+[CI](../.github/workflows/ci.yml) は全試験を毎回実行し、Git外の私有資料が要る試験は基準（`tests/baseline.json`）に不合格・skipの行として記録する（2026-12-13までの旧native workflowは私有資料31methodを名前の厳密照合で除外していた）。原記録は057未完了、058商品未達、059複数runであり、整合性と到達を分ける。未収録操作の未来画像は使わない。local・CI除外・旧skipは別集計。既知調整画像/同run隣接画像は未見評価に数えない。
 
 ## TEST058の独立合成商店world
 
@@ -47,7 +47,7 @@ rootへ相対配置する。AI目視は暫定、商品未観測は陰性にし�
 
 ## TEST061の対象選択
 
-`loopctrl-geometry.yml`は手動device既定。実機ログに直結する変更部の単体/関連回帰だけを`run_test062_host.py`でpatched upstreamへ結び、actual IPA/compile/profile/sealを確認する。未変更Runtime故障/world/Kitを通常反復の前提にしない。focusedはController全公開/Recovery/Beat/package・Runtime061/故障/shop16、fullは旧全体も含む明示的な節目として保存する。私有画像の除外は名前を厳密照合しlocalと別集計。
+native（Swift・実compiler・IPA・seal）は、`release/request.json` を変えたpushで動く[release workflow](../.github/workflows/release.yml)のmacOSのjobが確かめる（`publish: false` の試し運転でも同じ手順。2026-12-13までの `loopctrl-geometry.yml` と版ごとのランナーは整理で削除）。実機ログに直結する変更は、先に手元で変更部の単体・関連回帰（`tools/regress.py`）を通す。未変更Runtime故障/worldを通常反復の前提にしない。私有画像の要る試験は基準の行として扱い、localと別集計。
 
 `test_native_recovery_world.py` は独立地形の四方向×木鉄扉8例、LEFT→UPの曲がり、画像処理遅延だけの例を検査する。取得24/復号60/解析16ms・周期105ms・ACK295msは合成。移動途中35pxではUNKNOWN、36pxの確認後に再同期し、開扉→進入→商品/PAUSEまで通す。拍の空きも記録し毎拍成功と呼ばない。
 
@@ -70,7 +70,7 @@ Patch・compile/package監査:
 python3 -m unittest discover -s patches/loopctrl -p 'test_*.py' -v
 ```
 
-Swift/fault/実compiler/IPAは[native workflow](../.github/workflows/loopctrl-geometry.yml)、暗号clientは[client workflow](../.github/workflows/native-client.yml)。単独成功は全工程完了ではない。
+Swift/実compiler/IPAは[release workflow](../.github/workflows/release.yml)のmacOSのbuild job、暗号clientを含むPythonの全試験は[CI](../.github/workflows/ci.yml)。単独成功は全工程完了ではない。
 
 ## 原トレース再生方針
 

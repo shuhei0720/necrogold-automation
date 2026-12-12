@@ -20,7 +20,7 @@
 | 接続・起動・暗号HTTP | `necroprobe/native_walk.py` のpreflightとstart、`protocol.py` | `tests/test_json075.py`・`tests/test_native_connect.py`、`test_http_diagnostics.py`、`test_protocol.py`、`test_http_and_cli.py` |
 | 対象指輪の個別判定 | `necroprobe/target_assessment.py`・`ring_native.py`・`ring_early.py`・feature/engine manifest・TEST089 entry、test069の出版hook | [対象判定契約](contracts/target-assessment.md)、`tests/test_ring_*089.py`・`tests/test_target_assessment087.py`・[今回計画](plans/test089-native-ring.md) |
 | 実記録の評価 | `tools/evaluate_device_recording.py` のarchive/lineage/partial/milestone | `tests/test_device_recording.py`、[証明範囲](testing.md) |
-| compiler・封印・IPA | `patches/loopctrl/check_perception_build.py`、`apply_ngg2.py`、`verify_package.py` | `patches/loopctrl/test_*.py`、[Mac workflow](../.github/workflows/loopctrl-geometry.yml) |
+| compiler・封印・IPA | `patches/loopctrl/check_perception_build.py`、`apply_ngg2.py`、`verify_package.py` | `patches/loopctrl/test_*.py`、[release workflow](../.github/workflows/release.yml) |
 
 Swiftの公開fixtureは `testContinuousRevalidationCallbacksPublic`、`testPagedResultsPublic`、`testTargetDriftRevalidationCallbacksPublic`、`testInitialSlotPreparationPublic`、`testOriginalMotionReferencePixelProof` / `testOriginalMotionReferenceCallbacksPublic` を手掛かりにする。fixtureを選ぶhelperの文字列置換・対象範囲も確認する。
 

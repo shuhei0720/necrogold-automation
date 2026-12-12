@@ -35,4 +35,4 @@
 
 ## iSHのPython互換性
 
-iSHクライアントは実機のPython 3.9を最低動作版として検証する。対象判定・保存・回復を変更した際は [Python3.9限定CI](../../.github/workflows/python39-target.yml) または同じ実Python3.9で関連単体を実行し、開発機の新しいPythonだけの成功で互換としない。新APIを無条件に使わず、版不足を保存済み画像の廃棄/新ゲームstartへ変換しない。
+iSHクライアントは実機のPython 3.9を最低動作版として検証する。対象判定・保存・回復を変更した際は [CI](../../.github/workflows/ci.yml)（`tests/` を固定のCPython 3.9.25で全件実行） または同じ実Python3.9で関連単体を実行し、開発機の新しいPythonだけの成功で互換としない。新APIを無条件に使わず、版不足を保存済み画像の廃棄/新ゲームstartへ変換しない。
