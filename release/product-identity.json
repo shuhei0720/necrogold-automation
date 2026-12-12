@@ -1,0 +1,30 @@
+{
+ "schema": "necrogold-product-identity-v1",
+ "upstream_repository": "Souitou-iop/LoopCtrl",
+ "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
+ "native_sources": 37,
+ "ring_sources": 15,
+ "r12_files": 40,
+ "macho_files": 9,
+ "sealed": {
+  "api_version": "1.98.16-ngg2",
+  "capability": "necrogold_native_v1",
+  "client_capability": "necrogold_native_v15",
+  "compiler_profile_version": 3,
+  "cycle_capability": "necrogold_native_cycle_v1",
+  "cycle_profile": "normal-1-1-cycle-v1",
+  "device_fixes_capability": "necrogold_native_device_fixes118_v1",
+  "device_fixes119_capability": "necrogold_native_device_fixes119_v1",
+  "device_fixes120_capability": "necrogold_native_device_fixes120_v1",
+  "device_fixes121_capability": "necrogold_native_device_fixes121_v1",
+  "device_fixes122_capability": "necrogold_native_device_fixes122_v1",
+  "device_fixes123_capability": "necrogold_native_device_fixes123_v1",
+  "device_fixes124_capability": "necrogold_native_device_fixes124_v1",
+  "device_fixes125_capability": "necrogold_native_device_fixes125_v1",
+  "device_fixes126_capability": "necrogold_native_device_fixes126_v1",
+  "storage_admission127_capability": "necrogold_native_storage_admission127_v1",
+  "storage_handover128_capability": "necrogold_native_storage_handover128_v1",
+  "storage_handover130_capability": "necrogold_native_storage_handover130_v1",
+  "storage_retention131_capability": "necrogold_native_storage_retention131_v1"
+ }
+}

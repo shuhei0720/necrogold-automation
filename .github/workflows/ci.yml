@@ -1,0 +1,95 @@
+# Every test module against tests/baseline.json, on every push.
+#
+# The run is split over four machines (host) and judged once (verdict).  The
+# verdict is strict: a test that stopped passing, a test that started passing
+# without the baseline being updated, a removed or renamed test and a missing
+# part all fail it.  release.yml calls this workflow before it publishes.
+name: CI
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    # Documents have their own check (docs.yml); the request starts release.yml, which calls this workflow.
+    paths-ignore: ['docs/**', 'README.md', 'AGENTS.md', 'release/request.json', 'release/notes/**']
+  pull_request:
+    paths-ignore: ['docs/**', 'README.md', 'AGENTS.md', 'release/request.json', 'release/notes/**']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # bash -eo pipefail
+
+jobs:
+  host:
+    name: tests ${{ matrix.part }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pinned CPython 3.9 and Pillow (tools/dev_setup.sh is the only place the versions are written)
+        run: sh tools/dev_setup.sh
+      - name: Run part ${{ matrix.part }} of every test module
+        env:
+          PART: ${{ matrix.part }}
+        run: python3 tools/regress.py --shard "$PART/4" --results-only --out "$RUNNER_TEMP/regress"
+      - name: Keep the results for the verdict
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: regress-${{ matrix.part }}
+          path: ${{ runner.temp }}/regress/
+          if-no-files-found: error
+          retention-days: 14
+
+  verdict:
+    name: verdict
+    needs: host
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
+          path: upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: regress-*
+          path: ${{ runner.temp }}/parts
+      - name: Every test against the baseline (the four parts must cover every module once)
+        working-directory: driver
+        run: python3 tools/regress.py --compare "$RUNNER_TEMP"/parts/regress-* --strict
+      - name: The release request is consistent with the repository
+        if: ${{ !cancelled() }}
+        working-directory: driver
+        run: python3 tools/release.py check
+      - name: The patched upstream holds exactly the sealed native sources
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/apply_patch.py upstream > "$RUNNER_TEMP/g1-applied.txt"
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream > "$RUNNER_TEMP/g2-applied.txt"
+          cd driver
+          python3 tools/release.py verify-sources ../upstream
+      - name: Documents (links, the size of the first reading, the index of fix records)
+        if: ${{ !cancelled() }}
+        working-directory: driver
+        run: python3 tools/check_docs.py
