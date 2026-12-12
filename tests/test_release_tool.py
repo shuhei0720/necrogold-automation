@@ -6,6 +6,7 @@ GitHub, so the real repository, its tags and its Releases are never touched.
 import hashlib
 import importlib.util
 import json
+import re
 import os
 from pathlib import Path
 import plistlib
@@ -94,7 +95,9 @@ class Declaration(Repository):
         request = self.request()
         self.assertEqual({'schema': 'necrogold-release-request-v1', 'test': 143, 'build': 5026,
                           'previous': {'tag': OLD, 'commit': self.old},
-                          'product': request['product'], 'notes': 'release/notes/test143.md'}, request)
+                          'product': request['product'], 'notes': 'release/notes/test143.md',
+                          'publish': False}, request)
+        self.assertEqual('false', self.run_tool('field', 'publish').stdout.strip())
         self.assertIn('1 product file(s) differ from ' + OLD, done.stdout)
         self.assertIn('M necroprobe/client.py', done.stdout)
         checked = self.run_tool('check', '--release')
@@ -173,6 +176,29 @@ class Declaration(Repository):
         self.assertEqual({'tag': 'test143-build5026', 'commit': head}, self.request()['previous'])
         self.assertEqual(5027, self.request()['build'])
 
+    def test_publication_is_asked_for_in_its_own_step_and_only_for_the_declared_product(self):
+        self.declare()
+        declared = self.request()
+        asked = self.run_tool('approve')
+        self.assertEqual(0, asked.returncode, asked.stderr)
+        self.assertEqual(dict(declared, publish=True), self.request())
+        self.assertEqual('true', self.run_tool('field', 'publish').stdout.strip())
+        self.commit('ask for publication')
+        self.assertEqual(0, self.run_tool('check', '--release').returncode)
+        self.assertEqual(0, self.run_tool('approve').returncode)  # asked already: nothing to change
+        self.assertEqual(dict(declared, publish=True), self.request())
+        # A product change after the declaration cannot be published under it,
+        # and the new declaration does not ask for publication.
+        self.write('necroprobe/client.py', 'VALUE = 3\n')
+        self.commit('change the client again')
+        (self.root / 'release/request.json').write_text(json.dumps(declared))
+        refused = self.run_tool('approve')
+        self.assertEqual(1, refused.returncode)
+        self.assertIn('product files differ', refused.stderr)
+        self.assertEqual(declared, self.request())
+        self.declare()
+        self.assertIs(False, self.request()['publish'])
+
     def test_the_form_of_the_request_is_closed(self):
         self.declare()
         good = self.request()
@@ -189,6 +215,9 @@ class Declaration(Repository):
             'a short commit': dict(good, previous={'tag': OLD, 'commit': self.old[:12]}),
             'a free-form tag': dict(good, previous={'tag': 'v1.0', 'commit': self.old}),
             'an extra previous key': dict(good, previous={'tag': OLD, 'commit': self.old, 'x': 1}),
+            'a publish that is text': dict(good, publish='true'),
+            'a publish that is a number': dict(good, publish=1),
+            'no publish': {key: value for key, value in good.items() if key != 'publish'},
         }
         for name, request in cases.items():
             with self.subTest(name=name):
@@ -422,6 +451,7 @@ class FakeGitHub:
         self.log = []
         self.identifier = 100
         self.before_publish = None
+        self.published = {OLD}
 
     def _next(self):
         self.identifier += 1
@@ -443,6 +473,13 @@ class FakeGitHub:
             assert tag not in self.tags
             self.tags[tag] = body['sha']
             return {'ref': body['ref'], 'object': {'type': 'commit', 'sha': body['sha']}}
+        if path.startswith('releases/tags/'):
+            tag = path.split('/', 2)[2]
+            if tag not in self.published:
+                if missing_ok:
+                    return None
+                raise AssertionError('missing release read without missing_ok')
+            return {'tag_name': tag, 'draft': False}
         if path.startswith('releases?'):
             return [self._view(row) for row in self.releases.values()] if path.endswith('page=1') else []
         if path == 'releases' and method == 'POST':
@@ -490,7 +527,9 @@ class FakeGitHub:
 class Publication(Repository):
     def setUp(self):
         super().setUp()
-        self.head, _ = self.declare()
+        self.declare()
+        self.assertEqual(0, self.run_tool('approve').returncode)
+        self.head = self.commit('ask for publication')
         self.request_value = self.request()
         self.tag = 'test143-build5026'
         self.assets = {'LoopCtrl.ipa': b'ipa bytes', 'source.zip': b'source bytes', 'SHA256SUMS.txt': b'sums\n'}
@@ -516,6 +555,21 @@ class Publication(Repository):
         # Every upload happened while the release was still a draft.
         self.assertLess(max(github.log.index(entry) for entry in uploads),
                         max(index for index, entry in enumerate(github.log) if entry[0] == 'PATCH'))
+
+    def test_a_request_that_does_not_ask_for_publication_makes_no_remote_call(self):
+        github = FakeGitHub()
+        self.request_value = dict(self.request_value, publish=False)
+        with self.assertRaisesRegex(self.tool.Refused, 'does not ask for publication'):
+            self.publish(github)
+        self.assertEqual(({}, {}, []), (github.tags, github.releases, github.log))
+
+    def test_the_previous_release_must_be_public(self):
+        github = FakeGitHub()
+        github.published = set()
+        with self.assertRaisesRegex(self.tool.Refused, 'previous release %s is not public' % OLD):
+            self.publish(github)
+        self.assertEqual(({}, {}), (github.tags, github.releases))
+        self.assertEqual({'GET'}, {method for method, _ in github.log})
 
     def test_a_commit_that_is_not_on_the_trunk_changes_nothing(self):
         for status in ('behind', 'diverged'):
@@ -703,6 +757,43 @@ class Package(Repository):
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertIn('TEST143', body.read_text())
         self.assertIn('`M` necroprobe/client.py', body.read_text())
+
+    def test_publish_on_the_trunk_needs_a_request_that_asks_for_it(self):
+        self.complete()
+        done = self.run_tool('publish', str(self.package), env={'GITHUB_REF': 'refs/heads/main',
+                                                               'GITHUB_SHA': self.head})
+        self.assertEqual(1, done.returncode)
+        self.assertIn('does not ask for publication', done.stderr)
+
+
+class Workflow(unittest.TestCase):
+    """The release workflow orders the tool's steps; what decides a publication is pinned here."""
+
+    def job(self, name):
+        text = (TOOL.parents[1] / '.github/workflows/release.yml').read_text()
+        match = re.search(r'^  %s:\n(.*?)(?=^  [a-z_-]+:\n|\Z)' % name, text, re.S | re.M)
+        self.assertIsNotNone(match, name)
+        return match.group(1)
+
+    def condition(self, name):
+        return re.search(r'^    if: (.*)$', self.job(name), re.M).group(1)
+
+    def test_only_a_request_that_asks_for_it_is_published_and_only_from_the_trunk(self):
+        declaration = self.job('declaration')
+        self.assertIn('      publish: ${{ steps.request.outputs.publish }}\n', declaration)
+        self.assertIn('echo "publish=$(python3 tools/release.py field publish)" >> "$GITHUB_OUTPUT"', declaration)
+        self.assertEqual("github.ref == 'refs/heads/main' && github.repository == 'shuhei0720/necrogold-automation'"
+                         " && needs.declaration.outputs.publish == 'true'", self.condition('publish'))
+        self.assertEqual("github.ref != 'refs/heads/main' || needs.declaration.outputs.publish != 'true'",
+                         self.condition('rehearse'))
+        self.assertIn('--body-only', self.job('rehearse'))
+        self.assertNotIn('--body-only', self.job('publish'))
+
+    def test_only_the_publish_job_may_write_to_the_repository(self):
+        text = (TOOL.parents[1] / '.github/workflows/release.yml').read_text()
+        self.assertEqual(1, text.count('contents: write'))
+        self.assertIn('      contents: write\n', self.job('publish'))
+        self.assertIn('\npermissions:\n  contents: read\n', text)
 
 
 if __name__ == '__main__':

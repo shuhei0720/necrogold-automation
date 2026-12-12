@@ -1,13 +1,15 @@
 # One release: declared by release/request.json, built and published here.
 #
-#   python3 tools/release.py prepare --test N     writes the request
+#   python3 tools/release.py prepare --test N     writes the request (publish: false)
+#   python3 tools/release.py approve              asks for the publication (publish: true)
 #   a push that changes release/request.json      starts this workflow
 #
 # declaration -> tests (every test, ci.yml) and build (macOS, unsigned IPA) in
-# parallel -> publish.  The fixed GitHub Release test<N>-build<B> is created on
-# main only; on any other branch the same steps run as a rehearsal and nothing
-# is tagged or published.  The checks live in tools/release.py and are tested
-# by tests/test_release_tool.py; this file only orders them.
+# parallel -> publish.  The fixed GitHub Release test<N>-build<B> is created
+# only on main and only for a request that asks for it; every other run is a
+# rehearsal of the same steps, and nothing is tagged or published.  The checks
+# live in tools/release.py and are tested by tests/test_release_tool.py; this
+# file only orders them.
 name: Release
 
 on:
@@ -35,6 +37,7 @@ jobs:
     outputs:
       build: ${{ steps.request.outputs.build }}
       tag: ${{ steps.request.outputs.tag }}
+      publish: ${{ steps.request.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -48,8 +51,11 @@ jobs:
           python3 tools/release.py check --release
           echo "build=$(python3 tools/release.py field build)" >> "$GITHUB_OUTPUT"
           echo "tag=$(python3 tools/release.py field tag)" >> "$GITHUB_OUTPUT"
+          echo "publish=$(python3 tools/release.py field publish)" >> "$GITHUB_OUTPUT"
           {
             echo "### $(python3 tools/release.py field tag)"
+            echo
+            echo "Asks for publication: $(python3 tools/release.py field publish)"
             echo
             echo "Product files that differ from the previous release:"
             echo
@@ -191,9 +197,9 @@ jobs:
           retention-days: 30
 
   rehearse:
-    name: check the package (nothing is published on this branch)
+    name: check the package (nothing is published by this run)
     needs: [declaration, tests, build]
-    if: github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main' || needs.declaration.outputs.publish != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -214,7 +220,7 @@ jobs:
   publish:
     name: publish the fixed Release
     needs: [declaration, tests, build]
-    if: github.ref == 'refs/heads/main' && github.repository == 'shuhei0720/necrogold-automation'
+    if: github.ref == 'refs/heads/main' && github.repository == 'shuhei0720/necrogold-automation' && needs.declaration.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

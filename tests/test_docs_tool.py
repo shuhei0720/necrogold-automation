@@ -23,7 +23,7 @@ class DocsTool(unittest.TestCase):
         self.write('README.md', '[IPA](%sLoopCtrl.ipa) [source](%ssource.zip) [web](https://example.invalid/x)\n'
                    % (RELEASE, RELEASE))
         self.write('docs/fix-records.md', '| ID | x |\n| --- | --- |\n| FR-001-A | a |\n| FR-002-B | b |\n')
-        self.write('release/request.json', json.dumps({'test': 143, 'build': 5027}))
+        self.write('release/request.json', json.dumps({'test': 143, 'build': 5027, 'publish': True}))
 
     def write(self, name, text):
         path = self.root / name
@@ -68,8 +68,12 @@ class DocsTool(unittest.TestCase):
         (self.root / 'docs/context.md').unlink()
         self.assertIn('the first reading is missing: docs/context.md', self.check().stdout)
 
-    def test_the_first_documents_must_describe_the_declared_release(self):
-        self.write('release/request.json', json.dumps({'test': 144, 'build': 5028}))
+    def test_the_first_documents_must_describe_the_release_that_is_asked_for(self):
+        # A request that only builds and checks (a rehearsal) leaves the first documents on the
+        # published release: its files do not exist yet.
+        self.write('release/request.json', json.dumps({'test': 144, 'build': 5028, 'publish': False}))
+        self.assertEqual(0, self.check().returncode, self.check().stdout)
+        self.write('release/request.json', json.dumps({'test': 144, 'build': 5028, 'publish': True}))
         done = self.check()
         self.assertEqual(1, done.returncode)
         self.assertIn('README.md does not link https://github.com/shuhei0720/necrogold-automation/releases/'

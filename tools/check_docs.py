@@ -6,9 +6,11 @@
    file (anchors and external URLs are not followed).
 2. First reading.  AGENTS.md, docs/status.md and docs/context.md together stay
    within 16 KiB: they are read at the start of every session.
-3. The current release.  README.md links the IPA and the complete source of
-   the release that release/request.json declares, and docs/status.md names it,
-   so the first documents never describe an older release than the request.
+3. The current release.  Once release/request.json asks for publication,
+   README.md links the IPA and the complete source of that release and
+   docs/status.md names it, so the commit that publishes a release also moves
+   the first documents to it.  A request that only builds and checks leaves
+   them on the published release.
 4. Fix records.  When docs/fix-families.md exists, every ID of
    docs/fix-records.md is listed there exactly once and nothing else is: a new
    fix record has to be put into a family (or under 未分類) before it can land.
@@ -75,6 +77,8 @@ def current_release():
     if not path.exists():
         return []
     request = json.loads(path.read_bytes())
+    if request.get('publish') is not True:
+        return []
     tag = 'test%d-build%d' % (request['test'], request['build'])
     problems = []
     readme = (ROOT / 'README.md').read_text(encoding='utf-8', errors='replace')

@@ -78,7 +78,7 @@
 **`release.yml`**（`release/request.json` を変えたpush、または手動）
 
 - `ci.yml` を呼ぶ（`host`＋`verdict`）。並行して `build`（macos-26）: 現行のビルドjobの手順をそのまま移す（staged 37ファイルの照合、Swiftの保存・回収の試験5種、xcodegen、`make ipa UNSIGNED=1`、compiler profile 3の照合、`verify_package.py`、全Mach-Oの目録、`git archive` の完全ソース）。
-- `publish`: `verdict` と `build` の両方が成功し、かつ `main` のときだけ動く。同じrunの成果物を取り出して目録のSHA-256と照合し、タグ `testNNN-buildNNNN` を作り、下書きのprereleaseへ `LoopCtrl.ipa`・`source.zip`・`SHA256SUMS.txt` を上げ、digestを確かめてから公開する（現行の公開workflowの照合を移す）。`main` 以外では公開せず成果物だけ残す（試し運転）。
+- `publish`: `verdict` と `build` の両方が成功し、`main` で、宣言が公開を求めている（`publish: true`）ときだけ動く。同じrunの成果物を取り出して目録のSHA-256と照合し、タグ `testNNN-buildNNNN` を作り、下書きのprereleaseへ `LoopCtrl.ipa`・`source.zip`・`SHA256SUMS.txt` を上げ、digestを確かめてから公開する（現行の公開workflowの照合を移す）。`main` 以外では公開せず成果物だけ残す（試し運転）。
 
 **`release/request.json`**（版の宣言。これを変えるコミットがビルドの合図）
 
@@ -88,6 +88,7 @@
  "product": "<製品のGit treeから計算したSHA-256>", "notes": "release/notes/test143.md"}
 ```
 
+- 公開の意思は宣言の `publish` で分ける（レビューP0-2への対応、2026-12-13実装）。`prepare` は必ず `"publish": false` を書き、この宣言はどのブランチでも（`main` でも）ビルドと照合だけを行う試し運転になる。公開するのは `tools/release.py approve`（宣言と今の製品の一致を確かめて `true` にする）のコミットを `main` へpushしたときだけ。製品を変えて `prepare` し直すと `false` に戻る。`release.py publish` 自身も `publish` が真でなければ、どの遠隔呼び出しよりも前に拒否する。前版のReleaseが公開済みでなければ公開しない。READMEと `docs/status.md` を新しい版へ向ける検査（`check_docs.py`）は、公開を求める宣言にだけ適用する（試し運転の間、最初に読む文書は公開済みの版を指したままにする）。
 - ビルド番号は宣言で決める（旧: 5000＋run番号）。5026は旧CIの未公開runが使ったので次は5027。完全ソースに宣言が入るので、iSH側が自分の版を知り、返却物に版を書ける。
 - `product` は製品のパス（`patches/loopctrl/` の試験以外、`necroprobe/`、iSHの入口スクリプト、`legacy/`）のGit treeから計算する。`tools/release.py prepare` が計算して前版との差の一覧を表示し、宣言へ書く。CIは先頭のコミットから計算し直して一致を確かめる。宣言の後に製品を変えるとCIが止まる。
 - `tools/release.py check` は、宣言の形式、前版のタグとコミットの一致、ビルド番号が前版より大きいこと、同じタグが別のコミットに無いことを確かめる。

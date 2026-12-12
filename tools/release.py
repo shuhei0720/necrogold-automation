@@ -148,8 +148,10 @@ def tag_of(request):
 
 def validate_form(request):
     """The declaration's own shape; nothing about Git or the remote."""
-    require(isinstance(request, dict) and set(request) == {'schema', 'test', 'build', 'previous', 'product', 'notes'},
-            'the request must have exactly: schema, test, build, previous, product, notes')
+    require(isinstance(request, dict)
+            and set(request) == {'schema', 'test', 'build', 'previous', 'product', 'notes', 'publish'},
+            'the request must have exactly: schema, test, build, previous, product, notes, publish')
+    require(type(request['publish']) is bool, 'publish must be true or false')
     require(request['schema'] == SCHEMA, 'the request schema must be ' + SCHEMA)
     for key in ('test', 'build'):
         require(type(request[key]) is int and request[key] > 0, key + ' must be a positive integer')
@@ -236,7 +238,8 @@ def prepare(args):
         build = max(int(match.group(2)), current['build'] if current else 0) + 1
     request = {'schema': SCHEMA, 'test': args.test, 'build': build,
                'previous': {'tag': previous_tag, 'commit': commit},
-               'product': product_digest(head), 'notes': 'release/notes/test%d.md' % args.test}
+               'product': product_digest(head), 'notes': 'release/notes/test%d.md' % args.test,
+               'publish': False}
     validate_form(request)
     require(tag_commit(tag_of(request)) is None, 'the tag %s exists already' % tag_of(request))
     (ROOT / REQUEST).parent.mkdir(parents=True, exist_ok=True)
@@ -248,6 +251,20 @@ def prepare(args):
         print('  %s %s' % (status, path))
     if not (ROOT / request['notes']).exists():
         print('write %s (the Release text), then commit it with %s' % (request['notes'], REQUEST))
+    print('this request builds and checks only; tools/release.py approve asks for the publication')
+    return 0
+
+
+def approve():
+    """Ask for the publication of the declared build: the one step that makes a push to the trunk public."""
+    request = check(load_request(), head_commit(), release=True)
+    if request['publish']:
+        print('%s: the request asks for publication already' % tag_of(request))
+        return 0
+    request['publish'] = True
+    (ROOT / REQUEST).write_text(json.dumps(request, indent=1) + '\n')
+    print('%s: the request now asks for publication; commit %s and push it to %s'
+          % (tag_of(request), REQUEST, TRUNK))
     return 0
 
 
@@ -593,6 +610,8 @@ def publish(github, request, code, assets, body, workdir, log=print):
     Nothing that is already public is changed: a public release with this tag
     is accepted only if it holds exactly these assets.
     """
+    require(request.get('publish') is True,
+            'the request does not ask for publication (tools/release.py approve)')
     tag = tag_of(request)
     hashes = {name: sha256(raw) for name, raw in assets.items()}
 
@@ -612,6 +631,10 @@ def publish(github, request, code, assets, body, workdir, log=print):
         return rows
 
     on_trunk()
+    # A draft has no tag of its own: a release found by its tag is public.
+    previous = github.call('releases/tags/' + request['previous']['tag'], missing_ok=True)
+    require(previous is not None and not previous.get('draft'),
+            'the previous release %s is not public' % request['previous']['tag'])
     reference = github.call('git/ref/tags/' + tag, missing_ok=True)
     matches, page = [], 1
     while True:
@@ -686,7 +709,8 @@ def main(argv=None):
     sub = commands.add_parser('product', help='print the product SHA-256 of HEAD')
     sub.add_argument('--since', metavar='REF', help='also list the product files that differ from REF')
     sub = commands.add_parser('field', help='print one value of the request')
-    sub.add_argument('name', choices=('test', 'build', 'tag', 'notes', 'previous-tag', 'previous-commit'))
+    sub.add_argument('name', choices=('test', 'build', 'tag', 'notes', 'previous-tag', 'previous-commit', 'publish'))
+    commands.add_parser('approve', help='ask for the publication of the declared build')
     commands.add_parser('verify-checkout', help='the working tree is exactly the commit to build')
     sub = commands.add_parser('verify-sources', help='the patched upstream holds exactly the sealed sources')
     sub.add_argument('upstream', type=Path)
@@ -711,6 +735,8 @@ def main(argv=None):
     try:
         if args.command == 'prepare':
             return prepare(args)
+        if args.command == 'approve':
+            return approve()
         if args.command == 'check':
             if (not args.release and not os.path.lexists(str(ROOT / REQUEST))
                     and not git('log', '-1', '--format=%H', 'HEAD', '--', REQUEST).strip()):
@@ -729,6 +755,8 @@ def main(argv=None):
             request = load_request()
             if args.name.startswith('previous-'):
                 print(request['previous'][args.name[len('previous-'):]])
+            elif args.name == 'publish':
+                print('true' if request['publish'] else 'false')
             else:
                 print(tag_of(request) if args.name == 'tag' else request[args.name])
         elif args.command == 'verify-checkout':
