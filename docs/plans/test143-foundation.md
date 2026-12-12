@@ -270,8 +270,11 @@
 
 ### 今の状態
 
-- 作業ブランチ `claude/magical-mendel-gxjrhk`（push済み）。`main` は29dadefのまま。何も公開していない。`release/request.json` は test143-build5027 の試し運転（`publish: false`）。
-- CI: 3dafaf7で全試験が基準と一致（成功）。試し運転（223ddc9）: macOSのSwift 5 checker 185件・IPAのビルド・照合が成功。その回の `verdict` は基準の1行（旧ランナーの範囲の試験が error→fail）で止まり、3dafaf7で記録済み。全部が緑の試し運転は、整理の後に `prepare` し直す時に取る。
+- 2026-12-13 08:50（日本時間）更新。作業ブランチ `claude/magical-mendel-gxjrhk`（push済み）。`main` は7d747e3（整理まで）。何も公開していない。`release/request.json` は試し運転用（`publish: false`）のまま。
+- 下の「残りの作業」の1〜4は終わった。READMEの手順（`sh run.sh`・返却フォルダ）だけは配布の時に書く。
+- 基準の監査（`docs/validation/test143-baseline-audit.md`）: 81本の分類が終わった。直した19本（製品の不具合1本: 3.9の時間切れの分類、c33226e）。「最上位モデルで判断する事項」の5つが残る。
+- CI: 810bbc2で成功。関連114モジュールの `regress --since` は基準と差なし。
+- 独立した差分レビュー3件（製品・配布とCI・道具と整理）を安価なモデルで実行中（利用上限で一度止まり、再開した）。
 - 実機では何も確かめていない（記録の第2版・`controller.environment`・`run.sh` を含む）。
 
 ### 作業の注意
