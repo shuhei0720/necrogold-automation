@@ -23,3 +23,8 @@ legacy/r12/loopctrl-frame*.json
 *.log
 legacy/r12/start-failed.jpg
 legacy/r12/failure-frame.jpg
+
+# raw device data belongs to the private data repository only
+/runs/
+/sessions/
+*.zip

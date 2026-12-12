@@ -212,6 +212,15 @@ class DeviceDataToolTests(unittest.TestCase):
         with self.assertRaises(device_data.DataError):
             device_data.data_directory(str(self.work / 'absent'))
 
+    def test_a_data_directory_inside_this_public_repository_is_refused(self):
+        # Review of 2026-12-13: --data . (or NECROGOLD_DATA into the checkout)
+        # would have written raw device ZIPs into the public repository.
+        for inside in (ROOT, ROOT / 'docs', ROOT / 'tools'):
+            with self.subTest(str(inside)), self.assertRaises(device_data.DataError) as caught:
+                device_data.data_directory(str(inside))
+            self.assertIn('public repository', str(caught.exception))
+        self.assertEqual(self.data, device_data.data_directory(str(self.data)))
+
 
 if __name__ == '__main__':
     unittest.main()

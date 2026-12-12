@@ -72,6 +72,10 @@ def data_directory(value=None):
     path = Path(chosen)
     if not path.is_dir():
         raise DataError('no data directory: %s (clone the private data repository or pass --data)' % path)
+    resolved, public = path.resolve(), ROOT.resolve()
+    if resolved == public or public in resolved.parents:
+        raise DataError('%s is inside this public repository; raw device data goes only to the private '
+                        'data repository (shuhei0720/necrogold-device-data)' % path)
     return path
 
 
