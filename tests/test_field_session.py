@@ -32,7 +32,7 @@ with open(calls, 'w') as handle:
     handle.write(str(number))
 with open(os.path.join(root, 'argv-%d.json' % number), 'w') as handle:
     json.dump({'argv': sys.argv[1:], 'unbuffered': os.environ.get('PYTHONUNBUFFERED'),
-               'stdin_is_pipe': not os.isatty(0) and os.fstat(0).st_mode & 0o170000 == 0o010000}, handle)
+               'stdin': [os.fstat(0).st_dev, os.fstat(0).st_ino]}, handle)
 plan = json.load(open(os.path.join(root, 'plan.json')))
 step = plan[number - 1] if number <= len(plan) else {'exit': 9}
 def place():
@@ -404,7 +404,9 @@ class Rounds(Folder):
         seen = json.loads((self.root / 'argv-1.json').read_text())
         self.assertEqual(['--until-target', '--python-crypto'], seen['argv'])
         self.assertEqual('1', seen['unbuffered'])
-        self.assertFalse(seen['stdin_is_pipe'])  # the child keeps the caller's input, only its output is copied
+        # The child keeps the caller's input (whatever it is here: a terminal, a file or the runner's pipe);
+        # only its output is copied.
+        self.assertEqual([os.fstat(0).st_dev, os.fstat(0).st_ino], seen['stdin'])
         self.write_plan()
         for bad in (['--recovery'], ['--until-target'], ['x'], ['--python-crypto', '--python-crypto']):
             done = subprocess.run([sys.executable, '-B', '-m', 'necroprobe.field_session', *bad], cwd=str(self.root),
