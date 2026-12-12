@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "704b58c00ab8377efa35e6ca99d092df476221d8",
+ "recorded_at_commit": "21115dcb8fd17c1646ffd0491c3e2450678249c3",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -321,6 +321,10 @@
    "tests": 38,
    "ids": "92cd3de5602d"
   },
+  "tests.test_first_bad_tool": {
+   "tests": 6,
+   "ids": "ad0c62344be0"
+  },
   "tests.test_footer_state": {
    "tests": 7,
    "ids": "08d808c1821f",
@@ -383,13 +387,7 @@
   },
   "tests.test_http_diagnostics": {
    "tests": 13,
-   "ids": "c5d76ecbdb43",
-   "not_passing": {
-    "tests.test_http_diagnostics.HttpDiagnosticTests.test_socket_header_timeout_is_classified": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "c5d76ecbdb43"
   },
   "tests.test_initial_restart117": {
    "tests": 11,
@@ -566,18 +564,7 @@
   },
   "tests.test_native_collection068": {
    "tests": 9,
-   "ids": "84b293ac4bb1",
-   "not_passing": {
-    "tests.test_native_collection068.NativeCollection068Tests.test_literal_legacy_recovery_keeps_its_api_uuid_clock_and_complete_image_evidence": {
-     "outcome": "fail",
-     "subtests": [
-      "(revision='native-walk-v10')",
-      "(revision='native-walk-v13')",
-      "(revision='native-walk-v14')",
-      "(revision='native-walk-v9')"
-     ]
-    }
-   }
+   "ids": "84b293ac4bb1"
   },
   "tests.test_native_collection069": {
    "tests": 11,
@@ -589,13 +576,7 @@
   },
   "tests.test_native_connect": {
    "tests": 24,
-   "ids": "86c2bb5e86d7",
-   "not_passing": {
-    "tests.test_native_connect.NativeConnectTests.test_legacy_journal_and_event_projection_drop_arbitrary_fields": {
-     "outcome": "error",
-     "subtests": []
-    }
-   }
+   "ids": "86c2bb5e86d7"
   },
   "tests.test_native_continuous116": {
    "tests": 6,
@@ -824,49 +805,7 @@
   },
   "tests.test_native_export_batch": {
    "tests": 20,
-   "ids": "4e39504c7457",
-   "not_passing": {
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v10_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v10_suffix_survives_repeated_interruption_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": [
-      "(replayed=1)",
-      "(replayed=2)",
-      "(replayed=3)"
-     ]
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v11_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v11_suffix_survives_repeated_interruption_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": [
-      "(replayed=1)",
-      "(replayed=2)",
-      "(replayed=3)"
-     ]
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v12_nonzero_checkpoint_keeps_four_chunk_saves_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": []
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v12_suffix_survives_repeated_interruption_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": [
-      "(replayed=1)",
-      "(replayed=2)",
-      "(replayed=3)"
-     ]
-    },
-    "tests.test_native_export_batch.ExportBatchTests.test_literal_v9_nonzero_checkpoint_keeps_per_chunk_saves_and_read_only_recovery": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "4e39504c7457"
   },
   "tests.test_native_first_gold083": {
    "tests": 5,
@@ -1108,14 +1047,8 @@
    "ids": "8969d2bff928"
   },
   "tests.test_native_hud_unit090": {
-   "tests": 1,
-   "ids": "0c3a1e18ca38",
-   "not_passing": {
-    "setUpClass (tests.test_native_hud_unit090.NativeHudUnit090Tests)": {
-     "outcome": "error",
-     "subtests": []
-    }
-   }
+   "tests": 5,
+   "ids": "e80f8d631e89"
   },
   "tests.test_native_icon066": {
    "tests": 6,
@@ -1548,17 +1481,7 @@
   },
   "tests.test_native_paged_results": {
    "tests": 26,
-   "ids": "1d2c06e8609b",
-   "not_passing": {
-    "tests.test_native_paged_results.PagedResultsTests.test_manifest_processing_and_zero_or_already_verified_exports_still_check_the_attempt_deadline": {
-     "outcome": "error",
-     "subtests": [
-      "(stage='empty_checkpoint')",
-      "(stage='manifest_validation')",
-      "(stage='verified_checkpoint')"
-     ]
-    }
-   }
+   "ids": "1d2c06e8609b"
   },
   "tests.test_native_palette_zero113": {
    "tests": 3,
@@ -1946,34 +1869,9 @@
    "tests": 33,
    "ids": "1ab705c2738a",
    "not_passing": {
-    "tests.test_native_results.NativeResultsTests.test_failed_results_recover_v1_to_v8_journals_without_get_or_start": {
-     "outcome": "fail",
-     "subtests": []
-    },
     "tests.test_native_results.NativeResultsTests.test_fresh_native_v13_capability_starts_exactly_once": {
      "outcome": "fail",
      "subtests": []
-    },
-    "tests.test_native_results.NativeResultsTests.test_started_and_unknown_v1_to_v8_journals_recover_without_schema_or_start": {
-     "outcome": "fail",
-     "subtests": [
-      "(revision='native-walk-v1', state='running')",
-      "(revision='native-walk-v1', state='unknown')",
-      "(revision='native-walk-v2', state='running')",
-      "(revision='native-walk-v2', state='unknown')",
-      "(revision='native-walk-v3', state='running')",
-      "(revision='native-walk-v3', state='unknown')",
-      "(revision='native-walk-v4', state='running')",
-      "(revision='native-walk-v4', state='unknown')",
-      "(revision='native-walk-v5', state='running')",
-      "(revision='native-walk-v5', state='unknown')",
-      "(revision='native-walk-v6', state='running')",
-      "(revision='native-walk-v6', state='unknown')",
-      "(revision='native-walk-v7', state='running')",
-      "(revision='native-walk-v7', state='unknown')",
-      "(revision='native-walk-v8', state='running')",
-      "(revision='native-walk-v8', state='unknown')"
-     ]
     }
    }
   },
@@ -2118,11 +2016,11 @@
    "ids": "6589a799d828"
   },
   "tests.test_native_single_gold086": {
-   "tests": 1,
-   "ids": "52a667dfc20b",
+   "tests": 6,
+   "ids": "f3e2acd6c372",
    "not_passing": {
-    "setUpClass (tests.test_native_single_gold086.NativeSingleGold086Tests)": {
-     "outcome": "error",
+    "tests.test_native_single_gold086.NativeSingleGold086Tests.test_public_controller_credits_only_one_qualified_post_ack_unit_and_goods_has_priority": {
+     "outcome": "fail",
      "subtests": []
     }
    }
@@ -2189,13 +2087,7 @@
   },
   "tests.test_native_stationary_texture085": {
    "tests": 6,
-   "ids": "8b356ae2cd1b",
-   "not_passing": {
-    "tests.test_native_stationary_texture085.NativeStationaryTexture085Tests.test_public_controller_observe_proof_reaches_ready_before_original_w": {
-     "outcome": "error",
-     "subtests": []
-    }
-   }
+   "ids": "8b356ae2cd1b"
   },
   "tests.test_native_stationary_wait076": {
    "tests": 8,
@@ -2235,14 +2127,8 @@
    "ids": "f02ccd9bd737"
   },
   "tests.test_native_terrain_axis091": {
-   "tests": 1,
-   "ids": "e6a27d0781c0",
-   "not_passing": {
-    "setUpClass (tests.test_native_terrain_axis091.NativeTerrainAxis091Tests)": {
-     "outcome": "error",
-     "subtests": []
-    }
-   }
+   "tests": 4,
+   "ids": "261791ae091a"
   },
   "tests.test_native_thin_gate090": {
    "tests": 3,
@@ -2399,14 +2285,8 @@
    }
   },
   "tests.test_native_wait_entry087": {
-   "tests": 1,
-   "ids": "885d1a26846d",
-   "not_passing": {
-    "setUpClass (tests.test_native_wait_entry087.NativeWaitEntry087Tests)": {
-     "outcome": "error",
-     "subtests": []
-    }
-   }
+   "tests": 3,
+   "ids": "2b874dead064"
   },
   "tests.test_native_walk": {
    "tests": 34,
@@ -2456,13 +2336,7 @@
   },
   "tests.test_preflight": {
    "tests": 6,
-   "ids": "f596b1c3a71f",
-   "not_passing": {
-    "tests.test_preflight.PreflightTests.test_script_preflight_never_imports_walking_rpc_or_native_modules": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "f596b1c3a71f"
   },
   "tests.test_protocol": {
    "tests": 13,
