@@ -1,0 +1,110 @@
+# The Swift checkers of the patched upstream, on macOS, on their own.
+#
+# Run it by hand (Actions -> Swift checkers -> Run workflow) on any branch to
+# see a Swift Red without declaring a release: a commit that adds a case to a
+# checker and to patches/loopctrl/mac-cases.json must fail on that case's
+# assertion alone (docs/development-flow.md).  release.yml calls it for every
+# release, so the cases are written in this one place.
+name: Swift checkers
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # bash -eo pipefail: a failure before a pipe to tee fails the step
+
+jobs:
+  swift:
+    name: Swift checkers
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The upstream that release/product-identity.json names
+        id: upstream
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          repository=$(python3 tools/release.py upstream repository)
+          commit=$(python3 tools/release.py upstream commit)
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.upstream.outputs.repository }}
+          ref: ${{ steps.upstream.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - name: Apply the patches and check every staged native source
+        id: sources
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/swift"
+          python3 driver/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/swift/g1-applied.txt"
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/swift/g2-applied.txt"
+          cd driver
+          python3 tools/release.py verify-sources ../upstream
+      - name: 'Swift: published-result retention and crash recovery (spool)'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_spool131.py upstream "$RUNNER_TEMP/test131-retention-spool" 2>&1 | tee "$RUNNER_TEMP/swift/retention131-spool.txt"
+      - name: 'Swift: retention through the public Runtime'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_runtime131.py upstream "$RUNNER_TEMP/test131-retention-runtime" 2>&1 | tee "$RUNNER_TEMP/swift/retention131-runtime.txt"
+      - name: 'Swift: retention worker-return exclusion and UNKNOWN cases'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_retention_runtime_gates131.py upstream "$RUNNER_TEMP/test131-retention-runtime-gates" 2>&1 | tee "$RUNNER_TEMP/swift/retention131-runtime-gates.txt"
+      - name: 'Swift: handover original-custody and fresh-process cases (spool)'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_handover_spool128.py upstream "$RUNNER_TEMP/test128-handover-spool" 2>&1 | tee "$RUNNER_TEMP/swift/handover128-spool.txt"
+      - name: 'Swift: handover Runtime exclusion, drain and identity cases'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/swift/handover128-runtime.txt"
+      - name: Every Swift checker ran exactly its declared cases
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          python3 tools/release.py mac-cases check_retention_spool131.py "$RUNNER_TEMP/test131-retention-spool"
+          python3 tools/release.py mac-cases check_retention_runtime131.py "$RUNNER_TEMP/test131-retention-runtime"
+          python3 tools/release.py mac-cases check_retention_runtime_gates131.py "$RUNNER_TEMP/test131-retention-runtime-gates"
+          python3 tools/release.py mac-cases check_handover_spool128.py "$RUNNER_TEMP/test128-handover-spool"
+          python3 tools/release.py mac-cases check_handover_runtime128.py "$RUNNER_TEMP/test128-handover-runtime"
+      - name: List the result files
+        if: ${{ !cancelled() }}
+        working-directory: driver
+        run: |
+          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* \
+            --artifact swift --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/swift/artifact-files.json"
+      - name: Keep the Swift results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: swift
+          include-hidden-files: true
+          path: |
+            ${{ runner.temp }}/swift/
+            ${{ runner.temp }}/test131-retention-spool/
+            ${{ runner.temp }}/test131-retention-runtime/
+            ${{ runner.temp }}/test131-retention-runtime-gates/
+            ${{ runner.temp }}/test128-handover-spool/
+            ${{ runner.temp }}/test128-handover-runtime/
+          if-no-files-found: error
+          retention-days: 30

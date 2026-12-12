@@ -290,6 +290,18 @@ def load_identity():
     return identity
 
 
+UPSTREAM = {'repository': re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'), 'commit': re.compile(r'[0-9a-f]{40}')}
+
+
+def upstream(name):
+    """The upstream repository or commit the product is built on (the workflows check it out)."""
+    value = load_identity().get('upstream_' + name)
+    require(isinstance(value, str) and UPSTREAM[name].fullmatch(value),
+            '%s: upstream_%s is not a %s' % (IDENTITY, name,
+                                             'full commit id' if name == 'commit' else 'GitHub owner/name'))
+    return value
+
+
 def _module(name):
     path = ROOT / 'patches/loopctrl' / (name + '.py')
     spec = importlib.util.spec_from_file_location('release_' + name, str(path))
@@ -590,7 +602,21 @@ def verify_package(package, request, code):
     return assets
 
 
-def release_body(notes, request, code, assets, changes):
+REGRESS_RESULTS = 'regress-results-v2'
+
+
+def forgiven(parts):
+    """{module: [test: outcome]} of the timed tests forgiven (FLAKY) in the CI parts (tools/regress.py)."""
+    rows = {}
+    for part in parts:
+        data = json.loads((Path(part) / 'results.json').read_text())
+        require(data.get('schema') == REGRESS_RESULTS, '%s/results.json is not a %s file' % (part, REGRESS_RESULTS))
+        for module, texts in data.get('flaky', {}).items():
+            rows.setdefault(module, []).extend(texts)
+    return rows
+
+
+def release_body(notes, request, code, assets, changes, flaky=None):
     lines = [notes.rstrip('\n'), '', '---', '',
              '- 版: TEST%d / build %d（`CFBundleVersion`）' % (request['test'], request['build']),
              '- ソースのコミット: `%s`' % code,
@@ -598,6 +624,14 @@ def release_body(notes, request, code, assets, changes):
              '| ファイル | bytes | SHA-256 |', '| --- | ---: | --- |']
     for name in sorted(assets):
         lines.append('| `%s` | %d | `%s` |' % (name, len(assets[name]), sha256(assets[name])))
+    if flaky is None:
+        lines += ['', '- 時間を測る試験の許容（FLAKY）: 不明（試験の結果を渡していない）']
+    elif not flaky:
+        lines += ['', '- 時間を測る試験の許容（FLAKY）: なし']
+    else:
+        lines += ['', '- 時間を測る試験の許容（FLAKY）: %d件（並列では不合格、単独で合格）'
+                  % sum(len(texts) for texts in flaky.values())]
+        lines += ['  - `%s` %s' % (module, text) for module in sorted(flaky) for text in sorted(flaky[module])]
     lines += ['', '<details><summary>前の版から変わった製品ファイル: %d</summary>' % len(changes), '']
     lines += ['- `%s` %s' % (status, path) for status, path in changes]
     lines += ['', '</details>', '']
@@ -710,6 +744,8 @@ def main(argv=None):
     sub.add_argument('--since', metavar='REF', help='also list the product files that differ from REF')
     sub = commands.add_parser('field', help='print one value of the request')
     sub.add_argument('name', choices=('test', 'build', 'tag', 'notes', 'previous-tag', 'previous-commit', 'publish'))
+    sub = commands.add_parser('upstream', help='print the upstream repository or commit of the product')
+    sub.add_argument('name', choices=sorted(UPSTREAM))
     commands.add_parser('approve', help='ask for the publication of the declared build')
     commands.add_parser('verify-checkout', help='the working tree is exactly the commit to build')
     sub = commands.add_parser('verify-sources', help='the patched upstream holds exactly the sealed sources')
@@ -731,6 +767,8 @@ def main(argv=None):
     sub.add_argument('package', type=Path)
     sub.add_argument('--body-only', type=Path, metavar='FILE',
                      help='check the package and write the Release text, publish nothing')
+    sub.add_argument('--results', type=Path, nargs='+', metavar='DIR',
+                     help='the CI parts (tools/regress.py --results-only) whose forgiven tests the text lists')
     args = parser.parse_args(argv)
     try:
         if args.command == 'prepare':
@@ -759,6 +797,8 @@ def main(argv=None):
                 print('true' if request['publish'] else 'false')
             else:
                 print(tag_of(request) if args.name == 'tag' else request[args.name])
+        elif args.command == 'upstream':
+            print(upstream(args.name))
         elif args.command == 'verify-checkout':
             print('checkout is exactly ' + verify_checkout())
         elif args.command == 'verify-sources':
@@ -782,7 +822,8 @@ def main(argv=None):
             request = check(load_request(), code, release=True)
             assets = verify_package(args.package, request, code)
             body = release_body((ROOT / request['notes']).read_text(encoding='utf-8'), request, code, assets,
-                                product_changes(request['previous']['commit'], code))
+                                product_changes(request['previous']['commit'], code),
+                                forgiven(args.results) if args.results else None)
             if args.body_only:
                 args.body_only.write_text(body, encoding='utf-8')
                 print('the package is the one this commit declares; nothing was published')

@@ -239,6 +239,25 @@ class RegressTool(unittest.TestCase):
             self.assertEqual({'ok'}, {row['outcome'] for row in results[module]['tests'].values()}, module)
         self.assertEqual([], list((out / 'home').iterdir()))
 
+    def test_the_python_variables_of_the_caller_do_not_reach_a_module(self):
+        # A developer's PYTHONWARNINGS, PYTHONOPTIMIZE or PYTHONSTARTUP changes how a test runs, and CI
+        # has none; only the PYTHONPATH of the side's own packages is given.
+        probe = '''
+        import os, unittest
+        class T(unittest.TestCase):
+            def test_no_python_variable_but_the_packages(self):
+                self.assertEqual([], sorted(k for k in os.environ if k.startswith('PYTHON') and k != 'PYTHONPATH'))
+        '''
+        self.write('tests/test_alpha.py', probe)
+        for name, value in (('PYTHONWARNINGS', 'default'), ('PYTHONNECRO143', 'x'), ('PYTHONUTF8', '1')):
+            os.environ[name] = value
+            self.addCleanup(os.environ.pop, name, None)
+        out = Path(self.holder.name) / 'python-variables'
+        self.run_tool('--results-only', '--out', str(out), expect=0)
+        results = json.loads((out / 'results.json').read_text())['modules']
+        self.assertEqual({'ok'}, {row['outcome'] for row in results['tests.test_alpha']['tests'].values()},
+                         results['tests.test_alpha'])
+
     def test_each_module_has_its_own_temporary_directory(self):
         probe = '''
         import tempfile, unittest

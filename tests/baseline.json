@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "7785ade27e34d329fb23605833d54d6d683ee4a2",
+ "recorded_at_commit": "7d747e30c7c38372b9dc57c81fc316d1fa00ee55",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -300,6 +300,10 @@
   "tests.test_entry_inheritance113": {
    "tests": 3,
    "ids": "a0b8a262d94f"
+  },
+  "tests.test_entry_versions": {
+   "tests": 2,
+   "ids": "288654a2b29a"
   },
   "tests.test_evidence088": {
    "tests": 4,
@@ -2473,12 +2477,12 @@
    "ids": "9533ff962b44"
   },
   "tests.test_regress_tool": {
-   "tests": 24,
-   "ids": "bf2e924df088"
+   "tests": 25,
+   "ids": "f2b7772b5b51"
   },
   "tests.test_release_tool": {
-   "tests": 46,
-   "ids": "8d22b78daa0d"
+   "tests": 51,
+   "ids": "bb85e04d3962"
   },
   "tests.test_replay_trace_corpus143": {
    "tests": 7,
@@ -2765,6 +2769,10 @@
   "tests.test_worker_diagnostics": {
    "tests": 13,
    "ids": "04683fbc7ac1"
+  },
+  "tests.test_workflows": {
+   "tests": 4,
+   "ids": "74e3e65b368e"
   }
  }
 }

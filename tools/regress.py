@@ -44,7 +44,8 @@ patches/loopctrl/ on sys.path, and with its own empty HOME and TMPDIR: some
 modules take the client's lock file, keep a compiled engine under ~/.necroprobe
 or write evidence to a fixed name in the temporary directory, and with shared
 directories two modules (or two users) fail each other.  Fixture overrides
-(NECRO*/NG2_TEST* environment variables) are removed, as in CI.
+(NECRO*/NG2_TEST* environment variables) and the caller's PYTHON* variables are
+removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
 
 A few tests measure real time (a 0.15 s budget against a 0.1 s sleep) and can
@@ -439,8 +440,9 @@ def execute(selected, args, stored):
     envs = {}
     for role in pythons:
         # Each side sees only its own packages: a binary wheel is built for one interpreter.
-        envs[role] = dict(base_env)
-        envs[role].pop('PYTHONPATH', None)
+        # The caller's PYTHON* variables (PYTHONWARNINGS, PYTHONOPTIMIZE, ...) change how a test runs and
+        # CI has none: only the PYTHONPATH of the side's own packages is given.
+        envs[role] = {key: value for key, value in base_env.items() if not key.startswith('PYTHON')}
         if packages[role]:
             envs[role]['PYTHONPATH'] = packages[role]
     versions = {role: interpreter_identity(pythons[role], envs[role], directory) for role in pythons}
