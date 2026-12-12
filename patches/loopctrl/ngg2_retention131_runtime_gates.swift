@@ -228,6 +228,13 @@ func g131ReplayTraceFailure(_ id: String) -> String? {
     guard let record = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
           let payload = record["payload"] as? [String: Any],
           let controller = payload["controller"] as? [String: Any] else { return "no_controller_payload" }
+    // The run of this case has the whole terminal room: the phone's state is in the record.
+    guard let environment = controller["environment"] as? [String: Any],
+          environment["schema"] as? String == "ngg2-environment-v1",
+          let system = environment["os"] as? String, !system.isEmpty,
+          let machine = environment["machine"] as? String, !machine.isEmpty,
+          (environment["processors"] as? Int ?? 0) >= 1, (environment["physical_memory"] as? Int ?? 0) > 0,
+          (environment["uptime_ns"] as? Int ?? 0) > 0 else { return "no_environment" }
     guard let trace = controller["trace"] as? [String: Any] else { return "no_trace_key" }
     guard trace["schema"] as? String == "ngg2-replay-trace-v1" else { return "trace_schema" }
     if let omitted = trace["omitted"] as? String {

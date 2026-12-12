@@ -3346,10 +3346,24 @@ final class NG2Runtime {
                 // Sized after this writer's frames, so the trace spends no
                 // credit another record of the run can need.
                 var payload = try NG2CycleWire.object(body)
-                if var controller = payload["controller"] as? [String: Any],
-                   let trace = NG2ReplayTrace.entry(exports: traceExports, limit: spool.terminalRecordLimit, payload: payload) {
-                    controller["trace"] = trace
-                    payload["controller"] = controller
+                if var controller = payload["controller"] as? [String: Any] {
+                    // The diagnostic additions share the terminal room and are
+                    // left out when they do not fit: the phone's state first
+                    // (a few hundred bytes), then the trace.
+                    let room = spool.terminalRecordLimit
+                    var described = controller
+                    described["environment"] = Self.deviceEnvironment()
+                    var candidate = payload
+                    candidate["controller"] = described
+                    if JSONSerialization.isValidJSONObject(candidate),
+                       let bytes = try? JSONSerialization.data(withJSONObject: candidate, options: [.sortedKeys, .withoutEscapingSlashes]),
+                       bytes.count + NG2ReplayTrace.envelope <= room {
+                        controller = described; payload = candidate
+                    }
+                    if let trace = NG2ReplayTrace.entry(exports: traceExports, limit: room, payload: payload) {
+                        controller["trace"] = trace
+                        payload["controller"] = controller
+                    }
                 }
                 terminalRecord = try spool.commitRecord(kind: "terminal", cycle: UInt64(max(state.completed_shops, 0)), payload: payload)
             } catch { failure = "terminal_commit_failed" }
@@ -5614,6 +5628,30 @@ final class NG2Runtime {
     // Each level the controller can export, smallest detail last. The C
     // export names the level it holds, so a level whose image is no longer
     // complete repeats the next one and is left out by NG2ReplayTrace.
+    // What the phone was when the run ended, for reading its timings.
+    // Diagnostic only: nothing on the device reads it back, and it holds no
+    // location, name or identifier of the phone or its owner.
+    private static func deviceEnvironment() -> [String: Any] {
+        let process = ProcessInfo.processInfo
+        var system = utsname()
+        uname(&system)
+        let machine = withUnsafeBytes(of: &system.machine) { raw in
+            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        var value: [String: Any] = ["schema": "ngg2-environment-v1", "os": process.operatingSystemVersionString,
+            "machine": machine, "processors": process.activeProcessorCount,
+            "physical_memory": process.physicalMemory,
+            "uptime_ns": UInt64(process.systemUptime * 1_000_000_000)]
+        if #available(iOS 11.0, macOS 12.0, *) {
+            value["thermal_state"] = process.thermalState.rawValue
+            value["low_power"] = process.isLowPowerModeEnabled
+        }
+        if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+            value["bundle_version"] = build
+        }
+        return value
+    }
+
     private static func controllerTraceExports(_ core: OpaquePointer?) -> [Data] {
         guard let core else { return [] }
         var result: [Data] = []

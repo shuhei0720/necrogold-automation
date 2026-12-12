@@ -6,7 +6,7 @@
 
 | 記録 | 中身 | 場所 |
 | --- | --- | --- |
-| 終了記録 | 停止理由・最終状態・`controller.trace`（制御のトレース） | `records/record-NNNN-terminal.json` |
+| 終了記録 | 停止理由・最終状態・`controller.trace`（制御のトレース）・`controller.environment`（端末状態） | `records/record-NNNN-terminal.json` |
 | 開始・途中の記録 | 版と起動条件、checkpoint、継続の封印 | `records/record-NNNN-{session,checkpoint,continuation_seal}.json` |
 | 画像 | 停止・商品・リスタート判断（2面目以降）・比較の基準・直近の取得（24枚前後） | `images/capture-NNNNNN.png` と `record-NNNN-frame.json` |
 | 連続試運転の索引 | 各回の結果・停止理由・リスタート数・移動数・ZIPのSHA-256 | `campaign-index.json` |
@@ -22,7 +22,7 @@
 | 画像の判定は正しかったか | PNGと全観測の判定 | `tools/real_corpus.py` | あり |
 | 直せば進むか・成功を壊さないか | 受領済み全トレースの再生 | `replay_trace.py corpus` | 計画 |
 | 速さ・到達率 | 呼び出しの時刻・索引 | `tools/device_report.py` | 計画 |
-| どの版・どんな端末状態か | 版はsession記録。端末状態（iOS・発熱・省電力）は無い | 同上 | 端末状態は計画 |
+| どの版・どんな端末状態か | 版はsession記録。端末状態は終了記録の `controller.environment`（iOS・機種・発熱・省電力・CPU数・メモリ・起動からの時間・ビルド番号） | 同上 | TEST143の配布物から（macOS CIと実機は未確認） |
 | 人が何を見たか | 返却フォルダの場面の番号 | `run.sh` | TEST143の配布物から |
 
 ## トレース
