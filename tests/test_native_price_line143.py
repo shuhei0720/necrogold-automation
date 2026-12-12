@@ -9,6 +9,8 @@ acceptance.
 import ctypes as C
 import unittest
 
+from tests import test_native_controller as native
+from tests import test_native_cycle094 as cycle
 from tests import test_native_goods_coverage121 as goods
 from tests.test_native_shop_coverage102 import normal_assess, _put
 from tests.test_target_assessment087 import FEATURES
@@ -37,11 +39,19 @@ def move_price(pixels, slot, shift):
     return ink
 
 
-def lowered(slots=(0,), shift=5, speck=True):
-    """A lower price (sy+83..89) and one item highlight pixel at sy+74."""
+def lowered(slots=(0,), shift=5, speck=True, extend=0):
+    """A lower price (sy+83..89) and one item highlight pixel at sy+74.
+
+    ``extend`` copies the lowered price's bottom row that many rows further
+    down, making the line taller than the received one."""
     pixels = bytearray(goods.relative_single_pixels())
     for slot in slots:
-        move_price(pixels, slot, shift)
+        ink = move_price(pixels, slot, shift)
+        bottom = max(y for _, y, _ in ink)+shift
+        for x, y, colour in ink:
+            if y+shift == bottom:
+                for k in range(1, extend+1):
+                    _put(pixels, x, bottom+k, colour)
     if speck:
         _put(pixels, LEFT-4, SY+74, WHITE)
     return bytes(pixels)
@@ -77,6 +87,65 @@ class NativePriceLine143Tests(unittest.TestCase):
         self.assertEqual((1, 1), self.certified(result),
             'the Ring certificate and the independent C witness use the same row rule')
 
+    def test_a_lower_price_on_the_last_price_line_reads_the_same_with_or_without_a_highlight(self):
+        # sy+84..90 is a complete FR-117 lower line (a blank row sy+91 follows).
+        # An unrelated highlight pixel above it must not change the outcome.
+        for speck in (False, True):
+            with self.subTest(highlight=speck):
+                status, result = self.assess(lowered(shift=6, speck=speck))
+                self.assertEqual((0, 3, 2, 19), (status, result.outcome, result.coverage,
+                    result.certificate.policy_version))
+                box = list(result.certificate.price_boxes[0])
+                self.assertEqual((SY+84, 5), (box[1], box[3]),
+                    'the box is the price line clipped by the unchanged sy+89 window')
+                self.assertEqual((1, 1), self.certified(result))
+
+    def test_a_producer_claim_its_own_certificate_rejects_leaves_the_earlier_result(self):
+        # Two lower prices pass the per-price window but not the shared row
+        # rule. The producer checks its own claim (like policy 137) instead of
+        # leaving it to the final safety net, so later producers still run and
+        # nothing is marked as a rejected certificate.
+        status, result = self.assess(lowered(slots=(0, 1)))
+        self.assertEqual((0, 0), (status, result.outcome))
+        self.assertNotEqual(2, result.coverage)
+        self.assertEqual(0, result.certificate.failure_flags & 2048,
+            'the coverage121 producer never hands over a claim its certificate rejects')
+        self.assertNotEqual(19, result.certificate.policy_version)
+
+    def test_a_rejected_certificate_flag_is_an_ordinary_unknown_for_the_controller(self):
+        # The final safety net marks NG2_RING_COV_CERTIFICATE on an
+        # INCOMPLETE UNKNOWN result. It is diagnosis only: the controller
+        # continues exactly as for the same result without the flag.
+        status, unknown = self.assess(lowered(slots=(0, 1)))
+        self.assertEqual((0, 0), (status, unknown.outcome))
+        states = []
+        for flags in (0, 2048):
+            value = goods.Result.from_buffer_copy(bytes(unknown))
+            value.certificate.failure_flags = flags
+            lib = self.independent()
+            goods.cycle_functions(lib)
+            h = native.NativeControllerTests(methodName='runTest')
+            h.lib = lib
+            h.setUp()
+            self.addCleanup(h.doCleanups)
+            h.engine = lib.ng2_controller_create_cycle(native.SECOND)
+            h.addCleanup(lib.ng2_controller_destroy, h.engine)
+            q = cycle.NativeCycle094Tests(methodName='runTest')
+            q.lib, q.h = lib, h
+            self.assertEqual(1, h.observe(native.Scene.from_buffer_copy(bytes(goods.relative_single_scene()))))
+            job = q.cycle()
+            self.assertEqual(1, lib.ng2_controller_cycle_worker_begin(h.engine,
+                job.job_id, job.capture_id, job.prefix, h.now))
+            value.started_ns, value.finished_ns = h.now, h.now+1
+            h.now += 2
+            self.assertEqual(1, lib.ng2_controller_cycle_assess(h.engine,
+                job.job_id, job.capture_id, job.prefix, h.now, C.byref(value)))
+            ready, command = h.tick()
+            states.append((bytes(q.cycle()), h.status().reason, h.status().terminal,
+                           ready, command.kind if ready else 0))
+        self.assertEqual(states[0], states[1])
+        self.assertEqual(0, states[0][2], 'an unproved coverage is not a terminal failure')
+
     def test_the_same_rule_keeps_an_unexplained_or_incomplete_row_unknown(self):
         cases = {}
         below = bytearray(goods.relative_single_pixels())
@@ -85,6 +154,9 @@ class NativePriceLine143Tests(unittest.TestCase):
         cases['two_lower_prices'] = lowered(slots=(0, 1))
         cases['lower_price_cut_by_the_row_end'] = lowered(shift=8)
         cases['lower_price_not_below_the_baseline'] = lowered(shift=3)
+        # sy+84..91: one row past the last line a lower price may use
+        # (FR-117: rows sy+82..sy+90 with a blank row after it).
+        cases['lower_price_past_the_last_price_line'] = lowered(shift=6, extend=1)
         double = bytearray(lowered())
         cx = LEFT
         for x, y, colour in [(x, y, tuple(double[4*(y*WIDTH+x):4*(y*WIDTH+x)+3]))
@@ -126,6 +198,7 @@ class NativePriceLine143Tests(unittest.TestCase):
             'lower_past_the_row_end': (0, [x, SY+86, 15, 7]),
             'lower_starting_below_a_full_line': (0, [x, SY+85, 15, 4]),
             'price_taller_than_one_line': (0, [x, SY+79, 15, 10]),
+            'lower_line_far_below_the_image': (0, [x, 100000, 15, 7]),
             'two_lower_prices': (1, [base.certificate.price_boxes[1][0], SY+83, 15, 6]),
         }
         for name, (slot, box) in forgeries.items():
@@ -134,6 +207,18 @@ class NativePriceLine143Tests(unittest.TestCase):
                 for k in range(4):
                     forged.certificate.price_boxes[slot][k] = box[k]
                 self.assertEqual((0, 0), self.certified(forged))
+        # A lower box shorter than a full line: with the band at sy+75..81 a
+        # box at sy+84..85 is outside the band but never reaches row sy+88,
+        # where every 7..9-row line starting at sy+82..84 ends.
+        bx = [base.certificate.price_boxes[s][0] for s in range(3)]
+        for name, lower, verdict in (('lower_line_shorter_than_a_full_line', [bx[0], SY+84, 15, 2], (0, 0)),
+                                     ('lower_line_clipped_by_the_window', [bx[0], SY+84, 15, 5], (1, 1))):
+            with self.subTest(band='sy+75', lower=name):
+                forged = goods.Result.from_buffer_copy(bytes(base))
+                for slot, box in ((0, lower), (1, [bx[1], SY+75, 15, 7]), (2, [bx[2], SY+75, 15, 7])):
+                    for k in range(4):
+                        forged.certificate.price_boxes[slot][k] = box[k]
+                self.assertEqual(verdict, self.certified(forged))
         # A box that moves back inside the baseline band is the ordinary row the
         # earlier band rule already certified; the shared rule keeps accepting it.
         ordinary = goods.Result.from_buffer_copy(bytes(base))

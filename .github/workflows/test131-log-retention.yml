@@ -317,6 +317,11 @@ jobs:
             tests.test_native_single_sign_shop103 \
             tests.test_native_shop_coverage102 \
             tests.test_native_ring117 \
+            tests.test_native_price_fragments118 \
+            tests.test_native_side_price119 \
+            tests.test_native_closed_price106 \
+            tests.test_native_image_price111 \
+            tests.test_native_upper_single_face118 \
             tests.test_native_partial_roles107 \
             tests.test_native_partial_top_wall123 \
             tests.test_native_top_projection106 \

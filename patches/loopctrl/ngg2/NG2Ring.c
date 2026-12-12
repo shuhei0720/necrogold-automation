@@ -841,24 +841,25 @@ static int price_white(const RingObservation *observation,const NG2RingCoverage 
     return (int)((observation->white[y][x/64]>>(x%64))&1);
 }
 /* TEST143: a price is one white text line drawn under its item. Split one
- * column group into blank-separated rows from sy+69 to sy+90. When exactly
+ * column group into blank-separated rows from sy+69 to sy+91. When exactly
  * one row has >=18 white pixels inside the unchanged measuring window, is
- * the last row, is at most 9 rows high and ends by sy+89 (a blank row
- * follows it), that row is the price; weaker rows above it are the item's
- * own highlight. The box stays clipped to the window as before. Any other
- * shape keeps the old union box. */
+ * the last row, is at most 9 rows high and ends by sy+90 with the blank row
+ * sy+91 after it (the last line FR-117 allows a lower price), that row is
+ * the price; weaker rows above it are the item's own highlight. The box
+ * stays clipped to the window as before. Any other shape keeps the old
+ * union box. */
 static int price_line(const RingObservation *observation,const NG2RingCoverage *out,
                       int start,int last,int sy,int y_end,int *y0,int *y1,int *ink){
-    int runs=0,current=-1,price=-1,strong=0,begin[22],end[22],count[22];
-    if(sy<0||y_end<=sy+69||y_end>sy+91||sy+91>RING_HH)return 0;
-    for(int y=sy+69;y<sy+91;y++) {
+    int runs=0,current=-1,price=-1,strong=0,begin[23],end[23],count[23];
+    if(sy<0||y_end<=sy+69||y_end>sy+91||sy+92>RING_HH)return 0;
+    for(int y=sy+69;y<sy+92;y++) {
         int n=0;for(int x=start;x<=last;x++)n+=price_white(observation,out,x,y);
         if(!n){current=-1;continue;}
         if(current<0){current=runs++;begin[current]=y;count[current]=0;}
         end[current]=y;if(y<y_end)count[current]+=n;
     }
     for(int r=0;r<runs;r++)if(count[r]>=18){strong++;price=r;}
-    if(strong!=1||price!=runs-1||end[price]-begin[price]+1>9||end[price]>sy+89)return 0;
+    if(strong!=1||price!=runs-1||end[price]-begin[price]+1>9||end[price]>sy+90)return 0;
     *y0=begin[price];*y1=end[price]<y_end?end[price]:y_end-1;*ink=count[price];return 1;
 }
 static void price_witness(const RingObservation *observation,const NG2RingRow *row,NG2RingCoverage *out) {
@@ -2803,6 +2804,7 @@ static int diagonal_endcap_witness121(const unsigned char *rgba,const RingObserv
 }
 /* The old complete proof runs first. Only an incomplete UNKNOWN can ask for
  * these additional positive witnesses, sharing the same immutable sweeps. */
+static int coverage121_negative_certificate(const NG2RingResult *result);
 static int coverage121(const unsigned char *rgba,const RingObservation *observation,
                        const NG2RingSign signs[12],int count,const NG2RingOptions *options,
                        NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
@@ -2882,6 +2884,12 @@ static int coverage121(const unsigned char *rgba,const RingObservation *observat
         result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
     }
     work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
+    /* TEST143: like policy 137, the producer checks its own claim against its
+     * certificate (the shared price-row rule included). A rejected claim keeps
+     * the earlier result, so the later producers still run. */
+    if(!coverage121_negative_certificate(&work)) {
+        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
+    }
     status=checkpoint(options,&work);*result=work;return status;
 }
 
