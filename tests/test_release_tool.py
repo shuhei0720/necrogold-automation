@@ -3,6 +3,7 @@
 Everything runs against a throwaway Git repository (RELEASE_ROOT) and a fake
 GitHub, so the real repository, its tags and its Releases are never touched.
 """
+import base64
 import hashlib
 import importlib.util
 import json
@@ -480,6 +481,7 @@ class FakeGitHub:
         self.identifier = 100
         self.before_publish = None
         self.published = {OLD}
+        self.trunk = None  # the release/request.json of main; None: the request being published
 
     def _next(self):
         self.identifier += 1
@@ -487,6 +489,12 @@ class FakeGitHub:
 
     def call(self, path, method='GET', body=None, missing_ok=False):
         self.log.append((method, path))
+        if path == 'contents/release/request.json?ref=main':
+            raw = json.dumps(self.trunk).encode()
+            return {'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(raw).decode()}
+        if path == 'git/matching-refs/tags/test':
+            return [{'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': sha}}
+                    for tag, sha in sorted(self.tags.items()) if tag.startswith('test')]
         if path.startswith('compare/'):
             return {'status': self.status, 'behind_by': 0 if self.status in ('identical', 'ahead') else 1}
         if path.startswith('git/ref/tags/'):
@@ -564,8 +572,27 @@ class Publication(Repository):
         self.work = Path(self.holder.name) / 'work'
 
     def publish(self, github):
+        if github.trunk is None:
+            github.trunk = self.request_value
         return self.tool.publish(github, self.request_value, self.head, self.assets, 'the text', self.work,
                                  log=lambda text: None)
+
+    def test_a_run_whose_request_main_no_longer_holds_publishes_nothing(self):
+        # Review of 2026-12-13: a re-run of an old approve run (superseded by a
+        # later prepare/approve on main) would have tagged and published it.
+        github = FakeGitHub()
+        github.trunk = dict(self.request_value, build=self.request_value['build'] + 1)
+        with self.assertRaisesRegex(self.tool.Refused, 'superseded'):
+            self.publish(github)
+        self.assertEqual(({}, {}), (github.tags, github.releases))
+
+    def test_a_build_not_above_every_published_build_publishes_nothing(self):
+        github = FakeGitHub()
+        github.tags['test143-build%d' % (self.request_value['build'] + 1)] = self.old
+        with self.assertRaisesRegex(self.tool.Refused, 'not above'):
+            self.publish(github)
+        self.assertEqual({}, github.releases)
+        self.assertNotIn(self.tag, github.tags)
 
     def test_a_new_release_is_tagged_filled_checked_and_made_public(self):
         github = FakeGitHub()
@@ -835,9 +862,13 @@ class Workflow(unittest.TestCase):
         declaration = self.job('declaration')
         self.assertIn('      publish: ${{ steps.request.outputs.publish }}\n', declaration)
         self.assertIn('echo "publish=$(python3 tools/release.py field publish)" >> "$GITHUB_OUTPUT"', declaration)
-        self.assertEqual("github.ref == 'refs/heads/main' && github.repository == 'shuhei0720/necrogold-automation'"
+        # Only the push of the approve commit publishes; a manual run of main
+        # rehearses (review of 2026-12-13).  "Re-run failed jobs" keeps push.
+        self.assertEqual("github.event_name == 'push' && github.ref == 'refs/heads/main'"
+                         " && github.repository == 'shuhei0720/necrogold-automation'"
                          " && needs.declaration.outputs.publish == 'true'", self.condition('publish'))
-        self.assertEqual("github.ref != 'refs/heads/main' || needs.declaration.outputs.publish != 'true'",
+        self.assertEqual("github.event_name != 'push' || github.ref != 'refs/heads/main'"
+                         " || needs.declaration.outputs.publish != 'true'",
                          self.condition('rehearse'))
         self.assertIn('--body-only', self.job('rehearse'))
         self.assertNotIn('--body-only', self.job('publish'))

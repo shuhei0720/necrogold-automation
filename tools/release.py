@@ -36,6 +36,7 @@ Commands (run from the repository root):
 which patches/loopctrl/apply_patch.py and apply_ngg2.py were applied.
 """
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -665,6 +666,18 @@ def publish(github, request, code, assets, body, workdir, log=print):
         return rows
 
     on_trunk()
+    # A re-run of an older approve run executes that commit again: it publishes
+    # only while main still asks for exactly this request, and never a build at
+    # or below one already tagged.
+    found = github.call('contents/release/request.json?ref=' + TRUNK)
+    require(found.get('encoding') == 'base64', 'cannot read the request on %s' % TRUNK)
+    require(json.loads(base64.b64decode(found['content'])) == request,
+            'the request on %s is no longer this one: this run is superseded' % TRUNK)
+    for row in github.call('git/matching-refs/tags/test'):
+        match = re.fullmatch(r'refs/tags/test\d+-build(\d+)', row['ref'])
+        if match and row['ref'] != 'refs/tags/' + tag:
+            require(int(match.group(1)) < request['build'],
+                    'build %d is not above the tagged %s' % (request['build'], row['ref'][len('refs/tags/'):]))
     # A draft has no tag of its own: a release found by its tag is public.
     previous = github.call('releases/tags/' + request['previous']['tag'], missing_ok=True)
     require(previous is not None and not previous.get('draft'),
