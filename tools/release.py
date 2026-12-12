@@ -1,0 +1,772 @@
+"""Declare, check and publish one release.
+
+A release is declared by one file, ``release/request.json``:
+
+    {"schema": "necrogold-release-request-v1", "test": 143, "build": 5027,
+     "previous": {"tag": "test142-build5025", "commit": "<40 hex>"},
+     "product": "<sha256 of the product files>", "notes": "release/notes/test143.md"}
+
+A push that changes this file starts ``.github/workflows/release.yml``: it
+checks the declaration, runs every test, builds the unsigned IPA with the
+declared build number and, on ``main`` only, publishes the IPA and the complete
+source as a fixed GitHub Release ``test<test>-build<build>``.  There are no
+hand-kept lists of changed files and no per-release workflow.
+
+``product`` is a SHA-256 over the Git mode, object id and path of every file
+that is not documentation, a test or a development tool (see ``is_product``):
+the files that decide what runs on the phone and in iSH, and the build recipe.
+``prepare`` writes it and lists the product files that differ from the previous
+release; the release workflow computes it again from the commit it builds, so
+a product change made after the declaration stops the release.
+
+Commands (run from the repository root):
+
+    python3 tools/release.py prepare --test 143 [--build N] [--previous-tag T]
+    python3 tools/release.py check [--release]
+    python3 tools/release.py product [--since REF]
+    python3 tools/release.py field {test,build,tag,notes,previous-tag,previous-commit}
+    python3 tools/release.py verify-checkout
+    python3 tools/release.py verify-sources UPSTREAM [--receipt FILE] [--stage DIR]
+    python3 tools/release.py mac-cases CHECKER OUTPUT_DIR
+    python3 tools/release.py package RELEASE_DIR          (the build job, after the IPA is built)
+    python3 tools/release.py inventory DIR... --artifact NAME [--root DIR] [--out FILE]
+    python3 tools/release.py publish PACKAGE_DIR          (the release workflow only)
+
+``verify-sources`` takes a checkout of the pinned upstream LoopCtrl commit to
+which patches/loopctrl/apply_patch.py and apply_ngg2.py were applied.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(os.environ.get('RELEASE_ROOT') or Path(__file__).resolve().parents[1]).resolve()
+REQUEST = 'release/request.json'
+IDENTITY = 'release/product-identity.json'
+MAC_CASES = 'patches/loopctrl/mac-cases.json'
+NATIVE_MANIFEST = 'patches/loopctrl/ngg2-manifest.json'
+SCHEMA = 'necrogold-release-request-v1'
+IDENTITY_SCHEMA = 'necrogold-product-identity-v1'
+MAC_CASES_SCHEMA = 'necrogold-mac-cases-v1'
+FILES_SCHEMA = 'necrogold-artifact-files-v1'
+REPOSITORY = 'shuhei0720/necrogold-automation'
+TRUNK = 'main'
+TAG = re.compile(r'test([1-9][0-9]{0,4})-build([1-9][0-9]{0,6})')
+HEX40 = re.compile(r'[0-9a-f]{40}')
+HEX64 = re.compile(r'[0-9a-f]{64}')
+OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]+_)')
+MACHO_MAGICS = frozenset(bytes.fromhex(value) for value in (
+    'feedface', 'cefaedfe', 'feedfacf', 'cffaedfe', 'cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca'))
+ASSETS = {'LoopCtrl.ipa': 'LoopCtrl.ipa', 'source.zip': 'code-source.zip'}
+
+
+class Refused(Exception):
+    """The declaration, the checkout or the remote state is not what a release needs."""
+
+
+def require(condition, message):
+    if not condition:
+        raise Refused(message)
+
+
+def sha256(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def git(*args, cwd=None):
+    return subprocess.check_output(['git', *args], cwd=str(cwd or ROOT))
+
+
+def git_ok(*args):
+    return subprocess.run(['git', *args], cwd=str(ROOT), stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def head_commit():
+    return git('rev-parse', 'HEAD').decode().strip()
+
+
+# ---------------------------------------------------------------- product
+
+def is_product(path):
+    """False for documentation, tests and development tools; True for everything else.
+
+    New top-level files and directories are product until they are listed here.
+    """
+    if path in ('README.md', 'AGENTS.md', '.gitignore'):
+        return False
+    if path.startswith(('docs/', 'tests/', 'tools/', 'release/')):
+        return False
+    return re.fullmatch(r'patches/loopctrl/test_[^/]*\.py', path) is None
+
+
+def product_rows(commit):
+    """Sorted (path, mode, type, object id) of the product files of a commit."""
+    rows = []
+    for record in git('ls-tree', '-r', '-z', commit).split(b'\0'):
+        if not record:
+            continue
+        meta, path = record.split(b'\t', 1)
+        mode, kind, oid = meta.decode().split()
+        path = path.decode('utf-8', 'surrogateescape')
+        if is_product(path):
+            rows.append((path, mode, kind, oid))
+    return sorted(rows)
+
+
+def product_digest(commit):
+    digest = hashlib.sha256()
+    for path, mode, kind, oid in product_rows(commit):
+        digest.update(('%s %s %s\t%s\n' % (mode, kind, oid, path)).encode('utf-8', 'surrogateescape'))
+    return digest.hexdigest()
+
+
+def product_changes(old, new):
+    """Sorted (status, path) of the product files that differ between two commits."""
+    rows = []
+    parts = git('diff', '--no-renames', '--name-status', '-z', old, new, '--').split(b'\0')
+    for status, path in zip(parts[0::2], parts[1::2]):
+        path = path.decode('utf-8', 'surrogateescape')
+        if is_product(path):
+            rows.append((status.decode(), path))
+    return sorted(rows, key=lambda row: row[1])
+
+
+# ---------------------------------------------------------------- request
+
+def tag_of(request):
+    return 'test%d-build%d' % (request['test'], request['build'])
+
+
+def validate_form(request):
+    """The declaration's own shape; nothing about Git or the remote."""
+    require(isinstance(request, dict) and set(request) == {'schema', 'test', 'build', 'previous', 'product', 'notes'},
+            'the request must have exactly: schema, test, build, previous, product, notes')
+    require(request['schema'] == SCHEMA, 'the request schema must be ' + SCHEMA)
+    for key in ('test', 'build'):
+        require(type(request[key]) is int and request[key] > 0, key + ' must be a positive integer')
+    require(TAG.fullmatch(tag_of(request)), 'test or build is out of range')
+    previous = request['previous']
+    require(isinstance(previous, dict) and set(previous) == {'tag', 'commit'},
+            'previous must have exactly: tag, commit')
+    match = isinstance(previous['tag'], str) and TAG.fullmatch(previous['tag'])
+    require(match, 'previous.tag must look like test142-build5025')
+    require(isinstance(previous['commit'], str) and HEX40.fullmatch(previous['commit']),
+            'previous.commit must be a full commit id')
+    require(request['build'] > int(match.group(2)), 'build must be greater than the previous build')
+    require(request['test'] >= int(match.group(1)), 'test must not be lower than the previous test')
+    require(isinstance(request['product'], str) and HEX64.fullmatch(request['product']),
+            'product must be a SHA-256')
+    require(request['notes'] == 'release/notes/test%d.md' % request['test'],
+            'notes must be release/notes/test%d.md' % request['test'])
+    return request
+
+
+def load_request(commit=None):
+    """The request of the working tree, or of a commit."""
+    try:
+        raw = (ROOT / REQUEST).read_bytes() if commit is None else git('show', commit + ':' + REQUEST)
+    except (OSError, subprocess.CalledProcessError):
+        raise Refused(REQUEST + ' does not exist')
+    try:
+        return validate_form(json.loads(raw))
+    except ValueError as error:
+        raise Refused('%s is not JSON: %s' % (REQUEST, error))
+
+
+def tag_commit(tag):
+    """The commit a local tag names, or None."""
+    done = subprocess.run(['git', 'rev-parse', '-q', '--verify', 'refs/tags/%s^{commit}' % tag],
+                          cwd=str(ROOT), capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def check(request, head, release=False):
+    """The declaration against the repository; with release, against the commit to build."""
+    previous = request['previous']
+    require(git_ok('cat-file', '-e', previous['commit'] + '^{commit}'),
+            'previous.commit is not in this repository (fetch the full history and the tags)')
+    require(tag_commit(previous['tag']) == previous['commit'],
+            'the tag %s does not name previous.commit' % previous['tag'])
+    require(git_ok('merge-base', '--is-ancestor', previous['commit'], head),
+            'the previous release is not an ancestor of this commit')
+    notes = subprocess.run(['git', 'show', '%s:%s' % (head, request['notes'])], cwd=str(ROOT),
+                           capture_output=True)
+    require(notes.returncode == 0 and notes.stdout.strip(), request['notes'] + ' is missing or empty in the commit')
+    if release:
+        actual = product_digest(head)
+        require(request['product'] == actual,
+                'the product files differ from the declaration (declared %s, this commit %s): '
+                'run tools/release.py prepare again' % (request['product'][:12], actual[:12]))
+        existing = tag_commit(tag_of(request))
+        require(existing in (None, head),
+                'the tag %s already names another commit (%s): declare a new build number'
+                % (tag_of(request), existing))
+    return request
+
+
+def prepare(args):
+    head = head_commit()
+    dirty = [line[3:] for line in git('status', '--porcelain', '--untracked-files=all').decode().splitlines()
+             if is_product(line[3:].strip('"'))]
+    require(not dirty, 'commit the product changes first: ' + ', '.join(dirty[:8]))
+    current = None
+    if (ROOT / REQUEST).exists():
+        current = load_request()
+    if args.previous_tag:
+        previous_tag = args.previous_tag
+    else:
+        require(current is not None, 'the first request needs --previous-tag')
+        # The current request names the previous release once its tag exists.
+        previous_tag = tag_of(current) if tag_commit(tag_of(current)) else current['previous']['tag']
+    match = TAG.fullmatch(previous_tag)
+    require(match, 'the previous tag must look like test142-build5025')
+    commit = tag_commit(previous_tag)
+    require(commit, 'the tag %s is not in this repository (git fetch --tags)' % previous_tag)
+    build = args.build
+    if build is None:
+        build = max(int(match.group(2)), current['build'] if current else 0) + 1
+    request = {'schema': SCHEMA, 'test': args.test, 'build': build,
+               'previous': {'tag': previous_tag, 'commit': commit},
+               'product': product_digest(head), 'notes': 'release/notes/test%d.md' % args.test}
+    validate_form(request)
+    require(tag_commit(tag_of(request)) is None, 'the tag %s exists already' % tag_of(request))
+    (ROOT / REQUEST).parent.mkdir(parents=True, exist_ok=True)
+    (ROOT / REQUEST).write_text(json.dumps(request, indent=1) + '\n')
+    changes = product_changes(commit, head)
+    print('%s: build %d, product %s' % (tag_of(request), build, request['product'][:12]))
+    print('%d product file(s) differ from %s:' % (len(changes), previous_tag))
+    for status, path in changes:
+        print('  %s %s' % (status, path))
+    if not (ROOT / request['notes']).exists():
+        print('write %s (the Release text), then commit it with %s' % (request['notes'], REQUEST))
+    return 0
+
+
+# ---------------------------------------------------------------- checkout and sources
+
+def verify_checkout():
+    """The working tree is exactly the commit CI was asked to build."""
+    head = head_commit()
+    require(os.environ.get('GITHUB_SHA', head) == head, 'the checkout is not the commit this run was started for')
+    changed = git('status', '--porcelain', '--untracked-files=all').decode().splitlines()
+    require(not changed, 'the working tree differs from the commit: ' + ', '.join(changed[:8]))
+    return head
+
+
+def reject_overrides():
+    names = sorted(name for name in os.environ if OVERRIDE.match(name))
+    require(not names, 'fixture override variables are set: ' + ', '.join(names))
+
+
+def load_identity():
+    identity = json.loads((ROOT / IDENTITY).read_bytes())
+    require(identity.get('schema') == IDENTITY_SCHEMA, IDENTITY + ' has an unknown schema')
+    return identity
+
+
+def _module(name):
+    path = ROOT / 'patches/loopctrl' / (name + '.py')
+    spec = importlib.util.spec_from_file_location('release_' + name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _plain_file(path):
+    require(path.is_file() and not path.is_symlink(), 'not a regular file: %s' % path)
+    return path.read_bytes()
+
+
+def verify_sources(upstream, stage=None):
+    """The staged native sources are exactly the sealed, reviewed ones.
+
+    Returns the receipt.  Every expectation that is not a hash is read from
+    release/product-identity.json, so a change of the API version, compiler
+    profile or a capability is one visible line there.
+    """
+    reject_overrides()
+    upstream = Path(upstream).resolve()
+    identity = load_identity()
+    manifest_raw = _plain_file(ROOT / NATIVE_MANIFEST)
+    manifest = json.loads(manifest_raw)
+    try:
+        sealed = _module('verify_package').inspect_native_sources(upstream, ROOT)
+    except (ValueError, OSError) as error:
+        raise Refused('the staged native sources are not the sealed ones: %s' % error)
+    sources = {name: row['patched_sha256'] for name, row in manifest['files'].items()}
+    sources.update({name: row['sha256'] for name, row in manifest['additions'].items()})
+    require(len(sources) == len(manifest['files']) + len(manifest['additions']),
+            'a native source is listed as both patched and added')
+    require(sources == sealed['native_source_sha256'], 'the sealed source list differs from the manifest')
+    require(len(sources) == identity['native_sources'],
+            'expected %d native sources, the manifest has %d' % (identity['native_sources'], len(sources)))
+    for name, digest in sorted(sources.items()):
+        path = Path(name)
+        require(not path.is_absolute() and '..' not in path.parts, 'unsafe native path: ' + name)
+        require(sha256(_plain_file(upstream / path)) == digest, 'staged native source differs: ' + name)
+    facts = {key: value for key, value in sealed.items()
+             if key not in ('native_source_sha256', 'native_manifest_sha256')}
+    require(facts == identity['sealed'],
+            'the sealed identity differs from %s: %s' % (IDENTITY, sorted(
+                key for key in set(facts) | set(identity['sealed']) if facts.get(key) != identity['sealed'].get(key))))
+    commit = git('rev-parse', 'HEAD', cwd=upstream).decode().strip()
+    require(commit == identity['upstream_commit'] == manifest.get('upstream_commit'),
+            'the upstream checkout is not the pinned commit')
+    applier = _module('apply_ngg2')
+    additions = {}
+    for name, row in sorted(manifest['additions'].items()):
+        try:
+            source = applier.addition_source(ROOT / 'patches/loopctrl/ngg2', name, row)
+        except ValueError as error:
+            raise Refused('the added source %s is not usable: %s' % (name, error))
+        require(sha256(_plain_file(source)) == sources[name], 'the added source differs from the manifest: ' + name)
+        additions[name] = source.resolve().relative_to(ROOT).as_posix()
+    ring = json.loads(_plain_file(ROOT / 'necroprobe/ring_native_manifest.json'))
+    require(len(ring['sources']) == identity['ring_sources'], 'the ring engine source list changed')
+    for name, digest in sorted(ring['sources'].items()):
+        require(sha256(_plain_file(ROOT / name)) == digest, 'ring engine source differs: ' + name)
+    r12 = json.loads(_plain_file(ROOT / 'docs/r12-source-manifest.json'))['files']
+    tracked = {path.decode('utf-8', 'surrogateescape')
+               for path in git('ls-files', '-z', 'legacy/r12').split(b'\0') if path}
+    require(len(r12) == identity['r12_files'] and tracked == {'legacy/r12/' + name for name in r12},
+            'the preserved R12 file list changed')
+    for name, digest in sorted(r12.items()):
+        require(sha256(_plain_file(ROOT / 'legacy/r12' / name)) == digest, 'preserved R12 file differs: ' + name)
+    if stage is not None:
+        stage = Path(stage)
+        for name in sorted(sources):
+            destination = stage / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(upstream / name), str(destination))
+            require(sha256(destination.read_bytes()) == sources[name], 'the staged copy differs: ' + name)
+    return {'schema': 'necrogold-native-sources-v1', 'commit': head_commit(), 'upstream_commit': commit,
+            'native_manifest_sha256': sha256(manifest_raw), 'sealed': facts, 'native_sources': sources,
+            'added_from': additions, 'ring_sources': len(ring['sources']), 'r12_files': len(r12)}
+
+
+def mac_cases(checker, output):
+    """The Swift checker ran exactly the declared cases, each of them qualified."""
+    declared = json.loads((ROOT / MAC_CASES).read_bytes())
+    require(declared.get('schema') == MAC_CASES_SCHEMA, MAC_CASES + ' has an unknown schema')
+    rows = [row for row in declared['checkers'] if row['checker'] == checker]
+    require(len(rows) == 1, 'no single entry for %s in %s' % (checker, MAC_CASES))
+    row = rows[0]
+    require(row['cases'] and len(set(row['cases'])) == len(row['cases']), 'the declared cases are empty or repeated')
+    evidence = json.loads((Path(output) / row['evidence']).read_bytes())
+    ran = evidence.get('cases')
+    require(isinstance(ran, dict), 'the evidence of %s has no cases' % checker)
+    missing = sorted(set(row['cases']) - set(ran))
+    extra = sorted(set(ran) - set(row['cases']))
+    require(not missing and not extra, '%s: cases not run: %s; cases not declared: %s' % (checker, missing, extra))
+    failed = sorted(name for name, value in ran.items()
+                    if not isinstance(value, dict) or value.get('qualified') is not True)
+    require(not failed, '%s: cases without a qualified result: %s' % (checker, failed))
+    return len(ran)
+
+
+# ---------------------------------------------------------------- package
+
+def ipa_versions(path):
+    """CFBundleVersion of the app and of the embedded test runner."""
+    base = 'Payload/LoopCtrlAllInOne.app/'
+    with zipfile.ZipFile(str(path)) as archive:
+        return [plistlib.loads(archive.read(base + name)).get('CFBundleVersion')
+                for name in ('Info.plist', 'PlugIns/LoopCtrlUITests.xctest/Info.plist')]
+
+
+def macho_inventory(ipa):
+    """Every Mach-O file of the IPA with its SHA-256, without running any."""
+    rows = []
+    with zipfile.ZipFile(str(ipa)) as archive:
+        require(archive.testzip() is None, 'the IPA has a CRC error')
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            with archive.open(info) as member:
+                magic = member.read(4)
+                if magic not in MACHO_MAGICS:
+                    continue
+                digest = hashlib.sha256(magic)
+                for block in iter(lambda: member.read(65536), b''):
+                    digest.update(block)
+            rows.append({'path': info.filename, 'bytes': info.file_size, 'sha256': digest.hexdigest(),
+                         'magic': magic.hex()})
+    expected = load_identity()['macho_files']
+    require(len(rows) == expected and len({row['path'] for row in rows}) == expected,
+            'expected %d Mach-O files in the IPA, found %d' % (expected, len(rows)))
+    return {'schema': 'necrogold-ipa-macho-v1', 'ipa_sha256': sha256(Path(ipa).read_bytes()), 'files': rows}
+
+
+def _archive_mode(info, expected):
+    if expected == '100644' and info.create_system == 0 and info.external_attr == 0:
+        return 'git100644_dos_omits_unix_mode'
+    if (expected in ('100644', '100755') and info.create_system == 3 and info.external_attr & 0xffff == 0
+            and info.external_attr >> 16 == int(expected, 8)):
+        return 'explicit_unix_' + expected
+    raise Refused('a file mode in the source archive differs from Git: ' + info.filename)
+
+
+def source_archive(out):
+    """git archive of HEAD, checked byte for byte against the Git blobs."""
+    code = head_commit()
+    out = Path(out).resolve()
+    prefix = 'necrogold-automation/'
+    git('archive', '--format=zip', '--prefix=' + prefix, '--output=' + str(out), code)
+    files = {}
+    for record in git('ls-tree', '-r', '-z', code).split(b'\0'):
+        if not record:
+            continue
+        meta, path = record.split(b'\t', 1)
+        mode, kind, oid = meta.decode().split()
+        require(kind == 'blob' and mode in ('100644', '100755'),
+                'the source must hold only regular files: ' + path.decode('utf-8', 'replace'))
+        files[path.decode()] = {'mode': mode, 'git_blob': oid}
+    process = subprocess.Popen(['git', 'cat-file', '--batch'], cwd=str(ROOT), stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE)
+    raw, _ = process.communicate(('\n'.join(row['git_blob'] for row in files.values()) + '\n').encode())
+    require(process.returncode == 0, 'reading the Git blobs failed')
+    cursor, modes = 0, {}
+    with zipfile.ZipFile(str(out)) as archive:
+        require(archive.testzip() is None, 'the source archive has a CRC error')
+        members = [item for item in archive.infolist() if not item.is_dir()]
+        require(len(members) == len(files) and {item.filename for item in members} == {prefix + p for p in files},
+                'the source archive does not hold exactly the files of the commit')
+        for path, row in files.items():
+            end = raw.index(b'\n', cursor)
+            header = raw[cursor:end].decode().split()
+            size = int(header[2])
+            original = raw[end + 1:end + 1 + size]
+            cursor = end + 2 + size
+            member = archive.getinfo(prefix + path)
+            require(header[:2] == [row['git_blob'], 'blob'] and archive.read(member) == original,
+                    'a file of the source archive differs from Git: ' + path)
+            kind = _archive_mode(member, row['mode'])
+            modes[kind] = modes.get(kind, 0) + 1
+            row.update(bytes=size, sha256=sha256(original))
+    require(cursor == len(raw), 'unexpected data after the Git blobs')
+    return {'schema': 'necrogold-source-archive-v1', 'commit': code, 'archive': out.name,
+            'sha256': sha256(out.read_bytes()), 'files': files, 'mode_representations': modes}
+
+
+def run_identity():
+    """What ties a file list to one CI run (empty outside CI)."""
+    identity = {'commit': head_commit()}
+    for key, name in (('run_id', 'GITHUB_RUN_ID'), ('run_attempt', 'GITHUB_RUN_ATTEMPT')):
+        if os.environ.get(name):
+            identity[key] = int(os.environ[name])
+    return identity
+
+
+def inventory(directories, artifact, root=None, build=None):
+    """Size and SHA-256 of every regular file below the directories."""
+    directories = [Path(directory).resolve() for directory in directories]
+    root = Path(root).resolve() if root else (directories[0] if len(directories) == 1 else None)
+    require(root is not None, 'several directories need --root')
+    files = {}
+    for directory in directories:
+        for path in sorted(directory.rglob('*')):
+            if path.is_file() and not path.is_symlink() and path.name != 'artifact-files.json':
+                raw = path.read_bytes()
+                files[path.relative_to(root).as_posix()] = {'bytes': len(raw), 'sha256': sha256(raw)}
+    require(files, 'no files to list')
+    listing = {'schema': FILES_SCHEMA, 'artifact': artifact, **run_identity(), 'files': files}
+    if build is not None:
+        listing['build'] = build
+    return listing
+
+
+def package(directory):
+    """Complete the directory that holds the built IPA into the package the release publishes.
+
+    Adds the Mach-O list, the complete source of this commit and the file list
+    that ties everything to this commit, build number and CI run.
+    """
+    directory = Path(directory).resolve()
+    code = verify_checkout()
+    request = check(load_request(), code, release=True)
+    ipa = directory / 'LoopCtrl.ipa'
+    built = json.loads(_plain_file(directory / 'build-manifest.json'))
+    require(built.get('driver_commit') == code, 'the IPA was built from another commit')
+    require(built.get('upstream_commit') == load_identity()['upstream_commit'],
+            'the IPA was built from another upstream commit')
+    require(built.get('ipa_sha256') == sha256(_plain_file(ipa)), 'the build record describes another IPA')
+    versions = ipa_versions(ipa)
+    require(versions == [str(request['build'])] * 2 and str(built.get('build')) == str(request['build']),
+            'the IPA carries build %s, the request declares %d' % (versions, request['build']))
+    macho = macho_inventory(ipa)
+    (directory / 'ipa-macho-inventory.json').write_text(json.dumps(macho, indent=1) + '\n')
+    source = source_archive(directory / 'code-source.zip')
+    (directory / 'code-source-manifest.json').write_text(json.dumps(source, indent=1) + '\n')
+    listing = inventory([directory], 'package', build=request['build'])
+    (directory / 'artifact-files.json').write_text(json.dumps(listing, indent=1) + '\n')
+    return {'tag': tag_of(request), 'commit': code, 'build': request['build'],
+            'ipa': {'bytes': ipa.stat().st_size, 'sha256': macho['ipa_sha256']},
+            'source': {'bytes': (directory / 'code-source.zip').stat().st_size, 'sha256': source['sha256'],
+                       'files': len(source['files'])},
+            'macho': {row['path']: row['sha256'] for row in macho['files']},
+            'package_files': sorted(listing['files'])}
+
+
+# ---------------------------------------------------------------- publish
+
+class GitHub:
+    """The few GitHub calls a release needs, through the gh command."""
+
+    def __init__(self, repository):
+        self.repository = repository
+
+    def call(self, path, method='GET', body=None, missing_ok=False):
+        command = ['gh', 'api', 'repos/%s/%s' % (self.repository, path)]
+        if method != 'GET':
+            command[2:2] = ['--method', method]
+        if body is not None:
+            command[2:2] = ['--input', '-']
+        done = subprocess.run(command, input=None if body is None else json.dumps(body).encode(),
+                              capture_output=True)
+        if done.returncode:
+            text = (done.stdout + done.stderr).decode(errors='replace')
+            if missing_ok and 'Not Found' in text:
+                return None
+            raise Refused('%s %s: %s' % (method, path, text[-800:]))
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def upload(self, tag, path):
+        subprocess.run(['gh', 'release', 'upload', tag, str(path), '--repo', self.repository], check=True)
+
+
+def verify_package(package, request, code):
+    """The package directory is the one this run built: {asset name: bytes}."""
+    package = Path(package)
+    listing = json.loads(_plain_file(package / 'artifact-files.json'))
+    require(listing.get('schema') == FILES_SCHEMA and listing.get('artifact') == 'package',
+            'the package has no file list of its own')
+    require(listing.get('commit') == code, 'the package was built from another commit')
+    require(listing.get('build') == request['build'], 'the package was built with another build number')
+    if os.environ.get('GITHUB_RUN_ID'):
+        require(listing.get('run_id') == int(os.environ['GITHUB_RUN_ID']), 'the package is from another run')
+    present = {path.relative_to(package).as_posix() for path in package.rglob('*')
+               if path.is_file() and path.name != 'artifact-files.json'}
+    require(present == set(listing['files']), 'the package does not hold exactly its listed files')
+    for name, row in listing['files'].items():
+        raw = _plain_file(package / name)
+        require(len(raw) == row['bytes'] and sha256(raw) == row['sha256'], 'a package file differs: ' + name)
+    assets = {name: (package / origin).read_bytes() for name, origin in ASSETS.items()}
+    require(ipa_versions(package / ASSETS['LoopCtrl.ipa']) == [str(request['build'])] * 2,
+            'the IPA does not carry the declared build number')
+    built = json.loads(_plain_file(package / 'build-manifest.json'))
+    require(built.get('driver_commit') == code and built.get('ipa_sha256') == sha256(assets['LoopCtrl.ipa'])
+            and str(built.get('build')) == str(request['build']), 'the build record does not describe this IPA')
+    source = json.loads(_plain_file(package / 'code-source-manifest.json'))
+    require(source.get('commit') == code and source.get('sha256') == sha256(assets['source.zip']),
+            'the source record does not describe this source archive')
+    table = ''.join('%s  %s\n' % (sha256(assets[name]), name) for name in ASSETS).encode('ascii')
+    assets['SHA256SUMS.txt'] = table
+    return assets
+
+
+def release_body(notes, request, code, assets, changes):
+    lines = [notes.rstrip('\n'), '', '---', '',
+             '- 版: TEST%d / build %d（`CFBundleVersion`）' % (request['test'], request['build']),
+             '- ソースのコミット: `%s`' % code,
+             '- 前の版: `%s`（`%s`）' % (request['previous']['tag'], request['previous']['commit'][:12]), '',
+             '| ファイル | bytes | SHA-256 |', '| --- | ---: | --- |']
+    for name in sorted(assets):
+        lines.append('| `%s` | %d | `%s` |' % (name, len(assets[name]), sha256(assets[name])))
+    lines += ['', '<details><summary>前の版から変わった製品ファイル: %d</summary>' % len(changes), '']
+    lines += ['- `%s` %s' % (status, path) for status, path in changes]
+    lines += ['', '</details>', '']
+    return '\n'.join(lines)
+
+
+def publish(github, request, code, assets, body, workdir, log=print):
+    """Tag the commit, upload the assets to a draft, check them and make it public.
+
+    Nothing that is already public is changed: a public release with this tag
+    is accepted only if it holds exactly these assets.
+    """
+    tag = tag_of(request)
+    hashes = {name: sha256(raw) for name, raw in assets.items()}
+
+    def on_trunk():
+        difference = github.call('compare/%s...%s' % (code, TRUNK))
+        require(difference['status'] in ('identical', 'ahead') and difference['behind_by'] == 0,
+                'the commit is not on %s' % TRUNK)
+
+    def holds(view, complete):
+        rows = {row['name']: row for row in view['assets']}
+        require(len(rows) == len(view['assets']) and set(rows) <= set(hashes),
+                'the release holds an unexpected file')
+        for name, row in rows.items():
+            require(row['state'] == 'uploaded' and row['digest'] == 'sha256:' + hashes[name]
+                    and row['size'] == len(assets[name]), 'a release file differs: ' + name)
+        require(not complete or set(rows) == set(hashes), 'the release does not hold every file')
+        return rows
+
+    on_trunk()
+    reference = github.call('git/ref/tags/' + tag, missing_ok=True)
+    matches, page = [], 1
+    while True:
+        rows = github.call('releases?per_page=100&page=%d' % page)
+        matches += [row for row in rows if row['tag_name'] == tag]
+        if len(rows) < 100:
+            break
+        page += 1
+    require(len(matches) <= 1, 'more than one release has the tag ' + tag)
+    if matches and not matches[0]['draft']:
+        require(reference is not None and reference['object']['sha'] == code, 'the public release names another commit')
+        holds(matches[0], complete=True)
+        log('already public with exactly these files: ' + tag)
+        return matches[0]
+    if reference is None:
+        reference = github.call('git/refs', 'POST', {'ref': 'refs/tags/' + tag, 'sha': code})
+    require(reference['ref'] == 'refs/tags/' + tag and reference['object']['type'] == 'commit'
+            and reference['object']['sha'] == code, 'the tag %s names another commit' % tag)
+    if not matches:
+        matches = [github.call('releases', 'POST', {'tag_name': tag, 'target_commitish': code, 'name': tag,
+                                                    'body': body, 'draft': True, 'prerelease': True})]
+    identifier = matches[0]['id']
+
+    def draft():
+        on_trunk()
+        current = github.call('git/ref/tags/' + tag)
+        require(current['object']['type'] == 'commit' and current['object']['sha'] == code,
+                'the tag moved while publishing')
+        view = github.call('releases/%d' % identifier)
+        require(view['id'] == identifier and view['tag_name'] == tag and view['target_commitish'] == code
+                and view['draft'] and view['prerelease'], 'the draft release changed while publishing')
+        return view
+
+    # A draft is not public: a file left there by an interrupted earlier attempt
+    # is replaced, never trusted.
+    for row in draft()['assets']:
+        if (row['name'] not in hashes or row['state'] != 'uploaded'
+                or row['digest'] != 'sha256:' + hashes[row['name']]):
+            log('removing a stale draft file: ' + row['name'])
+            github.call('releases/assets/%d' % row['id'], 'DELETE')
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    for name in sorted(hashes):
+        if name not in holds(draft(), complete=False):
+            (workdir / name).write_bytes(assets[name])
+            github.upload(tag, workdir / name)
+    before = holds(draft(), complete=True)
+    github.call('releases/%d' % identifier, 'PATCH', {'body': body})
+    result = github.call('releases/%d' % identifier, 'PATCH',
+                         {'draft': False, 'prerelease': True, 'make_latest': 'false'})
+    require(result['id'] == identifier and not result['draft'] and result['prerelease']
+            and result['target_commitish'] == code, 'the release did not become public as declared')
+    after = holds(result, complete=True)
+    require({name: row['id'] for name, row in after.items()} == {name: row['id'] for name, row in before.items()},
+            'the release files changed while publishing')
+    log(json.dumps({'tag': tag, 'commit': code, 'release_id': identifier, 'url': result.get('html_url'),
+                    'sha256': hashes, 'bytes': {name: len(raw) for name, raw in assets.items()}}, indent=1))
+    return result
+
+
+# ---------------------------------------------------------------- command line
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    commands = parser.add_subparsers(dest='command', required=True)
+    sub = commands.add_parser('prepare', help='write release/request.json for the current commit')
+    sub.add_argument('--test', type=int, required=True)
+    sub.add_argument('--build', type=int, help='default: one more than the previous or the current request')
+    sub.add_argument('--previous-tag', help='default: the current request once it is published')
+    sub = commands.add_parser('check', help='check the request (with --release: against the commit to build)')
+    sub.add_argument('--release', action='store_true')
+    sub = commands.add_parser('product', help='print the product SHA-256 of HEAD')
+    sub.add_argument('--since', metavar='REF', help='also list the product files that differ from REF')
+    sub = commands.add_parser('field', help='print one value of the request')
+    sub.add_argument('name', choices=('test', 'build', 'tag', 'notes', 'previous-tag', 'previous-commit'))
+    commands.add_parser('verify-checkout', help='the working tree is exactly the commit to build')
+    sub = commands.add_parser('verify-sources', help='the patched upstream holds exactly the sealed sources')
+    sub.add_argument('upstream', type=Path)
+    sub.add_argument('--receipt', type=Path)
+    sub.add_argument('--stage', type=Path, help='copy the checked native sources here')
+    sub = commands.add_parser('mac-cases', help='a Swift checker ran exactly its declared cases')
+    sub.add_argument('checker')
+    sub.add_argument('output', type=Path)
+    sub = commands.add_parser('package', help='add the Mach-O list, the source and the file list to the built IPA')
+    sub.add_argument('directory', type=Path)
+    sub = commands.add_parser('inventory', help='write artifact-files.json for directories')
+    sub.add_argument('directories', nargs='+', type=Path)
+    sub.add_argument('--artifact', required=True)
+    sub.add_argument('--root', type=Path)
+    sub.add_argument('--out', type=Path, help='default: artifact-files.json in the root')
+    sub.add_argument('--build', type=int)
+    sub = commands.add_parser('publish', help='publish the package of this run (release workflow)')
+    sub.add_argument('package', type=Path)
+    sub.add_argument('--body-only', type=Path, metavar='FILE',
+                     help='check the package and write the Release text, publish nothing')
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'prepare':
+            return prepare(args)
+        if args.command == 'check':
+            if (not args.release and not os.path.lexists(str(ROOT / REQUEST))
+                    and not git('log', '-1', '--format=%H', 'HEAD', '--', REQUEST).strip()):
+                # Everyday CI before the first release of this flow.  A release itself needs the
+                # request, and a request that was declared once cannot be removed.
+                print('no release is declared in this repository yet (%s never existed)' % REQUEST)
+                return 0
+            request = check(load_request(), head_commit(), release=args.release)
+            print('%s: the request is consistent%s' % (tag_of(request), ' with this commit' if args.release else ''))
+        elif args.command == 'product':
+            print(product_digest('HEAD'))
+            if args.since:
+                for status, path in product_changes(args.since, 'HEAD'):
+                    print('%s %s' % (status, path))
+        elif args.command == 'field':
+            request = load_request()
+            if args.name.startswith('previous-'):
+                print(request['previous'][args.name[len('previous-'):]])
+            else:
+                print(tag_of(request) if args.name == 'tag' else request[args.name])
+        elif args.command == 'verify-checkout':
+            print('checkout is exactly ' + verify_checkout())
+        elif args.command == 'verify-sources':
+            receipt = verify_sources(args.upstream, args.stage)
+            if args.receipt:
+                args.receipt.parent.mkdir(parents=True, exist_ok=True)
+                args.receipt.write_text(json.dumps(receipt, indent=1) + '\n')
+            print('%d native sources, %d ring sources and %d preserved R12 files are the sealed ones'
+                  % (len(receipt['native_sources']), receipt['ring_sources'], receipt['r12_files']))
+        elif args.command == 'mac-cases':
+            print('%s: %d declared case(s) ran' % (args.checker, mac_cases(args.checker, args.output)))
+        elif args.command == 'package':
+            print(json.dumps(package(args.directory), indent=1))
+        elif args.command == 'inventory':
+            listing = inventory(args.directories, args.artifact, args.root, args.build)
+            out = args.out or (Path(args.root or args.directories[0]) / 'artifact-files.json')
+            out.write_text(json.dumps(listing, indent=1) + '\n')
+            print('%s: %d file(s) listed in %s' % (args.artifact, len(listing['files']), out))
+        elif args.command == 'publish':
+            code = verify_checkout()
+            request = check(load_request(), code, release=True)
+            assets = verify_package(args.package, request, code)
+            body = release_body((ROOT / request['notes']).read_text(encoding='utf-8'), request, code, assets,
+                                product_changes(request['previous']['commit'], code))
+            if args.body_only:
+                args.body_only.write_text(body, encoding='utf-8')
+                print('the package is the one this commit declares; nothing was published')
+                return 0
+            require(os.environ.get('GITHUB_REF') == 'refs/heads/' + TRUNK, 'a release is published from %s only' % TRUNK)
+            publish(GitHub(os.environ.get('GITHUB_REPOSITORY', REPOSITORY)), request, code, assets, body,
+                    Path(os.environ.get('RUNNER_TEMP', '.')) / 'release-assets')
+    except Refused as error:
+        print('refused: %s' % error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

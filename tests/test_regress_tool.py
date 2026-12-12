@@ -221,6 +221,92 @@ class RegressTool(unittest.TestCase):
             self.assertEqual({'ok'}, {row['outcome'] for row in results[module]['tests'].values()}, module)
         self.assertEqual([], list((out / 'home').iterdir()))
 
+    def test_each_module_has_its_own_temporary_directory(self):
+        probe = '''
+        import tempfile, unittest
+        from pathlib import Path
+        class T(unittest.TestCase):
+            def test_fixed_name_in_the_temporary_directory(self):
+                shared = Path(tempfile.gettempdir()) / 'evidence'
+                self.assertFalse(shared.exists())
+                shared.mkdir()
+                (shared / 'kept.txt').write_text(__name__)
+                self.assertEqual(__name__, Path(tempfile.gettempdir()).name)
+        '''
+        self.write('tests/test_alpha.py', probe)
+        self.write('tests/test_beta.py', probe)
+        out = Path(self.holder.name) / 'temporary'
+        self.run_tool('--results-only', '--out', str(out), expect=0)
+        results = json.loads((out / 'results.json').read_text())['modules']
+        for module in ('tests.test_alpha', 'tests.test_beta'):
+            self.assertEqual({'ok'}, {row['outcome'] for row in results[module]['tests'].values()}, module)
+        self.assertEqual([], list((out / 'tmp').iterdir()))
+
+    def flaky_module(self):
+        # Fails in the first process that runs it and passes in every later one.
+        return '''
+        import unittest
+        from pathlib import Path
+        MARK = Path(%r)
+        class T(unittest.TestCase):
+            def test_one(self): pass
+            def test_busy(self):
+                first = not MARK.exists()
+                MARK.write_text('ran')
+                self.assertFalse(first, 'the machine was busy')
+        ''' % str(Path(self.holder.name) / 'ran-once')
+
+    def test_a_test_that_passes_alone_is_flaky_and_one_that_fails_again_is_new(self):
+        self.record()
+        self.write('tests/test_alpha.py', self.flaky_module().replace('def test_busy', 'def test_two'))
+        out = Path(self.holder.name) / 'flaky'
+        done = self.run_tool('--out', str(out), expect=0)
+        self.assertIn('FLAKY (not passing while the machine was busy, passing alone): 1', done.stdout)
+        self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
+        self.assertNotIn('NEW (', done.stdout)
+        self.assertIn('the machine was busy', (out / 'first-run.tests.test_alpha.failures.txt').read_text())
+        self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']},
+                         json.loads((out / 'results.json').read_text())['flaky'])
+        # The same module without the second chance.
+        (Path(self.holder.name) / 'ran-once').unlink()
+        done = self.run_tool('--no-retry', expect=1)
+        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
+        # A test that fails alone as well stays NEW, and the retry does not hide it.
+        self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass', 'def test_two(self): self.fail()'))
+        done = self.run_tool(expect=1)
+        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
+        self.assertNotIn('FLAKY', done.stdout)
+
+    def test_the_traceback_of_a_new_failure_is_printed_also_for_a_split_run(self):
+        self.record()
+        self.write('tests/test_alpha.py', PASSING.replace(
+            'def test_two(self): pass', 'def test_two(self): self.assertEqual("left", "right")'))
+        self.write('patches/loopctrl/test_gamma.py', 'import os\nprint("last words", flush=True)\nos._exit(9)\n')
+        done = self.run_tool(expect=1)
+        self.assertIn("AssertionError: 'left' != 'right'", done.stdout)
+        self.assertIn('last words', done.stdout)
+        self.assertNotIn('1 != 2', done.stdout)  # test_beta fails as recorded: not shown
+        parts = []
+        for index in (1, 2):
+            parts.append(str(Path(self.holder.name) / ('trace%d' % index)))
+            self.run_tool('--shard', '%d/2' % index, '--results-only', '--out', parts[-1], expect=0)
+        done = self.run_tool('--compare', *parts, expect=1)
+        self.assertIn("AssertionError: 'left' != 'right'", done.stdout)
+        self.assertIn('last words', done.stdout)
+
+    def test_a_flaky_failure_is_not_recorded_and_is_carried_through_a_split_run(self):
+        self.write('tests/test_alpha.py', self.flaky_module())
+        self.record()  # no row yet: the first, busy result must not become the baseline
+        self.assertNotIn('not_passing', self.baseline()['modules']['tests.test_alpha'])
+        (Path(self.holder.name) / 'ran-once').unlink()
+        parts = []
+        for index in (1, 2):
+            parts.append(str(Path(self.holder.name) / ('part%d' % index)))
+            self.run_tool('--shard', '%d/2' % index, '--results-only', '--out', parts[-1], expect=0)
+        done = self.run_tool('--compare', *parts, '--strict', expect=0)
+        self.assertIn('FLAKY (not passing while the machine was busy, passing alone): 1', done.stdout)
+        self.assertIn('no difference from the baseline', done.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -33,11 +33,17 @@ patches/loopctrl/test_*.py.  tests/ runs on the iSH target interpreter (CPython
 3.9, --python); patches/loopctrl/ holds tests of the build tooling and runs on
 the interpreter that runs the tooling (--tool-python, 3.10 or newer).  Each
 module runs in its own process with the repository root, tests/ and
-patches/loopctrl/ on sys.path, and with its own empty HOME: some modules take
-the client's lock file or keep a compiled engine under ~/.necroprobe, and
-with a shared HOME two modules running at once fail each other.  Fixture
-overrides (NECRO*/NG2_TEST* environment variables) are removed, as in CI.
+patches/loopctrl/ on sys.path, and with its own empty HOME and TMPDIR: some
+modules take the client's lock file, keep a compiled engine under ~/.necroprobe
+or write evidence to a fixed name in the temporary directory, and with shared
+directories two modules (or two users) fail each other.  Fixture overrides
+(NECRO*/NG2_TEST* environment variables) are removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
+
+A few tests measure real time (a 0.15 s budget against a 0.1 s sleep) and can
+fail while every core is busy.  A module with a result worse than its baseline
+row is therefore run once more alone; what passes then is reported as FLAKY
+and does not fail the run, what still fails is NEW.
 
 CI splits the run over several machines and compares once:
 
@@ -271,9 +277,11 @@ def run_module(python, module, directory, env, timeout):
     out = Path(directory) / (module + '.json')
     log = Path(directory) / (module + '.log')
     home = Path(directory) / 'home' / module
-    shutil.rmtree(str(home), ignore_errors=True)
-    home.mkdir(parents=True)
-    env = dict(env, HOME=str(home), REGRESS_ROOT=str(ROOT))
+    temporary = Path(directory) / 'tmp' / module
+    for private in (home, temporary):
+        shutil.rmtree(str(private), ignore_errors=True)
+        private.mkdir(parents=True)
+    env = dict(env, HOME=str(home), TMPDIR=str(temporary), REGRESS_ROOT=str(ROOT))
     started = time.monotonic()
     try:
         with open(str(log), 'wb') as stream:
@@ -283,7 +291,8 @@ def run_module(python, module, directory, env, timeout):
     except subprocess.TimeoutExpired:
         return {'module': module, 'run': 'timeout', 'tests': {}, 'seconds': round(time.monotonic() - started, 1)}
     finally:
-        shutil.rmtree(str(home), ignore_errors=True)
+        for private in (home, temporary):
+            shutil.rmtree(str(private), ignore_errors=True)
     if not out.exists():
         return {'module': module, 'run': 'crash(%d)' % code, 'tests': {},
                 'seconds': round(time.monotonic() - started, 1)}
@@ -353,8 +362,14 @@ def compare(results, modules):
     return new, fixed, inventory
 
 
+def worse_than_baseline(result, modules):
+    """What is not passing now and was passing in the baseline (a module without a row: all passing)."""
+    module = result['module']
+    return set(compare({module: result}, {module: modules.get(module) or {}})[0])
+
+
 def execute(selected, args, stored):
-    """Run the selected modules; returns ({module: result}, output directory holder)."""
+    """Run the selected modules; returns ({module: result}, interpreters, flaky, directory holder)."""
     target = args.python or (str(DEV / 'python/bin/python3.9') if (DEV / 'python/bin/python3.9').exists()
                              else sys.executable)
     deps = args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None)
@@ -408,15 +423,62 @@ def execute(selected, args, stored):
                 bad = sum(1 for value in result['tests'].values() if value['outcome'] != 'ok')
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
                       'ok' if clean else '%s, %d not passing' % (result['run'], bad)), flush=True)
+    flaky = {}
+    modules = stored.get('modules', {})
+    for module in sorted(results) if not args.no_retry else ():
+        first = worse_than_baseline(results[module], modules)
+        if not first:
+            continue
+        for name in (module + '.json', module + '.log', module + '.failures.txt'):
+            if (directory / name).exists():
+                (directory / name).replace(directory / ('first-run.' + name))
+        role = module_group(module)[1]
+        again = run_module(pythons[role], module, directory, envs[role], args.timeout)
+        second = worse_than_baseline(again, modules)
+        if second < first:  # something passes alone and nothing else stopped passing
+            flaky[module] = sorted(text for _, text in first - second)
+            results[module] = again
+        print('[  alone  ] %-52s %s' % (module, 'passes alone: %d' % len(first - second) if second < first
+                                         else 'the same alone'), flush=True)
     (directory / 'results.json').write_text(json.dumps(
         {'schema': RESULTS, 'python': {role: value.rsplit('.', 1)[0] for role, value in versions.items()},
-         'seconds': round(time.monotonic() - started), 'modules': results}, indent=1, sort_keys=True))
-    return results, {role: value.rsplit('.', 1)[0] for role, value in versions.items()}, holder
+         'seconds': round(time.monotonic() - started), 'modules': results, 'flaky': flaky},
+        indent=1, sort_keys=True))
+    return results, {role: value.rsplit('.', 1)[0] for role, value in versions.items()}, flaky, directory, holder
+
+
+def show_tracebacks(new, directories, limit=600):
+    """Print what a person needs to judge each NEW row: its traceback, or the end of the log.
+
+    A CI run may be readable only through its job log, so this goes to stdout.
+    """
+    printed = 0
+    for module in sorted({module for module, _ in new}):
+        names = [text.split(': ', 1)[0] for owner, text in new if owner == module]
+        found = [Path(directory) / (module + suffix) for directory in directories
+                 for suffix in ('.failures.txt', '.log') if (Path(directory) / (module + suffix)).exists()]
+        blocks = []
+        for path in found:
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if path.name.endswith('.failures.txt'):
+                for block in re.split(r'(?m)^(?=(?:FAIL|ERROR): )', text):
+                    head = block.split('\n', 1)[0]
+                    if any(name != 'run' and name in head for name in names):
+                        blocks.append(block.rstrip('\n').split('\n')[:60])
+            elif 'run' in names:
+                blocks.append(['end of %s:' % path.name] + text.rstrip('\n').split('\n')[-40:])
+        for lines in blocks:
+            if printed >= limit:
+                print('  ... more tracebacks are in the result files')
+                return
+            print('\n--- %s' % module)
+            print('\n'.join('  ' + line for line in lines))
+            printed += len(lines)
 
 
 def gather(directories):
     """The results of earlier --results-only runs, each module exactly once."""
-    results, python = {}, {}
+    results, python, flaky = {}, {}, {}
     for directory in directories:
         data = json.loads((Path(directory) / 'results.json').read_text())
         if data.get('schema') != RESULTS:
@@ -428,7 +490,8 @@ def gather(directories):
             if module in results:
                 raise SystemExit('module %s is in more than one result set' % module)
             results[module] = result
-    return results, python
+        flaky.update(data.get('flaky', {}))
+    return results, python, flaky
 
 
 def main():
@@ -458,6 +521,8 @@ def main():
     parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
     parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
+    parser.add_argument('--no-retry', action='store_true',
+                        help='do not run a module that is worse than its baseline row once more alone')
     args = parser.parse_args()
 
     if args.compare and (args.modules or args.related or args.since or args.shard or args.results_only):
@@ -473,9 +538,10 @@ def main():
     started = time.monotonic()
     holder = None
     if args.compare:
-        results, python = gather(args.compare)
+        results, python, flaky = gather(args.compare)
         selected = sorted(results)
         whole = True
+        places = list(args.compare)
     else:
         if args.modules:
             selected = list(dict.fromkeys(args.modules))
@@ -495,12 +561,19 @@ def main():
                 parser.error('--shard is I/N with 1 <= I <= N')
             selected = sorted(selected)[int(match.group(1)) - 1::int(match.group(2))]
             whole = False
-        results, python, holder = execute(selected, args, stored)
+        results, python, flaky, directory, holder = execute(selected, args, stored)
+        places = [directory]
     ran = sum(len(r['tests']) for r in results.values())
     passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
     print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
           % (len(results), ran, passing, sum(1 for r in results.values() if not is_clean(r)),
              time.monotonic() - started))
+    if flaky:
+        print('\nFLAKY (not passing while the machine was busy, passing alone): %d'
+              % sum(len(rows) for rows in flaky.values()))
+        for module in sorted(flaky):
+            for text in flaky[module]:
+                print('  %s  %s' % (module, text))
     if args.results_only:
         print('results kept in %s' % args.out)
         return 0
@@ -546,8 +619,8 @@ def main():
             print('\n%s: %d' % (title, len(rows)))
             for module, text in rows:
                 print('  %s  %s' % (module, text))
-    if new and args.out:
-        print('\ntracebacks: %s/<module>.failures.txt' % args.out)
+    if new:
+        show_tracebacks(new, places)
     failed = bool(new or inventory or missing or unlisted or not_run or stale or (fixed and args.strict))
     if not failed:
         if fixed:

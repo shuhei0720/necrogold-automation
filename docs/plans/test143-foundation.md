@@ -37,7 +37,7 @@
 
 - `main` を現在の先頭へfast-forwardし、以後の幹にする。作業は短命のブランチか `main` で行う。保存先の記述（AGENTSの `work/p1-capture-probe`）を `main` に改める。
 - 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付ける。消したファイルはここから取り出せる。
-- 先頭に含まれるブランチ11本（`main` と作業中の1本を除く9本）は消す。含まれない47本は、先端のコミットと要旨を [整理の記録](../validation/test143-cleanup.md) に書いてから消す。うち `claude/tender-wozniak-gxl3mj` の試験の修正（`tests/test_native_goods113.py` の5行、assertの変更なし）は取り込む。他は公開済みReleaseを作り終えたworkflowと、結果を文書に記録済みの試験台で、製品へ未取り込みの変更はない。
+- 先頭に含まれるブランチ11本（`main` と作業中の1本を除く9本）は消す。含まれない47本は、先端のコミットと要旨を 整理の記録（`docs/validation/test143-cleanup.md`、整理のコミットで作成）に書いてから消す。うち `claude/tender-wozniak-gxl3mj` の試験の修正（`tests/test_native_goods113.py` の5行、assertの変更なし）は取り込む。他は公開済みReleaseを作り終えたworkflowと、結果を文書に記録済みの試験台で、製品へ未取り込みの変更はない。
 - タグと公開済みReleaseには触れない。
 
 ### 3.2 過去の版の足場を消す
@@ -65,7 +65,7 @@
 
 - `tools/regress.py`（実装済み）: 全モジュールを別プロセスで並列実行し、`tests/baseline.json` と比べる。`tests/` はiSHと同じCPython 3.9.25、`patches/loopctrl/` は道具を動かすPythonで実行。基準は「飛ばす一覧」ではなく、全試験を毎回実行して、基準で合格のものが不合格（NEW）・不合格が合格（FIXED）・試験の増減（INVENTORY）・ファイルの増減（MISSING/UNLISTED）を報告する。試験を消す・skipするとINVENTORYに出る。
 - 分割実行を足す: `--shard i/N`（名前順の巡回で分ける）と `--results-only DIR`、`--compare DIR…`（保存した結果をまとめて基準と比べる）。
-- 基準で不合格の試験は、最初に不合格になったコミットを機械的に探して分類する（`tools/first_bad.py`）。分類は「凍結した過去の状態を固定する試験」「Git外の実機資料が必要」「後の一般規則が置き換えた（コミットと計画を示す）」「説明がつかない」。説明がつかないものは退行の疑いとして個別に調べ、結果を [監査の記録](../validation/test143-baseline-audit.md) と基準の `kind`・`note` に残す。基準に載せることを改善完了の扱いにしない。
+- 基準で不合格の試験は、最初に不合格になったコミットを機械的に探して分類する（`tools/first_bad.py`）。分類は「凍結した過去の状態を固定する試験」「Git外の実機資料が必要」「後の一般規則が置き換えた（コミットと計画を示す）」「説明がつかない」。説明がつかないものは退行の疑いとして個別に調べ、結果を 監査の記録（`docs/validation/test143-baseline-audit.md`、監査の完了時に作成）と基準の `kind`・`note` に残す。基準に載せることを改善完了の扱いにしない。
 - 手元の準備は `tools/dev_setup.sh`（実装済み）。版の固定（CPython 3.9.25・Pillow 11.3.0のSHA-256）はこの1ファイルだけに書き、CIも同じファイルを実行する。
 
 ### 3.4 CIと配布
@@ -123,7 +123,7 @@
 
 端末側の追加（native）: `NG2Runtime.swift` の `initializeCycle` が作る `provenance` に `environment` を足すだけ。`provenance` は開いた辞書で、Spoolは保存した内容と記憶の内容の一致だけを見て、iSH側は必要なキーだけ読む（TEST142で `controller.trace` を足したときと同じく、iSH側の照合は変わらない）。診断専用で、制御・保存の予算・期限の判断には使わない。値が取れない項目は入れない。位置情報は扱わない。
 
-見送るもの（理由を [記録の資料](../logging.md) に残す）:
+見送るもの（理由を記録の資料 `docs/logging.md` に残す。道具の追加と同じコミットで作成）:
 
 - checkpointへのトレース保存: 1回約0.36MBが保存の予算（native契約の対象）に乗る。終了記録が無い回は直近5受領の21回で0件。発生したら再検討する。
 - 保存画像を増やす: 停止・商品・各リスタート判断の画像は既に優先保存される。TEST139〜143の21回の解析で、必要な画像が無くて原因を決められなかった例は記録に無い。
