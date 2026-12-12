@@ -1,9 +1,9 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "5fdc15cdfd5e96ef612a2ea28b11b9e1caf11fd2",
+ "recorded_at_commit": "2884b1c7e0efaf77c5814d5e32ca5a7f40feabbe",
  "python": {
-  "target": "3.9",
-  "tool": "3.13"
+  "target": "CPython 3.9.25, Pillow 11.3.0",
+  "tool": "CPython 3.13.9, Pillow 11.3.0"
  },
  "timed": {
   "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.15 s budget against a 0.1 s sleep in the stand-in server"
@@ -734,6 +734,10 @@
   "tests.test_evidence_handover130": {
    "tests": 20,
    "ids": "c20fd21ebc36"
+  },
+  "tests.test_field_session": {
+   "tests": 31,
+   "ids": "519540c8db09"
   },
   "tests.test_footer_state": {
    "tests": 7,
@@ -2909,8 +2913,8 @@
    "ids": "9533ff962b44"
   },
   "tests.test_regress_tool": {
-   "tests": 19,
-   "ids": "ba061e836bce"
+   "tests": 24,
+   "ids": "bf2e924df088"
   },
   "tests.test_release_tool": {
    "tests": 40,
