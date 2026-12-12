@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "83b5b3a877b0537621a4548d9e45da6944ed3e4d",
+ "recorded_at_commit": "223ddc913c8996aa0979ec86b02fb2b1693fcbf1",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -834,7 +834,7 @@
    "ids": "ef8b07c9a5ac",
    "not_passing": {
     "tests.test_log_retention131_source_ci.SourceSelection131Tests.test_checkout_matches_the_previous_release_delta_and_repository_scope": {
-     "outcome": "error",
+     "outcome": "fail",
      "subtests": []
     }
    }
