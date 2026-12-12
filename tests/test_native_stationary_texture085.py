@@ -173,8 +173,9 @@ class NativeStationaryTexture085Tests(unittest.TestCase):
         cls.snapshot = Path(cls.temp.name) / 'source'
         cls.snapshot.mkdir()
         cls.source_sha256 = {}
-        for name in ('NG2Beat.c', 'NG2CaptureBridge.h', 'NG2Controller.c', 'NG2Controller.h',
-                     'NG2Core.h', 'NG2Navigation.c', 'NG2Perception.c', 'NG2Templates.h'):
+        # Every C/H file of the core: the controller of later versions includes files
+        # (the ring and trace headers) that the eight of TEST085 did not have.
+        for name in sorted(path.name for path in CORE.glob('NG2*') if path.suffix in ('.c', '.h')):
             path = (Path(os.environ['NECRO_TEST085_STATIONARY_BASELINE_NAVIGATION'])
                     if name == 'NG2Navigation.c' and 'NECRO_TEST085_STATIONARY_BASELINE_NAVIGATION' in os.environ
                     else CORE / name)

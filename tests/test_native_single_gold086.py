@@ -133,8 +133,8 @@ class NativeSingleGold086Tests(unittest.TestCase):
         cls.source_directory = directory
         hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in sorted(directory.glob('NG2*')) if p.suffix in ('.c', '.h')}
-        if len(hashes) != 8:
-            raise AssertionError('exactly eight C/H source identities are required')
+        if len(hashes) < 8:
+            raise AssertionError('at least the eight C/H source identities of this version are required')
         identity = os.environ.get('NECRO_TEST086_SOURCE_IDENTITY')
         if identity:
             Path(identity).write_text(json.dumps({'source_sha256': hashes,

@@ -329,7 +329,7 @@ class ExportBatchTests(TimerTestCase):
                         self.execute(server, folder)
                 seed = native._load(Path(folder))
                 seed['revision'] = revision
-                bind_legacy_api(seed)
+                bind_legacy_api(seed, server)
                 if legacy_trace:
                     seed['native_report'].pop('motion_references')
                     transform = server.transform
@@ -404,7 +404,7 @@ class ExportBatchTests(TimerTestCase):
             first = self.execute(server, folder, cancelled=lambda: stopped[0])
             self.assertEqual([65536], first['image_export']['offsets'])
             first['revision'] = revision
-            bind_legacy_api(first)
+            bind_legacy_api(first, server)
             if legacy_trace:
                 first['native_report'].pop('motion_references')
                 transform = server.transform
@@ -449,7 +449,7 @@ class ExportBatchTests(TimerTestCase):
             first = self.execute(server, folder, cancelled=lambda: stopped[0])
             self.assertEqual([65536], first['image_export']['offsets'])
             first['revision'] = 'native-walk-v9'
-            bind_legacy_api(first)
+            bind_legacy_api(first, server)
             native._save(Path(folder), first)
             server.page_transform = None
             server.schema_calls.clear()

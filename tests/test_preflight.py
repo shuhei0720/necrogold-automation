@@ -38,7 +38,10 @@ class PreflightTests(unittest.TestCase):
                 "  if fullname.startswith('necroprobe.') and fullname != 'necroprobe.preflight':\n"
                 "   raise RuntimeError('heavy-import-denied: '+fullname)\n"
                 "sys.meta_path.insert(0, DenyHeavy())\n")
-            env = dict(os.environ, PYTHONPATH=os.pathsep.join((folder, str(ROOT))))
+            # The caller's package path stays behind the two entries: on a host whose Pillow
+            # is on PYTHONPATH (CI, .dev/deps) the guard must still find it, as on iSH.
+            packages = [entry for entry in os.environ.get('PYTHONPATH', '').split(os.pathsep) if entry]
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join([folder, str(ROOT)] + packages))
             result = subprocess.run([sys.executable, *GUARD], cwd=ROOT, env=env,
                                     text=True, capture_output=True, timeout=15)
         self.assertEqual(0, result.returncode, result.stderr)

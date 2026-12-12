@@ -156,7 +156,7 @@ class NativeTerrainAxis091Tests(unittest.TestCase):
         shutil.copyfile(source,directory/'NG2Navigation.c')
         hashes = {p.name:hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in sorted(directory.glob('NG2*')) if p.suffix in ('.c','.h')}
-        if len(hashes) != 8: raise AssertionError('eight native source identities required')
+        if len(hashes) < 8: raise AssertionError('at least the eight native source identities of this version required')
         identity = os.environ.get('NECRO_TEST091_UNIT_SOURCE_IDENTITY')
         if identity:
             Path(identity).write_text(json.dumps(dict(source_sha256=hashes,

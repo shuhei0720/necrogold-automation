@@ -33,8 +33,8 @@ class NativeWaitEntry087Tests(unittest.TestCase):
                 shutil.copyfile(path, directory / path.name)
         hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in sorted(directory.glob('NG2*')) if p.suffix in ('.c', '.h')}
-        if len(hashes) != 8:
-            raise AssertionError('exactly eight C/H identities are required')
+        if len(hashes) < 8:
+            raise AssertionError('at least the eight C/H identities of this version are required')
         identity = os.environ.get('NECRO_TEST087_WAIT_SOURCE_IDENTITY')
         if identity:
             Path(identity).write_text(json.dumps({'source_sha256': hashes,

@@ -211,7 +211,7 @@ class NativeCollection068Tests(TimerTestCase):
             with self.subTest(revision=revision),tempfile.TemporaryDirectory() as folder, \
                     NativeServer(finish=True,transform=response) as server:
                 original=self.seed(server,folder);original['revision']=revision
-                bind_legacy_api(original);native._save(Path(folder),original)
+                bind_legacy_api(original, server);native._save(Path(folder),original)
                 served_api[0]=native._revision_api(revision)
                 before=len(server.calls);server.schema_calls.clear();writes=[];atomic=native._atomic
                 def trace(path,raw):

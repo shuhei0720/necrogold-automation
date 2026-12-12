@@ -153,7 +153,7 @@ class NativeResultsTests(TimerTestCase):
             legacy = deepcopy(record)
             legacy.pop('image_export', None)
             legacy['revision'] = 'native-walk-v5'
-            bind_legacy_api(legacy)
+            bind_legacy_api(legacy, server)
             legacy.pop('image_export', None)
             legacy['native_report']['dispatch_failure'] = dispatch_failure(error='PRIVATE', raw='PRIVATE')
             native._save(Path(folder), legacy)
@@ -315,7 +315,7 @@ class NativeResultsTests(TimerTestCase):
             legacy = deepcopy(record)
             legacy.pop('image_export', None)
             legacy['revision'] = 'native-walk-v4'
-            bind_legacy_api(legacy)
+            bind_legacy_api(legacy, server)
             legacy.pop('image_export', None)
             legacy['native_report']['capture_failure'] = capture_failure(error='PRIVATE', raw='PRIVATE')
             native._save(Path(folder), legacy)
@@ -340,7 +340,7 @@ class NativeResultsTests(TimerTestCase):
                         legacy.pop('image_export', None)
                         legacy.update(revision=revision, state=state, native_state='running', resolved=False,
                                       cancel_attempted=False, cancel_attempts=0, cancel_confirmed=False)
-                        bind_legacy_api(legacy)
+                        bind_legacy_api(legacy, server)
                         native._save(Path(folder), legacy)
                         server.schema_calls.clear()
                         before = len(server.calls)
@@ -390,7 +390,7 @@ class NativeResultsTests(TimerTestCase):
                     legacy = deepcopy(record)
                     legacy.pop('image_export', None)
                     legacy['revision'] = 'native-walk-v3'
-                    bind_legacy_api(legacy)
+                    bind_legacy_api(legacy, server)
                     legacy.pop('image_export', None)
                     legacy['native_report']['motion_wait']['private'] = 'PRIVATE'
                     for row in legacy['native_report']['raster_samples']:
@@ -462,7 +462,7 @@ class NativeResultsTests(TimerTestCase):
                             {'raster_samples_dropped':True}):
                 legacy = deepcopy(record)
                 legacy['revision'] = 'native-walk-v14'
-                bind_legacy_api(legacy)
+                bind_legacy_api(legacy, server)
                 legacy.pop('image_export', None)
                 legacy['native_report'].update(invalid)
                 native._save(Path(folder), legacy)
@@ -691,7 +691,7 @@ class NativeResultsTests(TimerTestCase):
                 legacy = deepcopy(first)
                 legacy.pop('image_export', None)
                 legacy['revision'] = revision
-                bind_legacy_api(legacy)
+                bind_legacy_api(legacy, server)
                 legacy.pop('image_export', None)
                 native._save(Path(folder), legacy)
                 server.schema_calls.clear()

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from necroprobe import native_walk as native
 from necroprobe.validation import ProbeError
-from test_native_walk import NativeServer
+from test_native_walk import bind_legacy_api, NativeServer
 from timer_support import TimerTestCase
 
 
@@ -259,6 +259,7 @@ class NativeConnectTests(TimerTestCase):
             record = self.run_native(server, folder, max_seconds=.3)
             record.pop('preflight')
             record['revision'] = 'native-walk-v1'
+            bind_legacy_api(record, server)
             record.pop('image_export', None)
             canary = 'PRIVATE_JOURNAL_VALUE'
             record['events'][0]['token'] = canary

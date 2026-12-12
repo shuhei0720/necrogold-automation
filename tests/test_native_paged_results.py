@@ -458,10 +458,9 @@ class PagedResultsTests(TimerTestCase):
                 manifest_seen = [False]
                 manifest = native._manifest
                 save = native._save
-                def late_manifest(value,run_id,*,require_motion_references=False,
-                                  require_recovery=False,api_version=native.API_VERSION):
-                    selected = manifest(value,run_id,require_motion_references=require_motion_references,
-                        require_recovery=require_recovery,api_version=api_version)
+                def late_manifest(value,run_id,**options):
+                    # Every keyword of the real function passes through (native-walk-v16 added profile).
+                    selected = manifest(value,run_id,**options)
                     manifest_seen[0] = True
                     if stage == 'manifest_validation':
                         now[0] = 500_000_000

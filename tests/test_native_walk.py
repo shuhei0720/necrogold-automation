@@ -26,10 +26,16 @@ from test_protocol import KEY, TOK, sealed_reply
 from timer_support import TimerTestCase
 
 
-def bind_legacy_api(record):
-    """Keep relabelled legacy fixtures faithful to their original ready preflight."""
+def bind_legacy_api(record, server=None):
+    """Keep relabelled legacy fixtures faithful to their original ready preflight.
+
+    A phone of a legacy revision answered with the legacy profile: given the
+    stand-in server, its replies for this run carry that profile as well
+    (since native-walk-v16 the client checks the profile of every reply)."""
     if record['revision'] != native.REVISION:
         record['profile'] = 'normal-1-1-v1'
+        if server is not None:
+            server.profiles[record['run_id']] = record['profile']
         if record.get('preflight', {}).get('server') is not None:
             record['preflight']['server']['server_version'] = native._revision_api(record['revision'])
         if 'api_version' in record.get('result_metadata', {}):
