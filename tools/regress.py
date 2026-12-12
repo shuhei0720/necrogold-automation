@@ -33,9 +33,16 @@ patches/loopctrl/test_*.py.  tests/ runs on the iSH target interpreter (CPython
 3.9, --python); patches/loopctrl/ holds tests of the build tooling and runs on
 the interpreter that runs the tooling (--tool-python, 3.10 or newer).  Each
 module runs in its own process with the repository root, tests/ and
-patches/loopctrl/ on sys.path.  Fixture overrides (NECRO*/NG2_TEST* environment
-variables) are removed, as in CI.  The iPhone, the IPA build and the macOS
-Swift tests are not covered.
+patches/loopctrl/ on sys.path, and with its own empty HOME: some modules take
+the client's lock file or keep a compiled engine under ~/.necroprobe, and
+with a shared HOME two modules running at once fail each other.  Fixture
+overrides (NECRO*/NG2_TEST* environment variables) are removed, as in CI.
+The iPhone, the IPA build and the macOS Swift tests are not covered.
+
+CI splits the run over several machines and compares once:
+
+    python3 tools/regress.py --shard 2/4 --results-only out/2
+    python3 tools/regress.py --compare out/1 out/2 out/3 out/4 --strict
 """
 import argparse
 import concurrent.futures
@@ -52,10 +59,13 @@ import tempfile
 import time
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+# REGRESS_ROOT points the tool at another checkout of this repository
+# (tools/first_bad.py runs an old commit with today's runner).
+ROOT = Path(os.environ.get('REGRESS_ROOT') or Path(__file__).resolve().parents[1]).resolve()
 BASELINE = ROOT / 'tests/baseline.json'
 DEV = ROOT / '.dev'
 SCHEMA = 'regress-baseline-v2'
+RESULTS = 'regress-results-v1'
 # directory, module prefix, interpreter role
 GROUPS = (('tests', 'tests.', 'target'), ('patches/loopctrl', '', 'tool'))
 OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]+_)')
@@ -260,6 +270,10 @@ def python_version(python):
 def run_module(python, module, directory, env, timeout):
     out = Path(directory) / (module + '.json')
     log = Path(directory) / (module + '.log')
+    home = Path(directory) / 'home' / module
+    shutil.rmtree(str(home), ignore_errors=True)
+    home.mkdir(parents=True)
+    env = dict(env, HOME=str(home), REGRESS_ROOT=str(ROOT))
     started = time.monotonic()
     try:
         with open(str(log), 'wb') as stream:
@@ -268,6 +282,8 @@ def run_module(python, module, directory, env, timeout):
                                   timeout=timeout).returncode
     except subprocess.TimeoutExpired:
         return {'module': module, 'run': 'timeout', 'tests': {}, 'seconds': round(time.monotonic() - started, 1)}
+    finally:
+        shutil.rmtree(str(home), ignore_errors=True)
     if not out.exists():
         return {'module': module, 'run': 'crash(%d)' % code, 'tests': {},
                 'seconds': round(time.monotonic() - started, 1)}
@@ -337,63 +353,25 @@ def compare(results, modules):
     return new, fixed, inventory
 
 
-def main():
-    if len(sys.argv) == 4 and sys.argv[1] == '--child':
-        child(sys.argv[2], sys.argv[3])
-        return 0
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('modules', nargs='*', help='modules to run (default: all, or the --since/--related set)')
-    parser.add_argument('--python', help='interpreter for tests/ (the iSH target, CPython 3.9); '
-                        'default .dev/python/bin/python3.9 when tools/dev_setup.sh made it')
-    parser.add_argument('--tool-python', default=sys.executable,
-                        help='interpreter for patches/loopctrl/ (3.10 or newer; default: this one)')
-    parser.add_argument('--deps', help='directory put on PYTHONPATH for tests/ (Pillow); default .dev/deps')
-    parser.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
-    parser.add_argument('--timeout', type=int, default=2400, help='seconds per module')
-    parser.add_argument('--since', metavar='REF', help='run modules related to non-doc files changed since REF')
-    parser.add_argument('--related', nargs='+', metavar='PATH', help='run modules related to these files')
-    parser.add_argument('--baseline', type=Path, default=BASELINE)
-    parser.add_argument('--update-baseline', action='store_true',
-                        help='rewrite the baseline rows of the modules that ran (kind and note are kept)')
-    parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
-    parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
-    parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
-    args = parser.parse_args()
-
-    if args.modules:
-        selected = list(dict.fromkeys(args.modules))
-    elif args.related or args.since:
-        paths = list(args.related or []) + (changed_since(args.since) if args.since else [])
-        selected = related(paths)
-        print('related to %d changed file(s): %d module(s)' % (len(paths), len(selected)), flush=True)
-    else:
-        selected = all_modules()
-    unknown = [module for module in selected if module_path(module) is None]
-    if unknown:
-        parser.error('unknown module(s): ' + ', '.join(unknown))
-
+def execute(selected, args, stored):
+    """Run the selected modules; returns ({module: result}, output directory holder)."""
     target = args.python or (str(DEV / 'python/bin/python3.9') if (DEV / 'python/bin/python3.9').exists()
                              else sys.executable)
     deps = args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None)
     pythons = {'target': target, 'tool': args.tool_python}
     versions = {role: python_version(path) for role, path in pythons.items()}
-    short = {role: value.rsplit('.', 1)[0] for role, value in versions.items()}
-    stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
-    if stored and stored.get('schema') != SCHEMA:
-        parser.error('%s is not a %s file' % (args.baseline, SCHEMA))
-    modules = stored.get('modules', {})
     for role in pythons:
         recorded = stored.get('python', {}).get(role)
-        if recorded and recorded != short[role] and any(module_group(m)[1] == role for m in selected):
+        if recorded and recorded != versions[role].rsplit('.', 1)[0] \
+                and any(module_group(m)[1] == role for m in selected):
             print('warning: the baseline was recorded with %s Python %s; this run uses %s'
                   % (role, recorded, versions[role]), flush=True)
 
     base_env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k)}
-    keep = args.out
     holder = None
-    if keep:
-        keep.mkdir(parents=True, exist_ok=True)
-        directory = keep
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        directory = args.out.resolve()
     else:
         holder = tempfile.TemporaryDirectory(prefix='regress-')
         directory = Path(holder.name)
@@ -403,8 +381,9 @@ def main():
         entry = ccache_path(shim)
         if entry:
             base_env['PATH'] = entry + os.pathsep + base_env.get('PATH', '')
-            if DEV.is_dir():
-                base_env.setdefault('CCACHE_DIR', str(DEV / 'ccache'))
+            # Named here because every module gets its own HOME.
+            base_env.setdefault('CCACHE_DIR', str(DEV / 'ccache') if DEV.is_dir()
+                                else str(Path.home() / '.cache' / 'ccache'))
             cached = True
     envs = {'target': dict(base_env), 'tool': dict(base_env)}
     if deps:
@@ -429,29 +408,123 @@ def main():
                 bad = sum(1 for value in result['tests'].values() if value['outcome'] != 'ok')
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
                       'ok' if clean else '%s, %d not passing' % (result['run'], bad)), flush=True)
-    (directory / 'results.json').write_text(json.dumps(results, indent=1, sort_keys=True))
+    (directory / 'results.json').write_text(json.dumps(
+        {'schema': RESULTS, 'python': {role: value.rsplit('.', 1)[0] for role, value in versions.items()},
+         'seconds': round(time.monotonic() - started), 'modules': results}, indent=1, sort_keys=True))
+    return results, {role: value.rsplit('.', 1)[0] for role, value in versions.items()}, holder
 
-    new, fixed, inventory = compare(results, modules)
+
+def gather(directories):
+    """The results of earlier --results-only runs, each module exactly once."""
+    results, python = {}, {}
+    for directory in directories:
+        data = json.loads((Path(directory) / 'results.json').read_text())
+        if data.get('schema') != RESULTS:
+            raise SystemExit('%s/results.json is not a %s file' % (directory, RESULTS))
+        for role, value in data['python'].items():
+            if python.setdefault(role, value) != value:
+                raise SystemExit('the results were made with different %s interpreters' % role)
+        for module, result in data['modules'].items():
+            if module in results:
+                raise SystemExit('module %s is in more than one result set' % module)
+            results[module] = result
+    return results, python
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] == '--child':
+        child(sys.argv[2], sys.argv[3])
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('modules', nargs='*', help='modules to run (default: all, or the --since/--related set)')
+    parser.add_argument('--python', help='interpreter for tests/ (the iSH target, CPython 3.9); '
+                        'default .dev/python/bin/python3.9 when tools/dev_setup.sh made it')
+    parser.add_argument('--tool-python', default=sys.executable,
+                        help='interpreter for patches/loopctrl/ (3.10 or newer; default: this one)')
+    parser.add_argument('--deps', help='directory put on PYTHONPATH for tests/ (Pillow); default .dev/deps')
+    parser.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
+    parser.add_argument('--timeout', type=int, default=2400, help='seconds per module')
+    parser.add_argument('--since', metavar='REF', help='run modules related to non-doc files changed since REF')
+    parser.add_argument('--related', nargs='+', metavar='PATH', help='run modules related to these files')
+    parser.add_argument('--shard', metavar='I/N', help='run the I-th of N parts of the selection (1-based)')
+    parser.add_argument('--results-only', action='store_true',
+                        help='run and keep the results in --out without comparing (one part of a split run)')
+    parser.add_argument('--compare', nargs='+', type=Path, metavar='DIR',
+                        help='do not run: compare the results kept in these directories with the baseline; '
+                        'every module file must have a result')
+    parser.add_argument('--baseline', type=Path, default=BASELINE)
+    parser.add_argument('--update-baseline', action='store_true',
+                        help='rewrite the baseline rows of the modules that ran (kind and note are kept)')
+    parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
+    parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
+    parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
+    args = parser.parse_args()
+
+    if args.compare and (args.modules or args.related or args.since or args.shard or args.results_only):
+        parser.error('--compare takes only result directories')
+    if args.results_only and (not args.out or args.update_baseline):
+        parser.error('--results-only needs --out and does not update the baseline')
+    stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
+    if stored and stored.get('schema') != SCHEMA:
+        parser.error('%s is not a %s file' % (args.baseline, SCHEMA))
+    modules = stored.get('modules', {})
     files = set(all_modules())
-    missing = sorted(module for module in modules if module not in files)
-    unlisted = sorted(module for module in files if module not in modules)
+
+    started = time.monotonic()
+    holder = None
+    if args.compare:
+        results, python = gather(args.compare)
+        selected = sorted(results)
+        whole = True
+    else:
+        if args.modules:
+            selected = list(dict.fromkeys(args.modules))
+        elif args.related or args.since:
+            paths = list(args.related or []) + (changed_since(args.since) if args.since else [])
+            selected = related(paths)
+            print('related to %d changed file(s): %d module(s)' % (len(paths), len(selected)), flush=True)
+        else:
+            selected = all_modules()
+        unknown = [module for module in selected if module_path(module) is None]
+        if unknown:
+            parser.error('unknown module(s): ' + ', '.join(unknown))
+        whole = set(selected) == files
+        if args.shard:
+            match = re.fullmatch(r'([1-9][0-9]*)/([1-9][0-9]*)', args.shard)
+            if not match or int(match.group(1)) > int(match.group(2)):
+                parser.error('--shard is I/N with 1 <= I <= N')
+            selected = sorted(selected)[int(match.group(1)) - 1::int(match.group(2))]
+            whole = False
+        results, python, holder = execute(selected, args, stored)
     ran = sum(len(r['tests']) for r in results.values())
     passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
     print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
           % (len(results), ran, passing, sum(1 for r in results.values() if not is_clean(r)),
              time.monotonic() - started))
+    if args.results_only:
+        print('results kept in %s' % args.out)
+        return 0
+
+    new, fixed, inventory = compare(results, modules)
+    missing = sorted(module for module in modules if module not in files)
+    unlisted = sorted(module for module in files if module not in modules)
+    # A split run that lost a part must not look like a whole run that passed.
+    not_run = sorted(files - set(results)) if args.compare else []
+    stale = sorted(set(results) - files)
 
     if args.update_baseline:
+        if args.compare and (not_run or stale):
+            parser.error('the result sets do not cover the module files exactly')
         for module in selected:
             modules[module] = row_of(results[module], modules.get(module))
         for module in missing:
             del modules[module]
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), text=True).strip()
-        python = dict(stored.get('python', {}))
-        for role in pythons:
+        recorded = dict(stored.get('python', {}))
+        for role, value in python.items():
             if any(module_group(m)[1] == role for m in selected):
-                python[role] = short[role]
-        payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': python}
+                recorded[role] = value
+        payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': recorded}
         if stored.get('kinds'):
             payload['kinds'] = stored['kinds']
         payload['modules'] = {m: modules[m] for m in sorted(modules)}
@@ -466,19 +539,24 @@ def main():
     for title, rows in (('NEW (passing in the baseline)', new), ('FIXED (not passing in the baseline)', fixed),
                         ('INVENTORY (the set of tests changed)', inventory),
                         ('MISSING (in the baseline, no file)', [(m, '') for m in missing]),
-                        ('UNLISTED (no baseline row)', [(m, '') for m in unlisted])):
+                        ('UNLISTED (no baseline row)', [(m, '') for m in unlisted]),
+                        ('NOT RUN (a module file without a result)', [(m, '') for m in not_run]),
+                        ('STALE (a result without a module file)', [(m, '') for m in stale])):
         if rows:
             print('\n%s: %d' % (title, len(rows)))
             for module, text in rows:
                 print('  %s  %s' % (module, text))
-    if new and keep:
-        print('\ntracebacks: %s/<module>.failures.txt' % keep)
-    failed = bool(new or inventory or missing or unlisted or (fixed and args.strict))
+    if new and args.out:
+        print('\ntracebacks: %s/<module>.failures.txt' % args.out)
+    failed = bool(new or inventory or missing or unlisted or not_run or stale or (fixed and args.strict))
     if not failed:
-        print('\nno difference from the baseline' if not fixed
-              else '\nonly improvements; record them with --update-baseline')
-    elif not (new or missing):
+        if fixed:
+            print('\nonly improvements; record them with --update-baseline')
+        else:
+            print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
+    elif not (new or missing or not_run or stale):
         print('\nrecord the reviewed change with --update-baseline')
+    del holder
     return 1 if failed else 0
 
 
