@@ -43,6 +43,7 @@ RUN = re.compile(r'^test-126-([0-9a-f]{32})\.zip$')
 BUNDLE = re.compile(r'^test-126-campaign-([0-9a-f]{32})-r([0-9]{1,9})\.zip$')
 SESSION = re.compile(r'^[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?$')
 REACHED = ('negative', 'target', 'candidate')
+RETURN_FAILED = 74  # 返却フォルダを作れなかった（試験本体の終了コードと重ならない値）
 MAX_INDEX = 4 * 1024 * 1024
 MAX_ARCHIVE = 100 * 1024 * 1024
 # patches/loopctrl/ngg2/NG2Controller.c ng2_reason_name（試験が同一を確かめる）
@@ -306,9 +307,9 @@ class Session:
     def client(self):
         try:
             request = json.loads((self.root / 'release' / 'request.json').read_text())
-            return {'test': request.get('test'), 'build': request.get('build')}
+            return {'test': request.get('test'), 'build': request.get('build'), 'product': request.get('product')}
         except (OSError, ValueError, AttributeError):
-            return {'test': None, 'build': None}
+            return {'test': None, 'build': None, 'product': None}
 
     def save(self):
         atomic(self.work / 'session.json', json.dumps(self.record, ensure_ascii=True, indent=1, sort_keys=True).encode())
@@ -409,7 +410,7 @@ class Session:
             if campaign['round'] is not None:
                 for run in campaign['runs']:
                     total += 1
-                    reached += run.get('outcome') in REACHED and not run.get('diagnostic_only')
+                    reached += run.get('outcome') in REACHED
         return reached, total
 
     def menu(self):
@@ -501,7 +502,12 @@ class Session:
             # 質問の途中のCtrl-C: セッションを終えて返却フォルダを作る
             closed_by = 'cancelled'
             self.say('')
-        self.close(closed_by)
+        try:
+            self.close(closed_by)
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            self.say('返却フォルダを作れませんでした（%s）。記録は %s に残っています。次に sh run.sh を実行すると作り直します。'
+                     % (error.__class__.__name__, self.shown(self.work)))
+            return RETURN_FAILED
         return last
 
     def finish_earlier(self):
@@ -548,6 +554,8 @@ class Session:
         indexes = []
         records = []
         for campaign in sorted(self.latest().values(), key=lambda item: item['file']):
+            for run in campaign['runs']:
+                run['returned'] = None  # 'whole': ZIPのまま、'records': 画像以外を session ZIP に
             path = self.runtime / campaign['file']
             loaded = read_index(path) if path.is_file() else None
             if loaded is not None:
@@ -566,15 +574,14 @@ class Session:
                     size, digest = sha256_file(copy)
                     returned.append({'name': source.name, 'bytes': size, 'sha256': digest,
                                      'campaign_id': campaign['campaign_id'], 'archive': run['archive']})
+                    run['returned'] = 'whole'
                 elif run['archive'] == 'same':
-                    records.append((run['run_id'], source))
+                    records.append((run, source))
         self.record['returned'] = returned
         self.record['closed'] = self.clock()
         self.record['closed_by'] = self.record.get('closed_by') or closed_by
-        self.save()
         archive_name = 'session-%s.zip' % name
         with zipfile.ZipFile(str(part / archive_name), 'w', zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('session.json', (self.work / 'session.json').read_bytes())
             for entry in self.record['executions']:
                 console = self.work / entry['console']
                 if console.is_file():
@@ -583,14 +590,18 @@ class Session:
                 if member not in archive.namelist():
                     archive.writestr(member, raw)
             done = set()
-            for run_id, source in records:
-                if run_id in done or run_id in whole:
+            for run, source in records:
+                if run['run_id'] in done or run['run_id'] in whole:
                     continue
-                done.add(run_id)
+                done.add(run['run_id'])
                 body = records_only(source)
                 if body is not None:
-                    archive.writestr(zipfile.ZipInfo('runs/test-126-%s.records.zip' % run_id,
+                    archive.writestr(zipfile.ZipInfo('runs/test-126-%s.records.zip' % run['run_id'],
                                                      date_time=time.gmtime()[:6]), body, zipfile.ZIP_STORED)
+                    run['returned'] = 'records'
+            # 最後に書く: 回ごとの返却の印は、要約を実際に書けたかで決まる
+            self.save()
+            archive.writestr('session.json', (self.work / 'session.json').read_bytes())
         with zipfile.ZipFile(str(part / archive_name)) as check:
             if check.testzip() is not None:
                 raise zipfile.BadZipFile(archive_name)

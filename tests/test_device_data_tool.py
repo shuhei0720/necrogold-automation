@@ -46,6 +46,23 @@ def campaign_zip(campaign_id, revision, last=None, runs=()):
     return stream.getvalue()
 
 
+SESSION = '20261212T113000Z'
+
+
+def session_zip(name=SESSION, schema='necrogold-field-session-v1', runs=((RUN_A, 'unknown', 'whole'),)):
+    """The session ZIP of a returned folder (necroprobe/field_session.py)."""
+    record = {'schema': schema, 'session': name, 'client': {'test': 144, 'build': 5027, 'product': 'ab' * 32},
+              'closed_by': 'user', 'executions': [{'number': 1, 'campaigns': [{
+                  'campaign_id': RUN_A, 'revision': 7,
+                  'runs': [{'run_id': r, 'outcome': o, 'returned': m} for r, o, m in runs]}]}]}
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('console/console-01.txt', 'TEST-126: ...\n')
+        archive.writestr('campaigns/%s-r7.json' % RUN_A, json.dumps({'campaign_id': RUN_A, 'revision': 7}))
+        archive.writestr('session.json', json.dumps(record))
+    return stream.getvalue()
+
+
 class DeviceDataToolTests(unittest.TestCase):
     def setUp(self):
         self.holder = tempfile.TemporaryDirectory()
@@ -134,6 +151,57 @@ class DeviceDataToolTests(unittest.TestCase):
         problems = device_data.verify(self.data)
         self.assertEqual(sorted(problem.split(': ', 1)[1] for problem in problems),
                          ['bytes differ from the index', 'missing', 'not in the index'])
+
+    def returned_folder(self, session=None):
+        folder = self.inbox / SESSION
+        folder.mkdir()
+        (folder / ('test-126-%s.zip' % RUN_A)).write_bytes(run_zip(RUN_A))
+        (folder / ('session-%s.zip' % SESSION)).write_bytes(session or session_zip(
+            runs=((RUN_B, 'negative', 'records'), (RUN_A, 'unknown', 'whole'))))
+        return folder
+
+    def test_a_returned_folder_stores_its_run_zips_and_its_session_archive(self):
+        folder = self.returned_folder()
+        try:
+            report = device_data.add(self.data, 'test144', [folder], received='2026-12-14')
+        except Exception as error:  # a folder is one of the things add takes
+            report = error
+        self.assertIsInstance(report, list, report)
+        index = json.loads((self.data / 'index.json').read_text())
+        self.assertEqual([RUN_A], sorted(index['runs']))
+        raw = (folder / ('session-%s.zip' % SESSION)).read_bytes()
+        row = index['sessions'][SESSION]
+        self.assertEqual({'test': 'test144', 'file': 'sessions/test144/session-%s.zip' % SESSION,
+                          'sha256': device_data.sha256(raw), 'bytes': len(raw),
+                          'client': {'test': 144, 'build': 5027, 'product': 'ab' * 32}, 'closed_by': 'user',
+                          'runs': [{'run_id': RUN_B, 'outcome': 'negative', 'returned': 'records'},
+                                   {'run_id': RUN_A, 'outcome': 'unknown', 'returned': 'whole'}]}, row)
+        self.assertEqual(raw, (self.data / row['file']).read_bytes())
+        self.assertIn('stored session %s %s' % (SESSION, row['file']), report)
+        self.assertEqual([], device_data.verify(self.data))
+        self.assertIn(SESSION, (self.data / 'README.md').read_text())
+        self.assertIn('same   session %s' % SESSION, device_data.add(self.data, 'test144', [folder]))
+        (self.data / 'sessions/test144/extra.zip').write_bytes(b'x')
+        self.assertEqual(['sessions/test144/extra.zip: not in the index'], device_data.verify(self.data))
+
+    def test_a_session_archive_that_is_not_one_is_refused_without_writing(self):
+        cases = {'another schema': session_zip(schema='other'), 'another session': session_zip(name='20261212T120000Z'),
+                 'no record': campaign_zip(RUN_A, 7)}
+        for name, raw in cases.items():
+            with self.subTest(name):
+                folder = self.returned_folder(raw)
+                try:
+                    device_data.add(self.data, 'test144', [folder])
+                    raised = None
+                except Exception as error:
+                    raised = error
+                finally:
+                    for path in folder.iterdir():
+                        path.unlink()
+                    folder.rmdir()
+                self.assertIsInstance(raised, device_data.DataError)
+                self.assertIn('session', str(raised))
+                self.assertEqual([], [p for p in self.data.rglob('*') if p.is_file()])
 
     def test_the_test_number_and_the_data_directory_are_checked(self):
         self.assertEqual(device_data.test_name('143'), 'test143')

@@ -7,7 +7,7 @@ the user on 2026-12-12 JST) so that a new development session can run the
 real-image corpus and the replay of every received run again without asking
 the user to upload old files.  This tool is the only writer of that store:
 
-    device_data.py add --test 143 --build 5025 [--note TEXT] FILE.zip...   # received files
+    device_data.py add --test 143 --build 5025 [--note TEXT] FILE.zip|FOLDER...   # received files
     device_data.py verify                                    # re-hash everything
     device_data.py list                                      # one line per run
 
@@ -20,10 +20,14 @@ Layout of the store::
 
     runs/test143/test-126-<run id>.zip        a run ZIP, bytes exactly as received
     campaigns/test143/<campaign id>-r<N>.json the campaign-index.json of a campaign ZIP
+    sessions/test143/session-<id>.zip         the session ZIP of a returned folder (sh run.sh), as received
     index.json                                what is stored, with SHA-256 and a short summary
     README.md                                 the same as a table (generated)
 
-A campaign ZIP holds its index and a copy of its last run ZIP.  The copy is
+A returned folder (runtime/return/<session>/ of ``sh run.sh``) is given as the
+folder: its run ZIPs are stored as runs and its session ZIP (the session
+record, the console text, the campaign indexes and the records of the other
+runs) as it is.  A campaign ZIP holds its index and a copy of its last run ZIP.  The copy is
 stored as a run only when that run was not received on its own; when it was,
 the two must be byte-identical.  ``add`` is idempotent, and refuses a run id
 that is already stored with different bytes.
@@ -49,6 +53,8 @@ SCHEMA = 'necrogold-device-data-v1'
 RUN_NAME = re.compile(r'(?:^|[^0-9a-z])test-126-([0-9a-f]{32})(?:\.zip)?$')
 CAMPAIGN_NAME = re.compile(r'(?:^|[^0-9a-z])test-126-campaign-([0-9a-f]{32})-r(\d+)(?:\.zip)?$')
 LAST_RUN = re.compile(r'^last-run/test-126-([0-9a-f]{32})\.zip$')
+SESSION_NAME = re.compile(r'(?:^|[^0-9a-z])session-([0-9]{8}T[0-9]{6}Z(?:-[0-9]{1,3})?)(?:\.zip)?$')
+SESSION_SCHEMA = 'necrogold-field-session-v1'
 MAX_ZIP = 64 * 1024 * 1024
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -121,10 +127,11 @@ def run_summary(raw, run_id, label):
 def load_index(data):
     path = data / 'index.json'
     if not path.exists():
-        return {'schema': SCHEMA, 'tests': {}, 'runs': {}, 'campaigns': {}}
+        return {'schema': SCHEMA, 'tests': {}, 'runs': {}, 'campaigns': {}, 'sessions': {}}
     index = json.loads(path.read_text())
     if index.get('schema') != SCHEMA:
         raise DataError('%s is not a %s file' % (path, SCHEMA))
+    index.setdefault('sessions', {})
     return index
 
 
@@ -148,12 +155,19 @@ def readme(index):
                 r.get('moves'), r.get('restarts'), r.get('goods'), r.get('images'),
                 'yes' if r.get('trace') else 'no', r['bytes']))
         lines.append('')
+        sessions = sorted((name, r) for name, r in index.get('sessions', {}).items() if r['test'] == test)
+        for name, r in sessions:
+            lines.append('- session %s: closed by %s, %d run(s), build %s' % (
+                name, r.get('closed_by'), len(r.get('runs') or []), (r.get('client') or {}).get('build')))
+        if sessions:
+            lines.append('')
     return '\n'.join(lines)
 
 
 def save_index(data, index):
     index['runs'] = {k: index['runs'][k] for k in sorted(index['runs'])}
     index['campaigns'] = {k: index['campaigns'][k] for k in sorted(index['campaigns'])}
+    index['sessions'] = {k: index['sessions'][k] for k in sorted(index.get('sessions', {}))}
     index['tests'] = {k: index['tests'][k] for k in sorted(index['tests'])}
     (data / 'index.json').write_text(json.dumps(index, indent=1, ensure_ascii=False, sort_keys=True) + '\n')
     (data / 'README.md').write_text(readme(index))
@@ -175,6 +189,34 @@ def store_run(writes, index, test, run_id, raw, origin, report):
     report.append('stored run %s %s' % (run_id[:8], relative))
 
 
+def store_session(writes, index, test, name, raw, label, report):
+    """A session ZIP of a returned folder, stored whole with what its record says."""
+    archive = open_zip(raw, label)
+    if 'session.json' not in archive.namelist():
+        raise DataError('%s: a session ZIP holds session.json' % label)
+    record = json.loads(archive.read('session.json'))
+    if type(record) is not dict or record.get('schema') != SESSION_SCHEMA or record.get('session') != name:
+        raise DataError('%s: session.json is not the %s record of session %s' % (label, SESSION_SCHEMA, name))
+    runs = {}
+    for execution in record.get('executions') or []:
+        for campaign in execution.get('campaigns') or []:
+            for run in campaign.get('runs') or []:
+                runs[run.get('run_id')] = {'run_id': run.get('run_id'), 'outcome': run.get('outcome'),
+                                           'returned': run.get('returned')}
+    relative = 'sessions/%s/session-%s.zip' % (test, name)
+    row = {'test': test, 'file': relative, 'sha256': sha256(raw), 'bytes': len(raw), 'client': record.get('client'),
+           'closed_by': record.get('closed_by'), 'runs': list(runs.values())}
+    known = index['sessions'].get(name)
+    if known is not None:
+        if known['sha256'] != row['sha256']:
+            raise DataError('session %s is already stored with other bytes' % name)
+        report.append('same   session %s' % name)
+        return
+    writes[relative] = raw
+    index['sessions'][name] = row
+    report.append('stored session %s %s' % (name, relative))
+
+
 def add(data, test, files, note=None, received=None, build=None):
     """Store received files; returns the report lines.
 
@@ -184,17 +226,24 @@ def add(data, test, files, note=None, received=None, build=None):
     report = []
     writes = {}
     pending = []  # campaign ZIPs wait until every separately received run is stored
-    for path in files:
-        path = Path(path)
+    expanded = []
+    for path in map(Path, files):
+        # a returned folder: every file directly in it
+        expanded += sorted(item for item in path.iterdir() if item.is_file()) if path.is_dir() else [path]
+    for path in expanded:
         raw = path.read_bytes()
         campaign = CAMPAIGN_NAME.search(path.name)
         run = RUN_NAME.search(path.name)
-        if campaign:
+        session = SESSION_NAME.search(path.name)
+        if session:
+            store_session(writes, index, test, session.group(1), raw, path.name, report)
+        elif campaign:
             pending.append((path, raw, campaign.group(1), int(campaign.group(2))))
         elif run:
             store_run(writes, index, test, run.group(1), raw, 'run ZIP ' + sha256(raw)[:12], report)
         else:
-            raise DataError('%s: neither test-126-<run>.zip nor test-126-campaign-<id>-r<N>.zip' % path.name)
+            raise DataError('%s: neither test-126-<run>.zip, test-126-campaign-<id>-r<N>.zip nor session-<id>.zip'
+                            % path.name)
     for path, raw, campaign_id, revision in pending:
         archive = open_zip(raw, path.name)
         names = archive.namelist()
@@ -245,7 +294,7 @@ def verify(data):
     index = load_index(data)
     problems = []
     listed = set()
-    for kind in ('runs', 'campaigns'):
+    for kind in ('runs', 'campaigns', 'sessions'):
         for key, row in index[kind].items():
             listed.add(row['file'])
             path = data / row['file']
@@ -258,7 +307,7 @@ def verify(data):
                     run_summary(path.read_bytes(), key, row['file'])
                 except DataError as error:
                     problems.append(str(error))
-    for folder in ('runs', 'campaigns'):
+    for folder in ('runs', 'campaigns', 'sessions'):
         for path in sorted((data / folder).rglob('*')) if (data / folder).is_dir() else []:
             if path.is_file() and path.relative_to(data).as_posix() not in listed:
                 problems.append('%s: not in the index' % path.relative_to(data).as_posix())

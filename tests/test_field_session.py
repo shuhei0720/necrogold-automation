@@ -224,7 +224,7 @@ class Rounds(Folder):
         self.assertIn('TEST143 / build5027', text)
         journal = self.journal()
         self.assertEqual('necrogold-field-session-v1', journal['schema'])
-        self.assertEqual({'test': 143, 'build': 5027}, journal['client'])
+        self.assertEqual({'test': 143, 'build': 5027, 'product': None}, journal['client'])
         self.assertEqual({ledger['campaign_id']: 1}, journal['rounds'])
         self.assertEqual(1, len(journal['executions']))
         first = journal['executions'][0]
@@ -565,6 +565,94 @@ class Returned(Folder):
         self.assertEqual(2, len(names))
         self.assertEqual('20261212T113000Z', names[0])
         self.assertTrue(names[1].startswith('20261212T113000Z-'), names)
+
+
+class Kept(Folder):
+    """Behaviours each held by one line of field_session.py (each test fails when that line is changed)."""
+
+    def test_only_runs_whose_zip_is_the_one_the_index_names_have_their_records_returned(self):
+        ledger, bodies = self.campaign(1, 'a', ['negative', 'negative', 'unknown'])
+        first, second = ledger['runs'][0]['run_id'], ledger['runs'][1]['run_id']
+        staged = self.root / 'staged/1/runtime'
+        (staged / ('test-126-%s.zip' % first)).write_bytes(run_zip(first, images=1))  # another run ZIP than indexed
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        with self.session_zip() as archive:
+            self.assertEqual(['runs/test-126-%s.records.zip' % second],
+                             sorted(n for n in archive.namelist() if n.startswith('runs/')))
+
+    def test_a_cancelled_round_ends_the_session_without_asking_for_the_next(self):
+        self.campaign(1, 'a', ['unknown'])
+        self.plan += [{'print': ['処理を停止しました。'], 'exit': 130}, {}]
+        code = self.session(['', '', 'q']).run()
+        self.assertEqual(130, code)
+        self.assertEqual(1, self.calls())
+        self.assertNotIn('ゲームを通常1-1のポーズ画面に戻してからEnter', self.text())
+        self.assertEqual('cancelled', self.journal()['closed_by'])
+
+    def test_a_bundle_that_was_there_unchanged_before_the_round_is_not_read_again(self):
+        self.campaign(1, 'a', ['unknown'])
+        staged = self.root / 'staged/1/runtime'
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        for path in staged.iterdir():
+            raw = path.read_bytes()
+            (runtime / path.name).write_bytes(raw)
+        before = field_session.snapshot(runtime)
+        session = self.session([])
+        self.assertEqual([], session.analyse(before, field_session.snapshot(runtime)))
+        bundle = next(name for name in before if field_session.BUNDLE.match(name))
+        changed = dict(before)
+        changed[bundle] = (before[bundle][0], before[bundle][1] + 1)
+        self.assertEqual([identifier('a')], [c['campaign_id'] for c in session.analyse(changed, before)])
+
+    def test_a_session_archive_that_does_not_read_back_is_not_returned(self):
+        # The user is told, the session ends with its own code, and the next start makes the folder again.
+        self.campaign(1, 'a', ['unknown'])
+        self.plan.append({})
+        original = zipfile.ZipFile.testzip
+        zipfile.ZipFile.testzip = lambda _archive: 'session.json'
+        try:
+            code = self.session(['', 'q']).run()
+        except zipfile.BadZipFile as error:  # the session must not end with a traceback
+            code = error
+        finally:
+            zipfile.ZipFile.testzip = original
+        self.assertEqual(field_session.RETURN_FAILED, code)
+        self.assertNotIn(code, field_session.EXITS)
+        self.assertFalse(self.returned().exists())
+        self.assertIn('返却フォルダを作れませんでした', self.text())
+        self.assertIn('次に sh run.sh を実行すると作り直します', self.text())
+        self.assertTrue((self.root / 'runtime/session/20261212T113000Z/session.json').is_file())
+
+    def test_the_first_reason_a_session_was_closed_for_is_kept(self):
+        self.plan.append({})
+        session = self.session(['q'])
+        session.open()
+        session.record['closed_by'] = 'cancelled'
+        session.close('next_start', quiet=True)
+        self.assertEqual('cancelled', self.journal()['closed_by'])
+
+
+    def test_each_run_says_what_of_it_was_returned_and_the_record_is_the_last_member(self):
+        ledger, bodies = self.campaign(1, 'a', ['negative', 'negative', 'unknown'])
+        first = ledger['runs'][0]['run_id']
+        (self.root / 'staged/1/runtime' / ('test-126-%s.zip' % first)).write_bytes(run_zip(first, images=1))
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        with self.session_zip() as archive:
+            self.assertEqual('session.json', archive.namelist()[-1])
+            record = json.loads(archive.read('session.json'))
+        runs = record['executions'][0]['campaigns'][0]['runs']
+        # the changed ZIP is neither returned nor summarised; the others are, as the folder holds them
+        self.assertEqual([None, 'records', 'whole'], [run['returned'] for run in runs])
+        self.assertEqual(record, self.journal())
+
+    def test_the_record_names_the_product_the_folder_was_made_from(self):
+        (self.root / 'release/request.json').write_text(json.dumps({'test': 143, 'build': 5027, 'product': 'ab' * 32}))
+        self.plan.append({})
+        self.session(['q']).run()
+        self.assertEqual({'test': 143, 'build': 5027, 'product': 'ab' * 32}, self.journal()['client'])
 
 
 class Child(Folder):
