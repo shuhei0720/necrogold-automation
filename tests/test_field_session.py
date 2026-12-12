@@ -130,12 +130,12 @@ class Folder(unittest.TestCase):
             self.addCleanup(os.environ.__setitem__, 'PYTHONUNBUFFERED', inherited)
 
     def ledger(self, name, rows=(), *, revision=30, stop='unknown', start_intent=True, collection_complete=True,
-               recovery_ids=(), state='stopped'):
+               recovery_ids=(), state='stopped', index_source='live'):
         return {'schema': 'necroprobe-continuous-campaign126-v1', 'campaign_id': identifier(name),
                 'revision': revision, 'mode': 'continuous_until_target', 'state': state,
                 'start_intent': start_intent, 'cancel_intent': False, 'complete': collection_complete,
                 'collection_complete': collection_complete, 'stop_reason': stop, 'native_status': None,
-                'runs': list(rows), 'last_error': None, 'recovery_ids': list(recovery_ids), 'index_source': 'live'}
+                'runs': list(rows), 'last_error': None, 'recovery_ids': list(recovery_ids), 'index_source': index_source}
 
     def leave_ledger(self, call, ledger):
         """The client's ledger as the child's call leaves it (call None: as it is before the session)."""
@@ -143,7 +143,8 @@ class Folder(unittest.TestCase):
         target.mkdir(parents=True, exist_ok=True)
         (target / 'continuous-campaign.json').write_text(json.dumps(ledger, sort_keys=True))
 
-    def campaign(self, call, name, outcomes, *, revision=30, stop='unknown', place_runs=True, recovery_ids=()):
+    def campaign(self, call, name, outcomes, *, revision=30, stop='unknown', place_runs=True, recovery_ids=(),
+                 index_source='live'):
         """Stage a collected campaign for the child's call: run ZIPs, the bundle and the ledger it leaves."""
         campaign_id = identifier(name)
         staged = self.root / 'staged' / str(call) / 'runtime'
@@ -157,7 +158,8 @@ class Folder(unittest.TestCase):
                             stop='handoff_unavailable' if outcome == 'negative' else stop))
             if place_runs:
                 (staged / ('test-126-%s.zip' % run_id)).write_bytes(raw)
-        ledger = self.ledger(name, rows, revision=revision, stop=stop, recovery_ids=recovery_ids)
+        ledger = self.ledger(name, rows, revision=revision, stop=stop, recovery_ids=recovery_ids,
+                             index_source=index_source)
         bundle = io.BytesIO()
         with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('campaign-index.json', json.dumps(ledger, sort_keys=True))
@@ -356,6 +358,21 @@ class Rounds(Folder):
         self.assertEqual([None], [e['number'] for e in journal['executions']])
         self.assertIn('前回までの未回収分を回収しました', self.text())
         self.assertNotIn('止まった場面', self.text())
+
+    def test_a_round_whose_app_restarted_during_the_campaign_is_still_a_round(self):
+        # Review of 2026-12-13: when LoopCtrl restarts during a campaign (-32097),
+        # the client adds the unpublished runs to recovery_ids of the campaign's
+        # own ledger and reads the index back read-only.  The game was started:
+        # the round is numbered, its scene is asked and its runs are in the rate.
+        self.campaign(1, 'a', ['negative', 'unknown'], recovery_ids=[identifier('a')],
+                      index_source='recovered_readonly')
+        self.plan.append({})
+        self.session(['', 'q']).run()
+        journal = self.journal()
+        self.assertEqual([1], [e['number'] for e in journal['executions']])
+        self.assertIn('止まった場面', self.text())
+        self.assertNotIn('ゲームは新しく開始していません', self.text())
+        self.assertIn('商品確認まで進んだ回: 1/2', self.text())
 
     def test_without_a_readable_ledger_a_new_bundle_is_taken_as_the_round(self):
         self.campaign(1, 'a', ['negative', 'unknown'])
@@ -643,6 +660,11 @@ class Kept(Folder):
         with self.session_zip() as archive:
             self.assertEqual('session.json', archive.namelist()[-1])
             record = json.loads(archive.read('session.json'))
+            inner = archive.read('runs/test-126-%s.records.zip' % ledger['runs'][1]['run_id'])
+        # the records are compressed (review of 2026-12-13: a ZipInfo kept ZIP_STORED)
+        with zipfile.ZipFile(io.BytesIO(inner)) as records:
+            self.assertTrue(records.infolist())
+            self.assertEqual({zipfile.ZIP_DEFLATED}, {item.compress_type for item in records.infolist()})
         runs = record['executions'][0]['campaigns'][0]['runs']
         # the changed ZIP is neither returned nor summarised; the others are, as the folder holds them
         self.assertEqual([None, 'records', 'whole'], [run['returned'] for run in runs])

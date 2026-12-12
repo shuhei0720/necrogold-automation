@@ -232,7 +232,8 @@ def ledger_state(spool):
         return None
     return {'campaign_id': value['campaign_id'], 'start_intent': value.get('start_intent') is True,
             'collection_complete': value.get('collection_complete') is True,
-            'recovery': bool(value.get('recovery_ids')), 'state': value.get('state'),
+            'recovery': bool(value.get('recovery_ids')), 'index_source': value.get('index_source'),
+            'state': value.get('state'),
             'stop_reason': value.get('stop_reason'), 'last_error': value.get('last_error')}
 
 
@@ -242,8 +243,12 @@ def started_now(before, after):
     開始は台帳の「開始の意思」で判断する。実行前から開始済みだった周回（未回収
     の続き）と、端末に残っていた記録の回収のために作られた台帳は開始ではない。
     開始を拒否されて準備のまま残った台帳は、次の実行が同じIDで開始する。
+    周回の途中でLoopCtrlが再起動した台帳（-32097）も未回収のIDを持つが、
+    索引を読み取り専用で回収した印（index_source）があり、開始した周回である。
     """
-    if after is None or not after['start_intent'] or after['recovery']:
+    if after is None or not after['start_intent']:
+        return None
+    if after['recovery'] and after.get('index_source') != 'recovered_readonly':
         return None
     if before is not None and before['campaign_id'] == after['campaign_id'] and before['start_intent']:
         return None
@@ -632,7 +637,8 @@ def records_only(source):
                     continue
                 if item.file_size > MAX_ARCHIVE:
                     return None
-                copy.writestr(zipfile.ZipInfo(item.filename, date_time=item.date_time), original.read(item))
+                copy.writestr(zipfile.ZipInfo(item.filename, date_time=item.date_time), original.read(item),
+                              zipfile.ZIP_DEFLATED)
     except (OSError, zipfile.BadZipFile, ValueError):
         return None
     return body.getvalue()
