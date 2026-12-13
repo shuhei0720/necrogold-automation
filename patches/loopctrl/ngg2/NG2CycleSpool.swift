@@ -4432,7 +4432,8 @@ final class NG2CycleSpool {
               let run = value["run_id"] as? String, isHex(run,count:32),
               let token = value["token_id"] as? String, isHex(token,count:32),
               let index = unsigned(value["index"]), index < 128,
-              unsigned(value["slot_bytes"]) == UInt64(CampaignQuota.slotBytes) else { return nil }
+              let slot = unsigned(value["slot_bytes"]),
+              slot == UInt64(CampaignQuota.slotBytes) || slot == UInt64(CampaignQuota.previousSlotBytes) else { return nil }
         let predecessor = value["predecessor_id"] as? String
         guard (index == 0 ? value["predecessor_id"] is NSNull : predecessor.map({ isHex($0,count:32) }) == true) else { return nil }
         return Reservation(tokenID:token,rootID:root,runID:run,index:Int(index),predecessorID:predecessor)
