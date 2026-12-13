@@ -1,12 +1,12 @@
 {
  "schema": "necrogold-release-request-v1",
- "test": 146,
- "build": 5031,
+ "test": 147,
+ "build": 5032,
  "previous": {
-  "tag": "test145-build5030",
-  "commit": "f51a87934dc8c4f8c37c6af834ddd7e4ca5ef03f"
+  "tag": "test146-build5031",
+  "commit": "7376e3c13d266e0fd71a9eff5ad2016f6ce7ec63"
  },
- "product": "621269da599c2df8f189da6b0be9292e1b051580e5bfa09ba0f2b59a2b69d3bf",
- "notes": "release/notes/test146.md",
- "publish": true
+ "product": "02939642ae762d314c520de2576182b2b4cee60f6ca9aec06d875af061bc9dce",
+ "notes": "release/notes/test147.md",
+ "publish": false
 }
