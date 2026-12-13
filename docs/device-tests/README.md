@@ -3503,3 +3503,8 @@ build5029（Release `test144-build5029`）で `sh run.sh` の3周。ユーザー
 - `session-20261213T051454Z.zip`：329,996 bytes、SHA `d4ac56c3ee3ffda7a047e46c14de1f350ba8102631b617f8b950b1cb5bbf76ce`。
 
 商品の確認まで到達したのは4回中1回（2周目1回目）。今回の変更のうち、横の扉での観測の1歩と、上限の区切りでの自動続行は、どちらもその場面が起きず未確認。停止の原因は [FR-144-UPPER-TOP-VIEW・FR-144-ROUTE-OSCILLATION](../fix-records.md)。
+
+### TEST145配布（2026-12-13 日本時間）
+
+build5030、Release `test145-build5030`（id 480176472、CODE `f51a87934dc8c4f8c37c6af834ddd7e4ca5ef03f`、実行 `49079850578`）。`LoopCtrl.ipa` 19,033,409 bytes・SHA `5906ce99153be3f933e071cca0112064968a6cd975d65368bee7d6da8f173a0c`（`CFBundleVersion` 5030）、`source.zip` 11,001,206 bytes・SHA `7d112c290e717bfcc54474fc2d5654082a6deef3fc56f96124348113aff1de98`、`SHA256SUMS.txt` SHA `4ddcff966daa3d9383bac9744fc7611c59cf4eaf850f0871fdea240a102e87ec`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c` はリポジトリと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。iSHのフォルダは `~/necro-test145-build5030/`。SideStoreはNightly版が必要。実機の結果は未受領。確かめること: 上の扉の手前で商品が上端で切れたとき扉のマスへ上がるか、暗い床の読みが揺れても経路が往復しないか。
+
