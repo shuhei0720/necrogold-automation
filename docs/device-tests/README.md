@@ -3546,3 +3546,17 @@ build5032（Release `test147-build5032`）で `sh run.sh` の4周。返却フォ
 ### TEST148配布（2026-12-13 日本時間）
 
 build5033、Release `test148-build5033`（id 480646574、CODE `2d32f6b401614e7371b2ef2f67ebf0787ff96a24`、実行 `49139850865`、試し運転 `49138436666`）。`LoopCtrl.ipa` 19,068,338 bytes・SHA `980de7098231d7a17e78997e200a49f7ab9277a335e74ab1be50b989fd5cbfc1`（`CFBundleVersion` 5033）、`source.zip` 11,123,232 bytes・SHA `f56cb17af5a99c57f748044538112bb6b8ded6ee4514e5c2b154e975cb167ed4`、`SHA256SUMS.txt` SHA `eaee7a7cdf60b9743c1a4497897debe580bb9b3846e633adccc669c59f3a5ce4`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`ngg2-manifest.json`・`gold_scan.py`・`ring-i386`・`observe.c`・`run.sh` はリポジトリと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。TEST147の実機で止まった4回を一般の規則で直した版（[計画](../plans/test148-still-hold.md)・[レビュー](../reviews/test148-still-hold.md)）: 待つ間の2つの規則の食い違い（FR-148-REBIND-QUIET-CELLS）、上端の店で隠れたポーズの印（FR-148-PAUSE-BARS）、対象なしの後の同じ商品の画面（FR-148-NEGATIVE-SAME-GOODS）、3つの値段で証明された商品が店の全部（FR-148-THREE-PRICED-OFFERS）。受領商品画像127枚で違反0・対象のスクリーンショットは候補のまま・対象なし27→36。iPhone上は未確認。
+
+### TEST148受領（2026-12-13 日本時間）
+
+build5033（Release `test148-build5033`）で `sh run.sh` の5周。返却フォルダは `session-20261213T193713Z`（原本・画像・記録はGit外、非公開の保管先 `runs/test148`・`sessions/test148`）。利用者は4・5周目を見ておらず、その場面の答えは使わない。商品名の表示はなし。
+
+- **全体の記録**: 8回（各周の最後の5回と途中で引き継いだ3回）とも `complete`。`replay_trace.py corpus` で8回とも作成から通しで再生し、全呼び出しがiPhoneと一致（`same 8`）。ACK平均274〜277ms。
+- 商品の確認まで到達: 8回中3回（途中で引き継いだ `261ce928`・`9c90c164`・`2c361faa`。対象なしと判定してリスタートし、区切りの上限で次の回へ）。TEST147の0/4から改善。
+- `test-126-0e73823022744db79b19182f66f37255.zip`：5,958,773 bytes、SHA `ef8387d289f8c886ee396c063a005015a350e3b9fb273af44c86dbb62bebd8de`。1周目・RS0回・8歩・`movement`。利用者の場面: 扉を開けて停止、商品が全部見えていないので近づく必要がある。上の扉を開ける一歩（命令15）の後、上の店が明るく見えた画面を、移動の判定（`ng2_motion`）が扉が開いた（その場）と判定できず、0.5秒後に停止。
+- `test-126-918eaf95b92a4b0d86150ea3ea7b81ad.zip`：6,550,923 bytes、SHA `5d5e08f7145ff213538eaf4950bba10274ba63de448069104d9369db1ed66ca0`。2周目・RS0回・7歩・`screen`（段階 `cycle_observe`）。場面: 商品は見えているがリスタートしなかった。取得129で商品3つ・看板2枚・商人が見えたが、看板の文字の照合が0.892/0.858（基準0.94、文字の線が1画素に細く写る）、商人0.846で方式24の目印が取れず不明。再試行の待ちで、店の左の壁の扉が新しく読めた画面が再試行の関係に合わず停止。
+- `test-126-3f681f37666d48a6b103d1473bcfab3d.zip`：8,022,343 bytes、SHA `c0e31ab32611ae43f1c83101120a9ebdb5d48be81e13313b3c605a169f1e4305`。3周目・RS1回・5歩・`screen`（段階 `cycle_credit`）。場面: 扉を開けて停止、店に入って壁沿いに下へ行くパターン。店の横の扉から中へ入り下の商品へ降りる経路（upper）の待ちで、店内の床2マスの床→土・遠くの床→不明の読み揺れを静止の検査（`upper_static_footprint`、完全一致か TEST122/125 の個別の許可）が拒否して停止。
+- `test-126-9347146fca444b86bb3efbb1a33ef414.zip`（4周目、`screen`）・`test-126-1f0f342e4b2c4085b659f5763a2e8f2f.zip`（5周目、`geometry`、0歩）：利用者は見ておらず、今回は解析しない。9347146f 6,702,195 bytes・SHA `a874083e5fff110a240296e32261ccdfc427364457ac970aa6d6977f590c5dd7`、1f0f342e 1,914,931 bytes・SHA `05a22dfddcbf6569c911cddc650135199141d35297a7b289fdc96481197a507c`。
+- `session-20261213T193713Z.zip`：2,466,958 bytes、SHA `37d6ae8df73a24ba9f23834940af5e398240ef91be23def844db27a31b9c8a10`。
+
+店内の画像38枚に正解を付けた（164件）。止まった3回は3系統: 移動の判定（扉が開いた後に店が明るく見える）、看板の文字の照合（実画像で0.80〜0.93が普通に出る。全部見えて対象なしなのに不明の55枚のうち16枚がこの目印で落ちる）、待つ間の読み揺れ（TEST146〜148で続く系統、今回は上の店への経路の静止の検査）。
