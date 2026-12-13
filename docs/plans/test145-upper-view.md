@@ -65,3 +65,17 @@ TEST104の一般規則は「静止したまま画面が変わったら、止ま�
 ## 7. レビュー・回帰
 
 （結果を記入する）
+
+## 8. 引き継ぎ（2026-12-13、ここから先の作業の手順）
+
+commit 87fbaba の時点。3節の規則1・2は実装済みで、`tests/test_native_upper_view144.py` の6件がGreen（変更前のCでは実機の形の3件がRed）。残りは次の順で行う。
+
+1. **規則3を入れる（Red→Green）。** 確認済みの事実: 規則1の権利を得た後（`cycle_framing_credit`、状態OBSERVE_MORE）に、最上端の行がITEMとして読まれる画像（実機の243→245と同じ変化）を渡すと、現在は `cycle_partial_static` の「ITEMの集合が同じ」で `NG2_REVALIDATE_PROTECTED`、続く再結合は全部「権利の間は対象外」で、`cycle_failure(SCREEN)` になる（状態7・理由17・ポーズ）。
+   - 試験（先に書いてRedを見る）: `NativeUpperFraming144Tests` に、`pending(items={(x,-4) for x in ROW})`→`admitted()`→ `row_cells(top=True)` を足した画像を `self.p.observe`→新しいjob（job_id+1・pending 1・state 1・理由は `goods` のまま・terminal 0）→`self.q.assess(0, 1)`（空の結果）→再び `admitted()`→同じ画像を `observe`→`next_move` が (4, 3)。遠くの地面の読みが同時に変わる場合、歩の隣が変わる場合（新しいjobなし・歩かない）、新旧どちらかが証拠を満たさない場合（y=−3のITEM）も足す。
+   - 実装: `cycle_rebind_top_wall123` の後に新しい関数 `cycle_rebind_framing144` を置き、`cycle_observe_hold` のOBSERVE_MOREの分岐（`if(cycle_rebind_top_wall123(...))return 1;` の次）で呼ぶ。条件: `p->cycle_framing_credit`、状態OBSERVE_MORE、`!pending`、`!input_state`、候補・full_seen・pause・storage・restart_unproved・full_framing・full_spent・entry.active・finish_requested・terminal がどれも無い、`id>cycle.capture_id`、`start>=release_after_ns`、`prefix==cycle.prefix==last_completed_id`、`commit<=continuation_deadline_ns`、`cycle_opened_partial(p,NG2_UP)`、新旧とも `cycle_framing_scene_proof`、`cycle_partial_choice` が同じ判断。マスごと: 新旧どちらかで保護されているマス（証拠によりy≤−3）は変化を許す。それ以外は `cycle_far_change_cell(p,a,scene,NG2_UP,i)`。どこか1つは変わっていること、`ng2_motion(a,scene,NG2_UP)` がBLOCKEDの0。成立したら `cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);` と、継続期限を元の値との小さい方へ（`cycle_rebind_changed_partial` の末尾と同じ形。`cycle_scene` の呼び出しも同じ）。入力の権限・期限は増やさない。
+   - `patches/loopctrl/ngg2-manifest.json` の `NG2Controller.c` のSHA-256を更新する。
+2. **確認。** `python3 tools/replay_trace.py corpus <受領4本>`（相違は28b37d05の1250と ca5cf993の2350だけのまま）、`tools/regress.py --related patches/loopctrl/ngg2/NG2Controller.c`（基準と同じ。試験を足したmoduleは `--update-baseline`）、`tools/check_docs.py`。
+3. **独立した差分レビュー1回**（安価なモデルの補助へ。見てもらう点: 新しいjobへ回す条件が入力の権限を増やしていないか、候補があるとき歩かないか、`y=−5不要` で発動が広がる配置に危険がないか）。結果を `docs/reviews/test145-upper-view.md` と7節へ。
+4. **記録。** `docs/fix-records.md` の `FR-144-UPPER-TOP-VIEW`（修正日・対策・確認方法）と `FR-144-ROUTE-OSCILLATION`（原因を6節の内容へ更新、未修正のまま）、`docs/status.md`（16384 bytesの上限に注意）。
+5. **配布。** `python3 tools/release.py prepare --test 145 --build 5030 --previous-tag test144-build5029`→試し運転→README/status→`main` で `approve`→宣言したタグのURLから匿名で取得して照合→手順をチャットに全文で書く。SideStoreはNightly版が必要（[実機台帳](../device-tests/README.md) のTEST144の導入時の障害）。
+6. **系統B** は6節の方針で別の計画（8項目）を作ってから着手する。経路選び（`NG2Navigation.c` の `ng2_choose` の理由8）と、掘った後のcredit（`NG2Controller.c` の `TERRAIN_OPENED` を受ける箇所、理由6→7の関係）の両方に関わる。設計は最上位モデル向き。
