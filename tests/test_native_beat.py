@@ -13,6 +13,7 @@ import random
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from necroprobe import beat_sync
 from tests.test_beat_sync import observations, test020_sequences, test022_samples
@@ -20,6 +21,25 @@ from tests.test_beat_sync import observations, test020_sequences, test022_sample
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "patches/loopctrl/ngg2"
 PROFILE = beat_sync.ZONE1_1_PROFILE
+
+
+def compensated_sum(values, start=0.0):
+    """The float ``sum`` of CPython 3.12 and later (Neumaier).
+
+    NG2Beat.c's ``sum_add`` matches it on purpose.  The built-in ``sum`` of
+    an older interpreter (3.9 runs this directory) adds naively and is one
+    ulp short at the generic frequency endpoints, so the reference below is
+    computed with this sum on every interpreter.
+    """
+    total, low = float(start), 0.0
+    for value in values:
+        combined = total + value
+        if abs(total) >= abs(value):
+            low += (total - combined) + value
+        else:
+            low += (value - combined) + total
+        total = combined
+    return total + low
 
 
 class NativeSample(C.Structure):
@@ -402,7 +422,9 @@ int test_candidate(const double *times, const double *phases, size_t count,
                 times=[0.,.3,.8,1.7,2.8,4.,5.5]
                 phases=[(.23-t/(period/1e9)+(noise if index%2 else -noise))%1 for index,t in enumerate(times)]
                 frequency=1e9/period
-                expected=beat_sync._candidate(times,phases,frequency);actual=NativeCandidate()
+                with patch.object(beat_sync,'sum',compensated_sum,create=True):
+                    expected=beat_sync._candidate(times,phases,frequency)
+                actual=NativeCandidate()
                 accepted=self.helpers.test_candidate((C.c_double*7)(*times),(C.c_double*7)(*phases),
                                                        7,frequency,C.byref(actual))
                 self.assertEqual(expected is not None,bool(accepted),msg=(period,noise,expected))
