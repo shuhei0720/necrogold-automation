@@ -34,7 +34,7 @@ REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h
 FIELDS = ('run_id', 'path', 'error', 'outcome', 'reason', 'stage', 'reached', 'restarts', 'moves', 'seconds',
           'to_first_move', 'seconds_per_move', 'move_ack_mean', 'move_ack_max', 'captures', 'discarded',
-          'build', 'revision', 'profile', 'environment', 'trace')
+          'build', 'revision', 'profile', 'environment', 'trace', 'whole')
 TERMINAL = re.compile(r'(^|/)records/record-\d+-terminal\.json$')
 MAX_RECORD = 64 * 1024 * 1024
 
@@ -43,6 +43,20 @@ def seconds(later, earlier):
     if isinstance(later, int) and isinstance(earlier, int) and later >= earlier > 0:
         return (later - earlier) / 1e9
     return None
+
+
+def whole_run(summary):
+    """TEST146: the terminal's list of the run's trace parts, from the controller's creation, in a few words.
+
+    The parts themselves are checked and replayed by tools/replay_trace.py."""
+    if not isinstance(summary, dict):
+        return None
+    if summary.get('complete') is True:
+        return '完全(区切り%s件)' % summary.get('parts')
+    reasons = [key for key in ('broken', 'failed', 'limit_stop') if summary.get(key) is True]
+    if summary.get('failure'):
+        reasons.append(str(summary['failure']))
+    return '不完全(%s)' % ('・'.join(reasons) or '理由なし')
 
 
 def from_records(row, record, journal):
@@ -74,6 +88,7 @@ def from_records(row, record, journal):
     row['environment'] = environment if isinstance(environment, dict) else None
     row['build'] = (row['environment'] or {}).get('bundle_version')
     row['trace'] = isinstance(controller.get('trace'), dict)
+    row['whole'] = whole_run(controller.get('trace_parts'))
     row['revision'] = journal.get('revision')
     row['profile'] = journal.get('profile')
     return row
@@ -127,6 +142,9 @@ def warnings(rows):
         if len(values) > 1:
             lines.append('%sが混在: %s' % (label, ', '.join('%s (%d回)' % (value, count)
                                                          for value, count in sorted(values.items()))))
+    broken = [row['run_id'] for row in rows if not row.get('error') and (row.get('whole') or '').startswith('不完全')]
+    if broken:
+        lines.append('制御の記録（全体）が不完全な回がある（配布を止める欠陥）: %s' % ', '.join(map(str, broken)))
     missing = [row['run_id'] for row in rows if not row.get('error') and row.get('environment') is None]
     if missing and len(missing) < len([row for row in rows if not row.get('error')]):
         lines.append('environmentの無い回がある: %s' % ', '.join(str(value) for value in missing))
@@ -156,14 +174,14 @@ def text(rows):
                                              environment.get('thermal_state'), environment.get('low_power'))
                    if environment else 'なし')
         out.append('%s  %s%s  理由=%s 段階=%s  リスタート%s 歩%s  全体%ss 最初の歩%ss 1歩%ss ACK平均%sms 最大%sms  '
-                   '取得%s(捨て%s)  build=%s  trace=%s  environment=%s'
+                   '取得%s(捨て%s)  build=%s  trace=%s  全体=%s  environment=%s'
                    % (row['run_id'], row['outcome'], '（商品確認）' if row['reached'] else '', row['reason'],
                       row['stage'], row['restarts'], row['moves'], number(row['seconds']),
                       number(row['to_first_move']), number(row['seconds_per_move'], 2),
                       number(None if row['move_ack_mean'] is None else row['move_ack_mean'] * 1000, 0),
                       number(None if row['move_ack_max'] is None else row['move_ack_max'] * 1000, 0),
                       row['captures'], row['discarded'], row['build'] or '-', 'あり' if row['trace'] else 'なし',
-                      machine))
+                      row['whole'] or 'なし', machine))
     total = summary(rows)
     out.append('商品確認まで %d/%d回、リスタート計%d、停止理由 %s%s'
                % (total['reached'], total['runs'], total['restarts'],

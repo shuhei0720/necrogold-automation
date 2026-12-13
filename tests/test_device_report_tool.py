@@ -23,7 +23,8 @@ ENVIRONMENT = {'schema': 'ngg2-environment-v1', 'os': 'iOS 18.6', 'machine': 'iP
                'low_power': False, 'bundle_version': '5027'}
 
 
-def terminal(run, *, outcome='negative', reason='goods', restarts=2, moves=10, environment=True, trace=False):
+def terminal(run, *, outcome='negative', reason='goods', restarts=2, moves=10, environment=True, trace=False,
+             whole=None):
     start = 100 * SECOND
     controller = {'reason_name': reason, 'restarts': restarts, 'moves': moves, 'inputs': moves + restarts,
                   'goods': 1 if outcome != 'unknown' else 0, 'started_ns': start,
@@ -36,6 +37,10 @@ def terminal(run, *, outcome='negative', reason='goods', restarts=2, moves=10, e
         controller['environment'] = dict(ENVIRONMENT)
     if trace:
         controller['trace'] = {'schema': 'ngg2-replay-trace-v1', 'raw_bytes': 10, 'compressed_bytes': 5}
+    if whole is not None:
+        controller['trace_parts'] = dict({'schema': 'ngg2-trace-parts-v1', 'complete': True, 'parts': 7,
+                                          'broken': False, 'failed': False, 'limit_stop': False,
+                                          'compressed_bytes': 300000, 'records': []}, **whole)
     return {'schema': 'ngg2-cycle-record-v1', 'kind': 'terminal', 'run_id': run,
             'payload': {'controller': controller, 'cycle': {'outcome': outcome, 'coverage': 'complete'}}}
 
@@ -167,6 +172,27 @@ class DeviceReportTests(unittest.TestCase):
         self.assertTrue(dr.read_run(run_zip(self.root, run, terminal(run, trace=True)))['trace'])
         run = '9' * 32
         self.assertFalse(dr.read_run(run_zip(self.root, run, terminal(run)))['trace'])
+
+
+    def test_the_whole_run_record_is_reported(self):
+        # TEST146: the terminal names the run's trace parts from the controller's creation.
+        run = '1' * 32
+        row = dr.read_run(run_zip(self.root, run, terminal(run, whole={})))
+        self.assertEqual('完全(区切り7件)', row['whole'])
+        self.assertIn('全体=完全(区切り7件)', dr.text([row]))
+        self.assertEqual([], [line for line in dr.warnings([row]) if '全体' in line])
+
+    def test_an_incomplete_whole_run_record_is_reported_and_warned(self):
+        run = '2' * 32
+        row = dr.read_run(run_zip(self.root, run, terminal(run, whole={'complete': False, 'failure': 'trace_no_room'})))
+        self.assertEqual('不完全(trace_no_room)', row['whole'])
+        self.assertTrue(any(run in line and '制御の記録（全体）が不完全' in line for line in dr.warnings([row])))
+
+    def test_a_run_before_test146_has_no_whole_run_record(self):
+        run = '3' * 32
+        row = dr.read_run(run_zip(self.root, run, terminal(run, trace=True)))
+        self.assertIsNone(row['whole'])
+        self.assertIn('全体=なし', dr.text([row]))
 
 
 if __name__ == '__main__':

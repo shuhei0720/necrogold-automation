@@ -55,7 +55,8 @@ CAMPAIGN_NAME = re.compile(r'(?:^|[^0-9a-z])test-126-campaign-([0-9a-f]{32})-r(\
 LAST_RUN = re.compile(r'^last-run/test-126-([0-9a-f]{32})\.zip$')
 SESSION_NAME = re.compile(r'(?:^|[^0-9a-z])session-([0-9]{8}T[0-9]{6}Z(?:-[0-9]{1,3})?)(?:\.zip)?$')
 SESSION_SCHEMA = 'necrogold-field-session-v1'
-MAX_ZIP = 64 * 1024 * 1024
+# GitHub refuses a file over 100 MiB; a TEST146 run ZIP also holds its trace parts.
+MAX_ZIP = 95 * 1024 * 1024
 JST = datetime.timezone(datetime.timedelta(hours=9))
 
 

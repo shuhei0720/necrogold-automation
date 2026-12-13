@@ -235,5 +235,17 @@ class DeviceDataToolTests(unittest.TestCase):
         self.assertEqual(self.data, device_data.data_directory(str(self.data)))
 
 
+class ZipSizeTests(unittest.TestCase):
+    def test_a_run_zip_larger_than_64_mib_is_read_and_one_github_refuses_is_not(self):
+        # TEST146 adds the run's trace parts to its ZIP. GitHub refuses a
+        # file over 100 MiB, so a ZIP is kept only below that.
+        try:
+            device_data.open_zip(b'x' * (70 * 1024 * 1024), 'big')
+        except device_data.DataError as error:
+            self.assertNotIn('larger than', str(error))
+        with self.assertRaisesRegex(device_data.DataError, 'larger than'):
+            device_data.open_zip(b'x' * (100 * 1024 * 1024), 'too big')
+
+
 if __name__ == '__main__':
     unittest.main()
