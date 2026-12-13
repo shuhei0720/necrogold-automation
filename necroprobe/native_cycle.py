@@ -50,6 +50,8 @@ TRACE_CHUNK_NS = 500_000_000
 # One run's storage slot on the phone: raw 64 + PNG 88 + metadata 2 +
 # temporary 2 + trace 88 MiB (NG2CycleSpool.CampaignQuota.slotBytes).
 SLOT_BYTES = 244 * 1024 * 1024
+# The slot of the builds before TEST146; their spools stay on the phone.
+PREVIOUS_SLOT_BYTES = 156 * 1024 * 1024
 # A run's return ZIP: PNGs, records and the deflated base64 trace records.
 MAX_ARCHIVE_BYTES = 192 * 1024 * 1024
 UUID = re.compile(r'[0-9a-f]{32}\Z')
@@ -424,10 +426,12 @@ def trace_notice(manifest, folder):
     """One line on the run's controller trace for the console."""
     terminal = [row for row in manifest['records'] if row['kind'] == 'terminal']
     if not terminal:
+        if trace_bytes(manifest):
+            return ('制御の記録（全体）: 不完全（終了記録なし）。'+'%.1f MB' % (trace_bytes(manifest)/1e6)
+                    +'。開発側へ報告してください。')
         return None
     body = json_object(_read(folder/'records'/record_name(terminal[-1]), MAX_RECORD), MAX_RECORD)
-    controller = (body.get('payload') or {}).get('controller')
-    summary = controller.get('trace_parts') if type(controller) is dict else None
+    summary = trace_summary(body.get('payload'))
     if type(summary) is not dict:
         return '制御の記録（全体）: なし（この回の終了記録に区切りの一覧がありません）。'
     size = '%.1f MB' % (trace_bytes(manifest)/1e6)
@@ -822,14 +826,26 @@ def verify_evidence(base, record, manifest=None, *, protocol_spec=STANDARD_PROTO
         require(image['capture_id'] in frame_metadata
                 and frame_metadata[image['capture_id']]['raw_sha256'] == image['raw_sha256'],
                 'cycle_frame_metadata_missing')
-    controller = terminal_body.get('controller') if terminal_body else None
-    summary = controller.get('trace_parts') if type(controller) is dict else None
-    if summary is not None or trace_rows:
-        # Trace records without a terminal list, or a list that names other
-        # records, are refused; a list the phone marks incomplete is kept.
+    summary = trace_summary(terminal_body)
+    if terminal_body is not None and (summary is not None or trace_rows):
+        # A terminal that lists other records, or none of the parts before
+        # it, is refused; a list the phone marks incomplete is kept. Without
+        # a terminal record (the app stopped after the parts) the parts are
+        # kept as they are, each following the last, and called incomplete.
         complete = validate_trace_summary(summary, trace_rows)
         require(not complete or trace_final and trace_next == summary.get('parts'), 'cycle_trace_part')
     return parsed
+
+
+def trace_summary(terminal_payload):
+    """The terminal's list of the run's trace parts (in its controller, or
+    beside it when the run had no controller state), or None."""
+    if type(terminal_payload) is not dict:
+        return None
+    controller = terminal_payload.get('controller')
+    if type(controller) is dict and 'trace_parts' in controller:
+        return controller['trace_parts']
+    return terminal_payload.get('trace_parts')
 
 
 def run_session(client, base, *, cancelled=lambda: False, clock=time.monotonic_ns,

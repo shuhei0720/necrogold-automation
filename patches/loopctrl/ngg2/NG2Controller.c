@@ -11364,7 +11364,14 @@ static int part_room(NG2Trace *t,size_t more){
 }
 static void part_close(NG2Trace *t,int final){
     NG2TracePart *done;uint8_t *o;
-    if(t->part_broken||(!t->part_calls&&!final)||!t->part_size)return;
+    if(t->part_broken||(!t->part_calls&&!final))return;
+    if(!t->part_size){
+        /* The last call already closed a full part: the run still ends with
+         * a part marked as the last, holding no call. */
+        if(!final||!part_room(t,TRACE_PART_HEADER))return;
+        t->part_size=TRACE_PART_HEADER;
+        t->part_first_call=t->streamed;t->part_first_scene=t->next_scene;t->part_first_blob=t->next_blob;
+    }
     o=t->part;memset(o,0,TRACE_PART_HEADER);memcpy(o,"NG2PART",8);
     trace_put32(o+8,1);trace_put32(o+12,TRACE_PART_HEADER);trace_put32(o+16,t->part_number);
     trace_put32(o+20,final?1u:0u);trace_put32(o+24,t->part_first_call);trace_put32(o+28,t->part_calls);

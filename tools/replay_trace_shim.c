@@ -32,6 +32,11 @@ size_t ng2_replay_state(const NG2Controller *p,uint8_t *out,size_t size){
  * same results with no record. */
 int ng2_replay_drop_trace(NG2Controller *p){
     if(!p)return 0;
+    if(p->trace){
+        NG2TracePart *part=p->trace->ready_head;
+        while(part){NG2TracePart *next=part->next;free(part);part=next;}
+        free(p->trace->part);
+    }
     free(p->trace);p->trace=NULL;
     return 1;
 }

@@ -61,6 +61,9 @@ final class NG2CycleSpool {
     final class CampaignQuota {
         // raw 64 + PNG 88 + metadata 2 + temporary 2 + trace 88 (TEST146).
         static let slotBytes = 244 * 1024 * 1024
+        // The slot the builds before TEST146 reserved. Their spools stay on
+        // the phone and are still read; new reservations use slotBytes.
+        static let previousSlotBytes = 156 * 1024 * 1024
         static let maximumSlots = 16
         static let maximumBytes = maximumSlots * slotBytes
         private final class Slot {
@@ -4429,7 +4432,8 @@ final class NG2CycleSpool {
               let run = value["run_id"] as? String, isHex(run,count:32),
               let token = value["token_id"] as? String, isHex(token,count:32),
               let index = unsigned(value["index"]), index < 128,
-              unsigned(value["slot_bytes"]) == UInt64(CampaignQuota.slotBytes) else { return nil }
+              let slot = unsigned(value["slot_bytes"]),
+              slot == UInt64(CampaignQuota.slotBytes) || slot == UInt64(CampaignQuota.previousSlotBytes) else { return nil }
         let predecessor = value["predecessor_id"] as? String
         guard (index == 0 ? value["predecessor_id"] is NSNull : predecessor.map({ isHex($0,count:32) }) == true) else { return nil }
         return Reservation(tokenID:token,rootID:root,runID:run,index:Int(index),predecessorID:predecessor)
@@ -5105,7 +5109,8 @@ final class NG2CycleSpool {
             if kind == "continuation_seal",continuousProvenance != nil,
                 (try? validContinuationSeal(payload,prior:recordList.last)) == true { contentSealed=true }
             recordList.append(RecordRef(sequence: Int(sequence), kind: kind, cycle: cycle,
-                sha256: Self.sha(bytes), previous: value["previous"] as? String, payload: payload))
+                sha256: Self.sha(bytes), previous: value["previous"] as? String,
+                payload: Self.retainedPayload(kind, payload)))
         }
         if verifyRasters { try buildSnapshot() }
     }
@@ -5307,7 +5312,9 @@ enum NG2ReplayTrace {
             }
         }
         guard count > 0 else { return nil }
-        packed.count = count
+        // A copy of exactly the compressed bytes: shortening the buffer would
+        // keep its whole capacity for the rest of the run.
+        packed = Data(packed.prefix(count))
         return Part(number: u32(raw, 16), final: u32(raw, 20) == 1, rawBytes: raw.count,
                     rawSHA256: SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined(), packed: packed)
     }
@@ -5325,7 +5332,7 @@ enum NG2ReplayTrace {
     // An upper bound of a group's record bytes: base64, each part's fields
     // and the record envelope.
     static func recordBound(_ group: [Part]) -> Int {
-        group.reduce(1024) { $0 + ($1.packed.count + 2) / 3 * 4 + 384 }
+        group.reduce(1024 + 4096) { $0 + ($1.packed.count + 2) / 3 * 4 + 384 }
     }
     static func recordPayload(_ group: [Part]) -> [String: Any] {
         ["schema": partRecordSchema, "encoding": "deflate-raw",

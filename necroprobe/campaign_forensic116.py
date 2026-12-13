@@ -90,7 +90,7 @@ def admit(base, record, native, descriptor, collected, *, index_source):
         p=body.get('payload');cycle.closed(p,RESERVATION_KEYS,invalid)
         cycle.require(p['schema']=='ngg2-continuation-reservation-v1'
             and cycle.identifier(p['token_id']) and type(p['slot_bytes']) is int
-            and p['slot_bytes']==cycle.SLOT_BYTES,invalid)
+            and p['slot_bytes'] in (cycle.SLOT_BYTES,cycle.PREVIOUS_SLOT_BYTES),invalid)
         if p['run_id']==record['run_id']:
             cycle.require(p['root_id']==native['root_id'] and type(p['index']) is int
                 and p['index']==descriptor['index'] and p['predecessor_id']==parent['run_id']

@@ -3376,6 +3376,9 @@ final class NG2Runtime {
                 if var controller = payload["controller"] as? [String: Any] {
                     controller["trace_parts"] = traceParts
                     payload["controller"] = controller
+                } else {
+                    // A run without controller state still names its parts.
+                    payload["trace_parts"] = traceParts
                 }
                 if payload["controller"] is [String: Any] {
                     // The diagnostic additions share the terminal room and are
@@ -5735,18 +5738,20 @@ final class NG2Runtime {
         }
         let (list, failed, limitStop, taken) = held
         let groups = NG2ReplayTrace.recordGroups(list)
-        var rows: [[String: Any]] = [], failure: String?
-        if !groups.isEmpty {
-            if spool.traceRoom(records: groups.count, bytes: groups.reduce(0) { $0 + NG2ReplayTrace.recordBound($1) }) {
-                for group in groups {
-                    do {
-                        let ref = try spool.commitRecord(kind: NG2CycleSpool.traceKind, cycle: cycle,
-                                                         payload: NG2ReplayTrace.recordPayload(group))
-                        rows.append(["sequence": ref.sequence, "sha256": ref.sha256,
-                                     "first_number": group[0].number, "count": group.count])
-                    } catch { failure = "trace_part_commit_failed"; break }
-                }
-            } else { failure = "trace_no_room" }
+        var rows: [[String: Any]] = [], failure: String? = list.isEmpty ? "no_parts" : nil
+        // The most leading records that fit, all of them when they do: a run
+        // that does not fit keeps its beginning, replayable up to there.
+        let bounds = groups.map { NG2ReplayTrace.recordBound($0) }
+        var fitting = groups.count
+        while fitting > 0 && !spool.traceRoom(records: fitting, bytes: bounds[0..<fitting].reduce(0, +)) { fitting -= 1 }
+        if fitting < groups.count { failure = "trace_no_room" }
+        for group in groups.prefix(fitting) {
+            do {
+                let ref = try spool.commitRecord(kind: NG2CycleSpool.traceKind, cycle: cycle,
+                                                 payload: NG2ReplayTrace.recordPayload(group))
+                rows.append(["sequence": ref.sequence, "sha256": ref.sha256,
+                             "first_number": group[0].number, "count": group.count])
+            } catch { failure = "trace_part_commit_failed"; break }
         }
         let numbers = list.map { $0.number }
         let complete = state.count == 3 && state[2] == 0 && !failed && failure == nil && taken == list.count

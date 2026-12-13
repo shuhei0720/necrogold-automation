@@ -265,6 +265,18 @@ class TracePartsRunZipTests(unittest.TestCase):
         self.assertGreater(rows[0]['replayed'], 0)
         self.assertEqual(0, rows[0]['differences'])
 
+    def test_parts_without_a_terminal_record_are_replayed_and_called_incomplete(self):
+        # Review P0-2: the app stopped after the parts; they still replay from the creation.
+        path = self.zip('no-terminal.zip', per_record=20_000, change=lambda files: files.pop(max(files)))
+        terminal, summary, parts = rt.load_parts(path)
+        self.assertIsNone(terminal)
+        self.assertFalse(summary['complete'])
+        self.assertEqual(self.run_.parts, parts)
+        rows = rt.corpus_rows(self.trace_lib, rt.load_traces([path]))
+        self.assertEqual('incomplete', rows[0]['result'], rows[0])
+        self.assertIn('no terminal record', rows[0]['reason'])
+        self.assertEqual(0, rows[0]['differences'])
+
     def test_a_run_before_test146_still_replays_its_last_calls(self):
         path = tool142.run_zip(Path(self.temp.name) / 'old.zip', tool142.terminal(None))
         rows = rt.corpus_rows(self.trace_lib, rt.load_traces([path]))

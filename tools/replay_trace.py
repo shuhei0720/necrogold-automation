@@ -396,11 +396,18 @@ def load_parts(source):
     """
     files = _record_files(source)
     terminals = [number for number, (kind, _) in files.items() if kind == 'terminal']
-    require(len(terminals) == 1, 'expected one terminal record in %s' % source)
-    terminal = json.loads(files[terminals[0]][1])
-    controller = terminal.get('payload', {}).get('controller') or {}
-    summary = controller.get('trace_parts')
+    require(len(terminals) <= 1, 'more than one terminal record in %s' % source)
     numbers = sorted(number for number, (kind, _) in files.items() if kind == 'trace_part')
+    if not terminals:
+        # The app stopped after writing the parts: keep what follows on.
+        require(numbers, 'expected one terminal record in %s' % source)
+        listed = [dict(sequence=number, sha256=hashlib.sha256(files[number][1]).hexdigest()) for number in numbers]
+        summary = dict(schema=PARTS_SCHEMA, complete=False, failure='no terminal record', records=listed)
+        return None, summary, _parts_of(files, listed, None)
+    terminal = json.loads(files[terminals[0]][1])
+    payload = terminal.get('payload') or {}
+    controller = payload.get('controller') or {}
+    summary = controller.get('trace_parts') if 'trace_parts' in controller else payload.get('trace_parts')
     if summary is None:
         require(not numbers, 'trace part records without the terminal list of them')
         return terminal, None, []
@@ -409,12 +416,17 @@ def load_parts(source):
     listed = summary['records']
     require([row.get('sequence') for row in listed] == numbers,
             'the trace part records %s are not those the terminal names %s' % (numbers, [r.get('sequence') for r in listed]))
+    return terminal, summary, _parts_of(files, listed, terminals[0])
+
+
+def _parts_of(files, listed, terminal):
     parts, expected = [], 0
     for row in listed:
         raw = files[row['sequence']][1]
         require(hashlib.sha256(raw).hexdigest() == row.get('sha256'),
                 'trace part record %d differs from the terminal list' % row['sequence'])
-        require(row['sequence'] < terminals[0], 'trace part record %d comes after the terminal' % row['sequence'])
+        require(terminal is None or row['sequence'] < terminal,
+                'trace part record %d comes after the terminal' % row['sequence'])
         payload = json.loads(raw).get('payload') or {}
         require(payload.get('schema') == PART_RECORD_SCHEMA and payload.get('encoding') == 'deflate-raw'
                 and payload.get('first_number') == expected and type(payload.get('parts')) is list,
@@ -423,7 +435,7 @@ def load_parts(source):
             require(entry.get('number') == expected, 'trace part %d is missing' % expected)
             parts.append(decode_part(entry))
             expected += 1
-    return terminal, summary, parts
+    return parts
 
 
 def incomplete_reason(summary):
@@ -1042,6 +1054,14 @@ def explain(source, call=None, core=CORE, fp_contract='on', trace=None, even_if_
     """
     if trace is None:
         trace = load_whole(source)
+        if trace is not None and trace.incomplete:
+            # The parts stop short of the end: the end of the run is in the
+            # older trace of the terminal record, when it has one.
+            try:
+                _, entry = load(source)
+                trace = Trace(decode(entry))
+            except TraceError:
+                pass
     if trace is None:
         _, entry = load(source)
         trace = Trace(decode(entry))
