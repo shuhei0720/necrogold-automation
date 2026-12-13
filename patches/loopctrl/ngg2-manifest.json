@@ -67,7 +67,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "1a34b85f7dd111aff9d7552600a6334d7f1fffac89c3db96a1d9baa2d289f3e1"
+      "sha256": "ca71b6d447c88854782782afbbee72842fbf040940e3d1c8fa46d9554293a7b2"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -95,7 +95,7 @@
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
-      "sha256": "688e1469c2f089583bf798ac6c43afbdeeed79825eede946faf38d0bf3d64048"
+      "sha256": "c75063a22fafc6ff1b262113255ebcf8cfe167f25581713fc15861b769a157e0"
     },
     "Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift": {
       "source": "NG2RPCContractsTests.swift",
@@ -107,7 +107,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "21c1d9d81108785c7eba3dfeecf2fc58a2c61fb60f8082b9adb8f7a37c1573cc"
+      "sha256": "8ac97879d4cd45276f4532563deab6323f245452a257552d72876765ff827f8b"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
