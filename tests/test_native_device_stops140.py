@@ -551,12 +551,13 @@ class NativeExactFraming140Tests(framing.NativePartialFraming097Tests):
         self.assertEqual(0, self.h.status().restarts)
 
     def test_unexplained_low_or_changed_offset_rows_stay_held(self):
-        for fault in ('unexplained', 'low_item', 'low_protection', 'low_exact_item', 'no_top_item', 'item_change'):
+        # TEST144 (received 28b37d05): the row without a copy in the very top
+        # row, exactly this one, stopped a real run; it is admitted now
+        # (tests/test_native_upper_view144.py).
+        for fault in ('unexplained', 'low_item', 'low_protection', 'low_exact_item', 'item_change'):
             with self.subTest(fault=fault):
                 self.setUp()
                 items = self.offset_items(1)
-                if fault == 'no_top_item':
-                    items = {(x, -4) for x in range(0, 5)}
                 if fault == 'low_exact_item':
                     # Exactly explained, so only the row limits can refuse it.
                     items = items | {(2, -3)}
@@ -577,8 +578,7 @@ class NativeExactFraming140Tests(framing.NativePartialFraming097Tests):
     def test_test097_witness_and_fringe_refusals_hold_through_an_independent_frame(self):
         # The TEST097 cases with the stronger refusal check. Their own held()
         # asserts stay unchanged in tests/test_native_partial_framing097.py.
-        cases = [('no_top_item', {'items': {(x, -4) for x in range(-3, 2)}}),
-                 ('no_item', {'items': set()}),
+        cases = [('no_item', {'items': set()}),
                  ('unprotected_item', {'remove_protected': {(-3, -5)}}),
                  ('low_item', {'extra': {(-3, -3): 'item'}}),
                  ('low_protection', {'protected_extra': {(-3, -2)}}),

@@ -98,10 +98,13 @@ class NativePartialFraming097Tests(unittest.TestCase):
                 self.held()
 
     def test_top_item_and_protection_are_positive_complete_footprint_witnesses(self):
-        for fault in ('no_top_item', 'no_item', 'unprotected_item', 'low_item', 'low_protection'):
+        # TEST144 (received 28b37d05): a row entirely in the second row is the
+        # same clipped footprint and is admitted; that case moved, as a
+        # positive one, to tests/test_native_upper_view144.py.
+        for fault in ('no_item', 'unprotected_item', 'low_item', 'low_protection'):
             with self.subTest(fault=fault):
                 self.setUp()
-                items = {(x, -4) for x in range(-3, 2)} if fault == 'no_top_item' else set() if fault == 'no_item' else None
+                items = set() if fault == 'no_item' else None
                 extra = {(-3, -3): 'item'} if fault == 'low_item' else None
                 self.pending(items=items, extra=extra,
                              remove_protected={(-3, -5)} if fault == 'unprotected_item' else (),

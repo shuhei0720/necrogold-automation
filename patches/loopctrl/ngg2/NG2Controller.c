@@ -4904,14 +4904,14 @@ static void cycle_framing_bounds(int x,int y,int *left,int *right,int *bottom){
     if(cy+59>*bottom)*bottom=cy+59;
 }
 static int cycle_framing_scene(const NG2Scene *scene){
-    int i,d,top=0,left=896,right=0,bottom=0;
+    int i,d,items=0,left=896,right=0,bottom=0;
     if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_PARTIAL
         ||scene->gold_state!=NG2_GOLD_CANDIDATE||!actual_gold(scene))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int x=i%23-11,y=i/23-5;
         if(scene->tiles[i]==NG2_TILE_ITEM){
             if(!scene->protected_cells[i]||y> -4)return 0;
-            if(y== -5)top=1;
+            ++items;
             cycle_framing_bounds(x,y,&left,&right,&bottom);
         }
         if(scene->protected_cells[i]){
@@ -4926,8 +4926,11 @@ static int cycle_framing_scene(const NG2Scene *scene){
     /* Only old observable pixels are preserved. In this central/top domain,
      * the sole possible destination HUD is pause[429,0,465,45); its UP
      * preimage inside the old viewport was already in that same old HUD.
-     * Offscreen/old-HUD potential pixels remain unknown, never complete. */
-    return top&&left>=143&&right<=663&&bottom>0&&bottom+36<=315;
+     * Offscreen/old-HUD potential pixels remain unknown, never complete.
+     * TEST144: the two top rows are the clipped zone (the screen edge and
+     * the top HUD); a row whose every ITEM stands there is the witness, with
+     * or without a copy in the very top row. */
+    return items&&left>=143&&right<=663&&bottom>0&&bottom+36<=315;
 }
 static int cycle_exact_item_protection(const NG2Scene *scene);
 /* A separately observed entry corridor can expose a row-4-only projection.
@@ -4957,7 +4960,7 @@ static int cycle_corridor_scene(const NG2Scene *scene){
  * at y279, excluded by bottom+36<=315. Only an exactly ITEM-explained mask
  * may use this; an unexplained fringe keeps the old bounds. */
 static int cycle_exact_framing_scene140(const NG2Scene *scene){
-    int i,d,top=0,left=896,right=0,bottom=0;
+    int i,d,items=0,left=896,right=0,bottom=0;
     if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_PARTIAL
         ||scene->gold_state!=NG2_GOLD_CANDIDATE||!actual_gold(scene)
         ||!cycle_exact_item_protection(scene))return 0;
@@ -4965,7 +4968,7 @@ static int cycle_exact_framing_scene140(const NG2Scene *scene){
         int x=i%23-11,y=i/23-5;
         if(scene->tiles[i]==NG2_TILE_ITEM){
             if(!scene->protected_cells[i]||y> -4)return 0;
-            if(y== -5)top=1;
+            ++items;
             cycle_framing_bounds(x,y,&left,&right,&bottom);
         }
         if(scene->protected_cells[i]){
@@ -4973,7 +4976,7 @@ static int cycle_exact_framing_scene140(const NG2Scene *scene){
             for(d=0;d<5;++d)cycle_framing_bounds(x+dx[d],y+dy[d],&left,&right,&bottom);
         }
     }
-    return top&&bottom>0&&bottom+36<=315;
+    return items&&bottom>0&&bottom+36<=315;
 }
 static int cycle_framing_scene_proof(const NG2Scene *scene){
     return cycle_framing_scene(scene)||cycle_corridor_scene(scene)||cycle_exact_framing_scene140(scene);
@@ -5529,6 +5532,21 @@ static int cycle_partial_side_palette(const NG2Controller *p,const NG2Scene *sce
     return items>=3&&right-left+1==items;
 }
 enum { CYCLE_TOP_ALIAS=1,CYCLE_TOP_ITEM=2,CYCLE_TOP_DATA=4,CYCLE_TOP_RETURN=8 };
+/* A material change that asks for a new classification, never for a stop:
+ * away from the step's two 3x3 neighbourhoods, no ITEM or protection change,
+ * no GOLD lost, and a protected cell only as a wall observed after the same
+ * opening. The caller still proves stillness from the image. */
+static int cycle_far_change_cell(const NG2Controller *p,const NG2Scene *a,const NG2Scene *scene,int d,int i){
+    int old=a->tiles[i],next=scene->tiles[i],x=i%23-11,y=i/23-5;
+    int observed_wall=next==NG2_TILE_GOLD
+        &&(old==NG2_TILE_UNKNOWN||old==NG2_TILE_DOOR)&&cycle_opened_partial(p,d);
+    if(a->protected_cells[i]!=scene->protected_cells[i]
+        ||(old==NG2_TILE_GOLD&&next!=NG2_TILE_GOLD)
+        ||((old==NG2_TILE_ITEM)!=(next==NG2_TILE_ITEM)))return 0;
+    if(old==next)return 1;
+    return !((a->protected_cells[i]&&!observed_wall)||(abs(x)<=1&&abs(y)<=1)
+        ||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1));
+}
 /* TEST143: the top-row ITEM columns already classified from this standing
  * position (same owner, level, inputs, moves and restarts), else none. */
 static uint32_t cycle_top_seen_mask(const NG2Controller *p){
@@ -5555,7 +5573,7 @@ static void cycle_top_seen_note(NG2Controller *p){
  * GOLD exception. A duplicate may contract to its old supported wall rail,
  * retaining the larger old ITEM potential. New ITEM/material evidence still
  * requires a new normal job. */
-static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,uint32_t seen){
+static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,uint32_t seen,int *far){
     const NG2Scene *a=&p->cycle_anchor;
     int i,x,left=12,right=-12,items=0,roles=0;
     if(!p->cycle_refresh_safe||p->cycle_framing_credit||!cycle_opened_partial(p,NG2_UP)
@@ -5601,7 +5619,11 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,
         }else{
             if((old==NG2_TILE_ITEM||next==NG2_TILE_ITEM)&&cy==-5)return 0;
             if(a->protected_cells[i]!=scene->protected_cells[i]&&!margin)return 0;
-            if(!cycle_partial_quiet_cell(p,a,scene,NG2_UP,i))return 0;
+            if(cycle_partial_quiet_cell(p,a,scene,NG2_UP,i))continue;
+            /* TEST144: for a new classification (never for the static
+             * proof) the reasons add up: the top row and a far material. */
+            if(!far||margin||!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
+            *far=1;
         }
     }
     return roles;
@@ -5611,7 +5633,7 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,
  * every real lower product, wall and other protected cell is immutable. */
 static int cycle_partial_top_alias(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->cycle_anchor;int x,i,left=12,right=-12,changed=0;
-    int roles=cycle_partial_top_roles(p,scene,cycle_top_seen_mask(p));
+    int roles=cycle_partial_top_roles(p,scene,cycle_top_seen_mask(p),NULL);
     /* A contraction and a return to an already classified copy share one
      * static proof; any never-classified ITEM column needs a new job. */
     if(roles&&!(roles&~(CYCLE_TOP_ALIAS|CYCLE_TOP_RETURN)))return 1;
@@ -6227,7 +6249,7 @@ static int cycle_new_item_protects(const NG2Scene *before,const NG2Scene *after,
 static int cycle_top_projection_growth(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->cycle_anchor;int i,x,left=12,right=-12,items=0;
     if(p->cycle_partial_rebind_used||!cycle_opened_partial(p,NG2_UP))return 0;
-    if(cycle_partial_top_roles(p,scene,0)&(CYCLE_TOP_ITEM|CYCLE_TOP_DATA))return 1;
+    {int far=0;if(cycle_partial_top_roles(p,scene,0,&far)&(CYCLE_TOP_ITEM|CYCLE_TOP_DATA))return 1;}
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],next=scene->tiles[i],cx=i%23-11,cy=i/23-5;
         if(old!=next){
@@ -6365,17 +6387,16 @@ static int cycle_rebind_changed_partial(NG2Controller *p,const NG2Scene *scene,u
     d=latest.direction;
     top_growth=cycle_top_projection_growth(p,scene);
     if(top_growth)changed=1;
-    else for(i=0;i<NG2_TILE_COUNT;++i){
-        int old=a->tiles[i],next=scene->tiles[i],x=i%23-11,y=i/23-5;
-        int observed_wall=next==NG2_TILE_GOLD
-            &&(old==NG2_TILE_UNKNOWN||old==NG2_TILE_DOOR)&&cycle_opened_partial(p,d);
-        if(a->protected_cells[i]!=scene->protected_cells[i]
-            ||(old==NG2_TILE_GOLD&&next!=NG2_TILE_GOLD)
-            ||((old==NG2_TILE_ITEM)!=(next==NG2_TILE_ITEM)))return 0;
-        if(old==next)continue;
-        if((a->protected_cells[i]&&!observed_wall)||(abs(x)<=1&&abs(y)<=1)
-            ||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1))return 0;
-        changed=1;
+    else{
+        /* TEST144: a top row that only contracts or returns to a classified
+         * copy is not new merchandise; together with a far material change
+         * the view is classified again, as the far change alone is. */
+        int far=0,roles=cycle_partial_top_roles(p,scene,cycle_top_seen_mask(p),&far);
+        if(roles&&!(roles&~(CYCLE_TOP_ALIAS|CYCLE_TOP_RETURN))&&far)changed=1;
+        else for(i=0;i<NG2_TILE_COUNT;++i){
+            if(!cycle_far_change_cell(p,a,scene,d,i))return 0;
+            changed|=a->tiles[i]!=scene->tiles[i];
+        }
     }
     if(!changed||!ng2_motion(a,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
     if(top_growth)p->cycle_partial_rebind_used=1;
@@ -6421,7 +6442,7 @@ static int cycle_top_wall_data123(const NG2Controller *p,const NG2Scene *scene){
             ||a->protected_cells[at]!=scene->protected_cells[at])return 0;
     }
     roles=*scene;roles.tiles[wall]=a->tiles[wall];
-    if(cycle_partial_top_roles(p,&roles,0)!=CYCLE_TOP_ITEM)return 0;
+    if(cycle_partial_top_roles(p,&roles,0,NULL)!=CYCLE_TOP_ITEM)return 0;
     return ng2_motion(a,scene,NG2_UP,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
 /* No old MOVE/PAUSE is rescued. One fresh immutable normal PARTIAL job
