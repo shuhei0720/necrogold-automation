@@ -113,25 +113,36 @@ def _matches_pause_icon_neutral(image, gray):
 
 
 def _pause_bars(image):
-    """TEST148: 半透明の白い棒は、背後が何でも、棒の間より明るい。
+    """TEST148: 半透明の白い棒は、背後が何でも印の形を保つ（C版と同じ整数の比較）。
 
-    上端の商品の行の黄色い看板の上では棒が無彩色にならない（5e085d32の取得159）。
-    24行（y12〜35）のうち16行以上で、左右の棒（x436〜441・x452〜457）の最小RGBの
-    平均がどちらも70以上かつ棒の間（x445〜448）より20以上明るければ棒とみなす。
-    暗くなった棒・無い棒（画面の切り替わり）はどちらも満たさない。
-    受領画像の実測: 床と看板の下で20〜24行、それ以外は9行以下。C版と同じ整数の比較。
+    上端の商品の行の黄色い看板や商品名の上では棒が無彩色にならない（5e085d32の取得159）。
+    y12〜35の各行で、左右の棒（x436〜441・x452〜457）の6列のうち5列以上の最小RGBが70以上、
+    棒の最小RGBの平均が棒の間（x445〜448）より20以上明るく、棒の彩度の平均が棒の間の
+    彩度+40以下。この行が20行以上、続けて外れるのは2行まで。暗い・無い・色付き・ずれた・
+    途切れた棒は満たさない。受領画像の実測: 商品の行の下で21〜23行、それ以外は9行以下。
     """
     pixels = image.load()
-    def low(x, y):
-        return min(pixels[x, y][:3])
-    rows = 0
+    def row(y):
+        gap = [pixels[x, y][:3] for x in range(445, 449)]
+        gap_low = sum(min(p) for p in gap)
+        gap_chroma = sum(max(p) - min(p) for p in gap)
+        for x0 in (436, 452):
+            bar = [pixels[x, y][:3] for x in range(x0, x0 + 6)]
+            bright = sum(min(p) >= 70 for p in bar)
+            low = sum(min(p) for p in bar)
+            chroma = sum(max(p) - min(p) for p in bar)
+            if bright < 5 or 2 * low < 3 * gap_low + 240 or 2 * chroma > 3 * gap_chroma + 480:
+                return False
+        return True
+    rows = run = gap = 0
     for y in range(12, 36):
-        left = sum(low(x, y) for x in range(436, 442))
-        right = sum(low(x, y) for x in range(452, 458))
-        gap = sum(low(x, y) for x in range(445, 449))
-        rows += (left >= 420 and right >= 420
-                 and 2 * left >= 3 * gap + 240 and 2 * right >= 3 * gap + 240)
-    return rows >= 16
+        if row(y):
+            rows += 1
+            run = 0
+        else:
+            run += 1
+            gap = max(gap, run)
+    return rows >= 20 and gap <= 2
 
 
 def _matches_pause_icon(image, gray):

@@ -101,5 +101,103 @@ class NativeRebindComposition148Tests(unittest.TestCase):
                 self.p.rejected()
 
 
+
+from tests import test_native_controller as native  # noqa: E402
+from tests import test_native_cycle094 as cycle  # noqa: E402
+from tests import test_native_goods113 as goods  # noqa: E402
+from tests import test_native_current_view114 as current  # noqa: E402
+from tests import test_native_irregular110 as irregular  # noqa: E402
+import ctypes as C  # noqa: E402
+
+
+class NativeNegativeSameGoods148Tests(goods.Goods113Base):
+    """Received TEST147 run 71e04293 (1st loop, names shown): capture 177 was a
+    complete NEGATIVE; capture 178 arrived while it was classified, with the
+    same three offers, protection, GOLD walls and door, no movement, and only
+    other terrain readings changed (the shop floor diagonal to the player
+    read DIRT/FLOOR, far walls DIRT/STONE). 178 was classified again, came out
+    UNKNOWN (names over the sign) and the run stopped with goods UNKNOWN. No
+    step follows a negative, so such a frame does not contradict it."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()  # the product core (TEST114's own class runs earlier rules)
+        cls.lib.ng2_controller_create_cycle.argtypes = [C.c_uint64]
+        cls.lib.ng2_controller_create_cycle.restype = C.c_void_p
+        cls.lib.ng2_controller_enable_irregular.argtypes = [C.c_void_p]
+        cls.lib.ng2_controller_enable_restart_yield.argtypes = [C.c_void_p]
+        cls.lib.ng2_controller_observe_irregular_at.argtypes = [C.c_void_p,
+            C.POINTER(native.Scene), C.POINTER(irregular.Observation)] + [C.c_uint64] * 4 + [C.c_int32, C.c_uint64]
+        cls.lib.ng2_controller_observe_irregular_at.restype = None
+
+    def setUp(self):
+        self.t = current.NativeCurrentView114Tests(methodName='runTest')
+        self.t.lib, self.t.ring = self.lib, self.ring
+        self.t.setUp()
+        self.addCleanup(self.t.doCleanups)
+
+    def pending(self):
+        t = self.t
+        t.p.yield_enabled = True
+        self.h, _, old, _ = t.p.armed(direction=3, actual_opening=True)
+        t.h = self.h
+        self.q = t.q = cycle.NativeCycle094Tests(methodName='runTest')
+        self.q.lib, self.q.h = self.lib, self.h
+        self.h.ack(old)
+        self.h.now = max(self.h.now + 2, old.target_ns + 100_000_000)
+        self.anchor = goods.NativeGoodsUpView113Tests.source()
+        self.anchor.tiles[(-4, -1)] = 'gold'
+        self.assertEqual(1, self.h.observe_actual(self.h.scene(2, 2, self.anchor, beat=True)))
+        self.root = self.q.cycle()
+        self.counts = self.h.status().inputs, self.h.status().moves
+        self.negative = t.producer(self.anchor, left=375, sy=44)
+        self.assertEqual((3, 2), (self.negative.outcome, self.negative.coverage))
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(self.h.engine,
+            self.root.job_id, self.root.capture_id, self.root.prefix, self.h.now))
+
+    def later(self, *changes):
+        value = deepcopy(self.anchor)
+        for point, kind in (item for cells in changes for item in cells.items()):
+            value.tiles[point] = kind
+        return value
+
+    DEVICE = {(1, 1): 'dirt', (-3, 1): 'stone'}  # a diagonal floor and a far floor
+
+    def test_TEST148_a_terrain_only_frame_does_not_reclassify_a_negative(self):
+        self.pending()
+        latest = self.later(self.DEVICE)
+        self.assertEqual((2, 0, 0), self.t.motion(self.anchor, latest))
+        self.t.frame(latest)
+        self.assertEqual((self.root.job_id, 1), (self.q.cycle().job_id, self.q.cycle().pending))
+        self.t.commit(self.negative)
+        state = self.q.cycle()
+        self.assertEqual((self.root.job_id, 3, 0, 4), (state.job_id, state.outcome, state.status, state.state),
+                         'the negative of the same goods stands; the later frame is not classified again')
+        self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+        self.q.pause_observed()
+        self.assertEqual(1, self.q.durable())
+        ready, restart = self.h.tick()
+        self.assertEqual((1, 3), (ready, restart.kind))
+
+    def test_a_new_gold_wall_or_movement_still_classifies_the_later_frame_again(self):
+        """The frames the previous controller classified again (they keep the
+        offers but may not be the same still view) are still classified again;
+        frames with other offers, protection, doors or a changed local floor
+        never were (they are not a pair of the same row) and are not touched."""
+        for name in ('gold', 'motion'):
+            with self.subTest(fault=name):
+                self.setUp()
+                self.pending()
+                latest = self.later(self.DEVICE, {(-3, 1): 'gold'} if name == 'gold' else {})
+                if name == 'motion':
+                    latest.signature = native.translated(self.anchor, 3).signature
+                self.t.frame(latest)
+                self.t.commit(self.negative)
+                state = self.q.cycle()
+                self.assertEqual((self.root.job_id + 1, 1), (state.job_id, state.pending),
+                                 'a new GOLD wall or a possible move makes the latest frame classified again')
+                self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+
 if __name__ == '__main__':
     unittest.main()

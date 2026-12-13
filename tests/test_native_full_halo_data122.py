@@ -94,6 +94,15 @@ class NativeFullHaloData122Tests(unittest.TestCase):
     def normal(self, source, *, unknown=False, target=False):
         pixels = single.shop_pixels(left=268, sy=159, missing_wall=unknown,
                                     target=target, target_name=False)
+        if unknown:
+            # TEST148: three offers proven by three prices are the whole stock,
+            # so an unlit end cell alone no longer leaves the row open. Item
+            # pixels in that end cell keep the normal UNKNOWN this fixture needs.
+            pixels = bytearray(pixels)
+            for y in range(159 + 44, 159 + 50):
+                for x in range(268 + 108 - 3, 268 + 108 + 3):
+                    pixels[4 * (y * 896 + x):4 * (y * 896 + x) + 3] = bytes((230, 200, 120))
+            pixels = bytes(pixels)
         status, value = offer.normal_assess(self.ring, pixels,
             self.h.scene(2, 2, source, beat=True))
         self.assertEqual((0, 0), (status, value.status))

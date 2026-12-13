@@ -4487,9 +4487,12 @@ static int upper_visible_coverage137(const unsigned char *rgba,const RingObserva
  * white pixels lie in the top of a goods item area (sy+24..sy+35), that
  * item's own name line must be shown, centred on it and fully visible: the
  * target's name would then be shown too, and the word veto of the sweep
- * finds it. A shop always holds three items (user, 2026-12-13); the cells
- * beyond the row must be visibly lit floor without item pixels, and the
- * price below such a cell is checked when it is visible. */
+ * finds it. A shop always holds three items (user, 2026-12-13), and the
+ * row's three items are proven by their three prices (the shared price-row
+ * rule): every shop item is sold with its price. So the cells beyond the row
+ * cannot hold a fourth item, lit or not (TEST148: an unlit right end beside
+ * the door, 3b91ed43 captures 289/290); they must only show no item pixels
+ * and, where the price place below is visible, no price. */
 static int visible_frame147(const int32_t b[4]) {
     return b[2]>0&&b[3]>0&&b[0]>=0&&b[1]>=0&&b[0]<=RING_W-b[2]&&b[1]<=RING_HH-b[3];
 }
@@ -4592,9 +4595,7 @@ static int visible_endcap147(const unsigned char *rgba,const RingObservation *o,
     out->floor_upper=material_floor(material_sample(rgba,box[0],box[1],25,12));
     out->floor_lower=material_floor(material_sample(rgba,box[0],box[1]+12,25,13));
     for(int k=0;k<12;k++){int count=white_count(o,cx,sy,k);if(count>out->price_ink_count)out->price_ink_count=count;}
-    return out->floor_full&&out->floor_upper&&out->floor_lower
-        &&100*(out->count-out->black_count)>=90*out->count&&out->bright_count<24
-        &&(!visible_seen147(price)||out->price_ink_count<18);
+    return out->bright_count<24&&(!visible_seen147(price)||out->price_ink_count<18);
 }
 /* One full SHOP face with its glyph at the row's left or right sign place;
  * every listed sign component lies in one of the two sign places. */
@@ -4805,11 +4806,11 @@ static int visible_negative147(const NG2RingResult *result) {
     for(int side=0;side<2;side++) {
         const NG2RingEndcap *cap=&w->endcaps[side];int cx=base->left+(side?108:-36);
         int32_t box[4]={cx-12,base->sy+36,25,25},price[4]={cx-11,base->sy+69,23,20};
+        /* TEST148: no item pixels and, where visible, no price; lit or not. */
         if(memcmp(cap->box,box,sizeof(box))||!visible_seen147(box)||!visible_frame147(price)
-           ||cap->count!=625||cap->black_count<0||cap->black_count>62||cap->bright_count<0||cap->bright_count>=24
+           ||cap->count!=625||cap->black_count<0||cap->black_count>625||cap->bright_count<0||cap->bright_count>=24
            ||cap->price_ink_count<0||cap->price_ink_count>23*20||(visible_seen147(price)&&cap->price_ink_count>=18)
-           ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255||cap->spread!=1
-           ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!material_floor(*cap))return 0;
+           ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255)return 0;
     }
     int lower=-2;
     for(int s=0;s<3;s++) {

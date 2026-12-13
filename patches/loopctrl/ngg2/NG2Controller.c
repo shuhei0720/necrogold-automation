@@ -4998,10 +4998,12 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
     for(side=0;side<2;++side){
         const NG2RingEndcap *cap=&w->endcaps[side];int cx=base->left+(side?108:-36);
         int32_t box[4]={cx-12,base->sy+36,25,25},price[4]={cx-11,base->sy+69,23,20};
+        /* TEST148: three items proven by three prices are the shop's whole
+         * stock, so a cell beyond the row need not be lit floor; it shows no
+         * item pixels and, where visible, no price. */
         if(memcmp(cap->box,box,sizeof(box))||!cycle_seen147(box)||!cycle_frame147(price)
-            ||cap->count!=625||cap->black_count<0||cap->black_count>62||cap->bright_count<0||cap->bright_count>=24
-            ||cap->price_ink_count<0||cap->price_ink_count>23*20||(cycle_seen147(price)&&cap->price_ink_count>=18)
-            ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!cycle_endcap_floor(cap))return 0;
+            ||cap->count!=625||cap->black_count<0||cap->black_count>625||cap->bright_count<0||cap->bright_count>=24
+            ||cap->price_ink_count<0||cap->price_ink_count>23*20||(cycle_seen147(price)&&cap->price_ink_count>=18))return 0;
     }
     for(s=0;s<3;++s){
         const int32_t *price=w->price_boxes[s];int cx=base->left+36*s;
@@ -5484,7 +5486,7 @@ static int cycle_full_up_admit(const NG2Controller *p,const NG2RingResult *resul
     if(!p->cycle_up_history||p->cycle_up_capture!=p->cycle.capture_id
         ||p->cycle_up_job!=p->cycle.job_id||p->cycle_up_level!=p->cycle.level_id
         ||p->cycle_up_command.id!=p->cycle.prefix||p->cycle_retry_only
-        ||(p->cycle_retry_blocked&1)
+        ||(p->cycle_retry_blocked&5)
         ||p->cycle_full_spent||p->cycle_full_framing||p->cycle.partial||!p->cycle.full_seen
         ||p->entry.active||p->lower.active||p->upper.active||p->cycle.candidate_latched
         ||p->cycle_restart_unproved||p->cycle_pause_attempted||p->cycle_storage_error
@@ -6243,8 +6245,33 @@ static int cycle_retry_basis(const NG2Controller *p,uint64_t now,int transient_u
 static int cycle_retry_eligible(const NG2Controller *p,uint64_t now){
     return p->cycle.pending&&cycle_retry_basis(p,now,0);
 }
+/* TEST148 (FR-148-NEGATIVE-SAME-GOODS): a complete negative proof is about
+ * the goods: the row's ITEM cells and their protection, in a shop bounded by
+ * its GOLD walls and doors. A later image of the same still view (image
+ * motion zero, the player's cell and the four cells beside it unchanged, as
+ * TEST118 keeps them) in which all of them are the same, and only other
+ * terrain readings differ (UNKNOWN, FLOOR, DIRT, STONE; no step follows a
+ * negative, the hold pauses and restarts), does not contradict that proof.
+ * Such an image marks the retry blocked with bit 4 instead of 1: bit 4 blocks
+ * every retry and data step as bit 1 does, but does not make a NEGATIVE
+ * classified again (71e04293: 177 NEGATIVE, 178 re-classified UNKNOWN). */
+static int cycle_same_goods_view(const NG2Scene *a,const NG2Scene *b){
+    NG2Motion still={0};int i;
+    if(a->state!=NG2_FLOOR||b->state!=NG2_FLOOR||a->goods!=b->goods||a->gold_state!=b->gold_state)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int x=a->tiles[i],y=b->tiles[i],cx=i%23-11,cy=i/23-5;
+        if(abs(cx)+abs(cy)<=1&&x!=y)return 0;
+        if(a->protected_cells[i]!=b->protected_cells[i]
+            ||(x==NG2_TILE_ITEM)!=(y==NG2_TILE_ITEM)||(x==NG2_TILE_GOLD)!=(y==NG2_TILE_GOLD)
+            ||(x==NG2_TILE_DOOR)!=(y==NG2_TILE_DOOR))return 0;
+    }
+    return ng2_motion(a,b,NG2_LEFT,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+}
+static const NG2Scene *cycle_retry_anchor(const NG2Controller *p){
+    return p->cycle_retry_only?&p->cycle_retry_source:&p->cycle_anchor;
+}
 static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
-    const NG2Scene *a=p->cycle_retry_only?&p->cycle_retry_source:&p->cycle_anchor;
+    const NG2Scene *a=cycle_retry_anchor(p);
     NG2Motion still={0};int i;
     if(a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||a->goods!=NG2_GOODS_VISIBLE||scene->goods!=NG2_GOODS_VISIBLE
@@ -6888,7 +6915,7 @@ static void cycle_data_yield_pause(NG2Controller *p,uint64_t now){
         ||p->cycle.candidate_latched||p->cycle_restart_unproved||p->cycle_storage_error
         ||p->finish_requested||p->s.terminal||p->restart_yield.s.pending
         ||p->cycle_full_spent||p->cycle_full_framing||p->cycle_full_data_active
-        ||p->cycle_retry_used>=2||(p->cycle_retry_blocked&1)
+        ||p->cycle_retry_used>=2||(p->cycle_retry_blocked&5)
         ||now>p->cycle.continuation_deadline_ns||!cycle_retry_source_qualified(&p->cycle_anchor)
         ||(p->cycle_retry_only&&!p->cycle_retry_data))return;
     not_sent(p,now,NG2_REASON_GOODS);p->cycle_pause_attempted=0;p->cycle.pause_source_capture_id=0;
@@ -6904,7 +6931,7 @@ static int cycle_data_retry_wait(NG2Controller *p,const NG2RingResult *result,ui
     }
     /* Only a transient unclassified frame may be forgotten after an on-time
      * safe normal result. Hard classified/source invalidation is sticky. */
-    p->cycle_retry_blocked&=1;p->cycle_retry_waiting=1;p->cycle.pending=0;
+    p->cycle_retry_blocked&=5;p->cycle_retry_waiting=1;p->cycle.pending=0;
     p->cycle.status=NG2_RING_OK;p->cycle.outcome=NG2_RING_UNKNOWN;
     p->cycle.assessment_ns=now;p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;
     if(p->cycle_queued_valid&&p->cycle.queued_prefix==p->cycle_retry_prefix
@@ -7094,7 +7121,7 @@ static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result
             &&(!unissued||!cycle_current_halo_data122(&p->cycle_anchor,&p->scene,
                 p->cycle_full_choice.direction))))return 0;
     if(result){
-        if(!(p->cycle_retry_blocked&1)||cycle_result_positive_hint(result)!=0
+        if(!(p->cycle_retry_blocked&(result->outcome==NG2_RING_NEGATIVE?1:5))||cycle_result_positive_hint(result)!=0
             ||(result->outcome!=NG2_RING_NEGATIVE
                 &&(!entry_result_safe(result)||(!result->row_count&&!result->partial_count))))return 0;
     }else if((!unissued&&(!p->cycle_retry_only||!p->cycle_retry_data||!p->cycle_retry_waiting))
@@ -7123,7 +7150,8 @@ static int cycle_current_data_start(NG2Controller *p,const NG2RingResult *result
 static int cycle_current_start(NG2Controller *p,const NG2RingResult *result,uint64_t now){
     uint64_t id,start,end,prefix;
     NG2Scene source;
-    if(!p->restart_yield.s.enabled||p->cycle_current_used||p->cycle_current_active||!(p->cycle_retry_blocked&1)
+    if(!p->restart_yield.s.enabled||p->cycle_current_used||p->cycle_current_active
+        ||!(p->cycle_retry_blocked&(result->outcome==NG2_RING_NEGATIVE?1:5))
         ||p->cycle_retry_only||p->cycle_full_spent||p->cycle_full_framing||p->cycle_full_data_active
         ||p->cycle_retry_used>=2||p->cycle.partial||!p->cycle.full_seen
         ||p->entry.active||p->lower.active||p->upper.active||p->restart_yield.s.pending
@@ -8485,7 +8513,8 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
             int same=prefix==p->cycle.prefix&&commit<=p->cycle.continuation_deadline_ns
                 &&commit<=start+CYCLE_CAPTURE_BUDGET;
             if(same&&scene->state==NG2_UNKNOWN)p->cycle_retry_blocked|=2;
-            else if(!same||!cycle_retry_relation(p,scene))p->cycle_retry_blocked|=1;
+            else if(!same||!cycle_retry_relation(p,scene))
+                p->cycle_retry_blocked|=same&&cycle_same_goods_view(cycle_retry_anchor(p),scene)?4:1;
             if(p->cycle_retry_blocked){
                 p->cycle_queued_valid=0;
                 p->cycle.queued_capture_id=p->cycle.queued_capture_start_ns=p->cycle.queued_prefix=0;
@@ -8519,8 +8548,10 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
             int safe=prefix==p->cycle.prefix&&commit<=p->cycle.continuation_deadline_ns
                 &&commit<=start+CYCLE_CAPTURE_BUDGET&&cycle_retry_relation(p,scene);
             if(!safe){
-                p->cycle_retry_blocked|=scene->state==NG2_UNKNOWN&&prefix==p->cycle.prefix
-                    &&commit<=p->cycle.continuation_deadline_ns&&commit<=start+CYCLE_CAPTURE_BUDGET?2:1;
+                int timely=prefix==p->cycle.prefix&&commit<=p->cycle.continuation_deadline_ns
+                    &&commit<=start+CYCLE_CAPTURE_BUDGET;
+                p->cycle_retry_blocked|=timely&&scene->state==NG2_UNKNOWN?2
+                    :timely&&cycle_same_goods_view(cycle_retry_anchor(p),scene)?4:1;
                 p->cycle_queued_valid=0;
                 p->cycle.queued_capture_id=p->cycle.queued_capture_start_ns=p->cycle.queued_prefix=0;
             }else if(!p->cycle_retry_blocked){

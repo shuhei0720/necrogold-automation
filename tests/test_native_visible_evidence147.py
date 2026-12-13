@@ -237,18 +237,43 @@ class VisibleEvidence147Tests(unittest.TestCase):
                     _put(out, x0 + x, y0 + y, (0, 0, 0))
                 self.not_negative(out)
 
-    def test_a_dim_offer_or_a_dark_end_cell_is_not_absence(self):
+    def test_a_dim_offer_is_not_absence(self):
         out = pixels(missing_merchant=True)
         for y in range(SY + 24, SY + 66):
             for x in range(LEFT + 36 - 17, LEFT + 36 + 18):
                 at = 4 * (y * WIDTH + x)
                 out[at:at + 3] = bytes(v * 35 // 100 for v in out[at:at + 3])
         self.not_negative(out, label='a dim middle offer')
-        out = pixels(missing_merchant=True)
+
+    @staticmethod
+    def unlit_end(out, cx=LEFT + 108):
         for y in range(SY + 36, SY + 61):
-            for x in range(LEFT + 108 - 12, LEFT + 108 + 13):
+            for x in range(cx - 12, cx + 13):
                 _put(out, x, y, (0, 0, 0))
-        self.not_negative(out, label='an unlit end cell')
+        return out
+
+    def test_TEST148_an_unlit_end_cell_beside_three_priced_offers_is_absence(self):
+        """3b91ed43 captures 289/290: the cell beyond the row by the door is unlit.
+        A shop holds three items and each is sold with its price; the three
+        offers are proven by their three prices, so the end cell cannot hold a
+        fourth, lit or not (TEST147 asked for a lit floor there)."""
+        for side in (LEFT - 36, LEFT + 108):
+            with self.subTest(end=side):
+                value, _ = self.negative(self.unlit_end(pixels(missing_merchant=True), side))
+                cap = value.certificate.endcaps[0 if side < LEFT else 1]
+                self.assertEqual(0, cap.floor_full, 'the end cell is not read as lit floor')
+
+    def test_TEST148_an_end_cell_showing_an_item_or_a_price_is_not_absence(self):
+        out = self.unlit_end(pixels(missing_merchant=True))
+        for y in range(SY + 44, SY + 50):
+            for x in range(LEFT + 108 - 3, LEFT + 108 + 3):
+                _put(out, x, y, (230, 200, 120))
+        self.not_negative(out, label='bright item pixels in the end cell')
+        out = self.unlit_end(pixels(missing_merchant=True))
+        for y in range(SY + 74, SY + 82):
+            for x in range(LEFT + 108 - 6, LEFT + 108 + 5):
+                _put(out, x, y, (230, 230, 230))
+        self.not_negative(out, label='a fourth price under the end cell')
 
     def test_the_scene_must_hold_exactly_the_three_offers(self):
         for name in ('extra_item', 'halo', 'below', 'side', 'goods'):

@@ -60,6 +60,18 @@ static void ng2_icon_rect3x9(const unsigned char *mask,unsigned char *eroded,uns
         opened[y*36+x]=(unsigned char)value;
     }
 }
+/* One row of the translucent icon bars (TEST148, see ng2_pause_icon). */
+static int ng2_bar_row(const unsigned char *rgba,size_t stride,int y){
+    int gap=0,gap_chroma=0,x,side;
+    for(x=445;x<449;++x){const unsigned char *p=rgba+y*stride+4*x;
+        gap+=ng2_low(p);gap_chroma+=ng2_max(p[0],ng2_max(p[1],p[2]))-ng2_low(p);}
+    for(side=0;side<2;++side){int bright=0,low=0,chroma=0,x0=side?452:436;
+        for(x=x0;x<x0+6;++x){const unsigned char *p=rgba+y*stride+4*x;int l=ng2_low(p);
+            bright+=l>=70;low+=l;chroma+=ng2_max(p[0],ng2_max(p[1],p[2]))-l;}
+        if(bright<5||2*low<3*gap+240||2*chroma>3*gap_chroma+480)return 0;
+    }
+    return 1;
+}
 static int ng2_pause_icon(const unsigned char *rgba,size_t stride,const unsigned char *gray){
     unsigned char masks[2][1296],eroded[1296],opened[1296];int k,x,y,dy,radius;
     for(k=0;k<2;++k){
@@ -87,20 +99,18 @@ static int ng2_pause_icon(const unsigned char *rgba,size_t stride,const unsigned
         if(ng2_icon_overlap(opened))return 1;
     }
     /* TEST148 (FR-148-PAUSE-BARS): the icon is a translucent white overlay.
-     * Over the yellow SHOP sign of a goods row at the top edge its bars are
-     * not neutral grey (5e085d32 capture 159), yet on most of its 24 rows
-     * each bar is bright (smallest channel 70 or more on average) and 20
-     * brighter than the gap between the bars, whatever lies behind. A dimmed
-     * or missing icon (a screen transition) fails both. Received images: 20
-     * to 24 rows on the floor and under the sign, at most 9 elsewhere. */
-    {int rows=0;
-        for(y=12;y<36;++y){int left=0,right=0,gap=0;
-            for(x=436;x<442;++x)left+=ng2_low(rgba+y*stride+4*x);
-            for(x=452;x<458;++x)right+=ng2_low(rgba+y*stride+4*x);
-            for(x=445;x<449;++x)gap+=ng2_low(rgba+y*stride+4*x);
-            rows+=left>=420&&right>=420&&2*left>=3*gap+240&&2*right>=3*gap+240;
-        }
-        if(rows>=16)return 1;
+     * Over the yellow SHOP sign or the item names of a goods row at the top
+     * edge its bars are not neutral grey (5e085d32 capture 159), yet on
+     * nearly every one of its 24 rows each bar keeps the shape of the icon:
+     * at least 5 of its 6 inner columns bright (smallest channel 70 or more),
+     * on average 20 brighter than the gap between the bars and no more
+     * colourful than that gap (a white overlay lowers the colour of what lies
+     * behind). At least 20 such rows, never more than 2 failing in a row. A
+     * dimmed, missing, coloured, displaced or broken icon fails. Received
+     * images: 21 to 23 rows under the goods row, at most 9 elsewhere. */
+    {int rows=0,run=0,gap=0;
+        for(y=12;y<36;++y){if(ng2_bar_row(rgba,stride,y)){++rows;run=0;}else if(++run>gap)gap=run;}
+        if(rows>=20&&gap<=2)return 1;
     }
     return 0;
 }
