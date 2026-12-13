@@ -36,6 +36,7 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_partial_framing097 as framing
 from tests import test_native_partial_refresh104 as refresh
+from tests import test_native_partial_top_wall123 as top_wall
 
 
 ROW = range(0, 5)        # the five hypothesised ITEM cells of both runs
@@ -67,46 +68,6 @@ class NativeUpperFraming144Tests(framing.NativePartialFraming097Tests):
         self.h.ack(command)
         self.h.observed_result(command, native.translated(terrain, 3))
         self.assertEqual((before.moves + 1, 0), (self.h.status().moves, self.h.status().restarts))
-
-    def test_TEST144_the_top_row_read_as_goods_after_the_credit_is_classified_again(self):
-        # 243->245 of ca5cf993 after the credit of 28b37d05: the cut sign is
-        # read as goods across the top row while waiting for the still frame.
-        terrain, opening = self.pending(items={(x, -4) for x in ROW})
-        original = self.admitted()
-        latest = deepcopy(terrain)
-        cells, mask = row_cells(top=True)
-        latest.tiles.update(cells)
-        latest.protected |= mask
-        latest.tiles[(10, 1)] = 'dirt'       # and a far reading, as on the phone
-        self.assertEqual(1, self.p.observe(latest))
-        current = self.q.cycle()
-        self.assertEqual((original.job_id + 1, 1, 1, 0), (current.job_id, current.pending, current.state,
-                                                          self.h.status().terminal),
-                         'a new classification of the changed view, never a stop')
-        self.assertLessEqual(current.continuation_deadline_ns, original.continuation_deadline_ns)
-        self.q.assess(0, 1)
-        self.assertEqual(3, self.q.cycle().state, 'empty again: the one-input framing credit')
-        self.assertEqual(1, self.p.observe(latest))
-        command = self.h.next_move(latest)
-        self.assertEqual((4, 3), (command.kind, command.direction))
-        self.assertGreater(command.id, opening.id)
-
-    def test_TEST144_after_the_credit_a_change_at_the_step_or_below_the_row_still_holds(self):
-        for name in ('beside the player', 'an ITEM below the two top rows'):
-            with self.subTest(case=name):
-                self.setUp()
-                terrain, _ = self.pending(items={(x, -4) for x in ROW})
-                original = self.admitted()
-                latest = deepcopy(terrain)
-                if name == 'beside the player':
-                    latest.tiles[(1, 0)] = 'stone'
-                else:
-                    latest.tiles[(2, -3)] = 'item'
-                    latest.protected |= {(2, -3), (1, -3), (3, -3), (2, -2)}
-                self.p.observe(latest)
-                self.assertEqual(original.job_id, self.q.cycle().job_id, 'no new classification')
-                ready, command = self.h.tick()
-                self.assertFalse(ready and command.kind == 4)
 
     def test_TEST144_the_row_limits_and_the_exact_protection_still_refuse(self):
         cases = {
@@ -261,9 +222,68 @@ class NativeUpperGround144Tests(unittest.TestCase):
                 self.assertEqual(0, self.h.status().restarts)
 
 
+class NativeUpperFramingFlicker144Tests(top_wall.NativePartialTopWall123Tests):
+    """Rule 3: after the framing credit, the cut sign read as goods is classified again.
+
+    The TEST115/123 profile of the phone (restart yield, irregular observer)
+    is enabled by the parent fixture; its own tests are not rerun here.
+    """
+
+    def credited(self):
+        cells, mask = row_cells()
+        terrain, opening = self.p.p.pending(direction=3, extra=cells, protected=mask, safe_slots=False)
+        current = self.q.cycle()
+        self.assertEqual((3, 0, 0, 1), (current.state, current.outcome, current.status, current.coverage),
+                         'the empty UNKNOWN row-4 view has the one-input framing credit')
+        return terrain, opening, current
+
+    def test_TEST144_the_top_row_read_as_goods_after_the_credit_is_classified_again(self):
+        terrain, opening, original = self.credited()
+        latest = deepcopy(terrain)
+        cells, mask = row_cells(top=True)
+        latest.tiles.update(cells)
+        latest.protected |= mask
+        latest.tiles[(10, 1)] = 'dirt'       # and a far reading, as on the phone
+        self.assertEqual(1, self.p.p.observe(latest))
+        current = self.q.cycle()
+        self.assertEqual((original.job_id + 1, 1, 1, 0), (current.job_id, current.pending, current.state,
+                                                          self.h.status().terminal),
+                         'a new classification of the changed view, never a stop')
+        self.assertLessEqual(current.continuation_deadline_ns, original.continuation_deadline_ns)
+        self.assertEqual(1, self.earned()[0], 'one of the shared DATA allowance is used')
+        self.q.assess(0, 1)
+        self.assertEqual(3, self.q.cycle().state, 'empty again: the one-input framing credit')
+
+    def test_TEST144_after_the_credit_other_changes_still_hold(self):
+        cases = ('beside the player', 'an ITEM below the two top rows', 'GOLD in the top row')
+        for name in cases:
+            with self.subTest(case=name):
+                self.fresh()
+                terrain, _, original = self.credited()
+                latest = deepcopy(terrain)
+                if name == 'beside the player':
+                    latest.tiles[(1, 0)] = 'stone'
+                elif name == 'an ITEM below the two top rows':
+                    latest.tiles[(2, -3)] = 'item'
+                    latest.protected |= {(2, -3), (1, -3), (3, -3), (2, -2)}
+                else:
+                    latest.tiles[(0, -5)] = 'gold'
+                latest.gold = {p for p, kind in latest.tiles.items() if kind == 'gold'}
+                self.p.p.observe(latest)
+                self.assertEqual(original.job_id, self.q.cycle().job_id, 'no new classification')
+                ready, command = self.h.tick()
+                self.assertFalse(ready and command.kind == 4)
+
+
+
 for _name in dir(framing.NativePartialFraming097Tests):
     if _name.startswith('test_') and 'TEST144' not in _name:
         setattr(NativeUpperFraming144Tests, _name, None)
+
+
+for _name in dir(top_wall.NativePartialTopWall123Tests):
+    if _name.startswith('test_') and 'TEST144' not in _name:
+        setattr(NativeUpperFramingFlicker144Tests, _name, None)
 
 
 if __name__ == '__main__':

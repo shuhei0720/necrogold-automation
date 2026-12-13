@@ -9,10 +9,13 @@ finally stopped it with `screen`.  The user, from the screen: no wall has
 to be dug there; it is floor.
 
 General rule: within one level the ground does not turn from FLOOR into
-DIRT unless the player digs, and digging turns DIRT into FLOOR.  A cell read
-FLOOR on two accepted frames in a row while the player's cell is known is
-FLOOR for the rest of the level.  ITEM, GOLD, STONE, DOOR, UNKNOWN and
-protection are kept as read.  A new level (restart) forgets it.
+DIRT unless the player digs, and a dig happens once.  A cell whose reading
+went back and forth between FLOOR and DIRT at least three times, and was read
+FLOOR on at least two frames and on at least a third of its readings, while
+the player's cell was known, is FLOOR for the route choice for the rest of
+the level.  The Scene itself (comparisons, motion, safety checks), ITEM,
+GOLD, STONE, DOOR, UNKNOWN and protection are kept as read.  A new level
+(restart) forgets it.
 
 Procedural Scenes through the public C callbacks; not phone acceptance.
 """
@@ -84,8 +87,10 @@ class NativeGroundMemory144Tests(unittest.TestCase):
         # made from the FLOOR frames: same direction, same target.
         terrain = layout()
         floor_choice = self.choice(terrain)
-        ticket = self.reserved(terrain)
         dirt = read_as(terrain, 'dirt')
+        self.h.fit(terrain)
+        for frame in (dirt, terrain, dirt, terrain):      # it flickers, as on the phone
+            self.observe(frame)
         self.observe(dirt)
         self.assertEqual((0, 0), (self.h.status().terminal, self.h.status().reason))
         again = self.h.next_move(dirt)
@@ -110,6 +115,19 @@ class NativeGroundMemory144Tests(unittest.TestCase):
                 status = self.h.status()
                 kept = status.input_state == 1 and status.current_command_id == ticket.id and not status.reason
                 self.assertFalse(kept, 'only a DIRT reading of a confirmed floor is taken as FLOOR')
+
+    def test_TEST144_a_single_change_is_not_a_flicker(self):
+        # FLOOR on every frame, then DIRT for good (one change): the route
+        # follows the new reading, as before.
+        terrain = layout()
+        dirt = read_as(terrain, 'dirt')
+        self.h.fit(terrain)
+        self.observe(dirt)
+        self.observe(dirt)
+        step = self.h.next_move(dirt)
+        self.assertEqual(self.choice(dirt)[0], step.direction)
+        self.assertNotEqual(self.choice(terrain)[2:4], self.choice(dirt)[2:4],
+                            'precondition: the two readings lead to different targets')
 
     def test_TEST144_a_floor_read_once_is_not_yet_confirmed(self):
         # DIRT on every fit frame, one FLOOR frame, DIRT again: one reading

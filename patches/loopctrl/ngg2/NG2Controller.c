@@ -369,6 +369,7 @@ struct NG2Controller {
      * accepted frames with the player's cell known, and whether the cell is
      * confirmed FLOOR. Owner: start and restart count (one level). */
     uint8_t ground_floor[NG2_VISIT_COUNT],ground_dirt[NG2_VISIT_COUNT],ground_confirmed[NG2_VISIT_COUNT];
+    uint8_t ground_last[NG2_VISIT_COUNT],ground_switches[NG2_VISIT_COUNT];
     uint64_t ground_owner;
     int32_t ground_restarts;
     /* TEST142 replay trace. Last member: every saved state image is the
@@ -951,10 +952,12 @@ static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene)
  * DIRT into FLOOR. An unlit floor cell (there, the cell above a wall torch)
  * was read FLOOR on 27 and DIRT on 26 frames; every route decision changed
  * with it. A dirt wall, or a cell under the HUD text, read FLOOR only now and
- * then (5 of 61 frames in 28b37d05). So a cell read FLOOR on at least two
- * accepted frames, and on at least a third of its FLOOR/DIRT readings, while
- * the player's cell was known (no input in flight), is FLOOR for the rest of
- * the level: the route chooser takes a later DIRT reading of it as FLOOR.
+ * then (5 of 61 frames in 28b37d05). A real change of the ground happens
+ * once (a dig: DIRT to FLOOR); a misreading flickers. So a cell whose reading
+ * went back and forth between FLOOR and DIRT at least three times, read FLOOR
+ * on at least two accepted frames and on at least a third of its FLOOR/DIRT
+ * readings, while the player's cell was known (no input in flight), is FLOOR
+ * for the rest of the level: the route chooser takes a later DIRT reading of it as FLOOR.
  * Nothing else changes: the Scene itself (its comparisons, motion, goods,
  * safety checks) is kept as read, and so are ITEM, GOLD, STONE, DOOR,
  * UNKNOWN and protection. */
@@ -963,6 +966,8 @@ static void ground_owner(NG2Controller *p){
         memset(p->ground_floor,0,sizeof(p->ground_floor));
         memset(p->ground_dirt,0,sizeof(p->ground_dirt));
         memset(p->ground_confirmed,0,sizeof(p->ground_confirmed));
+        memset(p->ground_last,0,sizeof(p->ground_last));
+        memset(p->ground_switches,0,sizeof(p->ground_switches));
         p->ground_owner=p->s.started_ns;p->ground_restarts=p->s.restarts;
     }
 }
@@ -976,8 +981,10 @@ static void ground_note(NG2Controller *p,const NG2Scene *scene){
         w=(wy+16)*33+wx+16;
         if(p->ground_floor[w]==255||p->ground_dirt[w]==255){p->ground_floor[w]/=2;p->ground_dirt[w]/=2;}
         if(t==NG2_TILE_FLOOR)++p->ground_floor[w];else ++p->ground_dirt[w];
-        if(p->ground_floor[w]>=2&&3*p->ground_floor[w]>=p->ground_floor[w]+p->ground_dirt[w])
-            p->ground_confirmed[w]=1;
+        if(p->ground_last[w]&&p->ground_last[w]!=t&&p->ground_switches[w]<255)++p->ground_switches[w];
+        p->ground_last[w]=(uint8_t)t;
+        if(p->ground_switches[w]>=3&&p->ground_floor[w]>=2
+            &&3*p->ground_floor[w]>=p->ground_floor[w]+p->ground_dirt[w])p->ground_confirmed[w]=1;
     }
 }
 /* The view the route chooser uses: the Scene, with a DIRT reading of a
@@ -6514,16 +6521,19 @@ static int cycle_top_wall_data123(const NG2Controller *p,const NG2Scene *scene){
 }
 /* TEST144 rule 3 (received ca5cf993 after the 28b37d05 credit): while the
  * one-input empty framing credit waits for its still frame, a view that
- * changed only inside the clipped zone (protected cells, y<=-3) or far from
- * the step is classified again, as every other still view that changed is
- * (TEST104). Both views must be the framing witness with the same UP choice;
+ * changed only in the very top row (the cut sign read as goods or not) or
+ * far from the step is classified again, as every other still view that
+ * changed is (TEST104), within the shared DATA allowance and the TEST115
+ * capture and owner guards. Both views must be the framing witness with the same UP choice;
  * the step's neighbourhoods, GOLD and the image itself must be still. The
  * new job keeps the original horizon; no input authority is carried over. */
 static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
     const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still={0};
     uint64_t horizon=p->cycle.continuation_deadline_ns;int i,changed=0;
-    if(!p->cycle_framing_credit||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle.pending
+    if(!p->restart_yield.s.enabled||p->restart_yield.s.pending||p->cycle_retry_used>=2||p->cycle_retry_only
+        ||p->seen_id!=id||p->seen_start!=start||p->seen_end!=end||commit<end||commit>start+CYCLE_CAPTURE_BUDGET
+        ||!p->cycle_framing_credit||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle.pending
         ||p->s.input_state||p->cycle.full_seen||p->cycle.candidate_latched||p->cycle_pause_attempted
         ||p->cycle_storage_error||p->cycle_restart_unproved||p->cycle_full_framing||p->cycle_full_spent
         ||p->entry.active||p->finish_requested||p->s.terminal||!p->cycle.capture_id
@@ -6535,9 +6545,14 @@ static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64
         ||!p->cycle_choice_valid||!cycle_partial_choice(p,scene,&latest)
         ||!same_choice(&p->cycle_choice,&latest))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
-        int old=a->tiles[i],next=scene->tiles[i];
+        int old=a->tiles[i],next=scene->tiles[i],y=i/23-5;
         if(a->protected_cells[i]||scene->protected_cells[i]){
-            /* The witness keeps every protected cell at y<=-3, away from the step. */
+            /* Only the very top row, where the sign is cut, may change: the
+             * goods reading there comes and goes over the ground readings.
+             * The row below and every protected cell under it stay as they were. */
+            int top_ok=(old==NG2_TILE_ITEM||old==NG2_TILE_UNKNOWN||old==NG2_TILE_FLOOR||old==NG2_TILE_DIRT)
+                &&(next==NG2_TILE_ITEM||next==NG2_TILE_UNKNOWN||next==NG2_TILE_FLOOR||next==NG2_TILE_DIRT);
+            if((old!=next||a->protected_cells[i]!=scene->protected_cells[i])&&(y!=-5||!top_ok))return 0;
             changed|=old!=next||a->protected_cells[i]!=scene->protected_cells[i];
             continue;
         }
@@ -6546,7 +6561,7 @@ static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64
     }
     if(!changed||!ng2_motion(a,scene,NG2_UP,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
     if(p->s.last_capture_id!=id)cycle_scene(p,scene,id,start,end,prefix);
-    p->cycle_framing_credit=0;
+    p->cycle_framing_credit=0;++p->cycle_retry_used;
     cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);
     p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
     return 1;
