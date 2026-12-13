@@ -139,6 +139,32 @@ def _gates(tiles):
     return result
 
 
+def _shop_interior_floor(tiles, goods):
+    """TEST149: the shop interior has no dirt wall. Mirror of
+    ng2_shop_interior_floor (NG2ShopPriceGeometry.h): with goods on screen,
+    when the GOLD/ITEM cells span exactly 7 columns (the shop with its side
+    walls) and both end columns hold GOLD, DIRT strictly inside their
+    bounding box is the unlit shop floor; a GOLD cell strictly inside
+    contradicts the one room. Only DIRT changes."""
+    if goods == "unknown":
+        return 0
+    shop = [p for p, kind in tiles.items() if kind in ("gold", "item")]
+    if not shop:
+        return 0
+    x0, x1 = min(x for x, _ in shop), max(x for x, _ in shop)
+    y0, y1 = min(y for _, y in shop), max(y for _, y in shop)
+    gold = [p for p, kind in tiles.items() if kind == "gold"]
+    walls = {x for x, _ in gold}
+    if (x1 - x0 != 6 or x0 not in walls or x1 not in walls
+            or any(x0 < x < x1 and y0 < y < y1 for x, y in gold)):
+        return 0
+    inside = [p for p, kind in tiles.items()
+              if kind == "dirt" and x0 < p[0] < x1 and y0 < p[1] < y1]
+    for point in inside:
+        tiles[point] = "floor"
+    return len(inside)
+
+
 def scan(image):
     if not isinstance(image, Image.Image) or image.size != SIZE or image.mode != "RGB":
         return Scene({}, set(), "unknown", set(), b"")
@@ -207,6 +233,7 @@ def scan(image):
     for point in items:
         protected.update(_add(point, delta) for delta in DIRECTIONS.values())
         tiles[point] = "item"
+    _shop_interior_floor(tiles, goods)
     # Direct sparse sampling keeps 36px=9 samples, 32px tween=8 samples. This
     # neither stretches the image nor invents interpolated image pixels.
     raw = gray.tobytes()

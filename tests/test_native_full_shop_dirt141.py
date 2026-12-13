@@ -7,9 +7,16 @@ The shop row is closed by the opposite GOLD wall at (-6,0), and every ITEM
 lies between the door and that wall. The shop interior has no dirt wall, so
 this geometry may take the same one-use FULL observation MOVE as a FLOOR
 destination. Protection, UNKNOWN, STONE and an open row are never relaxed.
+
+TEST149: the row special (cycle_full_shop_dirt141) is replaced by the shared
+shop rule (ng2_shop_interior_floor in Perception): Perception now reads (-1,0)
+and (-3,0) as the shop floor, so these Scenes are what it sends (the Python
+twin applies the same rule) and the ordinary FULL proof decides. The cases
+that pinned only the special's row conditions are rewritten below.
 """
 import unittest
 
+from necroprobe import shop_navigation
 from tests import test_native_full_framing101 as framing
 
 
@@ -39,13 +46,15 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         elif fault in ('destination_stone', 'destination_door', 'destination_gold'):
             value.tiles[(-1, 0)] = fault.split('_')[1]
         elif fault == 'destination_unknown': value.tiles.pop((-1, 0))
+        # TEST149: what Perception sends (DIRT inside the 7-wide shop is floor).
+        shop_navigation._shop_interior_floor(value.tiles, value.goods)
         return value
 
     def test_TEST141_unlit_shop_floor_read_as_dirt_takes_one_observation_move(self):
         source, _, old, state, moves, command = self.moved()
         self.assertEqual((4, 1), (command.kind, command.direction),
                          'the observation step enters the shop on the door row')
-        self.assertEqual('dirt', source.tiles[(-1, 0)])
+        self.assertEqual('floor', source.tiles[(-1, 0)], 'Perception reads the unlit shop floor')
         self.assertEqual(moves + 1, self.h.status().moves)
         self.assertLessEqual(self.q.cycle().continuation_deadline_ns,
                              state.continuation_deadline_ns)
@@ -55,8 +64,11 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         player still BLOCKED in the door, binds a new DATA job and no input."""
         source, _, original, moves = self.admitted()
         latest = framing.deepcopy(source)
-        self.assertNotIn((-5, -3), source.protected)
-        latest.tiles[(-5, -3)] = 'dirt'  # Outside both 3x3 footprints.
+        # TEST149 rewrite: (-5,-3) is inside the shop, where DIRT is the unlit
+        # floor and so the same view (test_native_shop_interior149). The remote
+        # material change is now read outside the shop.
+        self.assertNotIn((3, -3), source.tiles)
+        latest.tiles[(3, -3)] = 'dirt'  # Outside the shop and both 3x3 footprints.
         self.h.now += 10_000_000
         self.assertEqual(1, self.h.observe_actual(self.h.scene(2, 2, latest, beat=True)))
         job = self.q.cycle()
@@ -76,8 +88,27 @@ class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
         self.h.observe_actual(self.h.scene(2, 2, latest, beat=True))
         self.assertNotEqual(4, self.h.tick()[1].kind)
 
-    def test_TEST141_protection_unknown_stone_open_row_bracket_far_item_and_destination_are_refused(self):
-        for fault in ('protected_dirt', 'stone_on_row', 'unknown_on_row', 'open_row',
+    def test_TEST141_row_cells_beyond_the_destination_follow_the_ordinary_proof(self):
+        """TEST149 rewrite (plan section 5). These three pinned the TEST141
+        special's row conditions (a DIRT destination was accepted only when
+        the row ran FLOOR/DIRT to the opposite GOLD wall). With the shop rule
+        the destination (-1,0) is the shop floor, and the ordinary FULL proof
+        decides from the 3x3 footprints of (0,0) and (-1,0): a STONE or
+        UNKNOWN cell further along the row, or an opening in the far wall,
+        lies outside both, exactly as for a FLOOR reading of (-1,0)."""
+        for fault in ('stone_on_row', 'unknown_on_row', 'open_row'):
+            with self.subTest(fault=fault):
+                self.setUp()
+                self.FAULT = fault
+                try:
+                    source, _, _, _, moves, command = self.moved()
+                finally:
+                    self.FAULT = None
+                self.assertEqual((4, 1), (command.kind, command.direction))
+                self.assertEqual(moves + 1, self.h.status().moves)
+
+    def test_TEST141_protection_bracket_far_item_and_destination_are_refused(self):
+        for fault in ('protected_dirt',
                       'no_lower_bracket', 'item_beyond_wall', 'item_behind_near_wall',
                       'destination_stone', 'destination_unknown', 'destination_door',
                       'destination_gold'):

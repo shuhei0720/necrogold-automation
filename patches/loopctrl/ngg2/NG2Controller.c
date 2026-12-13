@@ -5404,45 +5404,11 @@ static int cycle_full_opening_footprint(const NG2Scene *scene,int d){
         &&tile(scene,dx[d],0)==NG2_TILE_FLOOR&&!protected_at(scene,0,0)
         &&!protected_at(scene,dx[d],0);
 }
-/* TEST141: inside the shop an unlit floor cell can be classified as DIRT,
- * but the shop interior has no dirt wall. From the door bracket, the
- * destination row must be closed by the opposite GOLD wall with only
- * FLOOR/DIRT between, and every ITEM must lie between the door and that
- * wall. Origin/destination protection and the exact goods halo are kept. */
-static int cycle_full_shop_dirt141(const NG2Scene *scene,int d){
-    int i,x,wall=0,items=0;
-    if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE||!actual_gold(scene)
-        ||(d!=NG2_LEFT&&d!=NG2_RIGHT)||tile(scene,0,-1)!=NG2_TILE_GOLD
-        ||tile(scene,0,1)!=NG2_TILE_GOLD||tile(scene,0,0)!=NG2_TILE_FLOOR
-        ||tile(scene,dx[d],0)!=NG2_TILE_DIRT||protected_at(scene,0,0)
-        ||protected_at(scene,dx[d],0))return 0;
-    for(x=2*dx[d];x>=-11&&x<=11;x+=dx[d]){
-        int t=tile(scene,x,0);
-        if(t==NG2_TILE_GOLD){wall=x;break;}
-        if(t!=NG2_TILE_FLOOR&&t!=NG2_TILE_DIRT)return 0;
-    }
-    if(!wall)return 0;
-    for(i=0;i<NG2_TILE_COUNT;++i)if(scene->tiles[i]==NG2_TILE_ITEM){
-        int side=(i%23-11)*dx[d];
-        if(side<=0||side>=wall*dx[d])return 0;
-        ++items;
-    }
-    return items>0;
-}
 static int cycle_full_local_proof(const NG2Scene *scene,int d){
     int old=cycle_full_local(scene,d);
     if(d==NG2_UP)return cycle_full_up_local(scene);
     return cycle_exact_item_protection(scene)
         &&(old||cycle_full_footprint(scene,d)||cycle_full_opening_footprint(scene,d));
-}
-/* TEST141: only the one-use FULL observation (its admission, stationary
- * ticket and remote DATA relation) also accepts the unlit shop floor. The
- * entered/transferred refresh paths keep the shared proof unchanged: in
- * TEST139 df877032 the same unlit cell flickered FLOOR/DIRT while the
- * original step was still being confirmed. */
-static int cycle_full_observation_proof141(const NG2Scene *scene,int d){
-    return cycle_full_local_proof(scene,d)
-        ||(d!=NG2_UP&&cycle_exact_item_protection(scene)&&cycle_full_shop_dirt141(scene,d));
 }
 static int cycle_full_roi(int left,int top,int right,int bottom,int d){
     int shift=-36*dx[d];
@@ -5553,10 +5519,9 @@ static int cycle_full_admit(const NG2Controller *p,const NG2RingResult *result,N
         ||p->cycle.candidate_latched||p->cycle_restart_unproved||p->cycle_pause_attempted||p->cycle_storage_error
         ||p->s.input_state||p->finish_requested||p->s.terminal||!p->cycle.capture_id
         ||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
-        ||!cycle_full_observation_proof141(&p->cycle_anchor,d)
+        ||!cycle_full_local_proof(&p->cycle_anchor,d)
         ||(direct?!cycle_full_opening_footprint(&p->cycle_anchor,d):
-            !(cycle_full_local(&p->cycle_anchor,d)||cycle_full_footprint(&p->cycle_anchor,d)
-                ||cycle_full_shop_dirt141(&p->cycle_anchor,d)))
+            !(cycle_full_local(&p->cycle_anchor,d)||cycle_full_footprint(&p->cycle_anchor,d)))
         ||result->outcome!=NG2_RING_UNKNOWN||result->coverage!=NG2_RING_COVERAGE_INCOMPLETE
         ||result->row_count<1||result->partial_safe_no_positive)return 0;
     for(r=0;r<result->row_count;++r){
@@ -5589,7 +5554,7 @@ static int cycle_full_static(const NG2Controller *p,const NG2Scene *scene,NG2Mot
     const NG2Scene *a=p->cycle_full_source_valid?&p->cycle_full_source:&p->cycle_anchor;
     int local=p->cycle_current_partial&&p->cycle_current_active?
         (p->cycle_full_choice.direction==NG2_UP&&cycle_current_partial_local(p,scene)):
-        cycle_full_observation_proof141(scene,p->cycle_full_choice.direction);
+        cycle_full_local_proof(scene,p->cycle_full_choice.direction);
     if(!local
         ||((memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT)
             ||memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))
@@ -5642,7 +5607,7 @@ static int cycle_full_data_relation(const NG2Controller *p,const NG2Scene *scene
         ||p->cycle.partial||!p->cycle.full_seen
         ||p->cycle.prefix!=p->cycle_full_source_prefix
         ||p->s.last_completed_id!=p->cycle.prefix||p->last_observed_prefix!=p->cycle.prefix
-        ||scene->gold_state!=a->gold_state||!cycle_full_observation_proof141(scene,d))return 0;
+        ||scene->gold_state!=a->gold_state||!cycle_full_local_proof(scene,d))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;

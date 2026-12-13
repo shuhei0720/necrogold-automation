@@ -223,4 +223,41 @@ static inline int ng2_shop_lower_price_geometry(const unsigned char *rgba,size_t
     if(matches!=1)return 0;
     *out=selected;return 1;
 }
+/* TEST149: the shop interior has no dirt wall (user, TEST141 and again
+ * 2026-12-13). In 1-1 the GOLD walls are the shop's walls and the shop is
+ * one rectangular room, 7 cells wide with its two side walls: no received
+ * view shows GOLD in both end columns of the GOLD/ITEM cells more than 7
+ * apart. With goods on screen (state FLOOR), when the GOLD and ITEM cells
+ * span exactly that width and both end columns hold GOLD, every cell
+ * strictly inside their bounding box is inside the shop, and a DIRT
+ * reading there is the unlit floor. A GOLD cell strictly inside the box
+ * contradicts the one room (none in the 145 received boxes): no change. Only DIRT changes (to FLOOR); STONE,
+ * GOLD, DOOR, ITEM, UNKNOWN, the box border and protection stay. Applying
+ * it again changes nothing. One rule for Perception, the controller's
+ * scene intake and the Python twin (necroprobe/shop_navigation.py). Tile
+ * codes and cell order are NG2Core.h's. Returns the cells changed. */
+static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
+    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,changed=0;
+    if(!tiles||state!=2||goods==0)return 0;
+    for(i=0;i<230;++i)if(tiles[i]==2||tiles[i]==6){
+        int x=i%23-11,y=i/23-5;
+        if(x<x0)x0=x;
+        if(x>x1)x1=x;
+        if(y<y0)y0=y;
+        if(y>y1)y1=y;
+    }
+    if(x1-x0!=6)return 0;
+    for(i=0;i<230;++i)if(tiles[i]==2){
+        int x=i%23-11,y=i/23-5;
+        if(x==x0)left=1;
+        if(x==x1)right=1;
+        if(x>x0&&x<x1&&y>y0&&y<y1)return 0;
+    }
+    if(!left||!right)return 0;
+    for(i=0;i<230;++i){
+        int x=i%23-11,y=i/23-5;
+        if(x>x0&&x<x1&&y>y0&&y<y1&&tiles[i]==4){tiles[i]=1;++changed;}
+    }
+    return changed;
+}
 #endif

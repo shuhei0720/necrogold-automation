@@ -219,7 +219,7 @@ class Trace:
         if signature is None:
             return None
         offset = h['signature_offset']
-        return record['body'][:offset] + signature + record['body'][offset:]
+        return reread(record['body'][:offset] + signature + record['body'][offset:])
 
 
 def gray_png(pixels, width, height, scale=1):
@@ -742,7 +742,7 @@ class Parts:
         if signature is None:
             return None
         offset = self.header['signature_offset']
-        return record['body'][:offset] + signature + record['body'][offset:]
+        return reread(record['body'][:offset] + signature + record['body'][offset:])
 
 
 def replay_parts(lib, parts, limit=None, observe=None):
@@ -792,6 +792,30 @@ def replay_parts(lib, parts, limit=None, observe=None):
 
 
 GROWN = False
+REREAD = False
+TILE_NAMES = {1: 'floor', 2: 'gold', 3: 'stone', 4: 'dirt', 5: 'door', 6: 'item'}
+TILE_CODES = {name: code for code, name in TILE_NAMES.items()}
+
+
+def reread(scene):
+    """With REREAD (``--reread``), a recorded Scene as the current Perception
+    reads it: the TEST149 shop-interior rule (DIRT inside the 7-wide shop is
+    the unlit floor; ng2_shop_interior_floor, Python twin in shop_navigation).
+    A Scene recorded by a build that already applies it is unchanged."""
+    if not REREAD or scene is None:
+        return scene
+    from necroprobe import shop_navigation
+    state, goods = struct.unpack_from('<i', scene, 8)[0], struct.unpack_from('<i', scene, 24)[0]
+    if state != 2 or goods not in (1, 2):
+        return scene
+    tiles = {(i % 23 - 11, i // 23 - 5): TILE_NAMES[code]
+             for i, code in enumerate(scene[28:258]) if code in TILE_NAMES}
+    if not shop_navigation._shop_interior_floor(tiles, ('partial', 'visible')[goods - 1]):
+        return scene
+    raw = bytearray(scene)
+    for (x, y), kind in tiles.items():
+        raw[28 + (y + 5) * 23 + x + 11] = TILE_CODES[kind]
+    return bytes(raw)
 
 
 def replay(lib, trace, limit=None, observe=None):
@@ -1190,6 +1214,9 @@ def main(argv=None):
     many.add_argument('--grown', action='store_true',
                      help='the controller only appended members at its end since the trace: restore the old image as a prefix '
                           '(a member inserted elsewhere misaligns the state and shows as differences)')
+    many.add_argument('--reread', action='store_true',
+                      help='give the controller each recorded Scene as the current Perception reads it '
+                           '(TEST149 shop interior); a difference then shows where that reading changes the run')
     why = sub.add_parser('explain')
     why.add_argument('source')
     why.add_argument('--call', type=int)
@@ -1206,8 +1233,9 @@ def main(argv=None):
     inner.add_argument('limit', type=int)
     inner.add_argument('--grown', action='store_true')
     args = parser.parse_args(argv)
-    global GROWN
+    global GROWN, REREAD
     GROWN = bool(getattr(args, 'grown', False))
+    REREAD = bool(getattr(args, 'reread', False))
     if args.command == 'child':
         return child(args.library, args.raw, args.limit)
     if args.command == 'corpus':
