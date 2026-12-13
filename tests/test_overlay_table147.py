@@ -2,10 +2,11 @@
 
 `ng2_overlay_hit` in NG2ShopPriceGeometry.h is the table the image judgement,
 the goods judgement, the price row and the controller use. The ring kernel
-(tools/ring_native/observe.c, staged as NG2RingKernel/observe.c) is built
-without that header and keeps a copy; it must hold the same rectangles. The
-copies the plan replaced must not come back. Source text only, no game
-image.
+(tools/ring_native/observe.c, staged as NG2RingKernel/observe.c) includes the
+same header since the goods-row evidence test (step 2); before that it kept a
+copy. The table of drawn extents (`ng2_overlay_drawn_hit`) differs only at
+the beat heart. The copies the plan replaced must not come back. Source text
+only, no game image.
 """
 from pathlib import Path
 import re
@@ -32,10 +33,19 @@ class OverlayTable147Tests(unittest.TestCase):
         self.assertEqual(7, len(shared))
         self.assertIn((405, 321, 485, 414), shared, 'the beat heart')
 
-    def test_the_ring_kernel_copy_holds_the_same_rectangles(self):
-        shared = table_after((NGG2 / 'NG2ShopPriceGeometry.h').read_text(), 'static inline int ng2_overlay_hit(')
-        kernel = table_after((ROOT / 'tools/ring_native/observe.c').read_text(), 'static int hud(')
-        self.assertEqual(shared, kernel)
+    def test_the_ring_kernel_uses_the_one_definition(self):
+        kernel = (ROOT / 'tools/ring_native/observe.c').read_text()
+        self.assertEqual([], rectangles(kernel), 'no copy of the table in the kernel')
+        self.assertIn('#include "../NG2ShopPriceGeometry.h"', kernel)
+        self.assertIn('#include "../../patches/loopctrl/ngg2/NG2ShopPriceGeometry.h"', kernel)
+        self.assertIn('ng2_overlay_hit(x,y,x+1,y+1)', kernel)
+        self.assertIn('ng2_goods_row_seen(rgba,RING_W*4,left,sy)', kernel)
+
+    def test_the_drawn_table_differs_only_at_the_beat_heart(self):
+        header = (NGG2 / 'NG2ShopPriceGeometry.h').read_text()
+        cells = table_after(header, 'static inline int ng2_overlay_hit(')
+        drawn = table_after(header, 'static inline int ng2_overlay_drawn_hit(')
+        self.assertEqual([(418, 329, 477, 414) if box == (405, 321, 485, 414) else box for box in cells], drawn)
 
     def test_the_replaced_copies_do_not_come_back(self):
         for name in ('NG2Perception.c', 'NG2Ring.c', 'NG2Controller.c'):

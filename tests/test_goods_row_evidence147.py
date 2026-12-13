@@ -1,0 +1,122 @@
+"""TEST147: a goods row beside a fixed overlay is judged by its evidence pixels.
+
+TEST146 run 4a082f99 (captures 239-266) stopped late: the dagger 63, the
+regeneration ring 150 and the scroll 3 were all on screen, but the row's
+outer box (left-18..left+90) touched the beat heart's box, so the image
+judgement read the goods as partial and the ring kernel found no row. The
+general rule: each item area, and the ink of each price with a 3 px margin,
+must be clear of where the overlays are drawn; the beat heart is drawn inside
+{418,329,477,414} (red x422-472, y333-399 in every received image, plus its
+2-3 px outline). The images here are synthetic, laid out like capture 239.
+"""
+import ctypes as C
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
+from necroprobe import target_assessment as target  # noqa: E402
+from test_native_perception import NativeScene, synthetic_floor  # noqa: E402
+
+CORE = ROOT / 'patches/loopctrl/ngg2'
+KERNEL = ROOT / 'tools/ring_native'
+HEART = (418, 329, 477, 414)
+
+
+class Observation(C.Structure):
+    _fields_ = [('white', (C.c_uint64 * 14) * 414), ('rows', (C.c_int * 2) * 4), ('count', C.c_int)]
+
+
+def shop(price_x=(0, 0, 0), heart=True, left=338):
+    """A sign whose image-judgement peak is (left, 256) and whose kernel row is (left+4, 260).
+
+    Each item (30 bright pixels) and each price (a 4x5 white digit at the
+    slot's centre, rows 333-337) lies inside the windows of both judgements.
+    """
+    image = synthetic_floor()
+    image.paste((200, 190, 10), (left - 6, 250, left + 15, 271))
+    for slot in range(3):
+        cx = left + 36 * slot
+        image.paste((56, 56, 56), (cx - 3, 300, cx + 12, 302))
+        x = cx + price_x[slot]
+        image.paste((200, 200, 200), (x, 333, x + 4, 338))
+    if heart:
+        image.paste((220, 40, 20), (424, 338, 471, 399))
+    return image
+
+
+class GoodsRowEvidenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix='goods-row-evidence-')
+        cls.addClassCleanup(cls.tmp.cleanup)
+        perception = Path(cls.tmp.name) / 'perception.so'
+        subprocess.run(['cc', '-std=c99', '-O2', '-fno-fast-math', '-ffp-contract=off', '-Wall', '-Wextra',
+                        '-Werror', '-pedantic', '-fPIC', '-shared', str(CORE / 'NG2Perception.c'), '-lm',
+                        '-o', str(perception)], check=True)
+        cls.perception = C.CDLL(str(perception))
+        cls.perception.ng2_analyze_rgba.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(NativeScene)]
+        kernel = Path(cls.tmp.name) / 'observe.so'
+        subprocess.run(['cc', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off', '-frounding-math', '-Wall',
+                        '-Wextra', '-Werror', '-fPIC', '-shared', str(KERNEL / 'observe.c'), '-o', str(kernel)],
+                       check=True)
+        cls.kernel = C.CDLL(str(kernel))
+        cls.kernel.ring_observe.argtypes = [C.c_char_p, C.POINTER(Observation)]
+
+    def goods(self, image):
+        raw = image.convert('RGBA').tobytes()
+        scene = NativeScene()
+        self.assertEqual(self.perception.ng2_analyze_rgba(raw, len(raw), 896 * 4, C.byref(scene)), 0)
+        self.assertEqual(scene.state, 2)
+        return scene.goods
+
+    def rows(self, image):
+        raw = image.convert('RGBA').tobytes()
+        out = Observation()
+        self.assertEqual(self.kernel.ring_observe(raw, C.byref(out)), 0)
+        native = [tuple(out.rows[i]) for i in range(out.count)]
+        _white, python = target._observations(raw, lambda: False)
+        self.assertEqual(native, [tuple(row) for row in python])
+        return native
+
+    def test_a_row_whose_evidence_is_clear_of_the_heart_is_visible(self):
+        # Capture 239: the scroll's price "3" ends 5 px left of the drawn heart.
+        image = shop()
+        self.assertEqual(self.goods(image), 2)
+        self.assertIn((342, 260), self.rows(image))
+
+    def test_the_same_row_without_the_heart_is_visible_too(self):
+        image = shop(heart=False)
+        self.assertEqual(self.goods(image), 2)
+        self.assertIn((342, 260), self.rows(image))
+
+    def test_price_ink_within_three_pixels_of_the_heart_is_not_seen(self):
+        # The last digit may continue under the heart: the price is not proven whole.
+        for shift in (2, 3):
+            with self.subTest(shift=shift):
+                image = shop(price_x=(0, 0, shift))
+                self.assertEqual(self.goods(image), 1)
+                self.assertNotIn((342, 260), self.rows(image))
+
+    def test_an_item_area_reaching_an_overlay_is_not_seen(self):
+        # The bottom-right buttons ({717,315,896,414}) cover the third item area's lower right
+        # corner; the prices stay clear.
+        image = shop(left=632, heart=False)
+        self.assertEqual(self.goods(image), 1)
+        self.assertNotIn((636, 260), self.rows(image))
+
+    def test_the_drawn_overlays_differ_from_the_cell_boxes_only_at_the_heart(self):
+        header = (CORE / 'NG2ShopPriceGeometry.h').read_text()
+        self.assertTrue('{418,329,477,414}' in header)
+        self.assertEqual(target.DRAWN, tuple(HEART if box == (405, 321, 485, 414) else box for box in target.HUD))
+        # The heart's red pixels in every received image, with a 2 px outline, are inside.
+        self.assertTrue(HEART[0] <= 422 - 2 and 472 + 2 < HEART[2] and HEART[1] <= 333 - 2 and 399 + 2 < HEART[3])
+
+
+if __name__ == '__main__':
+    unittest.main()

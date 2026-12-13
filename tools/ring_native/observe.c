@@ -4,19 +4,17 @@
 #include "ring.h"
 #include <stdlib.h>
 #include <string.h>
+/* The overlays and the goods-row evidence test (TEST147) have one definition.
+ * In the app this file is NG2RingKernel/observe.c beside the header. */
+#if __has_include("../NG2ShopPriceGeometry.h")
+#include "../NG2ShopPriceGeometry.h"
+#else
+#include "../../patches/loopctrl/ngg2/NG2ShopPriceGeometry.h"
+#endif
 
 #define PIXELS ((size_t)RING_W*RING_HH)
 typedef struct {int count,cx,sy;} Component;
 typedef struct {int left,sy,price,count;} Candidate;
-
-static int hud(int x0,int y0,int x1,int y1){
-    static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    size_t i;
-    for(i=0;i<sizeof(areas)/sizeof(areas[0]);i++)
-        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
-    return 0;
-}
 
 static int pop32(uint32_t value){
     value=value-((value>>1)&UINT32_C(0x55555555));
@@ -86,7 +84,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
         if(r>140&&g>140&&b>140&&maximum-minimum<40)
             out->white[y][x/64]|=UINT64_C(1)<<(x%64);
         green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
-        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!hud(x,y,x+1,y+1))
+        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!ng2_overlay_hit(x,y,x+1,y+1))
             signs[at]=1;
     }
     for(at=0;at<PIXELS;at++){
@@ -118,7 +116,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
     for(i=0;i<top_length;i++)for(j=0;j<2;j++){
         int left=top[i].cx-(j?72:0),sy=top[i].sy,start=sy+69;
         int slot,k,price=0,minimum_bright=RING_W*RING_HH;
-        if(left<18||left+72>=878||start<0||start+20>=RING_HH||hud(left-18,sy+24,left+90,start+20))continue;
+        if(left<18||left+72>=878||start<0||start+20>=RING_HH||!ng2_goods_row_seen(rgba,RING_W*4,left,sy))continue;
         for(k=0;k<12;k++){
             int minimum=RING_W*RING_HH;
             for(slot=0;slot<3;slot++){

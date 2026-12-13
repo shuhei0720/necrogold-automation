@@ -394,7 +394,7 @@ static int ng2_merchandise(const unsigned char *rgba,size_t stride,const unsigne
                     item_count+=bright>=24;
                 }
                 for(k=0;k<12;++k){int count=0;for(slot=0;slot<3;++slot)count+=prices[slot][k]>=18;if(count>price_count)price_count=count;}
-                if(price_count==3&&item_count==3&&!ng2_hud_overlap(left-18,sy+24,left+90,start+20)){
+                if(price_count==3&&item_count==3&&ng2_goods_row_seen(rgba,stride,left,sy)){
                     out->goods=NG2_GOODS_VISIBLE;ng2_protect(out,visible);return 0;}
             }
         }

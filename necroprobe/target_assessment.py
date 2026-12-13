@@ -23,6 +23,10 @@ SIDECAR = 'target-assessment.json'
 MAX_SIDECAR = 64*1024
 HUD = ((0, 0, 143, 140), (663, 0, 896, 80), (717, 315, 896, 414),
        (405, 321, 485, 414), (0, 380, 896, 414), (429, 0, 465, 45), (866, 45, 896, 290))
+# TEST147: where the overlays are drawn (the beat heart at its drawn extent),
+# the twin of ng2_overlay_drawn_hit in NG2ShopPriceGeometry.h.
+DRAWN = ((0, 0, 143, 140), (663, 0, 896, 80), (717, 315, 896, 414),
+         (418, 329, 477, 414), (0, 380, 896, 414), (429, 0, 465, 45), (866, 45, 896, 290))
 
 
 class AssessmentError(OSError):
@@ -130,8 +134,20 @@ def _features():
     return _feature_values(raw)
 
 
-def _hud(x0, y0, x1, y1):
-    return any(x0 < right and left < x1 and y0 < bottom and top < y1 for left, top, right, bottom in HUD)
+def _hud(x0, y0, x1, y1, boxes=HUD):
+    return any(x0 < right and left < x1 and y0 < bottom and top < y1 for left, top, right, bottom in boxes)
+
+
+def _row_seen(white, left, sy):
+    """The twin of ng2_goods_row_seen: item areas and price ink (grown by 3 px) clear of DRAWN."""
+    for slot in range(3):
+        cx = left+36*slot
+        if _hud(cx-17, sy+24, cx+18, sy+66, DRAWN): return False
+        ink = [(x, y) for y in range(sy+69, sy+89) for x in range(cx-11, cx+12) if white[y] >> x & 1]
+        if not ink: return False
+        xs, ys = [x for x, _ in ink], [y for _, y in ink]
+        if _hud(min(xs)-3, min(ys)-3, max(xs)+4, max(ys)+4, DRAWN): return False
+    return True
 
 
 def _observations(rgba, cancelled):
@@ -164,7 +180,7 @@ def _observations(rgba, cancelled):
         for left in (cx, cx-72):
             _check(cancelled)
             start = sy+69
-            if left < 18 or left+72 >= 878 or start < 0 or start+20 >= HEIGHT or _hud(left-18, sy+24, left+90, start+20): continue
+            if left < 18 or left+72 >= 878 or start < 0 or start+20 >= HEIGHT or not _row_seen(white, left, sy): continue
             counts = [[sum(bin((white[y] >> (left+36*slot-11))&((1 << 23)-1)).count('1')
                            for y in range(start+k, start+k+9)) for k in range(12)] for slot in range(3)]
             price = max(min(counts[slot][k] for slot in range(3)) for k in range(12))

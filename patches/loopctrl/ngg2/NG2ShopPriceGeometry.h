@@ -41,18 +41,58 @@ static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *low
     *lower_slot=found;return 1;
 }
 /* TEST147: the fixed screen overlays (HUD) of a 896x414 capture, one
- * definition for the image judgement, the goods judgement, the price row and
- * the controller: the buttons and counters at the top, the beat heart and
- * the beat bar at the bottom, the pause button, the right edge. Whether a
- * half-open box [x0,x1)x[y0,y1) touches one of them. The ring kernel
- * (tools/ring_native/observe.c) keeps the same table, checked equal by a
- * test; the terrain judgement (NG2Navigation.c) keeps its own. */
+ * definition for the image judgement, the goods judgement and its kernel
+ * (tools/ring_native/observe.c), the price row and the controller: the
+ * buttons and counters at the top, the beat heart and the beat bar at the
+ * bottom, the pause button, the right edge. Whether a half-open box
+ * [x0,x1)x[y0,y1) touches one of them. The terrain judgement
+ * (NG2Navigation.c) keeps its own. */
 static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
         {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
     for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
+}
+/* TEST147: where the overlays are drawn, for evidence pixels. The same
+ * boxes, with the beat heart at its drawn extent: its red pixels lie in
+ * x422-472, y333-399 in every received image (normal and beat), and its
+ * outline adds 2-3 px. The box above stays wider for whole cells. */
+static inline int ng2_overlay_drawn_hit(int x0,int y0,int x1,int y1){
+    static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
+        {418,329,477,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+    for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
+        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
+    return 0;
+}
+/* TEST147: whether the evidence of the goods row at (left,sy) is in view:
+ * each item area (the bright-pixel window cx-17..cx+17, sy+24..sy+65) and
+ * the ink of each price (its white pixels in cx-11..cx+11, sy+69..sy+88,
+ * grown by 3 px, so a digit that may continue under an overlay does not
+ * count) are clear of the drawn overlays. It replaces the test of the row's
+ * outer box (left-18..left+89) against the overlay boxes, which hid a row in
+ * plain view beside the beat heart (TEST146 4a082f99). A price without ink
+ * is not in view. */
+static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int left,int sy){
+    for(int s=0;s<3;++s){
+        int cx=left+36*s,x0=896,y0=414,x1=-1,y1=-1;
+        if(ng2_overlay_drawn_hit(cx-17,sy+24,cx+18,sy+66))return 0;
+        for(int y=sy+69;y<sy+89;++y)for(int x=cx-11;x<cx+12;++x){
+            if(x<0||x>=896||y<0||y>=414)continue;
+            const unsigned char *p=rgba+(size_t)y*stride+4*(size_t)x;
+            int low=p[0]<p[1]?p[0]:p[1],high=p[0]>p[1]?p[0]:p[1];
+            if(p[2]<low)low=p[2];
+            if(p[2]>high)high=p[2];
+            if(low>140&&high-low<40){
+                if(x<x0)x0=x;
+                if(x>x1)x1=x;
+                if(y<y0)y0=y;
+                if(y>y1)y1=y;
+            }
+        }
+        if(x1<0||ng2_overlay_drawn_hit(x0-3,y0-3,x1+4,y1+4))return 0;
+    }
+    return 1;
 }
 static inline int ng2_spg_hud(int x,int y){return ng2_overlay_hit(x,y,x+1,y+1);}
 static inline int ng2_spg_white(const unsigned char *rgba,int x,int y){
