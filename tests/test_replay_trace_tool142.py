@@ -323,10 +323,6 @@ class TraceLoadTests(unittest.TestCase):
                 rt.load(path)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class GrownLayoutTests(unittest.TestCase):
     """TEST144: a controller that only appended members can replay an older trace (``--grown``)."""
 
@@ -378,3 +374,7 @@ class GrownLayoutTests(unittest.TestCase):
         lib = self.FakeLib(header, 16)
         with self.assertRaisesRegex(rt.TraceError, 'scene_bytes'):
             rt.replay(lib, self.trace, limit=0)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "46343ea246d7086d1dbc064ee3149bf3c71e8bd8",
+ "recorded_at_commit": "3e638d9cf4f05d6f606485a4039d0e31fe175a88",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -1081,7 +1081,7 @@
   },
   "tests.test_native_ground_memory144": {
    "tests": 6,
-   "ids": "7e2aa33fd900"
+   "ids": "967049b71a15"
   },
   "tests.test_native_handoff099": {
    "tests": 8,

@@ -974,7 +974,11 @@ static void ground_owner(NG2Controller *p){
 static void ground_note(NG2Controller *p,const NG2Scene *scene){
     int i;
     ground_owner(p);
-    if(scene->state!=NG2_FLOOR||p->s.input_state>1)return;
+    /* Only frames whose position is known: no input in flight, and no
+     * restart between its RESTART and the level reset (x,y are the old
+     * level's until reset_level). */
+    if(scene->state!=NG2_FLOOR||p->s.input_state>1||p->restart_yield.s.pending
+        ||p->cycle.next_floor_capture_id||p->cycle.state==NG2_CYCLE_NEGATIVE_RESTART)return;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int wx=p->s.x+i%23-11,wy=p->s.y+i/23-5,w,t=scene->tiles[i];
         if((t!=NG2_TILE_FLOOR&&t!=NG2_TILE_DIRT)||wx<-16||wx>16||wy<-16||wy>16)continue;
@@ -1189,6 +1193,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     }
     p->s.x=p->s.y=0;p->s.lead_confirmed=0;p->s.lead_ns=leads[0];p->lead_index=0;
     memset(p->visits,0,sizeof(p->visits));p->visits[16*33+16]=1;
+    p->ground_owner=0;   /* TEST144: a new level forgets the ground memory */
     memset(&p->entrance,0,sizeof(p->entrance));
     clear_slots(p);clear_model(p);memset(&p->command,0,sizeof(p->command));
     p->s.current_command_id=0;p->s.input_state=0;
@@ -6530,7 +6535,12 @@ static int cycle_top_wall_data123(const NG2Controller *p,const NG2Scene *scene){
 static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
     const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still={0};
-    uint64_t horizon=p->cycle.continuation_deadline_ns;int i,changed=0;
+    uint64_t horizon=p->cycle.continuation_deadline_ns,hold=p->cycle.hold_started_ns,sync=p->cycle_sync_deadline;
+    int i,changed=0;
+    if(p->lower.active||p->upper.active||p->cycle_current_active||p->cycle_current_used||p->cycle_full_data_active
+        ||p->cycle.status!=NG2_RING_OK||p->cycle.outcome!=NG2_RING_UNKNOWN
+        ||p->cycle.coverage!=NG2_RING_COVERAGE_INCOMPLETE||!p->cycle.partial
+        ||prefix!=p->last_observed_prefix||p->cycle.pause_capture_id||p->cycle.durable_ns||p->cycle.intent_ns)return 0;
     if(!p->restart_yield.s.enabled||p->restart_yield.s.pending||p->cycle_retry_used>=2||p->cycle_retry_only
         ||p->seen_id!=id||p->seen_start!=start||p->seen_end!=end||commit<end||commit>start+CYCLE_CAPTURE_BUDGET
         ||!p->cycle_framing_credit||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle.pending
@@ -6563,7 +6573,11 @@ static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64
     if(p->s.last_capture_id!=id)cycle_scene(p,scene,id,start,end,prefix);
     p->cycle_framing_credit=0;++p->cycle_retry_used;
     cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);
+    /* The original owner, hold and sync are kept, as in the TEST123 rebind. */
+    p->cycle.hold_started_ns=hold;
+    p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,sync);
     p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
+    p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,p->cycle.continuation_deadline_ns);
     return 1;
 }
 /* No old MOVE/PAUSE is rescued. One fresh immutable normal PARTIAL job

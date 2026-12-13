@@ -105,16 +105,24 @@ class NativeGroundMemory144Tests(unittest.TestCase):
         self.assertEqual((4, 1), (step.kind, step.direction),
                          'LEFT onto the confirmed floor, as from the FLOOR reading')
 
-    def test_TEST144_other_readings_and_other_materials_are_kept_as_read(self):
+    def test_TEST144_other_readings_of_a_confirmed_floor_are_kept_as_read(self):
+        # The cell is confirmed by the flicker first; a STONE, GOLD or
+        # UNKNOWN reading of it is not taken as FLOOR (only DIRT is).
         terrain = layout()
+        dirt = read_as(terrain, 'dirt')
         for material in ('stone', 'gold', 'unknown'):
             with self.subTest(material=material):
                 self.setUp()
-                ticket = self.reserved(terrain)
-                self.observe(read_as(terrain, material))
-                status = self.h.status()
-                kept = status.input_state == 1 and status.current_command_id == ticket.id and not status.reason
-                self.assertFalse(kept, 'only a DIRT reading of a confirmed floor is taken as FLOOR')
+                self.h.fit(terrain)
+                for frame in (dirt, terrain, dirt, terrain):
+                    self.observe(frame)
+                other = read_as(terrain, material)
+                self.observe(other)
+                if self.h.status().terminal or self.h.status().reason:
+                    continue    # the changed frame stops the step, as before
+                step = self.h.next_move(other)
+                self.assertEqual(self.choice(other)[0], step.direction,
+                                 'the route follows the %s reading, not the memory' % material)
 
     def test_TEST144_a_single_change_is_not_a_flicker(self):
         # FLOOR on every frame, then DIRT for good (one change): the route
@@ -130,9 +138,10 @@ class NativeGroundMemory144Tests(unittest.TestCase):
                             'precondition: the two readings lead to different targets')
 
     def test_TEST144_a_floor_read_once_is_not_yet_confirmed(self):
-        # DIRT on every fit frame, one FLOOR frame, DIRT again: one reading
-        # is not two in a row, so the step is planned on the DIRT reading and
-        # the next FLOOR frame still changes the decision, as before.
+        # DIRT on every fit frame, one FLOOR frame, DIRT again: two switches
+        # and one FLOOR reading do not confirm the cell, so the step is planned
+        # on the DIRT reading and the next FLOOR frame still changes the
+        # decision, as before.
         dirt = read_as(layout(), 'dirt')
         floor = read_as(dirt, 'floor')
         self.h.fit(dirt)
@@ -146,10 +155,12 @@ class NativeGroundMemory144Tests(unittest.TestCase):
         self.assertFalse(kept, 'the step planned on the DIRT reading is not kept through the FLOOR change')
 
     def test_TEST144_a_new_level_forgets_the_ground(self):
+        # Static check only (see the plan): the memory is cleared by the level
+        # reset and its owner is one start and one restart count.
         source = native.Path(native.__file__).resolve().parents[1] / 'patches/loopctrl/ngg2/NG2Controller.c'
         text = source.read_text()
-        self.assertIn('p->ground_restarts!=p->s.restarts', text,
-                      'the memory belongs to one start and one restart count (one level)')
+        self.assertIn('p->ground_restarts!=p->s.restarts', text)
+        self.assertIn('p->ground_owner=0;   /* TEST144: a new level forgets the ground memory */', text)
 
 
 if __name__ == '__main__':

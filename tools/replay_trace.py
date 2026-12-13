@@ -850,20 +850,23 @@ def main(argv=None):
     run.add_argument('--core', default=str(CORE))
     run.add_argument('--fp-contract', choices=('on', 'off'), default='on')
     run.add_argument('--grown', action='store_true',
-                     help='the controller only appended members since the trace: restore the old image as a prefix')
+                     help='the controller only appended members at its end since the trace: restore the old image as a prefix '
+                          '(a member inserted elsewhere misaligns the state and shows as differences)')
     many = sub.add_parser('corpus')
     many.add_argument('paths', nargs='+')
     many.add_argument('--core', default=str(CORE))
     many.add_argument('--fp-contract', choices=('on', 'off'), default='on')
     many.add_argument('--grown', action='store_true',
-                     help='the controller only appended members since the trace: restore the old image as a prefix')
+                     help='the controller only appended members at its end since the trace: restore the old image as a prefix '
+                          '(a member inserted elsewhere misaligns the state and shows as differences)')
     why = sub.add_parser('explain')
     why.add_argument('source')
     why.add_argument('--call', type=int)
     why.add_argument('--core', default=str(CORE))
     why.add_argument('--fp-contract', choices=('on', 'off'), default='on')
     why.add_argument('--grown', action='store_true',
-                     help='the controller only appended members since the trace: restore the old image as a prefix')
+                     help='the controller only appended members at its end since the trace: restore the old image as a prefix '
+                          '(a member inserted elsewhere misaligns the state and shows as differences)')
     why.add_argument('--even-if-different', action='store_true',
                      help='explain a replay that differs from the device run, under a warning')
     inner = sub.add_parser('child')  # used by explain; not for direct use
