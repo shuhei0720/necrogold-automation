@@ -708,6 +708,10 @@ def publish(github, request, code, assets, body, workdir, log=print):
     while True:
         rows = github.call('releases?per_page=100&page=%d' % page)
         matches += [row for row in rows if row['tag_name'] == tag]
+        for row in rows:
+            require(row.get('name') != tag or row['tag_name'] == tag,
+                    'a release named %s sits under another tag (%s): give it its tag by hand'
+                    % (tag, row['tag_name']))
         if len(rows) < 100:
             break
         page += 1
@@ -749,13 +753,25 @@ def publish(github, request, code, assets, body, workdir, log=print):
         if name not in holds(draft(), complete=False):
             (workdir / name).write_bytes(assets[name])
             github.upload(tag, workdir / name)
-    before = holds(draft(), complete=True)
-    github.call('releases/%d' % identifier, 'PATCH', {'body': body})
+    # The service makes a draft that was edited without its tag_name public
+    # under a tag of its own (untagged-...), where no link of the declared tag
+    # finds it: the first publication by this tool ended so (2026-12-13,
+    # test143-build5027).  Every edit names the tag, the draft is read again
+    # before it becomes public, and the public release is the one the tag finds.
+    view = draft()
+    before = holds(view, complete=True)
+    if view.get('body') != body:
+        github.call('releases/%d' % identifier, 'PATCH', {'tag_name': tag, 'body': body})
+        require({name: row['id'] for name, row in holds(draft(), complete=True).items()}
+                == {name: row['id'] for name, row in before.items()}, 'the release files changed while publishing')
     result = github.call('releases/%d' % identifier, 'PATCH',
-                         {'draft': False, 'prerelease': True, 'make_latest': 'false'})
-    require(result['id'] == identifier and not result['draft'] and result['prerelease']
-            and result['target_commitish'] == code, 'the release did not become public as declared')
-    after = holds(result, complete=True)
+                         {'tag_name': tag, 'draft': False, 'prerelease': True, 'make_latest': 'false'})
+    found = github.call('releases/tags/' + tag, missing_ok=True)
+    require(result['id'] == identifier and result['tag_name'] == tag and not result['draft']
+            and result['prerelease'] and result['target_commitish'] == code
+            and found is not None and found['id'] == identifier and not found['draft'],
+            'the release did not become public as declared')
+    after = holds(found, complete=True)
     require({name: row['id'] for name, row in after.items()} == {name: row['id'] for name, row in before.items()},
             'the release files changed while publishing')
     log(json.dumps({'tag': tag, 'commit': code, 'release_id': identifier, 'url': result.get('html_url'),

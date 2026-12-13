@@ -510,6 +510,7 @@ class FakeGitHub:
         self.trunk = None  # the release/request.json of main; None: the request being published
         self.paged_refs = False
         self.ref_calls = 0
+        self.loses_tag = None  # 'edit' / 'publish': the tag is lost there even when the edit names it
 
     def _next(self):
         self.identifier += 1
@@ -549,6 +550,9 @@ class FakeGitHub:
             return {'ref': body['ref'], 'object': {'type': 'commit', 'sha': body['sha']}}
         if path.startswith('releases/tags/'):
             tag = path.split('/', 2)[2]
+            public = [row for row in self.releases.values() if row['tag_name'] == tag and not row['draft']]
+            if public:
+                return self._view(public[0])
             if tag not in self.published:
                 if missing_ok:
                     return None
@@ -570,12 +574,23 @@ class FakeGitHub:
             if method == 'PATCH':
                 if body.get('draft') is False and self.before_publish:
                     self.before_publish(self)
+                # As the service did on 2026-12-13 (run 49051915013, test143-build5027):
+                # a draft edited without its tag_name was made public under a tag
+                # of the service's own, untagged-..., which the service also created.
+                publishing = row['draft'] and body.get('draft') is False
+                kept = 'tag_name' in body and self.loses_tag != ('publish' if publishing else 'edit')
                 row.update({key: value for key, value in body.items() if key != 'make_latest'})
+                if row['draft'] or publishing:
+                    if not kept:
+                        row['tag_name'] = 'untagged-%d' % row['id']
+                if publishing:
+                    self.tags.setdefault(row['tag_name'], row['target_commitish'])
             return self._view(row)
         raise AssertionError('unexpected call: %s %s' % (method, path))
 
     def _view(self, row):
-        return {'id': row['id'], 'tag_name': row['tag_name'], 'target_commitish': row['target_commitish'],
+        return {'id': row['id'], 'name': row['name'], 'tag_name': row['tag_name'],
+                'target_commitish': row['target_commitish'],
                 'draft': row['draft'], 'prerelease': row['prerelease'], 'body': row['body'],
                 'html_url': 'https://example.invalid/' + row['tag_name'],
                 'assets': [dict(value, name=name) for name, value in sorted(row['assets'].items())]}
@@ -589,7 +604,7 @@ class FakeGitHub:
                                           'digest': 'sha256:' + digest(raw)}
 
     def add_release(self, tag, commit, draft, assets):
-        row = {'id': self._next(), 'tag_name': tag, 'target_commitish': commit, 'draft': draft,
+        row = {'id': self._next(), 'name': tag, 'tag_name': tag, 'target_commitish': commit, 'draft': draft,
                'prerelease': True, 'body': 'old', 'assets': {}}
         for name, raw in assets.items():
             row['assets'][name] = {'id': self._next(), 'state': 'uploaded', 'size': len(raw),
@@ -674,6 +689,44 @@ class Publication(Repository):
         # Every upload happened while the release was still a draft.
         self.assertLess(max(github.log.index(entry) for entry in uploads),
                         max(index for index, entry in enumerate(github.log) if entry[0] == 'PATCH'))
+
+    def test_the_public_release_is_the_one_found_under_the_declared_tag(self):
+        # 2026-12-13: the first publication by this tool ended "public" under
+        # untagged-..., so that no link of the declared tag led anywhere.
+        for stale in (False, True):  # True: a draft of an earlier attempt, its text is replaced
+            with self.subTest(stale=stale):
+                github = FakeGitHub()
+                if stale:
+                    github.tags[self.tag] = self.head
+                    github.add_release(self.tag, self.head, True, self.assets)
+                self.publish(github)
+                row, = github.releases.values()
+                self.assertEqual((self.tag, False, 'the text'), (row['tag_name'], row['draft'], row['body']))
+                self.assertEqual({self.tag: self.head}, github.tags)
+                self.assertEqual(row['id'], github.call('releases/tags/' + self.tag)['id'])
+
+    def test_a_draft_that_lost_its_tag_is_not_made_public(self):
+        github = FakeGitHub()
+        github.loses_tag = 'edit'
+        github.tags[self.tag] = self.head
+        github.add_release(self.tag, self.head, True, self.assets)
+        with self.assertRaisesRegex(self.tool.Refused, 'draft release changed'):
+            self.publish(github)
+        row, = github.releases.values()
+        self.assertTrue(row['draft'])
+        self.assertEqual({self.tag: self.head}, github.tags)
+
+    def test_a_release_made_public_under_another_tag_fails_the_publication(self):
+        github = FakeGitHub()
+        github.loses_tag = 'publish'
+        with self.assertRaisesRegex(self.tool.Refused, 'did not become public as declared'):
+            self.publish(github)
+        # ... and the next run does not add a second release beside it.
+        before = dict(github.releases)
+        github.loses_tag = None
+        with self.assertRaisesRegex(self.tool.Refused, 'sits under another tag'):
+            self.publish(github)
+        self.assertEqual(before, github.releases)
 
     def test_a_request_that_does_not_ask_for_publication_makes_no_remote_call(self):
         github = FakeGitHub()
