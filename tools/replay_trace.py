@@ -62,7 +62,9 @@ import zipfile
 import zlib
 from pathlib import Path
 
-import run_sources
+# python3 -I (used for untrusted ZIPs) leaves this folder off sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_sources  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / 'patches/loopctrl/ngg2'

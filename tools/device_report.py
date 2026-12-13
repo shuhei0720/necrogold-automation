@@ -26,7 +26,9 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-import run_sources
+# python3 -I (used for untrusted ZIPs) leaves this folder off sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_sources  # noqa: E402
 
 REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h

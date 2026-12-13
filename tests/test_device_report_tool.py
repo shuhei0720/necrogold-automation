@@ -139,6 +139,16 @@ class DeviceReportTests(unittest.TestCase):
         self.assertEqual([last, other], sorted(row['run_id'] for row in rows))
         self.assertFalse([row for row in rows if row.get('error')], rows)
 
+    def test_the_tools_start_in_isolated_mode_as_untrusted_zips_are_read(self):
+        # python3 -I leaves the script's folder off sys.path; the tools import
+        # their sibling (run_sources) all the same.
+        import subprocess
+        for name in ('device_report.py', 'replay_trace.py'):
+            with self.subTest(name):
+                done = subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / name), '--help'],
+                                      capture_output=True, text=True, cwd=str(self.root))
+                self.assertEqual(0, done.returncode, done.stderr)
+
     def test_a_zip_without_terminal_record_is_reported_not_fatal(self):
         run_zip(self.root, '6' * 32, None)
         run = '7' * 32
