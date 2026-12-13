@@ -325,3 +325,56 @@ class TraceLoadTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GrownLayoutTests(unittest.TestCase):
+    """TEST144: a controller that only appended members can replay an older trace (``--grown``)."""
+
+    class FakeLib:
+        """The replay calls without a compiler: the build's layout is the trace's, with a longer image."""
+        def __init__(self, header, extra):
+            self.header, self.extra, self.restored = header, extra, None
+
+        def ng2_replay_layout(self, ref):
+            built = ref._obj
+            for index, field in enumerate(rt.LAYOUT_FIELDS):
+                built[index] = self.header[field] + (self.extra if field == 'image_bytes' else 0)
+
+        def ng2_controller_create(self, _):
+            return 1
+
+        def ng2_replay_restore(self, engine, image, size):
+            self.restored = image.raw[:size]
+            return 1
+
+        def ng2_controller_status(self, engine, out):
+            pass
+
+        def ng2_controller_destroy(self, engine):
+            pass
+
+    def setUp(self):
+        raw, _ = make_trace()
+        self.trace = rt.Trace(raw)
+        self.addCleanup(setattr, rt, 'GROWN', False)
+
+    def test_a_longer_image_in_the_build_is_refused_by_default(self):
+        lib = self.FakeLib(self.trace.header, 16)
+        with self.assertRaisesRegex(rt.TraceError, 'image_bytes'):
+            rt.replay(lib, self.trace, limit=0)
+
+    def test_grown_restores_the_old_image_as_a_prefix_and_zero_fills_the_rest(self):
+        rt.GROWN = True
+        lib = self.FakeLib(self.trace.header, 16)
+        rt.replay(lib, self.trace, limit=0)
+        self.assertEqual(self.trace.image + bytes(16), lib.restored)
+
+    def test_grown_does_not_accept_a_shorter_image_or_another_changed_field(self):
+        rt.GROWN = True
+        with self.assertRaisesRegex(rt.TraceError, 'image_bytes'):
+            rt.replay(self.FakeLib(self.trace.header, -8), self.trace, limit=0)
+        header = dict(self.trace.header)
+        header['scene_bytes'] += 4
+        lib = self.FakeLib(header, 16)
+        with self.assertRaisesRegex(rt.TraceError, 'scene_bytes'):
+            rt.replay(lib, self.trace, limit=0)

@@ -507,16 +507,27 @@ def apply(lib, engine, trace, call, buffers):
     return f(name)(engine, *arguments()), None
 
 
+GROWN = False
+
+
 def replay(lib, trace, limit=None, observe=None):
     """Replay from the saved image; returns a report of every difference.
 
     observe(call, engine), when given, is called after each replayed call.
+    With GROWN (``--grown``), a build whose controller only appended members
+    at its end restores the older, shorter image as its prefix and zero-fills
+    the rest: that is the state of a controller that had never used them.
+    Every other layout field must still match.
     """
     h = trace.header
     require(trace.image is not None, 'the trace has no saved state image (level %d)' % h['level'])
     built = (C.c_uint32 * len(LAYOUT_FIELDS))()
     lib.ng2_replay_layout(C.byref(built))
+    image_bytes = h['image_bytes']
     for field, value in zip(LAYOUT_FIELDS, built):
+        if field == 'image_bytes' and GROWN and h[field] < value:
+            image_bytes = value
+            continue
         require(h[field] == value, 'controller layout differs: %s is %d in the trace, %d in this build'
                 % (field, h[field], value))
     require(len(trace.image) == h['image_bytes'], 'the saved image is cut short')
@@ -527,8 +538,9 @@ def replay(lib, trace, limit=None, observe=None):
     differences = []
     replayed = 0
     try:
-        image = C.create_string_buffer(trace.image, len(trace.image))
-        require(lib.ng2_replay_restore(engine, image, len(trace.image)) == 1, 'restore failed')
+        saved = trace.image + bytes(image_bytes - len(trace.image))
+        image = C.create_string_buffer(saved, len(saved))
+        require(lib.ng2_replay_restore(engine, image, len(saved)) == 1, 'restore failed')
         for call in calls[:limit]:
             buffers = []
             result, command = apply(lib, engine, trace, call, buffers)
@@ -739,7 +751,8 @@ def explain(source, call=None, core=CORE, fp_contract='on', trace=None, even_if_
             if gcda.exists():
                 gcda.unlink()
             done = subprocess.run([sys.executable, str(Path(__file__).resolve()), 'child', str(library), str(raw),
-                                   str(limit)], cwd=str(directory), capture_output=True, text=True)
+                                   str(limit)] + (['--grown'] if GROWN else []),
+                                  cwd=str(directory), capture_output=True, text=True)
             require(done.returncode == 0, 'the replay child failed: ' + done.stderr.strip()[-400:])
             return done.stdout
         if call is not None:
@@ -836,22 +849,31 @@ def main(argv=None):
     run.add_argument('source')
     run.add_argument('--core', default=str(CORE))
     run.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    run.add_argument('--grown', action='store_true',
+                     help='the controller only appended members since the trace: restore the old image as a prefix')
     many = sub.add_parser('corpus')
     many.add_argument('paths', nargs='+')
     many.add_argument('--core', default=str(CORE))
     many.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    many.add_argument('--grown', action='store_true',
+                     help='the controller only appended members since the trace: restore the old image as a prefix')
     why = sub.add_parser('explain')
     why.add_argument('source')
     why.add_argument('--call', type=int)
     why.add_argument('--core', default=str(CORE))
     why.add_argument('--fp-contract', choices=('on', 'off'), default='on')
+    why.add_argument('--grown', action='store_true',
+                     help='the controller only appended members since the trace: restore the old image as a prefix')
     why.add_argument('--even-if-different', action='store_true',
                      help='explain a replay that differs from the device run, under a warning')
     inner = sub.add_parser('child')  # used by explain; not for direct use
     inner.add_argument('library')
     inner.add_argument('raw')
     inner.add_argument('limit', type=int)
+    inner.add_argument('--grown', action='store_true')
     args = parser.parse_args(argv)
+    global GROWN
+    GROWN = bool(getattr(args, 'grown', False))
     if args.command == 'child':
         return child(args.library, args.raw, args.limit)
     if args.command == 'corpus':

@@ -68,6 +68,46 @@ class NativeUpperFraming144Tests(framing.NativePartialFraming097Tests):
         self.h.observed_result(command, native.translated(terrain, 3))
         self.assertEqual((before.moves + 1, 0), (self.h.status().moves, self.h.status().restarts))
 
+    def test_TEST144_the_top_row_read_as_goods_after_the_credit_is_classified_again(self):
+        # 243->245 of ca5cf993 after the credit of 28b37d05: the cut sign is
+        # read as goods across the top row while waiting for the still frame.
+        terrain, opening = self.pending(items={(x, -4) for x in ROW})
+        original = self.admitted()
+        latest = deepcopy(terrain)
+        cells, mask = row_cells(top=True)
+        latest.tiles.update(cells)
+        latest.protected |= mask
+        latest.tiles[(10, 1)] = 'dirt'       # and a far reading, as on the phone
+        self.assertEqual(1, self.p.observe(latest))
+        current = self.q.cycle()
+        self.assertEqual((original.job_id + 1, 1, 1, 0), (current.job_id, current.pending, current.state,
+                                                          self.h.status().terminal),
+                         'a new classification of the changed view, never a stop')
+        self.assertLessEqual(current.continuation_deadline_ns, original.continuation_deadline_ns)
+        self.q.assess(0, 1)
+        self.assertEqual(3, self.q.cycle().state, 'empty again: the one-input framing credit')
+        self.assertEqual(1, self.p.observe(latest))
+        command = self.h.next_move(latest)
+        self.assertEqual((4, 3), (command.kind, command.direction))
+        self.assertGreater(command.id, opening.id)
+
+    def test_TEST144_after_the_credit_a_change_at_the_step_or_below_the_row_still_holds(self):
+        for name in ('beside the player', 'an ITEM below the two top rows'):
+            with self.subTest(case=name):
+                self.setUp()
+                terrain, _ = self.pending(items={(x, -4) for x in ROW})
+                original = self.admitted()
+                latest = deepcopy(terrain)
+                if name == 'beside the player':
+                    latest.tiles[(1, 0)] = 'stone'
+                else:
+                    latest.tiles[(2, -3)] = 'item'
+                    latest.protected |= {(2, -3), (1, -3), (3, -3), (2, -2)}
+                self.p.observe(latest)
+                self.assertEqual(original.job_id, self.q.cycle().job_id, 'no new classification')
+                ready, command = self.h.tick()
+                self.assertFalse(ready and command.kind == 4)
+
     def test_TEST144_the_row_limits_and_the_exact_protection_still_refuse(self):
         cases = {
             'an ITEM below the two top rows': dict(items={(x, -4) for x in ROW} | {(2, -3)}),

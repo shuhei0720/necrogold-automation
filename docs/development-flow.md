@@ -27,8 +27,9 @@
    - `python3 tools/device_report.py <ZIP…>` で、回ごとの結果・停止理由・時間・版の食い違いを見る。
    - 止まった回は `python3 tools/replay_trace.py explain <ZIP>` で、停止理由を設定した呼び出しと止まった呼び出しで実行された行を見る。判断の画面は `decisions`、時系列は `timeline`。読み方は[記録の観点と読み方](logging.md)。
    - 停止を系統に分け、[系統別索引](fix-families.md)から同じ系統の過去の対策を集める（上の節の1）。
-2. **直す。** 期待値を実画像・記録に結びつけたassertion Red→最小Green（[試験規則](rules/testing.md)）。画像の判定を変えたら `python3 tools/real_corpus.py` で全受領画像の逆転0件。制御を変えたら `python3 tools/replay_trace.py corpus <受領フォルダ>` で全トレースを新しいコアで再生し、最初の相違が意図した修正だけであることを確かめる。コアの状態の大きさが変わった版では旧トレースを再生できないので、記録した版のコアへ変更だけを当てて再生する。
-3. **手元で変えた部分を通す。** `python3 tools/regress.py --since <基点>`（または変えたモジュールを名指し）で、NEW・FIXEDが無いこと。基準で不合格の行の理由は[基準の監査](validation/test143-baseline-audit.md)にある。理由の分からない不合格は `python3 tools/first_bad.py <試験>` で、最初に不合格になったコミットを探す。試験を足した・消したモジュールは、同じコミットで `python3 tools/regress.py <モジュール> --update-baseline` を行う（基準の試験の組が変わると、CIの判定はINVENTORYで止まる）。
+2. **直す。** 期待値を実画像・記録に結びつけたassertion Red→最小Green（[試験規則](rules/testing.md)）。画像の判定を変えたら `python3 tools/real_corpus.py` で全受領画像の逆転0件。制御を変えたら `python3 tools/replay_trace.py corpus <受領フォルダ>` で全トレースを新しいコアで再生し、最初の相違が意図した修正だけであることを確かめる。コアの状態に末尾へ項目を足しただけの版は `--grown` で旧トレースを再生できる（旧い状態を先頭に写し、足した項目は0から始まる。2026-12-13追加）。それ以外の大きさの変化では、記録した版のコアへ変更だけを当てて再生する。
+   - 停止の原因を地形（通路・壁・土）に結論する前に、止まった画像を拡大してマスの格子を重ね、記録の各フレームでのそのマスの読み（`replay_trace.py` のSceneから）と突き合わせる。1枚の読みだけで結論しない（2026-12-13、TEST144の往復を「土を掘らないと届かない」と誤認し、ユーザーの指摘で読み取りの揺れと分かった反省）。
+3. **手元で変えた部分を通す。** 回帰を回している間は、対象のファイルを編集しない（途中で変えると、その回の結果は無効。2026-12-13の反省）。 `python3 tools/regress.py --since <基点>`（または変えたモジュールを名指し）で、NEW・FIXEDが無いこと。基準で不合格の行の理由は[基準の監査](validation/test143-baseline-audit.md)にある。理由の分からない不合格は `python3 tools/first_bad.py <試験>` で、最初に不合格になったコミットを探す。試験を足した・消したモジュールは、同じコミットで `python3 tools/regress.py <モジュール> --update-baseline` を行う（基準の試験の組が変わると、CIの判定はINVENTORYで止まる）。
 4. **pushする。** [CI](../.github/workflows/ci.yml) が全試験を4分割で基準と比べる（`verdict`）。文書だけの変更では動かず、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を確かめる。CIはpushのたびに自動で動くので、通常の修正のために別の検査を手で起動しない。
 5. **SwiftのRed。** Swiftは手元で動かない。Swiftの試験を足すときは、先にcaseだけを足したコミット（checkerと `patches/loopctrl/mac-cases.json` の両方）をpushし、[native workflow](../.github/workflows/native.yml) を手動で実行して、そのcaseだけがassertで不合格になることを見る（compileの失敗はRedに数えない）。その後に製品を直し、同じworkflowで全caseの合格を見る。
 6. **配布する。**

@@ -365,6 +365,12 @@ struct NG2Controller {
     uint32_t cycle_top_seen;
     uint64_t cycle_top_seen_owner,cycle_top_seen_level;
     int32_t cycle_top_seen_inputs,cycle_top_seen_moves,cycle_top_seen_restarts;
+    /* TEST144: per world cell of this level, FLOOR and DIRT readings on
+     * accepted frames with the player's cell known, and whether the cell is
+     * confirmed FLOOR. Owner: start and restart count (one level). */
+    uint8_t ground_floor[NG2_VISIT_COUNT],ground_dirt[NG2_VISIT_COUNT],ground_confirmed[NG2_VISIT_COUNT];
+    uint64_t ground_owner;
+    int32_t ground_restarts;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -940,14 +946,72 @@ static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene)
         &&!passage_goods_protected(scene)&&!actual_gold(scene)&&!clear_gold_floor(scene)
         &&!(unlocalized_gold_floor(scene)&&ng2_passage_candidates(scene));
 }
+/* TEST144 general rule (received f0e3d501): within one level the ground does
+ * not turn from FLOOR into DIRT unless the player digs, and digging turns
+ * DIRT into FLOOR. An unlit floor cell (there, the cell above a wall torch)
+ * was read FLOOR on 27 and DIRT on 26 frames; every route decision changed
+ * with it. A dirt wall, or a cell under the HUD text, read FLOOR only now and
+ * then (5 of 61 frames in 28b37d05). So a cell read FLOOR on at least two
+ * accepted frames, and on at least a third of its FLOOR/DIRT readings, while
+ * the player's cell was known (no input in flight), is FLOOR for the rest of
+ * the level: the route chooser takes a later DIRT reading of it as FLOOR.
+ * Nothing else changes: the Scene itself (its comparisons, motion, goods,
+ * safety checks) is kept as read, and so are ITEM, GOLD, STONE, DOOR,
+ * UNKNOWN and protection. */
+static void ground_owner(NG2Controller *p){
+    if(p->ground_owner!=p->s.started_ns||p->ground_restarts!=p->s.restarts){
+        memset(p->ground_floor,0,sizeof(p->ground_floor));
+        memset(p->ground_dirt,0,sizeof(p->ground_dirt));
+        memset(p->ground_confirmed,0,sizeof(p->ground_confirmed));
+        p->ground_owner=p->s.started_ns;p->ground_restarts=p->s.restarts;
+    }
+}
+static void ground_note(NG2Controller *p,const NG2Scene *scene){
+    int i;
+    ground_owner(p);
+    if(scene->state!=NG2_FLOOR||p->s.input_state>1)return;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int wx=p->s.x+i%23-11,wy=p->s.y+i/23-5,w,t=scene->tiles[i];
+        if((t!=NG2_TILE_FLOOR&&t!=NG2_TILE_DIRT)||wx<-16||wx>16||wy<-16||wy>16)continue;
+        w=(wy+16)*33+wx+16;
+        if(p->ground_floor[w]==255||p->ground_dirt[w]==255){p->ground_floor[w]/=2;p->ground_dirt[w]/=2;}
+        if(t==NG2_TILE_FLOOR)++p->ground_floor[w];else ++p->ground_dirt[w];
+        if(p->ground_floor[w]>=2&&3*p->ground_floor[w]>=p->ground_floor[w]+p->ground_dirt[w])
+            p->ground_confirmed[w]=1;
+    }
+}
+/* The view the route chooser uses: the Scene, with a DIRT reading of a
+ * confirmed floor taken as FLOOR. Scene comparisons, motion, goods and every
+ * safety check keep reading the Scene itself. (x,y) is where the Scene was
+ * taken, as the chooser is told. */
+static const NG2Scene *ground_scene(const NG2Controller *p,const NG2Scene *scene,int x,int y,NG2Scene *out){
+    int i,changed=0;
+    if(scene->state!=NG2_FLOOR||p->ground_owner!=p->s.started_ns||p->ground_restarts!=p->s.restarts)return scene;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int wx=x+i%23-11,wy=y+i/23-5;
+        if(scene->tiles[i]!=NG2_TILE_DIRT||wx<-16||wx>16||wy<-16||wy>16
+            ||!p->ground_confirmed[(wy+16)*33+wx+16])continue;
+        if(!changed){*out=*scene;changed=1;}
+        out->tiles[i]=NG2_TILE_FLOOR;
+    }
+    return changed?out:scene;
+}
+static int route_choose(const NG2Controller *p,const NG2Scene *s,int x,int y,NG2Decision *out){
+    NG2Scene view;
+    return ng2_choose(ground_scene(p,s,x,y,&view),x,y,p->visits,NG2_VISIT_COUNT,&p->entrance,out);
+}
+static int route_choose_passage(const NG2Controller *p,const NG2Scene *s,int x,int y,int mx,int my,NG2Decision *out){
+    NG2Scene view;
+    return ng2_choose_passage(ground_scene(p,s,x,y,&view),x,y,mx,my,out);
+}
 static int choose_step(const NG2Controller *p,const NG2Scene *s,NG2Decision *out){
     int x,y;
     if(p->passage_active){
         if(p->passage_bit<0||p->passage_bit>=10){memset(out,0,sizeof(*out));return 0;}
         passage_mouth(p->passage_bit,&x,&y);
-        return ng2_choose_passage(s,p->s.x,p->s.y,x,y,out)>0;
+        return route_choose_passage(p,s,p->s.x,p->s.y,x,y,out)>0;
     }
-    return ng2_choose(s,p->s.x,p->s.y,p->visits,NG2_VISIT_COUNT,&p->entrance,out);
+    return route_choose(p,s,p->s.x,p->s.y,out);
 }
 static int safe_step(const NG2Controller *p,const NG2Scene *s,int d){
     NG2Decision out;int i;
@@ -964,7 +1028,7 @@ static int select_passage(NG2Controller *p,const NG2Scene *s){
     int i,best=-1,length=0;
     for(i=0;i<10;++i)if(p->passage_pending&(1u<<i)){
         NG2Decision out;int x,y,n;
-        passage_mouth(i,&x,&y);n=ng2_choose_passage(s,p->s.x,p->s.y,x,y,&out);
+        passage_mouth(i,&x,&y);n=route_choose_passage(p,s,p->s.x,p->s.y,x,y,&out);
         if(n>0&&(best<0||n<length)){best=i;length=n;}
     }
     if(best<0)for(i=0;i<10;++i)if(p->passage_pending&(1u<<i)){best=i;break;}
@@ -1282,16 +1346,16 @@ static int recheck_initial_scene(NG2Controller *p,const NG2Scene *scene,uint64_t
         }
     }
     if(same&&actual){
-        same=ng2_choose(&p->initial_scene_previous,0,0,p->visits,NG2_VISIT_COUNT,&p->entrance,&before)
-            &&ng2_choose(scene,0,0,p->visits,NG2_VISIT_COUNT,&p->entrance,&after)
+        same=route_choose(p,&p->initial_scene_previous,0,0,&before)
+            &&route_choose(p,scene,0,0,&after)
             &&before.direction==after.direction&&before.reason==after.reason
             &&before.target_x==after.target_x&&before.target_y==after.target_y&&before.obstacle==after.obstacle;
         if(same)d=after.direction;
     }else if(same&&mask){
         for(bit=0;bit<10;++bit)if(mask&(UINT32_C(1)<<bit))break;
         passage_mouth(bit,&x,&y);
-        same=ng2_choose_passage(&p->initial_scene_previous,0,0,x,y,&before)
-            &&ng2_choose_passage(scene,0,0,x,y,&after)
+        same=route_choose_passage(p,&p->initial_scene_previous,0,0,x,y,&before)
+            &&route_choose_passage(p,scene,0,0,x,y,&after)
             &&before.direction==after.direction&&before.reason==after.reason
             &&before.target_x==after.target_x&&before.target_y==after.target_y&&before.obstacle==after.obstacle;
         if(same)d=after.direction;
@@ -1647,7 +1711,7 @@ static int refined_data_scene124(const NG2Controller *p,const NG2Scene *scene){
             ||!same_gold(&p->passage_anchor,scene)
             ||memcmp(p->passage_anchor.tiles,scene->tiles,NG2_TILE_COUNT)
             ||memcmp(p->passage_anchor.protected_cells,scene->protected_cells,NG2_TILE_COUNT)
-            ||!ng2_choose(scene,p->s.x,p->s.y,p->visits,NG2_VISIT_COUNT,&p->entrance,&latest)
+            ||!route_choose(p,scene,p->s.x,p->s.y,&latest)
             ||!same_choice(&latest,&s->choice)
             ||(latest.obstacle!=NG2_TILE_FLOOR&&latest.obstacle!=NG2_TILE_DOOR&&latest.obstacle!=NG2_TILE_DIRT)
             ||tile(scene,dx[d],dy[d])!=latest.obstacle)return 0;
@@ -1731,7 +1795,7 @@ static int refined_data_gold124(NG2Controller *p,const NG2Scene *scene,uint64_t 
         ||!refined_data_world124(p)||!actual_gold(scene)||scene->goods!=NG2_GOODS_UNKNOWN
         ||prefix!=s->prefix||now<end||end<=start||now-start>FRESH
         ||id<=p->passage_anchor_id||start<p->passage_anchor_end||tile(scene,0,0)!=NG2_TILE_FLOOR
-        ||!ng2_choose(scene,p->s.x,p->s.y,p->visits,NG2_VISIT_COUNT,&p->entrance,&latest)
+        ||!route_choose(p,scene,p->s.x,p->s.y,&latest)
         ||latest.direction<1||latest.direction>4
         ||(latest.obstacle!=NG2_TILE_FLOOR&&latest.obstacle!=NG2_TILE_DOOR&&latest.obstacle!=NG2_TILE_DIRT)
         ||tile(scene,dx[latest.direction],dy[latest.direction])!=latest.obstacle)return 0;
@@ -1916,7 +1980,7 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
                 diagnostic_comparison(p,id,NG2_REVALIDATE_ROUTE,&still);return;
             }
         }else if(actual_gold(scene)){
-            if(!ng2_choose(scene,p->s.x,p->s.y,p->visits,NG2_VISIT_COUNT,&p->entrance,&b)
+            if(!route_choose(p,scene,p->s.x,p->s.y,&b)
                 ||!safe_floor(scene,b.direction)){
                 diagnostic_comparison(p,id,NG2_REVALIDATE_ROUTE,&still);return;
             }
@@ -1952,8 +2016,8 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
                 ||p->s.current_command_id||p->s.x||p->s.y||p->entrance.valid
                 ||!initial_gold_data_scene(scene))return;
             if(!same_gold(&p->passage_anchor,scene)
-                ||!ng2_choose(&p->passage_anchor,0,0,p->visits,NG2_VISIT_COUNT,&p->entrance,&a)
-                ||!ng2_choose(scene,0,0,p->visits,NG2_VISIT_COUNT,&p->entrance,&b)||!same_choice(&a,&b)){
+                ||!route_choose(p,&p->passage_anchor,0,0,&a)
+                ||!route_choose(p,scene,0,0,&b)||!same_choice(&a,&b)){
                 reanchor_initial_gold(p,scene,id,start,end,now,0);return;
             }
         }
@@ -6448,6 +6512,45 @@ static int cycle_top_wall_data123(const NG2Controller *p,const NG2Scene *scene){
     if(cycle_partial_top_roles(p,&roles,0,NULL)!=CYCLE_TOP_ITEM)return 0;
     return ng2_motion(a,scene,NG2_UP,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
+/* TEST144 rule 3 (received ca5cf993 after the 28b37d05 credit): while the
+ * one-input empty framing credit waits for its still frame, a view that
+ * changed only inside the clipped zone (protected cells, y<=-3) or far from
+ * the step is classified again, as every other still view that changed is
+ * (TEST104). Both views must be the framing witness with the same UP choice;
+ * the step's neighbourhoods, GOLD and the image itself must be still. The
+ * new job keeps the original horizon; no input authority is carried over. */
+static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
+    const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still={0};
+    uint64_t horizon=p->cycle.continuation_deadline_ns;int i,changed=0;
+    if(!p->cycle_framing_credit||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle.pending
+        ||p->s.input_state||p->cycle.full_seen||p->cycle.candidate_latched||p->cycle_pause_attempted
+        ||p->cycle_storage_error||p->cycle_restart_unproved||p->cycle_full_framing||p->cycle_full_spent
+        ||p->entry.active||p->finish_requested||p->s.terminal||!p->cycle.capture_id
+        ||id<=p->cycle.capture_id||start<p->cycle.release_after_ns
+        ||prefix!=p->cycle.prefix||prefix!=p->s.last_completed_id||!horizon||commit>horizon
+        ||!cycle_opened_partial(p,NG2_UP)||a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
+        ||a->goods!=NG2_GOODS_PARTIAL||scene->goods!=NG2_GOODS_PARTIAL
+        ||!cycle_framing_scene_proof(a)||!cycle_framing_scene_proof(scene)
+        ||!p->cycle_choice_valid||!cycle_partial_choice(p,scene,&latest)
+        ||!same_choice(&p->cycle_choice,&latest))return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int old=a->tiles[i],next=scene->tiles[i];
+        if(a->protected_cells[i]||scene->protected_cells[i]){
+            /* The witness keeps every protected cell at y<=-3, away from the step. */
+            changed|=old!=next||a->protected_cells[i]!=scene->protected_cells[i];
+            continue;
+        }
+        if(!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
+        changed|=old!=next;
+    }
+    if(!changed||!ng2_motion(a,scene,NG2_UP,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
+    if(p->s.last_capture_id!=id)cycle_scene(p,scene,id,start,end,prefix);
+    p->cycle_framing_credit=0;
+    cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);
+    p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
+    return 1;
+}
 /* No old MOVE/PAUSE is rescued. One fresh immutable normal PARTIAL job
  * consumes both the shared DATA allowance and the old top-projection once,
  * keeping its original owner, hold, sync and parent instead of renewing any
@@ -8420,6 +8523,7 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                 if(cycle_rebind_exposed_partial(p,scene,id,start,prefix,commit))return 1;
                 if(cycle_rebind_changed_partial(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_top_wall123(p,scene,id,start,end,prefix,commit))return 1;
+                if(cycle_rebind_framing144(p,scene,id,start,end,prefix,commit))return 1;
                 cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
             }
         }else{
@@ -9247,6 +9351,8 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     }
     p->last_now=commit;
     if(campaign_expired(p,commit)){ng2_controller_cancel(p,commit,NG2_REASON_SESSION);return 0;}
+    /* TEST144: the ground read on frames of this level (route choice only). */
+    if(stable==1)ground_note(p,scene);
     if(p->restart_yield.s.enabled&&!p->restart_yield.s.initial_pause_seen){
         if(!stable||prefix||p->s.input_state){++p->s.discarded_frames;return 0;}
         int required=p->campaign.enabled&&p->campaign.successor_floor?NG2_FLOOR:NG2_PAUSE;
