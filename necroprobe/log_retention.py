@@ -16,7 +16,7 @@ from .validation import ProbeError, json_object
 
 CAPABILITY = 'necrogold_native_storage_retention131_v1'
 MODE = 'storage_retention'
-MAX_BYTES = 256*156*1024*1024
+MAX_BYTES = 256*cycle.SLOT_BYTES
 STATUS_KEYS = frozenset(('schema', 'operation_id', 'keep_run_id', 'state', 'phase', 'reason',
     'retired_runs', 'retired_directories', 'retired_bytes', 'preserved_runs',
     'preserved_unpublished', 'preserved_unknown', 'restart_required'))

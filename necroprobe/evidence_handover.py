@@ -33,7 +33,7 @@ MAX_VOLUME_BYTES = 64*MIB
 MAX_MEMBERS = 1024
 MAX_SOURCES = 256
 MAX_FILES = MAX_SOURCES*1024
-MAX_BYTES = MAX_SOURCES*156*MIB
+MAX_BYTES = MAX_SOURCES*cycle.SLOT_BYTES
 MAX_BUNDLE = MAX_BYTES+MAX_FILES*4096
 ROOTS = ('NGG2Cycles', 'NGG2RecoveryExports')
 STATUS_KEYS = frozenset(('schema', 'operation_id', 'state', 'phase', 'reason', 'inventory_sha256',
@@ -373,6 +373,8 @@ def _artifact_kind(name):
         return 'raw' if name.endswith('.rgba') else 'metadata'
     if re.fullmatch(r'png-[0-9a-f]{16}\.(json|png)', name):
         return 'png' if name.endswith('.png') else 'metadata'
+    if re.fullmatch(r'record-[0-9]{4}-trace_part\.json', name):
+        return 'trace'  # TEST146: the run's controller trace parts, in their own room
     if re.fullmatch(r'export-[0-9a-f]{32}\.json', name) or re.fullmatch(r'record-[0-9]{4}-[a-z0-9_]{1,64}\.json', name):
         return 'metadata'
     return None
@@ -421,7 +423,7 @@ def validate_catalog(path, operation, current):
             require(re.fullmatch('[0-9a-f]{32}' if index == 0 else '[0-9a-f]{32}-[0-9a-f]{32}', name)
                 and row['source_id'] == digest((row['root']+'/'+name).encode()) and row['source_id'] not in sources
                 and _mode(row['mode']) and cycle.digest(row['snapshot_sha256'])
-                and integer(row['file_count'], 1024) and integer(row['byte_count'], 156*MIB)
+                and integer(row['file_count'], 1024) and integer(row['byte_count'], cycle.SLOT_BYTES)
                 and header['roots'][index]['present'] and (previous is None or (index, name) > previous), code)
             sources.add(row['source_id']); counters[index] += 1
             require(len(sources) <= MAX_SOURCES and counters[index] <= 128, code)
@@ -431,13 +433,14 @@ def validate_catalog(path, operation, current):
                 'artifact_kind', 'mode', 'bytes', 'sha256'} and row['source_id'] == directory['source_id']
                 and type(row['name']) is str and row['name'] > last_name
                 and row['artifact_id'] == digest(row['name'].encode()) and _artifact_kind(row['name']) == row['artifact_kind']
-                and row['artifact_kind'] in ('raw', 'png', 'metadata', 'uncommitted') and _mode(row['mode'])
+                and row['artifact_kind'] in ('raw', 'png', 'metadata', 'uncommitted', 'trace') and _mode(row['mode'])
                 and integer(row['bytes'], MAX_FILE) and cycle.digest(row['sha256']), code)
             last_name = row['name']; local_files += 1; total_files += 1
             local_bytes += row['bytes']; total_bytes += row['bytes']
             usage[row['artifact_kind']] = usage.get(row['artifact_kind'], 0)+row['bytes']
             require(local_files <= 1024 and total_files <= MAX_FILES and total_bytes <= MAX_BYTES
-                and usage[row['artifact_kind']] <= {'raw': 64, 'png': 88, 'metadata': 2, 'uncommitted': 2}[row['artifact_kind']]*MIB, code)
+                and usage[row['artifact_kind']] <= {'raw': 64, 'png': 88, 'metadata': 2, 'uncommitted': 2,
+                                                'trace': 88}[row['artifact_kind']]*MIB, code)
         else:
             raise ProbeError(code)
     finish()

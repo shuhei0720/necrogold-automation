@@ -30,7 +30,7 @@ def verify_publication(base, record, row=None):
     cycle.require(receipt['schema']=='ngg2-cycle-publication-v1' and receipt['run_id']==record['run_id']
         and receipt['export_id']==record['export_id'] and receipt['manifest_sha256']==record['manifest_sha256']
         and receipt['archive_sha256']==record['archive_sha256'] and cycle.digest(receipt['receipt_sha256'])
-        and type(receipt['archive_bytes']) is int and 0<receipt['archive_bytes']<=100*1024*1024,invalid)
+        and type(receipt['archive_bytes']) is int and 0<receipt['archive_bytes']<=cycle.MAX_ARCHIVE_BYTES,invalid)
     archive=storage/(record['run_id']+'.zip')
     cycle.require(not archive.is_symlink()
         and _digest(archive,lambda:False)==(receipt['archive_bytes'],receipt['archive_sha256']),'cycle_archive_changed')
@@ -90,7 +90,7 @@ def admit(base, record, native, descriptor, collected, *, index_source):
         p=body.get('payload');cycle.closed(p,RESERVATION_KEYS,invalid)
         cycle.require(p['schema']=='ngg2-continuation-reservation-v1'
             and cycle.identifier(p['token_id']) and type(p['slot_bytes']) is int
-            and p['slot_bytes']==156*1024*1024,invalid)
+            and p['slot_bytes']==cycle.SLOT_BYTES,invalid)
         if p['run_id']==record['run_id']:
             cycle.require(p['root_id']==native['root_id'] and type(p['index']) is int
                 and p['index']==descriptor['index'] and p['predecessor_id']==parent['run_id']

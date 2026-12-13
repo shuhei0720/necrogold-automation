@@ -1,7 +1,7 @@
 """Closed, optional storage refusal observations; never input authority."""
 
 SCHEMA = 'ngg2-storage-admission-v1'
-REQUIRED_BYTES = 156*1024*1024
+REQUIRED_BYTES = 244*1024*1024  # native_cycle.SLOT_BYTES
 _KEYS = frozenset(('schema', 'stage', 'failure_kind', 'failure_code', 'condition',
     'namespace_count', 'available_bytes'))
 _KINDS = frozenset(('invalid', 'io', 'limit', 'other'))
@@ -78,7 +78,7 @@ def lines(value):
         'quota_namespace_count': '保存件数が上限128件に達しました。',
         'quota_required_bytes': '予約容量の検査に失敗しました。',
         'space_inspection': '保存先の空き容量を確認できませんでした。',
-        'quota_available_bytes': '初回予約156 MiBに必要な空き容量がありません。',
+        'quota_available_bytes': '初回予約244 MiBに必要な空き容量がありません。',
     }
     reason = reasons[condition]
     if code == 'support' and kind == 'invalid':
@@ -89,4 +89,4 @@ def lines(value):
     count = '未計測' if value['namespace_count'] is None else str(value['namespace_count'])
     available = '未計測' if value['available_bytes'] is None else str(value['available_bytes'])+' B'
     return ('保存予約の詳細: '+stage+' / '+reason+' ['+kind+'/'+code+']',
-        '保存件数: '+count+' / 上限128。空き容量: '+available+'。初回予約: 156 MiB。')
+        '保存件数: '+count+' / 上限128。空き容量: '+available+'。初回予約: 244 MiB。')

@@ -19,7 +19,7 @@ import test_continuous_client116 as baseline
 
 
 CHILD=baseline.SECOND
-SLOT_BYTES=156*1024*1024
+SLOT_BYTES=244*1024*1024  # TEST146 slot
 
 
 def sha(raw):

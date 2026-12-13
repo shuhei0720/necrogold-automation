@@ -336,6 +336,103 @@ def load(source):
     return terminal, controller['trace']
 
 
+PARTS_SCHEMA = 'ngg2-trace-parts-v1'
+PART_RECORD_SCHEMA = 'ngg2-trace-part-v1'
+PART_RECORD = re.compile(r'(?:^|/)record-(\d{4})-trace_part\.json$')
+TERMINAL_RECORD = re.compile(r'(?:^|/)record-(\d{4})-terminal\.json$')
+
+
+def decode_part(entry):
+    """The raw bytes of one part of a `trace_part` record; lengths and hash are checked."""
+    require(type(entry) is dict and type(entry.get('data_base64')) is str, 'a trace part without its data')
+    try:
+        packed = base64.b64decode(entry['data_base64'], validate=True)
+    except (TypeError, ValueError) as error:
+        raise TraceError('trace part data is not base64: %s' % error) from None
+    require(len(packed) == entry.get('compressed_bytes'), 'trace part %s: compressed length differs' % entry.get('number'))
+    inflater = zlib.decompressobj(-15)
+    try:
+        raw = inflater.decompress(packed) + inflater.flush()
+    except zlib.error as error:
+        raise TraceError('trace part data is not raw deflate: %s' % error) from None
+    require(inflater.eof and not inflater.unused_data, 'trace part deflate stream is truncated or has trailing bytes')
+    require(len(raw) == entry.get('raw_bytes') and hashlib.sha256(raw).hexdigest() == entry.get('raw_sha256'),
+            'trace part %s bytes differ from their recorded hash' % entry.get('number'))
+    return raw
+
+
+def _record_files(source):
+    """{sequence: (kind, bytes)} of the records of a run ZIP, records ZIP or records directory."""
+    if not isinstance(source, run_sources.Inner):
+        source = Path(source)
+    if not isinstance(source, run_sources.Inner) and source.is_dir():
+        candidates = sorted(source.rglob('test-126-*.zip')) or sorted(source.rglob('record-*-terminal.json'))
+        require(len(candidates) == 1, 'expected one run ZIP or terminal record in %s' % source)
+        source = candidates[0]
+    files = {}
+    if source.suffix == '.zip':
+        with run_sources.open_zip(source) as archive:
+            for name in archive.namelist():
+                for kind, pattern in (('trace_part', PART_RECORD), ('terminal', TERMINAL_RECORD)):
+                    found = pattern.search(name)
+                    if found and '/records/' in '/' + name:
+                        require(int(found.group(1)) not in files, 'two records numbered %s' % found.group(1))
+                        files[int(found.group(1))] = (kind, archive.read(name))
+    else:
+        for path in sorted(source.parent.iterdir()):
+            for kind, pattern in (('trace_part', PART_RECORD), ('terminal', TERMINAL_RECORD)):
+                found = pattern.search(path.name)
+                if found:
+                    files[int(found.group(1))] = (kind, path.read_bytes())
+    return files
+
+
+def load_parts(source):
+    """TEST146: (terminal record, the terminal's trace_parts list, the raw parts in order) of a run.
+
+    The `trace_part` records must be exactly those the terminal names, with
+    their SHA, before it; each part's bytes must match its digest.  A run
+    built before TEST146 gives (terminal, None, []).
+    """
+    files = _record_files(source)
+    terminals = [number for number, (kind, _) in files.items() if kind == 'terminal']
+    require(len(terminals) == 1, 'expected one terminal record in %s' % source)
+    terminal = json.loads(files[terminals[0]][1])
+    controller = terminal.get('payload', {}).get('controller') or {}
+    summary = controller.get('trace_parts')
+    numbers = sorted(number for number, (kind, _) in files.items() if kind == 'trace_part')
+    if summary is None:
+        require(not numbers, 'trace part records without the terminal list of them')
+        return terminal, None, []
+    require(type(summary) is dict and summary.get('schema') == PARTS_SCHEMA and type(summary.get('records')) is list,
+            'the terminal list of trace parts is not %s' % PARTS_SCHEMA)
+    listed = summary['records']
+    require([row.get('sequence') for row in listed] == numbers,
+            'the trace part records %s are not those the terminal names %s' % (numbers, [r.get('sequence') for r in listed]))
+    parts, expected = [], 0
+    for row in listed:
+        raw = files[row['sequence']][1]
+        require(hashlib.sha256(raw).hexdigest() == row.get('sha256'),
+                'trace part record %d differs from the terminal list' % row['sequence'])
+        require(row['sequence'] < terminals[0], 'trace part record %d comes after the terminal' % row['sequence'])
+        payload = json.loads(raw).get('payload') or {}
+        require(payload.get('schema') == PART_RECORD_SCHEMA and payload.get('encoding') == 'deflate-raw'
+                and payload.get('first_number') == expected and type(payload.get('parts')) is list,
+                'trace part record %d is not the next of the run' % row['sequence'])
+        for entry in payload['parts']:
+            require(entry.get('number') == expected, 'trace part %d is missing' % expected)
+            parts.append(decode_part(entry))
+            expected += 1
+    return terminal, summary, parts
+
+
+def incomplete_reason(summary):
+    reasons = [key for key in ('broken', 'failed', 'limit_stop') if summary.get(key) is True]
+    if summary.get('failure'):
+        reasons.append(str(summary['failure']))
+    return 'incomplete on the phone (%s)' % (', '.join(reasons) or 'no reason given')
+
+
 def compiler():
     return shutil.which('clang') or shutil.which('cc')
 
@@ -529,6 +626,7 @@ class Parts:
 
     def __init__(self, parts, final=True):
         require(parts, 'no trace part')
+        self.incomplete = None  # the phone's reason when it reported the run's parts incomplete
         self.headers, self.calls, self.scenes, self.signatures, self.blobs = [], [], {}, {}, {}
         self.header = None
         for index, raw in enumerate(parts):
@@ -543,10 +641,22 @@ class Parts:
             require(all(h[k] == v for k, v in self.header.items()), 'trace part %d has another layout' % index)
             self._read(raw, h)
             self.headers.append(h)
+        self.raw = b''.join(parts)
         for h in self.headers[:-1]:
             require(not h['final'], 'trace part %d is marked final but more parts follow' % h['number'])
         if final:
             require(self.headers[-1]['final'], 'the last trace part is not marked final: the run is not complete')
+
+    @staticmethod
+    def split(blob):
+        """The parts of their concatenation (each part's header gives its length)."""
+        parts, at = [], 0
+        while at < len(blob):
+            require(len(blob) - at >= PART_HEADER and blob[at:at + 8] == PART_MAGIC, 'not an NG2PART trace part')
+            payload = struct.unpack_from('<I', blob, at + 88)[0]
+            parts.append(bytes(blob[at:at + PART_HEADER + payload]))
+            at += PART_HEADER + payload
+        return parts
 
     @staticmethod
     def part_header(raw):
@@ -776,26 +886,57 @@ def corpus_rows(lib, items):
     """items: (name, Trace or None, error). One row per item: same, different (first difference), or why not."""
     rows = []
     for name, trace, error in items:
-        row = dict(source=name, result=None, replayed=0, first=None, differences=0, reason=error)
+        whole = isinstance(trace, Parts)
+        row = dict(source=name, result=None, replayed=0, first=None, differences=0, reason=error,
+                   scope='whole run' if whole else 'last calls')
         if trace is None:
             row['result'] = 'no trace' if error is None else 'unreadable'
             rows.append(row)
             continue
         try:
-            report = replay(lib, trace)
+            report = replay_parts(lib, trace) if whole else replay(lib, trace)
         except TraceError as failure:
             row.update(result='not replayable', reason=str(failure))
         else:
             row.update(replayed=report['replayed'], differences=len(report['differences']),
                        first=report['differences'][0] if report['differences'] else None,
                        result='different' if report['differences'] else 'same')
+            if whole and trace.incomplete:
+                # Replayed as far as the parts go; the run is not whole.
+                row.update(result='incomplete', reason=trace.incomplete)
         rows.append(row)
     return rows
+
+
+def load_whole(path):
+    """Parts of a TEST146 run (an incomplete one with ``incomplete`` set), or None for an older run."""
+    _, summary, raws = load_parts(path)
+    if summary is None:
+        return None
+    if summary.get('complete') is True:
+        parts = Parts(raws)
+        parts.incomplete = None
+        return parts
+    require(raws, incomplete_reason(summary) + ': no part was kept')
+    parts = Parts(raws, final=False)
+    parts.incomplete = incomplete_reason(summary)
+    return parts
 
 
 def load_traces(paths):
     items = []
     for path in sources(paths):
+        try:
+            whole = load_whole(path)
+        except TraceError as failure:
+            items.append((str(path), None, str(failure)))
+            continue
+        except (OSError, ValueError, zipfile.BadZipFile, struct.error) as failure:
+            items.append((str(path), None, '%s: %s' % (type(failure).__name__, failure)))
+            continue
+        if whole is not None:
+            items.append((str(path), whole, None))
+            continue
         try:
             _, entry = load(path)
         except TraceError as failure:
@@ -832,7 +973,13 @@ def stop_calls(rows):
 def child(library, raw, limit):
     """Run in a child process: replay up to limit calls (-1: all, printing the first terminal call)."""
     lib = bind(C.CDLL(library))
-    trace = Trace(Path(raw).read_bytes())
+    data = Path(raw).read_bytes()
+    if data[:8] == PART_MAGIC:
+        trace = Parts(Parts.split(data), final=False)
+        run = lambda **options: replay_parts(lib, trace, **options)  # noqa: E731
+    else:
+        trace = Trace(data)
+        run = lambda **options: replay(lib, trace, **options)  # noqa: E731
     rows = []
 
     def observe(call, engine):
@@ -841,14 +988,14 @@ def child(library, raw, limit):
             lib.ng2_controller_status(engine, C.byref(now))
             rows.append((call['sequence'], now.terminal, now.reason))
     if limit < 0:
-        differences = replay(lib, trace, observe=observe)['differences']
+        differences = run(observe=observe)['differences']
         reason_call, terminal_call = stop_calls(rows)
         print(json.dumps({'terminal_call': terminal_call, 'reason_call': reason_call,
                           'last_call': trace.calls[-1]['sequence'] if trace.calls else None,
                           'differences': len(differences),
                           'first': differences[0] if differences else None}))
     else:
-        after = status(replay(lib, trace, limit=limit)['final'])
+        after = status(run(limit=limit)['final'])
         print(json.dumps({'terminal': after.terminal, 'reason': after.reason}))
     return 0
 
@@ -894,12 +1041,14 @@ def explain(source, call=None, core=CORE, fp_contract='on', trace=None, even_if_
     terminal (one call when they are the same; the last call when the run never ended).  A list, one per call.
     """
     if trace is None:
+        trace = load_whole(source)
+    if trace is None:
         _, entry = load(source)
         trace = Trace(decode(entry))
     require(require_gcov(), 'explain needs gcov')
     names = reason_names(core)
     text = (Path(core) / CONTROLLER).read_text(errors='replace').split('\n')
-    image_call = trace.header['image_call']
+    image_call = 0 if isinstance(trace, Parts) else trace.header['image_call']
     kept = [row['sequence'] for row in trace.calls if row['sequence'] >= image_call]
     results = []
     with tempfile.TemporaryDirectory(prefix='ng2-explain-') as directory:
@@ -1051,7 +1200,10 @@ def main(argv=None):
                 first = row['first']
                 detail = difference_text(first, row['differences'])
             elif row['result'] == 'same':
-                detail = '%d calls' % row['replayed']
+                detail = '%d calls, %s' % (row['replayed'], row['scope'])
+            elif row['result'] == 'incomplete':
+                detail = '%s; %d calls replayed from the creation, %d differences' % (
+                    row['reason'], row['replayed'], row['differences'])
             else:
                 detail = row['reason'] or ''
             print('%-14s %s  %s' % (row['result'], row['source'], detail))
@@ -1059,7 +1211,8 @@ def main(argv=None):
         for row in rows:
             counts[row['result']] = counts.get(row['result'], 0) + 1
         print(', '.join('%s %d' % item for item in sorted(counts.items())))
-        return 1 if any(row['result'] in ('different', 'not replayable', 'unreadable') for row in rows) else 0
+        return 1 if any(row['result'] in ('different', 'not replayable', 'unreadable', 'incomplete')
+                        for row in rows) else 0
     if args.command == 'explain':
         for index, result in enumerate(explain(args.source, args.call, args.core, args.fp_contract,
                                                even_if_different=args.even_if_different)):
@@ -1083,6 +1236,19 @@ def main(argv=None):
             for name, lines in sorted(result['functions'].items(), key=lambda item: item[1][0]):
                 print('  %-40s %s' % (name, ranges(lines)))
         return 0
+    if args.command == 'replay':
+        whole = load_whole(args.source)
+        if whole is not None:
+            with tempfile.TemporaryDirectory(prefix='ng2-replay-') as directory:
+                lib = build(directory, args.core, args.fp_contract)
+                report = replay_parts(lib, whole)
+            report['scope'] = 'whole run'
+            report['incomplete'] = whole.incomplete
+            report['parts'] = len(whole.headers)
+            report['final'] = {field: getattr(status(report['final']), field) for field, _ in STATUS_FIELDS}
+            report['differences'] = report['differences'][:50]
+            print(json.dumps(report, indent=2, default=str))
+            return 1 if report['differences'] or whole.incomplete else 0
     _, entry = load(args.source)
     trace = Trace(decode(entry))
     if args.command == 'timeline':

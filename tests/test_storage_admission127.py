@@ -26,7 +26,7 @@ from timer_support import TimerTestCase
 
 MESSAGE = 'Campaign storage quota is unavailable.'
 PRIVATE = 'PRIVATE_STORAGE_PATH_TOKEN_UUID'
-REQUIRED = 156*1024*1024
+REQUIRED = 244*1024*1024  # one TEST146 slot (trace room 88 MiB added)
 
 
 def diagnostic(**changes):

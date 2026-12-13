@@ -763,7 +763,7 @@ final class NG2CycleSpool {
                       row["kind"] as? String == "file", row["source_id"] as? String == sourceID,
                       let name = row["name"] as? String, NG2CycleSpool.validArtifactName(name), name > previous,
                       row["artifact_id"] as? String == NG2CycleSpool.sha(Data(name.utf8)),
-                      let role = row["artifact_kind"] as? String, ["raw", "png", "metadata", "uncommitted"].contains(role),
+                      let role = row["artifact_kind"] as? String, ["raw", "png", "metadata", "uncommitted", "trace"].contains(role),
                       let size = integer(row["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)),
                       numeric(row["mode"]) == numeric(attributes["mode"]), numeric(row["bytes"]) == numeric(attributes["bytes"]),
                       let hash = row["sha256"] as? String, NG2CycleSpool.isHex(hash, count: 64) else { throw Failure.invalid("handover-catalog") }

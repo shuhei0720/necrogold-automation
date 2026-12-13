@@ -38,6 +38,20 @@ MAX_TOTAL = 88 * 1024 * 1024
 MAX_MANIFEST = 384 * 1024
 MAX_RECORD = 2 * 1024 * 1024
 MAX_RECORD_TOTAL = 4 * 1024 * 1024
+# TEST146: the run's controller trace from the creation call, as
+# `trace_part` records in their own room beside the other records: 64 MiB
+# compressed as base64 with its records (NG2CycleSpool.maximumTraceBytes).
+TRACE_KIND = 'trace_part'
+MAX_TRACE_TOTAL = 88 * 1024 * 1024
+MAX_TRACE_PART = 2 * 1024 * 1024
+# Collection time allowed per 64 KiB chunk of trace records, on top of the
+# usual 300 s, when the caller set no deadline.
+TRACE_CHUNK_NS = 500_000_000
+# One run's storage slot on the phone: raw 64 + PNG 88 + metadata 2 +
+# temporary 2 + trace 88 MiB (NG2CycleSpool.CampaignQuota.slotBytes).
+SLOT_BYTES = 244 * 1024 * 1024
+# A run's return ZIP: PNGs, records and the deflated base64 trace records.
+MAX_ARCHIVE_BYTES = 192 * 1024 * 1024
 UUID = re.compile(r'[0-9a-f]{32}\Z')
 SHA = re.compile(r'[0-9a-f]{64}\Z')
 STATES = frozenset(('accepted', 'running', 'completed', 'stopped', 'draining'))
@@ -346,7 +360,7 @@ def read_manifest(value, run_id, *, protocol_spec=STANDARD_PROTOCOL):
     require(len({item['capture_id'] for item in images}) == len(images)
             and len({item['name'] for item in images}) == len(images)
             and type(manifest['total_bytes']) is int
-            and manifest['total_bytes'] <= MAX_TOTAL + MAX_RECORD_TOTAL)
+            and manifest['total_bytes'] <= MAX_TOTAL + MAX_RECORD_TOTAL + MAX_TRACE_TOTAL)
     for record in manifest['records']:
         closed(record, ('sequence', 'kind', 'cycle', 'bytes', 'sha256'))
         require(type(record['sequence']) is int and 0 <= record['sequence'] <= 557
@@ -354,13 +368,76 @@ def read_manifest(value, run_id, *, protocol_spec=STANDARD_PROTOCOL):
                 and ns(record['cycle']) and type(record['bytes']) is int
                 and 0 < record['bytes'] <= MAX_RECORD and digest(record['sha256']))
     require(len({row['sequence'] for row in manifest['records']}) == len(manifest['records'])
-            and sum(row['bytes'] for row in manifest['records']) <= MAX_RECORD_TOTAL
+            and sum(row['bytes'] for row in manifest['records'] if row['kind'] != TRACE_KIND) <= MAX_RECORD_TOTAL
+            and trace_bytes(manifest) <= MAX_TRACE_TOTAL
             and sum(item['bytes'] for item in images) <= MAX_TOTAL
             and manifest['total_bytes'] == sum(item['bytes'] for item in images)
                 + sum(row['bytes'] for row in manifest['records']))
     _bounded_tree(manifest['records'])
     _bounded_tree(manifest['diagnostics'])
     return manifest, raw, result['manifest_sha256']
+
+
+def trace_bytes(manifest):
+    return sum(row['bytes'] for row in manifest['records'] if row['kind'] == TRACE_KIND)
+
+
+def validate_trace_record(payload, first):
+    """A `trace_part` record's shape and numbering; returns the next part
+    number and whether its last part is the run's last. The record SHA binds
+    the bytes; the parts are inflated and replayed on the computer."""
+    code = 'cycle_trace_part'
+    closed(payload, ('schema', 'encoding', 'first_number', 'count', 'parts'), code)
+    parts = payload['parts']
+    require(payload['schema'] == 'ngg2-trace-part-v1' and payload['encoding'] == 'deflate-raw'
+            and type(payload['first_number']) is int and payload['first_number'] == first
+            and type(payload['count']) is int and type(parts) is list and 1 <= len(parts) == payload['count'], code)
+    final = False
+    for offset, part in enumerate(parts):
+        closed(part, ('number', 'final', 'raw_bytes', 'raw_sha256', 'compressed_bytes', 'data_base64'), code)
+        require(not final and type(part['number']) is int and part['number'] == first+offset
+                and type(part['final']) is bool and type(part['raw_bytes']) is int
+                and 96 <= part['raw_bytes'] <= MAX_TRACE_PART and digest(part['raw_sha256'])
+                and type(part['compressed_bytes']) is int and 0 < part['compressed_bytes'] <= MAX_TRACE_PART
+                and type(part['data_base64']) is str
+                and len(part['data_base64']) == (part['compressed_bytes']+2)//3*4, code)
+        final = part['final']
+    return first+len(parts), final
+
+
+def validate_trace_summary(summary, rows):
+    """The terminal record's list of the trace records before it: the same
+    records, in order, with their SHA. Returns whether the phone reports the
+    trace complete."""
+    code = 'cycle_trace_part'
+    require(type(summary) is dict and summary.get('schema') == 'ngg2-trace-parts-v1'
+            and type(summary.get('complete')) is bool and type(summary.get('records')) is list, code)
+    listed = summary['records']
+    require(len(listed) == len(rows), code)
+    for entry, row in zip(listed, rows):
+        require(type(entry) is dict and entry.get('sequence') == row['sequence']
+                and entry.get('sha256') == row['sha256'], code)
+    return summary['complete']
+
+
+def trace_notice(manifest, folder):
+    """One line on the run's controller trace for the console."""
+    terminal = [row for row in manifest['records'] if row['kind'] == 'terminal']
+    if not terminal:
+        return None
+    body = json_object(_read(folder/'records'/record_name(terminal[-1]), MAX_RECORD), MAX_RECORD)
+    controller = (body.get('payload') or {}).get('controller')
+    summary = controller.get('trace_parts') if type(controller) is dict else None
+    if type(summary) is not dict:
+        return '制御の記録（全体）: なし（この回の終了記録に区切りの一覧がありません）。'
+    size = '%.1f MB' % (trace_bytes(manifest)/1e6)
+    if summary.get('complete') is True:
+        return '制御の記録（全体）: 完全。区切り'+str(summary.get('parts'))+'件・'+size+'。'
+    reasons = [key for key in ('broken', 'failed', 'limit_stop') if summary.get(key) is True]
+    if summary.get('failure'):
+        reasons.append(str(summary['failure']))
+    return ('制御の記録（全体）: 不完全（'+('・'.join(reasons) or '理由不明')+'）。区切り'
+            +str(summary.get('parts'))+'件・'+size+'。開発側へ報告してください。')
 
 
 def chunk(value, run_id, export_id, item, offset, *, record=False):
@@ -538,12 +615,15 @@ def collect(client, base, record, *, cancelled=lambda: False, clock=time.monoton
             deadline=None, notice=print, protocol_spec=STANDARD_PROTOCOL):
     protocol = _spec(protocol_spec)
     require(record['profile'] == protocol.profile and record['revision'] == protocol.revision, 'cycle_journal_invalid')
+    explicit = deadline is not None
     deadline = clock()+300_000_000_000 if deadline is None else deadline
     check = lambda: _checked(cancelled, clock, deadline)
     check()
     wire = _call(client, protocol.query, {'run_id': record['run_id'], 'mode': 'manifest'},
                  deadline=deadline, clock=clock, cancelled=cancelled)
     manifest, raw_manifest, manifest_sha = read_manifest(wire, record['run_id'], protocol_spec=protocol)
+    if not explicit:
+        deadline += -(-trace_bytes(manifest)//CHUNK_BYTES)*TRACE_CHUNK_NS
     folder = base/('cycle-'+record['run_id'])
     manifest_path = folder/'native-manifest.json'
     if record['manifest_sha256'] is None:
@@ -634,6 +714,9 @@ def collect(client, base, record, *, cancelled=lambda: False, clock=time.monoton
                                record['run_id'], phase_started, diagnostics.now(client))
     with diagnostics.span(client, 'evidence_verify', record['run_id']):
         verify_evidence(base, record, manifest, protocol_spec=protocol)
+    line = trace_notice(manifest, folder)
+    if line:
+        notice(line)
     record.update(resolved=True, state='stopped' if manifest['interrupted'] else 'completed',
                   last_error=record['last_error'] if record['cancel_intent'] else None)
     _journal(base, record)
@@ -656,6 +739,7 @@ def verify_evidence(base, record, manifest=None, *, protocol_spec=STANDARD_PROTO
     session_count = 0
     previous_record = None
     expected_sequence = 1
+    trace_rows, trace_next, trace_final, terminal_body = [], 0, False, None
     for is_record, key in ((True, 'records'), (False, 'images')):
         expected = parsed[key]
         require([{k:v for k,v in item.items() if k not in ('offset', 'prefix_sha256')}
@@ -693,6 +777,13 @@ def verify_evidence(base, record, manifest=None, *, protocol_spec=STANDARD_PROTO
             else:
                 require(body.get('run_id') == record['run_id'], 'cycle_record_identity')
                 payload = body.get('payload', {})
+                if item['kind'] == TRACE_KIND:
+                    require(type(payload) is dict and not trace_final and terminal_body is None
+                            and item['bytes'] <= MAX_TRACE_PART, 'cycle_trace_part')
+                    trace_next, trace_final = validate_trace_record(payload, trace_next)
+                    trace_rows.append(item)
+                elif item['kind'] == 'terminal' and type(payload) is dict:
+                    terminal_body = payload
                 if type(payload) is dict:
                     from . import irregular
                     irregular.validate_controller(payload.get('controller'), allow_irregular=protocol.irregular)
@@ -731,6 +822,13 @@ def verify_evidence(base, record, manifest=None, *, protocol_spec=STANDARD_PROTO
         require(image['capture_id'] in frame_metadata
                 and frame_metadata[image['capture_id']]['raw_sha256'] == image['raw_sha256'],
                 'cycle_frame_metadata_missing')
+    controller = terminal_body.get('controller') if terminal_body else None
+    summary = controller.get('trace_parts') if type(controller) is dict else None
+    if summary is not None or trace_rows:
+        # Trace records without a terminal list, or a list that names other
+        # records, are refused; a list the phone marks incomplete is kept.
+        complete = validate_trace_summary(summary, trace_rows)
+        require(not complete or trace_final and trace_next == summary.get('parts'), 'cycle_trace_part')
     return parsed
 
 

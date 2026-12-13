@@ -33,7 +33,7 @@ def _validate(value, label='test-099'):
         cycle.closed(row,ROW_KEYS,'campaign_ledger_invalid')
         cycle.require(cycle.identifier(row['run_id']) and row['run_id'] not in ids
             and row['archive_name']==label+'-'+row['run_id']+'.zip' and cycle.digest(row['archive_sha256'])
-            and type(row['archive_bytes']) is int and 0 < row['archive_bytes'] <= 100*1024*1024
+            and type(row['archive_bytes']) is int and 0 < row['archive_bytes'] <= cycle.MAX_ARCHIVE_BYTES
             and row['outcome'] in ('target','candidate','negative','unknown','unassessed')
             and type(row['assessment_adopted']) is bool and type(row['stop_reason']) is str
             and len(row['stop_reason'])<=64 and (row['handoff'] is None or type(row['handoff']) is dict)
@@ -46,7 +46,7 @@ def _validate(value, label='test-099'):
         cycle.require(pending['run_id']==value['pending_run_id'] and cycle.identifier(pending['run_id'])
             and pending['archive_name']==label+'-'+pending['run_id']+'.zip'
             and cycle.digest(pending['archive_sha256']) and type(pending['archive_bytes']) is int
-            and 0 < pending['archive_bytes'] <= 100*1024*1024,'campaign_ledger_invalid')
+            and 0 < pending['archive_bytes'] <= cycle.MAX_ARCHIVE_BYTES,'campaign_ledger_invalid')
     intent=value['intent']
     if intent is not None:
         cycle.closed(intent,('kind','after_run_id'),'campaign_ledger_invalid')

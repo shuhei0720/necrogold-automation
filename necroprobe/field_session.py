@@ -56,7 +56,7 @@ RUN_LIMIT_HINT = ('次の周が始まらずに止まったら、LoopCtrlを完�
 RECOVERY_ONLY_NOTICE = '端末の未回収記録を確認しました。新しいゲームは開始しません。'
 RETURN_FAILED = 74  # 返却フォルダを作れなかった（試験本体の終了コードと重ならない値）
 MAX_INDEX = 4 * 1024 * 1024
-MAX_ARCHIVE = 100 * 1024 * 1024
+MAX_ARCHIVE = 192 * 1024 * 1024  # native_cycle.MAX_ARCHIVE_BYTES
 # patches/loopctrl/ngg2/NG2Controller.c ng2_reason_name（試験が同一を確かめる）
 REASONS = ('none', 'goods', 'cancelled', 'foreground', 'locked', 'owner_paused', 'capture',
            'stale', 'beat', 'late', 'movement', 'unknown_input', 'no_path', 'partial_goods',

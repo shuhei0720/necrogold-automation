@@ -164,7 +164,7 @@ def _validate(ledger, *, test_number=None):
             and (row['escrow_sha256'] is None or cycle.digest(row['escrow_sha256']))
             and row['archive_name']==label+'-'+row['run_id']+'.zip'
             and cycle.digest(row['archive_sha256']) and type(row['archive_bytes']) is int
-            and 0<row['archive_bytes']<=100*1024*1024
+            and 0<row['archive_bytes']<=cycle.MAX_ARCHIVE_BYTES
             and row['outcome'] in ('target','candidate','negative','unknown','unassessed')
             and type(row['assessment_adopted']) is bool and type(row['verified']) is bool
             and type(row['diagnostic_only']) is bool
