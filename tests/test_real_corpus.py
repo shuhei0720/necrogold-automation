@@ -145,6 +145,165 @@ class JudgeTests(unittest.TestCase):
                          'missing')
 
 
+def other(event_id, begin, kind=rc.PAUSE, outcome=3):
+    return {'id': event_id, 'kind': kind, 'outcome': outcome, 'begin_ns': begin}
+
+
+class ChainTests(unittest.TestCase):
+    def chains(self, saved, events):
+        run = FakeRun(saved, events)
+        return rc.chains({run.sha256: run})
+
+    def test_consecutive_acked_moves_give_a_chain_with_its_frame_windows(self):
+        # Frame 10 ends at 1010 (before move 1 at 1050); frame 14 starts at 1400
+        # (after 1050) and ends at 1410 (before move 2 at 1450); frame 15 starts at
+        # 1500 and ends before the pause at 1550.  Frame 16 starts after the pause.
+        items, without = self.chains(
+            [8, 10, 14, 15, 16],
+            [move(1, 1050, rc.MOVED, 14, direction=1, dx=-1, dy=0),
+             move(2, 1450, rc.MOVED, 15, direction=4, dx=0, dy=1), other(3, 1550)])
+        self.assertEqual(without, 0)
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual((item['first_command'], item['next_command']), (1, 2))
+        self.assertEqual((item['before'], item['first_frames'], item['next_frames']), (10, [14], [15]))
+        self.assertEqual((item['first_direction'], item['first_dx'], item['first_dy']), (1, -1, 0))
+        self.assertEqual(item['next_direction'], 4)
+        self.assertEqual(item['next_expect'], {'motion': 'moved', 'dx': 0, 'dy': 1})
+        self.assertEqual(item['device_observed'], 14)
+        self.assertEqual((item['zip_sha256'], item['run_id']), ('b' * 64, 'a' * 32))
+        json.dumps(items)
+
+    def test_a_frame_overlapping_an_input_belongs_to_neither_side(self):
+        # Frame 10 spans [1000, 1010]: move 1 at 1005 begins inside it, so it is
+        # neither the before frame nor a first frame.  Frame 14 overlaps move 2.
+        items, _ = self.chains([9, 10, 12, 14, 16],
+                               [move(1, 1005, rc.MOVED, 12), move(2, 1405, rc.BLOCKED, 16)])
+        self.assertEqual((items[0]['before'], items[0]['first_frames'], items[0]['next_frames']),
+                         (9, [12], [16]))
+        self.assertEqual(items[0]['next_expect'], {'motion': 'still'})
+
+    def test_next_frames_have_no_upper_limit_without_a_later_event(self):
+        items, _ = self.chains([10, 14, 15, 30, 40], [move(1, 1050, rc.MOVED, 14), move(2, 1450, rc.DOOR_OPENED, 15)])
+        self.assertEqual(items[0]['next_frames'], [15, 30, 40])
+
+    def test_next_frames_stop_at_any_later_event_even_unsent(self):
+        items, _ = self.chains([10, 14, 15, 16, 30],
+                               [move(1, 1050, rc.MOVED, 14), move(2, 1450, rc.MOVED, 15),
+                                move(3, 1550, rc.MOVED, 16, outcome=3)])
+        self.assertEqual(items[0]['next_frames'], [15])
+
+    def test_unsent_or_unconfirmed_moves_do_not_end_a_chain(self):
+        for middle in (move(2, 1250, rc.MOVED, 13, outcome=3), move(2, None, rc.MOVED, 13), other(2, 1250)):
+            items, _ = self.chains([10, 14, 15], [move(1, 1050, rc.MOVED, 14), middle, move(3, 1450, rc.MOVED, 15)])
+            self.assertEqual([(i['first_command'], i['next_command']) for i in items], [(1, 3)], middle)
+
+    def test_the_first_move_must_be_moved_and_the_next_confirmed(self):
+        for first, nxt in ((rc.BLOCKED, rc.MOVED), (rc.MOVED, rc.UNKNOWN), (rc.MOVED, rc.TWEEN)):
+            items, without = self.chains([10, 14, 15], [move(1, 1050, first, 14), move(2, 1450, nxt, 15)])
+            self.assertEqual((items, without), ([], 0), (first, nxt))
+
+    def test_the_before_frame_must_follow_the_settling_of_earlier_inputs(self):
+        # Move 1 settled at 12; frame 10 predates that settling, so it cannot
+        # show the screen just before move 2.  Frame 13 can.
+        events = [move(1, 1050, rc.MOVED, 12), move(2, 1450, rc.MOVED, 16), move(3, 1750, rc.MOVED, 19)]
+        items, without = self.chains([10, 16, 19], events)
+        self.assertEqual(([(i['first_command'], i['next_command']) for i in items], without), ([], 2))
+        items, without = self.chains([10, 13, 16, 19], events)
+        self.assertEqual(([(i['first_command'], i['before']) for i in items], without), ([(1, 10), (2, 13)], 0))
+
+    def test_a_pair_missing_a_frame_window_is_counted_without_frames(self):
+        cases = ([14, 15], [10, 15], [10, 14])  # no before, no first frame, no next frame
+        for saved in cases:
+            items, without = self.chains(saved, [move(1, 1050, rc.MOVED, 14), move(2, 1450, rc.MOVED, 15)])
+            self.assertEqual((items, without), ([], 1), saved)
+
+
+class ChainStub(rc.Evaluator):
+    """Motion read from a table keyed by (before, after); UNKNOWN otherwise."""
+
+    def __init__(self, motions, state=rc.FLOOR_STATE):
+        super().__init__(None, {'s': None})
+        self.motions, self.state = motions, state
+
+    def scene(self, sha, capture):
+        scene = rc.Scene()
+        scene.state = self.state
+        return scene
+
+    def motion(self, sha, before, after, direction):
+        return self.motions.get((before, after, direction), (rc.UNKNOWN, 0, 0))
+
+
+def chain_item(expect, observed=3):
+    return {'zip_sha256': 's', 'run_id': 'r' * 32, 'first_command': 1, 'next_command': 2,
+            'first_direction': 1, 'first_dx': -1, 'first_dy': 0, 'next_direction': 4, 'next_expect': expect,
+            'before': 1, 'first_frames': [2, 3], 'next_frames': [5, 6], 'device_observed': observed}
+
+
+class ChainVerdictTests(unittest.TestCase):
+    MOVED_DOWN = {'motion': 'moved', 'dx': 0, 'dy': 1}
+
+    def test_next_move_read_from_the_credited_frame_is_kept(self):
+        motions = {(1, 2, 1): (rc.MOVED, -1, 0), (2, 5, 4): (rc.TWEEN, 0, 0), (2, 6, 4): (rc.MOVED, 0, 1)}
+        verdict, detail = ChainStub(motions).chain(chain_item(self.MOVED_DOWN))
+        self.assertEqual(verdict, 'kept')
+        self.assertEqual((detail['credited'], detail['early'], detail['decided']), (2, True, 6))
+
+    def test_next_still_result_is_kept_and_a_credit_on_the_device_frame_is_not_early(self):
+        motions = {(1, 2, 1): (rc.MOVED, 0, -1), (1, 3, 1): (rc.MOVED, -1, 0), (3, 5, 4): (rc.BLOCKED, 0, 0)}
+        verdict, detail = ChainStub(motions).chain(chain_item({'motion': 'still'}))
+        self.assertEqual(verdict, 'kept')
+        self.assertEqual((detail['credited'], detail['early']), (3, False))
+
+    def test_no_decided_next_result_is_lost(self):
+        motions = {(1, 2, 1): (rc.MOVED, -1, 0), (2, 5, 4): (rc.TWEEN, 0, 0)}
+        self.assertEqual(ChainStub(motions).chain(chain_item(self.MOVED_DOWN))[0], 'lost')
+
+    def test_first_move_never_read_as_the_device_move_is_not_credited(self):
+        motions = {(1, 2, 1): (rc.TWEEN, 0, 0), (1, 3, 1): (rc.MOVED, 1, 0), (3, 5, 4): (rc.MOVED, 0, 1)}
+        self.assertEqual(ChainStub(motions).chain(chain_item(self.MOVED_DOWN))[0], 'not_credited')
+
+    def test_a_decided_misreading_is_wrong(self):
+        for result in ((rc.BLOCKED, 0, 0), (rc.MOVED, 0, -1), (rc.UNEXPECTED, 0, 0)):
+            motions = {(1, 2, 1): (rc.MOVED, -1, 0), (2, 5, 4): result}
+            verdict, detail = ChainStub(motions).chain(chain_item(self.MOVED_DOWN))
+            self.assertEqual((verdict, detail['decided']), ('wrong', 5), result)
+        motions = {(1, 2, 1): (rc.MOVED, -1, 0), (2, 5, 4): (rc.MOVED, 0, 1)}
+        self.assertEqual(ChainStub(motions).chain(chain_item({'motion': 'still'}))[0], 'wrong')
+
+    def test_a_non_floor_before_frame_is_unreadable(self):
+        motions = {(1, 2, 1): (rc.MOVED, -1, 0), (2, 5, 4): (rc.MOVED, 0, 1)}
+        self.assertEqual(ChainStub(motions, state=7).chain(chain_item(self.MOVED_DOWN))[0], 'unreadable')
+
+    def test_chain_key_names_the_run_and_both_commands(self):
+        self.assertEqual(rc.chain_key(chain_item(self.MOVED_DOWN)), 'rrrrrrrr:chain:1>2')
+
+
+class ChainReportTests(unittest.TestCase):
+    def verdicts(self, **by_key):
+        return {k: (v, {'credited': 2, 'early': k == 'a'}) for k, v in by_key.items()}
+
+    def test_baseline_comparison_lists_lost_and_gained_chains(self):
+        current = self.verdicts(a='kept', b='lost', c='kept', d='not_credited')
+        baseline = self.verdicts(a='kept', b='kept', c='lost', d='not_credited')
+        report, code = rc.chain_report(2, 4, 1, current, baseline)
+        self.assertEqual(code, 0)
+        self.assertEqual((report['runs'], report['chains'], report['without_frames']), (2, 4, 1))
+        self.assertEqual(report['summary'], {'kept': 2, 'lost': 1, 'not_credited': 1, 'early': 1})
+        self.assertEqual(report['baseline_summary'], {'kept': 2, 'lost': 1, 'not_credited': 1, 'early': 1})
+        self.assertEqual(sorted(report['not_kept']), ['b', 'd'])
+        self.assertEqual(report['lost_from_baseline'], {'b': ['kept', 'lost', current['b'][1]]})
+        self.assertEqual(sorted(report['gained_from_baseline']), ['c'])
+        json.dumps(report)
+
+    def test_only_a_wrong_verdict_fails(self):
+        for verdict, code in (('wrong', 1), ('lost', 0), ('not_credited', 0), ('unreadable', 0), ('kept', 0)):
+            report, got = rc.chain_report(1, 1, 0, self.verdicts(x=verdict))
+            self.assertEqual(got, code, verdict)
+            self.assertNotIn('lost_from_baseline', report)
+
+
 class LabelFileTests(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(LABELS.read_text(encoding='utf-8'))

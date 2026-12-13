@@ -16,6 +16,17 @@ Usage::
 ``check`` exits 1 when the core reads a confirmed still pair as a move, a
 move in the wrong direction or amount, or flips a confirmed label that the
 baseline core read correctly.
+
+``chain`` measures a device-confirmed MOVE followed by the next confirmed
+MOVE (the before frame follows the settling of earlier inputs, as in
+``derive``): it takes the first frame on which the core credits the first
+move as the reference and asks whether the next device result is still read
+correctly from it.  This assumes the worst case: on the device a newer frame
+that arrives before the next command is sent replaces the reference.  It is
+a reach measure, not a release gate; it exits 1 only when some next result is
+decided and wrong (``lost`` and ``not_credited`` are reported only).
+
+    real_corpus.py chain --core CORE [--baseline-core OTHER] [--report FILE] ZIPDIR...
 """
 import argparse
 import ctypes as C
@@ -28,6 +39,12 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+# python3 -I (used for untrusted ZIPs) leaves the local dependency folder off
+# sys.path; PIL is kept there.
+DEPS = Path(__file__).resolve().parents[1] / '.dev' / 'deps'
+if DEPS.is_dir() and str(DEPS) not in sys.path:
+    sys.path.append(str(DEPS))
 
 TILE_COUNT = 230
 SIGNATURE_LENGTH = 23296
@@ -179,6 +196,64 @@ def derive(runs):
     return labels
 
 
+def expect_of(event):
+    if event['motion'] == MOVED:
+        return {'motion': 'moved', 'dx': event['dx'], 'dy': event['dy']}
+    return {'motion': 'still'}
+
+
+def chain_frames(run, first, nxt):
+    """(before, first_frames, next_frames) around two consecutive ACKed moves."""
+    saved = run.saved()
+    start = {c: run.frame(c)['capture_start_ns'] for c in saved}
+    end = {c: run.frame(c)['capture_end_ns'] for c in saved}
+    later = [e['begin_ns'] for e in run.events if e.get('begin_ns') and e['begin_ns'] > nxt['begin_ns']]
+    limit = min(later) if later else None
+    # As in derive: the before frame must not predate the frame on which an
+    # earlier input settled, or it spans more than the first move.
+    earlier = [e for e in run.events if e.get('begin_ns') and e['begin_ns'] < first['begin_ns']]
+    settled = max([e.get('observed_capture_id') or 0 for e in earlier] or [0])
+    before = [c for c in saved if c >= settled and end[c] <= first['begin_ns']]
+    first_frames = [c for c in saved if start[c] > first['begin_ns'] and end[c] <= nxt['begin_ns']]
+    next_frames = [c for c in saved if start[c] > nxt['begin_ns'] and (limit is None or end[c] <= limit)]
+    return (before[-1] if before else None), first_frames, next_frames
+
+
+def chains(runs):
+    """Measurable pairs of consecutive ACKed moves, and the count without frames."""
+    items, without_frames = [], 0
+    for run in sorted(runs.values(), key=lambda r: r.run_id):
+        acked = sorted((e for e in run.events
+                        if e['kind'] == MOVE and e.get('outcome') == 2 and e.get('begin_ns')),
+                       key=lambda e: e['begin_ns'])
+        for first, nxt in zip(acked, acked[1:]):
+            if first.get('motion') != MOVED or nxt.get('motion') not in (MOVED, BLOCKED, DOOR_OPENED):
+                continue
+            before, first_frames, next_frames = chain_frames(run, first, nxt)
+            if before is None or not first_frames or not next_frames:
+                without_frames += 1
+                continue
+            items.append({'zip_sha256': run.sha256, 'run_id': run.run_id,
+                          'first_command': first['id'], 'next_command': nxt['id'],
+                          'first_direction': first['direction'], 'first_dx': first['dx'], 'first_dy': first['dy'],
+                          'next_direction': nxt['direction'], 'next_expect': expect_of(nxt),
+                          'before': before, 'first_frames': first_frames, 'next_frames': next_frames,
+                          'device_observed': first.get('observed_capture_id')})
+    return items, without_frames
+
+
+def reading(expect, result):
+    """ok, unknown or violation for one motion result against an expect."""
+    kind, dx, dy = result
+    if expect['motion'] == 'moved':
+        if kind == MOVED and (dx, dy) == (expect['dx'], expect['dy']):
+            return 'ok'
+        return 'unknown' if kind in (UNKNOWN, TWEEN) else 'violation'
+    if kind in (MOVED, UNEXPECTED, TWEEN, GATE_ENTERED) or dx or dy:
+        return 'violation'
+    return 'unknown' if kind == UNKNOWN else 'ok'
+
+
 class Evaluator:
     def __init__(self, lib, runs):
         self.lib, self.runs, self.cache = lib, runs, {}
@@ -217,21 +292,51 @@ class Evaluator:
         expect = label['expect']
         if expect['motion'] == 'moved':
             kind, dx, dy = self.motion(sha, label['before'], label['after'], label['direction'])
-            if kind == MOVED and (dx, dy) == (expect['dx'], expect['dy']):
+            verdict = reading(expect, (kind, dx, dy))
+            if verdict == 'ok':
                 return 'ok', 'MOVED'
-            if kind in (UNKNOWN, TWEEN):
+            if verdict == 'unknown':
                 return 'unknown', 'kind=%d' % kind
             return 'violation', 'kind=%d dx=%d dy=%d' % (kind, dx, dy)
         directions = [label['direction']] if label.get('direction') else list(DIRECTIONS)
         worst, detail = 'ok', []
         for direction in directions:
-            kind, dx, dy = self.motion(sha, label['before'], label['after'], direction)
-            detail.append('%d:%d' % (direction, kind))
-            if kind in (MOVED, UNEXPECTED, TWEEN, GATE_ENTERED) or dx or dy:
+            result = self.motion(sha, label['before'], label['after'], direction)
+            detail.append('%d:%d' % (direction, result[0]))
+            verdict = reading(expect, result)
+            if verdict == 'violation':
                 worst = 'violation'
-            elif kind == UNKNOWN and worst == 'ok':
+            elif verdict == 'unknown' and worst == 'ok':
                 worst = 'unknown'
         return worst, ' '.join(detail)
+
+    def chain(self, item):
+        """Return (verdict, detail): kept, wrong, lost, not_credited or unreadable."""
+        sha = item['zip_sha256']
+        try:
+            state = self.scene(sha, item['before']).state
+            if state != FLOOR_STATE:
+                return 'unreadable', {'before_state': state}
+            return self._chain(sha, item)
+        except (KeyError, OSError, ValueError) as error:
+            return 'unreadable', {'error': str(error)}
+
+    def _chain(self, sha, item):
+        moved = {'motion': 'moved', 'dx': item['first_dx'], 'dy': item['first_dy']}
+        credited = next((c for c in item['first_frames']
+                         if reading(moved, self.motion(sha, item['before'], c, item['first_direction'])) == 'ok'),
+                        None)
+        if credited is None:
+            return 'not_credited', {'credited': None, 'early': False}
+        observed = item.get('device_observed')
+        detail = {'credited': credited, 'early': observed is not None and credited < observed}
+        for capture in item['next_frames']:
+            result = self.motion(sha, credited, capture, item['next_direction'])
+            if result[0] in (UNKNOWN, TWEEN):
+                continue
+            detail.update(decided=capture, result=list(result))
+            return ('kept' if reading(item['next_expect'], result) == 'ok' else 'wrong'), detail
+        return 'lost', detail
 
 
 def key(label):
@@ -239,10 +344,49 @@ def key(label):
                                label.get('after', ''), label.get('direction', ''))
 
 
+def chain_key(item):
+    return '%s:chain:%s>%s' % (item['run_id'][:8], item['first_command'], item['next_command'])
+
+
 def evaluate(core, runs, labels):
     with tempfile.TemporaryDirectory() as temp:
         evaluator = Evaluator(build_core(core, temp), runs)
         return {key(label): evaluator.judge(label) for label in labels}
+
+
+def evaluate_chains(core, runs, items):
+    with tempfile.TemporaryDirectory() as temp:
+        evaluator = Evaluator(build_core(core, temp), runs)
+        return {chain_key(item): evaluator.chain(item) for item in items}
+
+
+def chain_summary(results):
+    table = {}
+    for verdict, _ in results.values():
+        table[verdict] = table.get(verdict, 0) + 1
+    table['early'] = sum(1 for _, detail in results.values() if detail.get('early'))
+    return table
+
+
+def chain_report(run_count, chain_count, without_frames, current, baseline=None):
+    """Return (report, exit code).  Only a decided misreading (wrong) fails."""
+    report = {'runs': run_count, 'chains': chain_count, 'without_frames': without_frames,
+              'summary': chain_summary(current),
+              'not_kept': {k: [v, d] for k, (v, d) in sorted(current.items()) if v != 'kept'}}
+    if baseline is not None:
+        report['baseline_summary'] = chain_summary(baseline)
+        report['lost_from_baseline'] = {k: [baseline[k][0], v, d] for k, (v, d) in sorted(current.items())
+                                        if baseline[k][0] == 'kept' and v != 'kept'}
+        report['gained_from_baseline'] = {k: [baseline[k][0], v, d] for k, (v, d) in sorted(current.items())
+                                          if baseline[k][0] != 'kept' and v == 'kept'}
+    return report, (1 if any(v == 'wrong' for v, _ in current.values()) else 0)
+
+
+def write_report(report, path):
+    text = json.dumps(report, indent=1, ensure_ascii=False)
+    if path:
+        Path(path).write_text(text + '\n', encoding='utf-8')
+    print(text)
 
 
 def summary(results, labels):
@@ -266,12 +410,24 @@ def main(argv=None):
     c.add_argument('--baseline-core')
     c.add_argument('--report')
     c.add_argument('zipdirs', nargs='+')
+    h = sub.add_parser('chain')
+    h.add_argument('--core', required=True)
+    h.add_argument('--baseline-core')
+    h.add_argument('--report')
+    h.add_argument('zipdirs', nargs='+')
     args = parser.parse_args(argv)
     runs = load_runs(args.zipdirs)
     if args.command == 'derive':
         json.dump({'schema': 'necrogold-real-corpus-v1', 'labels': derive(runs)}, sys.stdout, indent=1)
         sys.stdout.write('\n')
         return 0
+    if args.command == 'chain':
+        items, without_frames = chains(runs)
+        current = evaluate_chains(args.core, runs, items)
+        baseline = evaluate_chains(args.baseline_core, runs, items) if args.baseline_core else None
+        report, code = chain_report(len(runs), len(items), without_frames, current, baseline)
+        write_report(report, args.report)
+        return code
     labels = json.loads(Path(args.labels).read_text(encoding='utf-8'))['labels']
     current = evaluate(args.core, runs, labels)
     baseline = evaluate(args.baseline_core, runs, labels) if args.baseline_core else None
