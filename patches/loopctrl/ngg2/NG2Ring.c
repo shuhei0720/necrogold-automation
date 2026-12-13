@@ -4526,7 +4526,8 @@ static int visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay) {
 }
 /* The item areas of the five searched cells (two beyond the row). An offer
  * bobs about 6 px, so its area reaches the price rows (sy+68); a cell beyond
- * the row is proven empty by its end floor box, so sy+65 suffices there. */
+ * the row holds no offer (the three priced offers are the shop's stock,
+ * TEST148) and shows no item pixels in its end box, so sy+65 suffices there. */
 static int visible_cells_seen147(int left,int sy) {
     for(int cell=-1;cell<=3;cell++) {
         int32_t area[4]={left+36*cell-17,sy+24,35,cell>=0&&cell<=2?45:42};

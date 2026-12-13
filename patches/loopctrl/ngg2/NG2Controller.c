@@ -6230,17 +6230,20 @@ static int cycle_retry_source_qualified(const NG2Scene *scene){
     return scene->state==NG2_FLOOR&&scene->goods==NG2_GOODS_VISIBLE&&actual_gold(scene)
         &&cycle_exact_item_protection(scene)&&tile(scene,0,0)==NG2_TILE_FLOOR&&!protected_at(scene,0,0);
 }
-static int cycle_retry_basis(const NG2Controller *p,uint64_t now,int transient_unknown){
+static int cycle_retry_basis_ignoring(const NG2Controller *p,uint64_t now,int ignored){
     uint64_t parent=p->cycle_retry_only?p->cycle_retry_parent:p->cycle.continuation_deadline_ns;
     return !p->restart_yield.s.pending&&p->cycle.capture_id&&!p->cycle.partial&&p->cycle.full_seen
         &&!p->cycle.candidate_latched&&!p->cycle_restart_unproved&&!p->cycle_pause_attempted
         &&!p->cycle_storage_error&&!p->cycle.durable_ns&&!p->cycle.intent_ns&&!p->cycle.pause_capture_id
         &&!p->s.input_state&&!p->finish_requested&&!p->s.terminal&&!p->entry.active&&!p->lower.active&&!p->upper.active
         &&!p->cycle_full_spent&&!p->cycle_full_framing&&!p->cycle_full_data_active
-        &&p->cycle_retry_used<2&&!(p->cycle_retry_blocked&~(transient_unknown?2:0))&&parent&&now<=parent
+        &&p->cycle_retry_used<2&&!(p->cycle_retry_blocked&~ignored)&&parent&&now<=parent
         &&cycle_retry_source_qualified(&p->cycle_anchor)
         &&p->cycle.prefix==p->s.last_completed_id&&p->last_observed_prefix==p->cycle.prefix
         &&(!p->cycle_retry_only||(p->cycle.prefix==p->cycle_retry_prefix&&p->cycle.level_id==p->cycle_retry_level));
+}
+static int cycle_retry_basis(const NG2Controller *p,uint64_t now,int transient_unknown){
+    return cycle_retry_basis_ignoring(p,now,transient_unknown?2:0);
 }
 static int cycle_retry_eligible(const NG2Controller *p,uint64_t now){
     return p->cycle.pending&&cycle_retry_basis(p,now,0);
@@ -8541,6 +8544,18 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
         if(p->cycle_retry_waiting&&!p->cycle.pending&&p->cycle_retry_blocked)
             cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
         return 1;
+    }
+    /* TEST148 (review P1-1): bit 4 keeps watching. Once a terrain-only frame
+     * of the same goods set it, the block below no longer admits frames, yet a
+     * later frame that may have moved or shows other walls must still make a
+     * NEGATIVE classified again, as bit 1 does. Only the bit changes here; the
+     * flow stays that of a blocked retry. */
+    if((p->cycle_retry_blocked&4)&&!(p->cycle_retry_blocked&1)&&p->cycle.pending
+        &&cycle_retry_basis_ignoring(p,commit,6)&&id>p->cycle.capture_id&&start>p->cycle.capture_start_ns){
+        int timely=prefix==p->cycle.prefix&&commit<=p->cycle.continuation_deadline_ns
+            &&commit<=start+CYCLE_CAPTURE_BUDGET;
+        if(!(timely&&(cycle_retry_relation(p,scene)||scene->state==NG2_UNKNOWN
+            ||cycle_same_goods_view(cycle_retry_anchor(p),scene))))p->cycle_retry_blocked|=1;
     }
     if((p->cycle_retry_only&&p->cycle_retry_waiting)||cycle_retry_eligible(p,commit)
         ||(p->cycle.pending&&cycle_retry_basis(p,commit,1))){

@@ -199,5 +199,25 @@ class NativeNegativeSameGoods148Tests(goods.Goods113Base):
                 self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
 
 
+    def test_a_later_move_or_gold_after_a_terrain_only_frame_still_classifies_again(self):
+        """Review P1-1: a terrain-only frame must not stop later frames from being
+        checked; a moved or new-GOLD frame after it is classified again, as it is
+        without the terrain-only frame before it."""
+        for name in ('gold', 'motion'):
+            with self.subTest(second=name):
+                self.setUp()
+                self.pending()
+                self.t.frame(self.later(self.DEVICE))
+                second = self.later(self.DEVICE, {(-3, 1): 'gold'} if name == 'gold' else {})
+                if name == 'motion':
+                    second.signature = native.translated(self.anchor, 3).signature
+                self.t.frame(second)
+                self.t.commit(self.negative)
+                state = self.q.cycle()
+                self.assertEqual((self.root.job_id + 1, 1), (state.job_id, state.pending),
+                                 'the later moved or new-GOLD frame is classified again')
+                self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+
 if __name__ == '__main__':
     unittest.main()

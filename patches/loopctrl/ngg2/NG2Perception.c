@@ -105,12 +105,12 @@ static int ng2_pause_icon(const unsigned char *rgba,size_t stride,const unsigned
      * at least 5 of its 6 inner columns bright (smallest channel 70 or more),
      * on average 20 brighter than the gap between the bars and no more
      * colourful than that gap (a white overlay lowers the colour of what lies
-     * behind). At least 20 such rows, never more than 2 failing in a row. A
+     * behind). At least 18 such rows, never more than 2 failing in a row. A
      * dimmed, missing, coloured, displaced or broken icon fails. Received
      * images: 21 to 23 rows under the goods row, at most 9 elsewhere. */
     {int rows=0,run=0,gap=0;
         for(y=12;y<36;++y){if(ng2_bar_row(rgba,stride,y)){++rows;run=0;}else if(++run>gap)gap=run;}
-        if(rows>=20&&gap<=2)return 1;
+        if(rows>=18&&gap<=2)return 1;
     }
     return 0;
 }
