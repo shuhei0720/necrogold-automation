@@ -391,7 +391,11 @@ class NativeEntryEpisode102Tests(unittest.TestCase):
         self.assertNotEqual(4, old.h.tick()[1].kind)
         self.fresh()
         self.a.pending(corridor=False)
-        self.assertEqual(7, self.q.cycle().state, 'old DIRT-rail no_top shape never starts an episode')
+        # TEST144 (received 28b37d05): this row-4-only shape stopped a real run.
+        # It now gets only the bounded one-input empty-UNKNOWN framing credit
+        # (TEST097), never an entry episode: admitted() asserts that state
+        # exactly, with no pending job, no goods and no input of its own.
+        self.a.admitted()
         frame = horizontal.NativeFullFraming101Tests(methodName='runTest')
         frame.lib = self.lib
         frame.setUp()

@@ -4904,14 +4904,14 @@ static void cycle_framing_bounds(int x,int y,int *left,int *right,int *bottom){
     if(cy+59>*bottom)*bottom=cy+59;
 }
 static int cycle_framing_scene(const NG2Scene *scene){
-    int i,d,items=0,left=896,right=0,bottom=0;
+    int i,d,top=0,left=896,right=0,bottom=0;
     if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_PARTIAL
         ||scene->gold_state!=NG2_GOLD_CANDIDATE||!actual_gold(scene))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int x=i%23-11,y=i/23-5;
         if(scene->tiles[i]==NG2_TILE_ITEM){
             if(!scene->protected_cells[i]||y> -4)return 0;
-            ++items;
+            if(y== -5)top=1;
             cycle_framing_bounds(x,y,&left,&right,&bottom);
         }
         if(scene->protected_cells[i]){
@@ -4926,11 +4926,8 @@ static int cycle_framing_scene(const NG2Scene *scene){
     /* Only old observable pixels are preserved. In this central/top domain,
      * the sole possible destination HUD is pause[429,0,465,45); its UP
      * preimage inside the old viewport was already in that same old HUD.
-     * Offscreen/old-HUD potential pixels remain unknown, never complete.
-     * TEST144: the two top rows are the clipped zone (the screen edge and
-     * the top HUD); a row whose every ITEM stands there is the witness, with
-     * or without a copy in the very top row. */
-    return items&&left>=143&&right<=663&&bottom>0&&bottom+36<=315;
+     * Offscreen/old-HUD potential pixels remain unknown, never complete. */
+    return top&&left>=143&&right<=663&&bottom>0&&bottom+36<=315;
 }
 static int cycle_exact_item_protection(const NG2Scene *scene);
 /* A separately observed entry corridor can expose a row-4-only projection.
@@ -4976,6 +4973,11 @@ static int cycle_exact_framing_scene140(const NG2Scene *scene){
             for(d=0;d<5;++d)cycle_framing_bounds(x+dx[d],y+dy[d],&left,&right,&bottom);
         }
     }
+    /* TEST144: the two top rows are the clipped zone (the screen edge and
+     * the pause HUD above y45 cut the row's picture at sy+24). An exactly
+     * explained row whose every ITEM stands there is the witness, with or
+     * without a copy in the very top row (received 28b37d05, capture 124).
+     * cycle_framing_scene keeps its top-copy meaning for its other callers. */
     return items&&bottom>0&&bottom+36<=315;
 }
 static int cycle_framing_scene_proof(const NG2Scene *scene){
@@ -5622,7 +5624,8 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,
             if(cycle_partial_quiet_cell(p,a,scene,NG2_UP,i))continue;
             /* TEST144: for a new classification (never for the static
              * proof) the reasons add up: the top row and a far material. */
-            if(!far||margin||!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
+            if(!far||margin||a->protected_cells[i]||scene->protected_cells[i]
+                ||!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
             *far=1;
         }
     }
