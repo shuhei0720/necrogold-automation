@@ -53,6 +53,51 @@ def put_target(out, cx, sy, lift=0):
         _put(out, x0 + x, y0 + y, (0, 0, 0))
 
 
+def draw_word(out, cx, y0, rows_hex, width, outline=2):
+    """A name as the game draws it: white ink, centred on cx, with a black outline."""
+    start, ink = cx - width // 2, set()
+    for dy, row in enumerate(rows_hex):
+        bits = int(row, 16)
+        for dx in range(width):
+            if bits >> dx & 1:
+                ink.add((start + dx, y0 + dy))
+    for x, y in ink:
+        for ox in range(-outline, outline + 1):
+            for oy in range(-outline, outline + 1):
+                if (x + ox, y + oy) not in ink:
+                    _put(out, x + ox, y + oy, (0, 0, 0))
+    for x, y in ink:
+        _put(out, x, y, (245, 245, 245))
+
+
+def names_over_target(left, sy, lift, own_name=True, pause=False, outline=2, line0=22):
+    """The target in the middle slot, lifted under the left item's long name (design review of
+    the diff, 2026-12-13): every name redrawn with its outline on top of the icons."""
+    entries = bank_data()['entries']
+    out = pixels(left=left, sy=sy, missing_merchant=True)
+    cx1 = left + 36
+
+    def floor(x, y):
+        phase = ((x - left + 360) // 6 + (y - sy + 120) // 6) % 3
+        _put(out, x, y, (25 + 4 * phase, 17 + 2 * phase, 15 + 2 * phase))
+    for y in range(max(0, sy - 4), sy + 66):
+        for x in range(left - 70, left + 150):
+            at = 4 * (y * WIDTH + x)
+            if (y >= sy + 24 and cx1 - 18 <= x < cx1 + 18) or (y < sy + 36 and min(out[at:at + 3]) > 140):
+                floor(x, y)
+    put_target(out, cx1, sy, lift)
+    wide = entries[2]['word']
+    draw_word(out, left, sy + line0, wide['rows_hex'], wide['width'], outline)
+    if own_name:
+        draw_word(out, cx1, sy + 10, FEATURES['word']['rows_hex'], 84, outline)
+    draw_word(out, left + 72, sy - 3, wide['rows_hex'], wide['width'], outline)
+    if pause:
+        for y in range(0, 45):
+            for x in range(429, 465):
+                _put(out, x, y, (60, 60, 60))
+    return out
+
+
 def consumer_library(directory):
     source = directory / 'consumer147.c'
     source.write_text('#include "' + str(CORE / 'NG2Controller.c') + '"\n'
@@ -153,6 +198,32 @@ class VisibleEvidence147Tests(unittest.TestCase):
         self.not_negative(pixels(missing_merchant=True, missing_name=1))
         # A name line may not stand in for the item it does not centre on.
         self.not_negative(pixels(missing_merchant=True, wrong_name_slot=True))
+
+    def test_a_name_over_the_target_with_its_own_name_cut_by_an_overlay_is_not_absence(self):
+        # Design review of the diff (2026-12-13): the pause button {429,0,465,45} cut the
+        # target's own name after a gap between its characters, the observed ink box ended at
+        # x=429, and the lowered icon bound (.797) let policy 24 certify. Where the target's
+        # name could stand must be in view.
+        left, sy = 362, 22
+        scene = two.shop_scene(left, sy)
+        for lift, outline, line0 in ((6, 2, 24), (7, 2, 23), (8, 1, 22), (8, 2, 22), (9, 1, 22)):
+            with self.subTest(lift=lift, outline=outline, line0=line0):
+                value = self.not_negative(names_over_target(left, sy, lift, pause=True, outline=outline,
+                                                            line0=line0), scene)
+                self.assertNotEqual(POLICY, value.certificate.policy_version)
+
+    def test_a_name_over_the_target_at_every_bob_height_never_proves_absence(self):
+        # Away from every overlay the covered target's own line is in view, so the proof's word
+        # veto (or the target judgement before it) keeps the target; without its own line the
+        # proof is refused. Beside the pause button no name proof is possible.
+        for left, sy in ((LEFT, SY), (362, 22)):
+            scene = two.shop_scene(left, sy)
+            for lift in (0, 2, 4, 6, 8):
+                for own_name in (True, False):
+                    with self.subTest(row=(left, sy), lift=lift, own_name=own_name):
+                        value = self.not_negative(names_over_target(left, sy, lift, own_name=own_name), scene)
+                        if own_name and (left, sy) == (LEFT, SY):
+                            self.assertIn(value.outcome, (1, 2), 'the shown target name keeps the target')
 
     def test_a_fourth_item_beside_the_row_is_not_absence(self):
         for cx in (LEFT - 36, LEFT + 108):

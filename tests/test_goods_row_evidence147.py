@@ -6,8 +6,8 @@ outer box (left-18..left+90) touched the beat heart's box, so the image
 judgement read the goods as partial and the ring kernel found no row. The
 general rule: each item area, and the ink of each price grown by 4 px,
 must be clear of where the overlays are drawn; the beat heart is drawn inside
-{418,329,477,414} (red x422-472, y333-399 in every received image, plus its
-2-3 px outline) and the beat markers move across {0,352,896,414} (y 354-386).
+{429,329,477,414} and {418,338,429,414} (its red grown by 3 px for the
+outline, over every received image) and the beat markers move across {0,352,896,414} (y 354-386).
 The older proofs and the controller's re-check of them keep the cell boxes;
 the drawn table and the marker band serve the goods row and the
 visible-evidence proof (policy 24), which have no row bound of their own. The images here are synthetic, laid out like capture 239.
@@ -29,7 +29,7 @@ from test_native_perception import NativeScene, synthetic_floor  # noqa: E402
 
 CORE = ROOT / 'patches/loopctrl/ngg2'
 KERNEL = ROOT / 'tools/ring_native'
-HEART = (418, 329, 477, 414)
+HEART = ((429, 329, 477, 414), (418, 338, 429, 414))
 BAND = (0, 352, 896, 414)
 
 
@@ -154,7 +154,7 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         subprocess.run(['cc', '-shared', *objects, '-lm', '-o', str(Path(self.tmp.name) / 'cycle.so')], check=True)
         controller_box = C.CDLL(str(Path(self.tmp.name) / 'cycle.so')).controller_box
         for box, valid in (((406, 322, 10, 5), 0),   # inside the heart's cell box
-                           ((418, 329, 4, 4), 0),    # where the heart is drawn
+                           ((430, 330, 4, 4), 0),    # where the heart is drawn
                            ((100, 350, 10, 5), 1),   # the beat marker band
                            ((100, 380, 10, 5), 0),   # the bottom bar
                            ((200, 140, 20, 20), 1)):
@@ -191,11 +191,17 @@ class GoodsRowEvidenceTests(unittest.TestCase):
 
     def test_the_drawn_overlays_are_the_cell_boxes_with_the_heart_drawn_and_unseen_adds_the_band(self):
         header = (CORE / 'NG2ShopPriceGeometry.h').read_text()
-        self.assertTrue('{418,329,477,414}' in header and 'y1>352' in header)
-        self.assertEqual(target.DRAWN, tuple(HEART if box == (405, 321, 485, 414) else box for box in target.HUD))
+        self.assertTrue('{429,329,477,414},{418,338,429,414}' in header and 'y1>352' in header)
+        drawn = []
+        for box in target.HUD:
+            drawn.extend(HEART if box == (405, 321, 485, 414) else (box,))
+        self.assertEqual(target.DRAWN, tuple(drawn))
         self.assertEqual(target.UNSEEN, target.DRAWN + (BAND,))
-        # The heart's red pixels in every received image, with a 2 px outline, are inside.
-        self.assertTrue(HEART[0] <= 422 - 2 and 472 + 2 < HEART[2] and HEART[1] <= 333 - 2 and 399 + 2 < HEART[3])
+        # Every received image's heart (red grown by 3 px for its outline) starts at y>=330 only
+        # from x>=432, at y>=339 for x 427-428 and at y>=354 further left, inside x 420-475.
+        upper, lower = HEART
+        self.assertTrue(upper[0] <= 429 and upper[1] <= 330 - 1 and upper[2] > 475 and upper[3] == 414)
+        self.assertTrue(lower[0] <= 420 and lower[1] <= 339 - 1 and lower[2] == upper[0])
         # The beat markers' rows in every received capture (354-386), with 2 px.
         self.assertTrue(BAND[1] <= 354 - 2 and BAND[3] == 414)
 

@@ -4521,10 +4521,12 @@ static int visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay) {
     for(int x=*ax;x<=*ax+2;x++)if(!visible_tile147(s,x,*ay+1,NG2_TILE_FLOOR))return 0;
     return visible_tile147(s,*ax-1,*ay,NG2_TILE_FLOOR)&&visible_tile147(s,*ax+3,*ay,NG2_TILE_FLOOR);
 }
-/* The item areas of the five searched cells (two beyond the row). */
+/* The item areas of the five searched cells (two beyond the row). An offer
+ * bobs about 6 px, so its area reaches the price rows (sy+68); a cell beyond
+ * the row is proven empty by its end floor box, so sy+65 suffices there. */
 static int visible_cells_seen147(int left,int sy) {
     for(int cell=-1;cell<=3;cell++) {
-        int32_t area[4]={left+36*cell-17,sy+24,35,42};
+        int32_t area[4]={left+36*cell-17,sy+24,35,cell>=0&&cell<=2?45:42};
         if(!visible_seen147(area))return 0;
     }
     int32_t strip[4]={left-54,sy+24,180,67};
@@ -4548,17 +4550,28 @@ static int visible_line147(const RingObservation *o,int cx,int y0,int y1,int32_t
     box[0]=x0-2;box[1]=top-2;box[2]=x1-x0+5;box[3]=bottom-top+5;
     return 2*abs((x0+x1+1)/2-cx)<=16&&visible_seen147(box);
 }
+/* Name line k lies in rows sy+rows[k][0]..sy+rows[k][1]-1. Where the
+ * target's own name could stand on that line (84 px wide, centred within
+ * 8 px of the item, plus 2 px) must be in view: a name cut by an overlay
+ * after a gap between its characters would otherwise leave a whole-looking
+ * shorter line (design review of the diff, 2026-12-13). */
+static const int visible_name_rows147[3][2]={{21,34},{9,21},{-3,9}};
+static void visible_name_footprint147(int cx,int sy,int k,int32_t box[4]) {
+    box[0]=cx-52;box[1]=sy+visible_name_rows147[k][0]-2;box[2]=104;
+    box[3]=visible_name_rows147[k][1]-visible_name_rows147[k][0]+4;
+}
 /* Whether a name may cover the top of goods slot k's icon, and if so the
  * box of that item's own centred name line. */
 static int visible_name147(const RingObservation *o,int left,int sy,int k,int32_t box[4]) {
-    int cx=left+36*k,text=0;
+    int cx=left+36*k,text=0;int32_t footprint[4];
     memset(box,0,4*sizeof(*box));
     if(sy-3<0||sy+36>RING_HH)return 0;
     for(int y=sy+24;y<sy+36;y++)for(int x=cx-18;x<cx+18;x++)
         text+=(int)((o->white[y][x/64]>>(x%64))&1);
     if(!text)return 1;
-    static const int rows[3][2]={{21,34},{9,21},{-3,9}};
-    return visible_line147(o,cx,sy+rows[k][0],sy+rows[k][1],box);
+    visible_name_footprint147(cx,sy,k,footprint);
+    return visible_seen147(footprint)
+        &&visible_line147(o,cx,sy+visible_name_rows147[k][0],sy+visible_name_rows147[k][1],box);
 }
 /* A dim target loses its bound once its gain falls below the .37 clamp. The
  * target ring's brightest pixel is 215 in the user's screenshot (below .47 of
@@ -4719,10 +4732,13 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int k=0;k<3;k++)if(!visible_lit147(rgba,base.left+36*k,base.sy)) {
         result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
     }
+    /* The three prices follow the shared price-row rule (TEST143), as for
+     * policies 19/20: an unexplained or misplaced price keeps the row open. */
+    price_witness(observation,&work.rows[selected],w);
     for(int s=0;s<3;s++)memcpy(w->item_boxes[s],work.rows[selected].slots[s].non_target_icon_box,sizeof(w->item_boxes[s]));
     item_witness(rgba,&work.rows[selected],w);w->non_target_items=3;
     work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
-    if(w->observed_items!=3||!visible_negative147(&work)) {
+    if(w->observed_items!=3||w->observed_prices!=3||w->unmatched_prices||!visible_negative147(&work)) {
         result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
     }
     status=checkpoint(options,&work);*result=work;return status;
@@ -4737,7 +4753,7 @@ static int visible_negative147(const NG2RingResult *result) {
     if(w->policy_version!=NG2_RING_VISIBLE_EVIDENCE_POLICY||w->board_mode!=NG2_RING_VISIBLE_EVIDENCE_POLICY
        ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
        ||w->row_index!=result->selected_row||w->row[0]!=base->left||w->row[1]!=base->sy
-       ||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers||w->observed_prices
+       ||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers||w->observed_prices!=3
        ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
        ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
        ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
@@ -4769,10 +4785,11 @@ static int visible_negative147(const NG2RingResult *result) {
     }
     if(anchors+merchant!=1)return 0;
     for(int k=0;k<3;k++) {
-        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;
+        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;int32_t footprint[4];
         if(!name[0]&&!name[1]&&!name[2]&&!name[3])continue;
-        static const int rows[3][2]={{21,34},{9,21},{-3,9}};
-        if(!visible_seen147(name)||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
+        visible_name_footprint147(cx,base->sy,k,footprint);
+        if(!visible_seen147(footprint)||!visible_seen147(name)
+           ||name[1]<base->sy+visible_name_rows147[k][0]-2||name[1]+name[3]>base->sy+visible_name_rows147[k][1]+3
            ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
     }
     for(int r=0;r<result->row_count;r++) {
@@ -4794,11 +4811,14 @@ static int visible_negative147(const NG2RingResult *result) {
            ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255||cap->spread!=1
            ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!material_floor(*cap))return 0;
     }
+    int lower=-2;
     for(int s=0;s<3;s++) {
-        for(int k=0;k<4;k++)if(w->price_boxes[s][k])return 0;
+        const int32_t *price=w->price_boxes[s];int cx=base->left+36*s;
+        if(!visible_seen147(price)||price[0]<cx-11||price[0]+price[2]>cx+12||price[1]<base->sy+69
+           ||price[1]+price[3]>base->sy+89)return 0;
         if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
     }
-    return 1;
+    return ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,base->sy,&lower);
 }
 
 int ng2_ring_negative_certificate(const NG2RingResult *result) {

@@ -259,7 +259,16 @@ class NativeGoodsCoverage121Tests(unittest.TestCase):
             else:
                 scene.protected_cells[1] = 1
             with self.subTest(scene=name):
-                self.assertNotEqual(3, normal_assess(self.lib, relative_single_pixels(), scene)[1].outcome)
+                result = normal_assess(self.lib, relative_single_pixels(), scene)[1]
+                if name == 'rail':
+                    # TEST147: the enclosure rail is policy 19's own scene condition and still
+                    # keeps policy 19 from certifying. The general visible-evidence proof
+                    # (policy 24) uses no wall cells and certifies this fully seen row.
+                    self.assertNotIn(result.certificate.policy_version, (19, 20))
+                    self.assertEqual((3, 24), (result.outcome, result.certificate.policy_version))
+                    self.assertEqual(1, self.lib.ng2_ring_negative_certificate(C.byref(result)))
+                else:
+                    self.assertNotEqual(3, result.outcome)
 
     def test_group_ownership_and_diagonal_floor_cannot_discard_other_boards_or_support(self):
         self.negative(grouped_pixels(), grouped_scene(), 20)

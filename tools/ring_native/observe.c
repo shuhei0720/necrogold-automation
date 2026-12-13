@@ -27,9 +27,9 @@ static int hud(int x0,int y0,int x1,int y1){
 }
 
 static int drawn(int x0,int y0,int x1,int y1){
-    static const int areas[7][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {418,329,477,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    return overlap(areas,7,x0,y0,x1,y1);
+    static const int areas[8][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
+        {429,329,477,414},{418,338,429,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+    return overlap(areas,8,x0,y0,x1,y1);
 }
 
 static int unseen(int x0,int y0,int x1,int y1){

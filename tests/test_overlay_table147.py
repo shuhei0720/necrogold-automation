@@ -48,8 +48,10 @@ class OverlayTable147Tests(unittest.TestCase):
         header = (NGG2 / 'NG2ShopPriceGeometry.h').read_text()
         cells = table_after(header, 'static inline int ng2_overlay_hit(')
         drawn = table_after(header, 'static inline int ng2_overlay_drawn_hit(')
-        self.assertEqual([(418, 329, 477, 414) if box == (405, 321, 485, 414) else box for box in cells], drawn,
-                         'the heart where it is drawn')
+        expected = []
+        for box in cells:
+            expected.extend([(429, 329, 477, 414), (418, 338, 429, 414)] if box == (405, 321, 485, 414) else [box])
+        self.assertEqual(expected, drawn, 'the heart where it is drawn')
         self.assertIn('return ng2_overlay_drawn_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);', header,
                       'the pixels an overlay may hide add the beat marker band')
 

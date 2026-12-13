@@ -23,11 +23,11 @@ SIDECAR = 'target-assessment.json'
 MAX_SIDECAR = 64*1024
 HUD = ((0, 0, 143, 140), (663, 0, 896, 80), (717, 315, 896, 414),
        (405, 321, 485, 414), (0, 380, 896, 414), (429, 0, 465, 45), (866, 45, 896, 290))
-# TEST147: where the overlays are drawn (the beat heart at its drawn extent)
+# TEST147: where the overlays are drawn (the beat heart at its drawn shape)
 # and the band the beat markers cross, the twins of ng2_overlay_drawn_hit and
 # ng2_overlay_unseen_hit in NG2ShopPriceGeometry.h.
 DRAWN = ((0, 0, 143, 140), (663, 0, 896, 80), (717, 315, 896, 414),
-         (418, 329, 477, 414), (0, 380, 896, 414), (429, 0, 465, 45), (866, 45, 896, 290))
+         (429, 329, 477, 414), (418, 338, 429, 414), (0, 380, 896, 414), (429, 0, 465, 45), (866, 45, 896, 290))
 UNSEEN = DRAWN + ((0, 352, 896, 414),)
 
 

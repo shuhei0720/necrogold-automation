@@ -54,15 +54,15 @@ static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
 }
-/* TEST147: where the fixed overlays are drawn, for evidence pixels (the
- * goods judgement's evidence boxes and the controller's re-check of them).
- * The same boxes, with the beat heart at its drawn extent: its red pixels
- * lie in x422-472, y333-399 in every received image (normal and beat), and
- * its outline adds 2-3 px. The box above stays wider for whole terrain cells
- * and the sign mask. */
+/* TEST147: where the fixed overlays are drawn, for evidence pixels. The
+ * same boxes, with the beat heart at its drawn shape: over every received
+ * image (513, normal and beat) its red pixels grown by 3 px (the outline)
+ * start at y>=330 only from x>=432, at y>=339 for x 427-428 and lower further
+ * left, inside x 420-475; two boxes with 1 px to spare. The box above stays
+ * wider for whole terrain cells and the sign mask. */
 static inline int ng2_overlay_drawn_hit(int x0,int y0,int x1,int y1){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {418,329,477,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+        {429,329,477,414},{418,338,429,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
     for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;

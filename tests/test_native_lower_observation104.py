@@ -404,6 +404,16 @@ class NativeLowerObservation104Tests(unittest.TestCase):
                         rgba[4 * ((y + dy) * 896):4 * ((y + dy) * 896 + 896 + dx)] = \
                             source[4 * (y * 896 - dx):4 * (y * 896 + 896)]
                     scene = native.Scene.from_buffer_copy(bytes(self.h._last_fixture_scene))
+                    # TEST147: this whole row is in view (only its search strip touches the heart's
+                    # cell box), so the visible-evidence proof (policy 24) now certifies it. The
+                    # right end cell is left dark below, so the authenticated row stays unproven
+                    # and the local DOWN is still needed.
+                    status, visible = pixels.normal_assess(ring, bytes(rgba), scene, mode=2)
+                    self.assertEqual((0, 3, 2, 24), (status, visible.outcome, visible.coverage,
+                                                     visible.certificate.policy_version))
+                    for y in range(231 + 36, 231 + 61):
+                        for x in range(339 + 108 - 12, 339 + 108 + 13):
+                            rgba[4 * (y * 896 + x):4 * (y * 896 + x) + 3] = bytes(3)
                     status, produced = pixels.normal_assess(ring, bytes(rgba), scene, mode=2)
                     self.assertEqual((0, 0, 0, 1), (status, produced.status, produced.outcome, produced.coverage))
                     self.assertTrue(produced.certificate.failure_flags & 512,

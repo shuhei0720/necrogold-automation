@@ -4918,7 +4918,7 @@ static int cycle_visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int 
 static int cycle_visible_cells147(int left,int sy){
     int cell;int32_t strip[4]={left-54,sy+24,180,67};
     for(cell=-1;cell<=3;++cell){
-        int32_t area[4]={left+36*cell-17,sy+24,35,42};
+        int32_t area[4]={left+36*cell-17,sy+24,35,cell>=0&&cell<=2?45:42};
         if(!cycle_seen147(area))return 0;
     }
     return cycle_frame147(strip);
@@ -4948,7 +4948,7 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
         ||w->policy_version!=NG2_RING_VISIBLE_EVIDENCE_POLICY||w->board_mode!=NG2_RING_VISIBLE_EVIDENCE_POLICY
         ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
         ||w->row_index!=result->selected_row||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers
-        ||w->observed_prices||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
+        ||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
         ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
         ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
     base=&result->rows[result->selected_row];
@@ -4979,8 +4979,10 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
     if(anchors+merchant!=1)return 0;
     for(k=0;k<3;++k){
         const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;
+        int32_t footprint[4]={cx-52,base->sy+rows[k][0]-2,104,rows[k][1]-rows[k][0]+4};
         if(cycle_zero_box(name))continue;
-        if(!cycle_seen147(name)||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
+        if(!cycle_seen147(footprint)||!cycle_seen147(name)
+            ||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
             ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
     }
     for(r=0;r<result->row_count;++r){
@@ -5002,10 +5004,15 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
             ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!cycle_endcap_floor(cap))return 0;
     }
     for(s=0;s<3;++s){
-        if(!cycle_zero_box(w->price_boxes[s]))return 0;
+        const int32_t *price=w->price_boxes[s];int cx=base->left+36*s;
+        if(!cycle_seen147(price)||price[0]<cx-11||price[0]+price[2]>cx+12||price[1]<base->sy+69
+            ||price[1]+price[3]>base->sy+89)return 0;
         if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
     }
-    return 1;
+    {
+        int lower=-2;
+        return ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,base->sy,&lower);
+    }
 }
 static int cycle_visible_witness147(const NG2Controller *p,const NG2RingResult *result){
     int r,gold=0,ax,ay,x,y;
