@@ -1,6 +1,6 @@
 # TEST128: 原本の耐久引渡しと端末側コピーの退役
 
-設計正本。実装・実機確認は未完了。通常TEST126の入力・期限・128 active/pending・seen128・slot16/156MiBを維持する。物理保持上限の引上げ、世代archive、通常ゲームの自動開始は行わない。
+設計正本。実装・実機確認は未完了。通常TEST126の入力・期限・128 active/pending・seen128・slot16/156MiB（TEST146から1枠244MiB）を維持する。物理保持上限の引上げ、世代archive、通常ゲームの自動開始は行わない。
 
 TEST129追補（2026-11-30日本時間）: [速度・再開の限定計画](../plans/test129-handover-latency.md)により、chunkは固定SHAへ結合したdescriptorから対象fileを開き、同じFDでその全bytesのSHAを毎回検証して最大64KiBを返す。全兄弟fileのbytes再読を除く一方、root/source/fileのnamed inodeと前後witness・uid/mode/nlink・O_NOFOLLOWとfresh全原本retireを保持する。原本・Spoolの全キャッシュを作らない。
 

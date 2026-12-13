@@ -106,6 +106,8 @@ RecoveryTrace192B/RecoveryStatus456Bの別getterで消去前model/raw samples≤
 
 TEST142の再生トレース（[計画](../plans/test142-replay-trace.md)）は診断専用。制御は状態を変える公開関数28種の呼び出し・観測・構造体入力と、64観測ごとの内部状態を別確保の領域へ記録するだけで、記録を読まない。Status/Event/Scene等の既存layout・ABIは不変で、追加は `ng2_controller_trace_export` だけ。書き出しはcontrolQueueで行い、terminal recordの `controller.trace` にだけ入れる（checkpoint・HTTP report・sealには入れない）。大きさは `terminalRecordLimit`（他のrecordの取り分を使わない上限）と本文の実測で決め、収まらなければ省略して従来どおり保存する。入力・移動の功績・回復・商品・停止のどの権限にもならない。
 
+TEST146の全体の記録（[計画](../plans/test146-full-replay.md)）も診断専用。制御は作成の呼び出しから全呼び出しを番号つきの区切り（4,096呼び出しか1MiB）にし、`ng2_controller_trace_part_take/close/waiting/state` で渡すだけで、区切りを読まない。Runtimeは観測のたびにcontrolQueueで受け取り、utility優先度で圧縮してメモリに持つ。走行中はspoolに書かない。圧縮済みと圧縮待ちの合計に6MiBを足して64MiBを超える回は、既存の上限と同じく取消（理由14）で止め、そこまでの記録を全部残す。終了時は画像の後・terminal recordの前に `trace_part` recordとして書き、terminalの `controller.trace_parts` に一覧とSHA・完全かを書く。spoolは `trace_part` を他のrecordとは別の枠（88MiB）で数え、metadata・terminalの取り分・後続の封印/受領のrecord枠を使わない。書く前に `traceRoom` で全部入ることを確かめ、入らなければ書かずに理由を記す（spoolを壊さない）。1回の保存の枠（slot）は244MiB（raw64＋PNG88＋metadata2＋一時2＋trace88）、引き渡しの種類に `trace` を加える。iSHは他のrecordの4MiBとは別に88MiBまで受け、一覧・SHA・番号の連続を照合し、回収の期限を64KiBごとに0.5秒延ばす（呼び出し側が期限を渡した場合は延ばさない）。入力・移動の功績・回復・商品・停止のどの権限にもならない。
+
 ## 12. 起動/旧client回復
 
 092は最初の正常decode前だけ、既activation3秒内の新取得/64回/50msで厳密portrait反転aspectを再観測する。既発行captureの2秒reply/drainは維持、正常後/他failure/Raster/EXIFは不変。世代/owner/取消/lock/前面を再検査し再launch/入力しない。[限定計画](../plans/test092-startup-stationary-status.md)。
