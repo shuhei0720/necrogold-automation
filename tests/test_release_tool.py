@@ -492,9 +492,13 @@ class FakeGitHub:
         if path == 'contents/release/request.json?ref=main':
             raw = json.dumps(self.trunk).encode()
             return {'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(raw).decode()}
-        if path == 'git/matching-refs/tags/test':
-            return [{'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': sha}}
+        if path.split('?')[0] == 'git/matching-refs/tags/test':
+            # As the service answers: 30 rows unless a page size is asked for.
+            query = dict(item.split('=') for item in path.split('?')[1].split('&')) if '?' in path else {}
+            size, page = int(query.get('per_page', 30)), int(query.get('page', 1))
+            rows = [{'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': sha}}
                     for tag, sha in sorted(self.tags.items()) if tag.startswith('test')]
+            return rows[(page - 1) * size:page * size]
         if path.startswith('compare/'):
             return {'status': self.status, 'behind_by': 0 if self.status in ('identical', 'ahead') else 1}
         if path.startswith('git/ref/tags/'):
@@ -589,6 +593,16 @@ class Publication(Repository):
     def test_a_build_not_above_every_published_build_publishes_nothing(self):
         github = FakeGitHub()
         github.tags['test143-build%d' % (self.request_value['build'] + 1)] = self.old
+        with self.assertRaisesRegex(self.tool.Refused, 'not above'):
+            self.publish(github)
+        self.assertEqual({}, github.releases)
+        self.assertNotIn(self.tag, github.tags)
+
+    def test_a_published_build_beyond_the_first_page_of_tags_still_counts(self):
+        github = FakeGitHub()
+        for number in range(130):
+            github.tags['test100-build%d' % (1000 + number)] = self.old
+        github.tags['test999-build%d' % (self.request_value['build'] + 1)] = self.old
         with self.assertRaisesRegex(self.tool.Refused, 'not above'):
             self.publish(github)
         self.assertEqual({}, github.releases)

@@ -673,11 +673,17 @@ def publish(github, request, code, assets, body, workdir, log=print):
     require(found.get('encoding') == 'base64', 'cannot read the request on %s' % TRUNK)
     require(json.loads(base64.b64decode(found['content'])) == request,
             'the request on %s is no longer this one: this run is superseded' % TRUNK)
-    for row in github.call('git/matching-refs/tags/test'):
-        match = re.fullmatch(r'refs/tags/test\d+-build(\d+)', row['ref'])
-        if match and row['ref'] != 'refs/tags/' + tag:
-            require(int(match.group(1)) < request['build'],
-                    'build %d is not above the tagged %s' % (request['build'], row['ref'][len('refs/tags/'):]))
+    page = 1
+    while True:
+        rows = github.call('git/matching-refs/tags/test?per_page=100&page=%d' % page)
+        for row in rows:
+            match = re.fullmatch(r'refs/tags/test\d+-build(\d+)', row['ref'])
+            if match and row['ref'] != 'refs/tags/' + tag:
+                require(int(match.group(1)) < request['build'],
+                        'build %d is not above the tagged %s' % (request['build'], row['ref'][len('refs/tags/'):]))
+        if len(rows) < 100:
+            break
+        page += 1
     # A draft has no tag of its own: a release found by its tag is public.
     previous = github.call('releases/tags/' + request['previous']['tag'], missing_ok=True)
     require(previous is not None and not previous.get('draft'),
