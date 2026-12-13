@@ -3481,3 +3481,7 @@ build5025（Release `test142-build5025`）でリセマラを開始。ユーザ�
 - `test-126-9866e2dc59c046ff80857a99406c3738.zip`：5,985,223 bytes、SHA `8cab7549e3c8b46df3bd96833fbdaaf47975983002dc06c9ca2f1daa11196791`。画像24・記録28。RS4回・5歩・扉1・`screen`。索引r43（5,979,635 bytes、SHA `f6698bedb274c97df3249702f54dd35df53bdd7facfbca02a6c8d0949ffc3254`）は回収完了・検証済みで、SHAが一致。
 
 記録の強化（制御全体のトレース）は実機で動いた。2回とも終了記録に開始時点からの全トレース（段階0、1回目1287呼び出し・場面105、2回目2024呼び出し・場面169、圧縮後333,408/363,856 bytesで上限524,288以内、展開後のSHA一致）が入り、開発機での再生はiPhoneの判断と全項目一致した（差0）。停止理由と修正は [TEST143の記録](../plans/test143-device-stops.md) に記した。
+
+### TEST143配布（2026-12-13 日本時間）
+
+build5028、Release `test143-build5028`（CODE `933d69e24833f6d2ef1dab7f1648e10d74f66689`、実行 `49054764771`）。`LoopCtrl.ipa` SHA `fabbf022c227de19309d1380b4910340b66c34adadf42f8e24bba5b7dba7478c`、`source.zip` SHA `0a6ad9faf29d7663c3c2d4013d642af2b841cac2ece130ae2333fe231405db50`。iSHのフォルダは `~/necro-test143-build5028/`、入口は `sh run.sh`、返却は終了時に表示される `runtime/return/<日時>/` の中身。実機の結果は未受領。build5027は公開の名前が壊れたため依頼していない。
