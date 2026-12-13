@@ -267,6 +267,7 @@ class NativeGoodsCoverage121Tests(unittest.TestCase):
                     self.assertNotIn(result.certificate.policy_version, (19, 20))
                     self.assertEqual((3, 24), (result.outcome, result.certificate.policy_version))
                     self.assertEqual(1, self.lib.ng2_ring_negative_certificate(C.byref(result)))
+                    self.assertEqual(1, self.independent().goods121_consumer(C.byref(scene), C.byref(result)))
                 else:
                     self.assertNotEqual(3, result.outcome)
 

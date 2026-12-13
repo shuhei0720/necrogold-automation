@@ -411,6 +411,11 @@ class NativeLowerObservation104Tests(unittest.TestCase):
                     status, visible = pixels.normal_assess(ring, bytes(rgba), scene, mode=2)
                     self.assertEqual((0, 3, 2, 24), (status, visible.outcome, visible.coverage,
                                                      visible.certificate.policy_version))
+                    from tests.test_native_visible_evidence147 import NativeScene, consumer_library
+                    witness = consumer_library(Path(temporary.name))
+                    own = NativeScene.from_buffer_copy(bytes(scene))
+                    self.assertEqual(1, witness.goods147_consumer(C.byref(own), C.byref(visible)),
+                                     "the controller's own re-check accepts the policy-24 certificate")
                     for y in range(231 + 36, 231 + 61):
                         for x in range(339 + 108 - 12, 339 + 108 + 13):
                             rgba[4 * (y * 896 + x):4 * (y * 896 + x) + 3] = bytes(3)
