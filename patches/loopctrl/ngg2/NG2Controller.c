@@ -407,6 +407,12 @@ struct NG2Controller {
 #define TRACE_DECISIONS 32u
 #define TRACE_DECISION_HEAD 48u
 #define TRACE_DECISION_RECORD (TRACE_DECISION_HEAD+TRACE_SCENE_RECORD)
+/* TEST146 parts: the whole run, from its creation call, in numbered parts. */
+#define TRACE_PART_SCENES 64u
+#define TRACE_PART_CALLS 4096u
+#define TRACE_PART_BYTES (1536u*1024u)
+#define TRACE_PART_HEADER 96u
+typedef struct NG2TracePart { struct NG2TracePart *next; size_t size; uint8_t data[]; } NG2TracePart;
 typedef struct {
     uint32_t sequence;
     uint16_t kind,reserved;
@@ -443,13 +449,26 @@ struct NG2Trace {
     uint8_t image[TRACE_IMAGES][TRACE_IMAGE_BYTES];
     uint32_t decisions,decision_level; /* decision_level: s.restarts+1 of the level that has had a command */
     NG2TraceDecision decision[TRACE_DECISIONS];
+    /* TEST146 parts (see ng2_controller_trace_part_take). streamed: calls
+     * written into parts; the open part; the closed parts not yet taken. */
+    uint32_t streamed,part_number,part_first_call,part_calls,part_first_scene,part_scenes,part_first_blob,part_blobs;
+    uint32_t next_scene,next_blob,parts_waiting,part_broken;
+    int part_has_signature;
+    uint8_t *part;size_t part_size,part_capacity;
+    uint8_t part_signature[TRACE_SIGNATURE_BYTES];
+    NG2TracePart *ready_head,*ready_tail;
 };
 typedef struct { NG2Trace *t; int outer; } NG2TraceGate;
+static void trace_stream(NG2Trace *t);
 static void trace_enter(NG2Controller *p,NG2TraceGate *g,int scene_call){
     uint32_t slot;
     g->t=p?p->trace:NULL;g->outer=0;
     if(!g->t)return;
-    g->outer=g->t->depth==0;g->t->depth++;
+    g->outer=g->t->depth==0;
+    /* Every earlier call is complete (its arguments and inputs are written
+     * after trace_leave): stream it before this one is recorded. */
+    if(g->outer)trace_stream(g->t);
+    g->t->depth++;
     if(g->outer&&scene_call&&g->t->scenes%TRACE_IMAGE_EVERY==0){
         slot=g->t->images%TRACE_IMAGES;
         memcpy(g->t->image[slot],p,TRACE_IMAGE_BYTES);
@@ -3748,7 +3767,14 @@ static NG2Controller *impl_create_cycle(uint64_t now){
 void ng2_controller_cycle_status(const NG2Controller *p,NG2ControllerCycleStatus *out){
     if(out){if(p&&p->cycle_enabled)*out=p->cycle;else memset(out,0,sizeof(*out));}
 }
-void ng2_controller_destroy(NG2Controller *p){if(p)free(p->trace);free(p);}
+void ng2_controller_destroy(NG2Controller *p){
+    if(p&&p->trace){
+        NG2TracePart *part=p->trace->ready_head;
+        while(part){NG2TracePart *next=part->next;free(part);part=next;}
+        free(p->trace->part);free(p->trace);
+    }
+    free(p);
+}
 /* This is a new, bounded attempt after an ACK-known stationary input, never
  * replay of an unknown input or displacement credit for a missed beat. Only
  * the same observed FLOOR entrance may request a fresh model once per run. */
@@ -11312,6 +11338,124 @@ static void trace_put_scene(uint8_t *o,const NG2TraceScene *s){
     memcpy(o+16,s->scene,TRACE_SCENE_BYTES);
     memcpy(o+16+TRACE_SCENE_BYTES,&s->after,sizeof(s->after));
     memcpy(o+16+TRACE_SCENE_BYTES+sizeof(s->after),&s->observation,sizeof(s->observation));
+}
+/* TEST146 parts. A part: a 96-byte header ("NG2PART", version 1, header
+ * size, number, flags (1: the last part of the run), first call and count,
+ * first Scene and count, first structure input and count, the sizes of an
+ * NG2Scene, the signature offset and size, the status, the call, Scene and
+ * structure records, the ABI and irregular observation sizes, the saved
+ * image size, the payload size), then each call in order: its 80-byte record
+ * as in the export, then, when it has one, its Scene record, a 4-byte flag
+ * (0: whole, 1: byte difference from the previous signature of this part)
+ * and the signature, then, when it has one, its structure record (call,
+ * kind, size, number, NG2RingResult-sized bytes). Nothing the controller
+ * reads changes. */
+static int part_room(NG2Trace *t,size_t more){
+    size_t need,capacity;uint8_t *grown;
+    if(t->part_broken)return 0;
+    need=t->part_size+more;
+    if(need<=t->part_capacity)return 1;
+    capacity=t->part_capacity?t->part_capacity:65536u;
+    while(capacity<need)capacity*=2;
+    grown=(uint8_t *)realloc(t->part,capacity);
+    if(!grown){t->part_broken=1;return 0;}
+    t->part=grown;t->part_capacity=capacity;return 1;
+}
+static void part_close(NG2Trace *t,int final){
+    NG2TracePart *done;uint8_t *o;
+    if(t->part_broken||(!t->part_calls&&!final)||!t->part_size)return;
+    o=t->part;memset(o,0,TRACE_PART_HEADER);memcpy(o,"NG2PART",8);
+    trace_put32(o+8,1);trace_put32(o+12,TRACE_PART_HEADER);trace_put32(o+16,t->part_number);
+    trace_put32(o+20,final?1u:0u);trace_put32(o+24,t->part_first_call);trace_put32(o+28,t->part_calls);
+    trace_put32(o+32,t->part_first_scene);trace_put32(o+36,t->part_scenes);
+    trace_put32(o+40,t->part_first_blob);trace_put32(o+44,t->part_blobs);
+    trace_put32(o+48,(uint32_t)sizeof(NG2Scene));trace_put32(o+52,(uint32_t)TRACE_SIGNATURE_OFFSET);
+    trace_put32(o+56,(uint32_t)TRACE_SIGNATURE_BYTES);trace_put32(o+60,(uint32_t)sizeof(NG2ControllerStatus));
+    trace_put32(o+64,TRACE_CALL_RECORD);trace_put32(o+68,(uint32_t)TRACE_SCENE_RECORD);
+    trace_put32(o+72,(uint32_t)TRACE_BLOB_BYTES);trace_put32(o+76,NG2_ABI_VERSION);
+    trace_put32(o+80,(uint32_t)sizeof(NG2IrregularObservation));trace_put32(o+84,(uint32_t)TRACE_IMAGE_BYTES);
+    trace_put32(o+88,(uint32_t)(t->part_size-TRACE_PART_HEADER));
+    done=(NG2TracePart *)malloc(sizeof(NG2TracePart)+t->part_size);
+    if(!done){t->part_broken=1;return;}
+    done->next=NULL;done->size=t->part_size;memcpy(done->data,t->part,t->part_size);
+    if(t->ready_tail)t->ready_tail->next=done;else t->ready_head=done;
+    t->ready_tail=done;t->parts_waiting++;
+    t->part_number++;t->part_size=0;t->part_calls=t->part_scenes=t->part_blobs=0;t->part_has_signature=0;
+}
+static void part_call(NG2Trace *t,uint32_t k){
+    const NG2TraceCall *c=&t->call[k%TRACE_CALLS];uint8_t *o;uint32_t i;
+    size_t more=TRACE_CALL_RECORD;
+    if(c->sequence!=k){t->part_broken=1;return;}
+    if(c->scene)more+=TRACE_SCENE_RECORD+4u+TRACE_SIGNATURE_BYTES;
+    if(c->blob)more+=TRACE_BLOB_RECORD;
+    if(!t->part_size){
+        if(!part_room(t,TRACE_PART_HEADER))return;
+        t->part_size=TRACE_PART_HEADER;
+        t->part_first_call=k;t->part_first_scene=t->next_scene;t->part_first_blob=t->next_blob;
+    }
+    if(!part_room(t,more))return;
+    o=t->part+t->part_size;
+    trace_put32(o,c->sequence);o[4]=(uint8_t)c->kind;o[5]=(uint8_t)(c->kind>>8);o[6]=o[7]=0;
+    trace_put32(o+8,(uint32_t)c->result);trace_put32(o+12,c->scene);trace_put32(o+16,c->blob);
+    trace_put32(o+20,c->check);for(i=0;i<7;i++)trace_put64(o+24+8*i,c->a[i]);
+    o+=TRACE_CALL_RECORD;
+    if(c->scene){
+        uint32_t number=c->scene-1;const uint8_t *sig=t->signature[number%TRACE_SIGNATURES];
+        int delta=t->part_has_signature;
+        if(number!=t->next_scene||t->signature_owner[number%TRACE_SIGNATURES]!=number+1
+            ||t->scene[number%TRACE_SCENES].call!=k){t->part_broken=1;return;}
+        trace_put_scene(o,&t->scene[number%TRACE_SCENES]);o+=TRACE_SCENE_RECORD;
+        trace_put32(o,(uint32_t)delta);o+=4;
+        for(i=0;i<TRACE_SIGNATURE_BYTES;i++)o[i]=delta?(uint8_t)(sig[i]-t->part_signature[i]):sig[i];
+        o+=TRACE_SIGNATURE_BYTES;
+        memcpy(t->part_signature,sig,TRACE_SIGNATURE_BYTES);t->part_has_signature=1;
+        t->part_scenes++;t->next_scene++;
+    }
+    if(c->blob){
+        uint32_t number=c->blob-1,slot=number%TRACE_BLOBS;
+        if(number!=t->next_blob||t->blob_call[slot]!=k){t->part_broken=1;return;}
+        trace_put32(o,t->blob_call[slot]);trace_put32(o+4,t->blob_kind[slot]);
+        trace_put32(o+8,t->blob_size[slot]);trace_put32(o+12,number);
+        memcpy(o+16,t->blob[slot],TRACE_BLOB_BYTES);o+=TRACE_BLOB_RECORD;
+        t->part_blobs++;t->next_blob++;
+    }
+    t->part_size=(size_t)(o-t->part);t->part_calls++;
+    if(t->part_scenes>=TRACE_PART_SCENES||t->part_calls>=TRACE_PART_CALLS||t->part_size>=TRACE_PART_BYTES)part_close(t,0);
+}
+static void trace_stream(NG2Trace *t){
+    while(!t->part_broken&&t->streamed<t->calls){part_call(t,t->streamed);t->streamed++;}
+}
+/* The next closed part: its size, and its bytes when out holds them (the
+ * part then leaves the controller). 0 when no part is waiting. */
+size_t ng2_controller_trace_part_take(NG2Controller *p,uint8_t *out,size_t capacity){
+    NG2Trace *t;NG2TracePart *head;size_t size;
+    if(!p||!p->trace||p->trace->depth)return 0;
+    t=p->trace;trace_stream(t);head=t->ready_head;
+    if(!head)return 0;
+    size=head->size;
+    if(!out||capacity<size)return size;
+    memcpy(out,head->data,size);
+    t->ready_head=head->next;if(!t->ready_head)t->ready_tail=NULL;
+    t->parts_waiting--;free(head);
+    return size;
+}
+/* Close the open part as the last of the run (the terminal record is about
+ * to be written). Calls recorded later begin a new part. */
+void ng2_controller_trace_part_close(NG2Controller *p){
+    NG2Trace *t;
+    if(!p||!p->trace||p->trace->depth)return;
+    t=p->trace;trace_stream(t);part_close(t,1);
+}
+uint32_t ng2_controller_trace_part_waiting(const NG2Controller *p){
+    return p&&p->trace?p->trace->parts_waiting:0;
+}
+/* Parts handed out so far, the next part's number, and 1 when the stream
+ * broke (a lost allocation or a ring that no longer held a call): the parts
+ * then do not cover the run and the reader is told so. */
+void ng2_controller_trace_part_state(const NG2Controller *p,uint32_t out[3]){
+    out[0]=out[1]=out[2]=0;
+    if(!p||!p->trace)return;
+    out[0]=p->trace->part_number;out[1]=p->trace->streamed;out[2]=p->trace->part_broken?1u:0u;
 }
 size_t ng2_controller_trace_export(const NG2Controller *p,int32_t level,uint8_t *out,size_t capacity){
     const NG2Trace *t;int image;int32_t held;size_t size,at;uint32_t k,first_call,call_count,first_scene,scene_count;

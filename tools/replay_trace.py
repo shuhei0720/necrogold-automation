@@ -402,6 +402,10 @@ def bind(lib):
         'status': ([p, C.POINTER(Status)], None),
         'trace_export': ([p, i32, ptr, C.c_size_t], C.c_size_t),
     }
+    if hasattr(lib, 'ng2_controller_trace_part_take'):  # TEST146 and later
+        signatures.update({'trace_part_take': ([p, ptr, C.c_size_t], C.c_size_t),
+                           'trace_part_close': ([p], None), 'trace_part_waiting': ([p], C.c_uint32),
+                           'trace_part_state': ([p, C.POINTER(C.c_uint32 * 3)], None)})
     for name, (argtypes, restype) in signatures.items():
         function = getattr(lib, 'ng2_controller_' + name)
         function.argtypes, function.restype = argtypes, restype
@@ -505,6 +509,164 @@ def apply(lib, engine, trace, call, buffers):
     require(k in table, 'call %d: kind %d cannot be replayed' % (call['sequence'], k))
     name, arguments = table[k]
     return f(name)(engine, *arguments()), None
+
+
+PART_MAGIC = b'NG2PART\0'
+PART_HEADER = 96
+PART_FIELDS = ('version', 'header_bytes', 'number', 'flags', 'first_call', 'call_count', 'first_scene',
+               'scene_count', 'first_blob', 'blob_count', 'scene_bytes', 'signature_offset', 'signature_bytes',
+               'status_bytes', 'call_record', 'scene_record', 'blob_bytes', 'abi_version',
+               'irregular_observation_bytes', 'image_bytes', 'payload_bytes')
+
+
+class Parts:
+    """TEST146: the parts of one run joined in order (calls, Scene records, every signature, structures).
+
+    Refuses a part that is missing, out of order, changed (a signature that
+    does not match its Scene record, a length that differs) or, with
+    ``final``, a run whose last part is not marked as the last.
+    """
+
+    def __init__(self, parts, final=True):
+        require(parts, 'no trace part')
+        self.headers, self.calls, self.scenes, self.signatures, self.blobs = [], [], {}, {}, {}
+        self.header = None
+        for index, raw in enumerate(parts):
+            h = self.part_header(raw)
+            require(h['number'] == index, 'trace part %d is missing or out of order (found part %d)' % (index, h['number']))
+            require(h['first_call'] == len(self.calls) and h['first_scene'] == len(self.scenes)
+                    and h['first_blob'] == len(self.blobs), 'trace part %d does not continue part %d' % (index, index - 1))
+            if self.header is None:
+                self.header = {k: h[k] for k in ('scene_bytes', 'signature_offset', 'signature_bytes', 'status_bytes',
+                                                 'call_record', 'scene_record', 'blob_bytes', 'abi_version',
+                                                 'irregular_observation_bytes', 'image_bytes')}
+            require(all(h[k] == v for k, v in self.header.items()), 'trace part %d has another layout' % index)
+            self._read(raw, h)
+            self.headers.append(h)
+        for h in self.headers[:-1]:
+            require(not h['final'], 'trace part %d is marked final but more parts follow' % h['number'])
+        if final:
+            require(self.headers[-1]['final'], 'the last trace part is not marked final: the run is not complete')
+
+    @staticmethod
+    def part_header(raw):
+        require(len(raw) >= PART_HEADER and raw[:8] == PART_MAGIC, 'not an NG2PART trace part')
+        h = dict(zip(PART_FIELDS, struct.unpack_from('<%dI' % len(PART_FIELDS), raw, 8)))
+        require(h['version'] == 1 and h['header_bytes'] == PART_HEADER and h['call_record'] == CALL.size,
+                'unsupported trace part version or layout')
+        require(h['payload_bytes'] == len(raw) - PART_HEADER, 'trace part %d length differs from its header' % h['number'])
+        require(h['status_bytes'] == C.sizeof(Status), 'status size differs from this tool')
+        h['final'] = bool(h['flags'] & 1)
+        return h
+
+    @classmethod
+    def signature_flags(cls, raw):
+        """The whole (0) / difference (1) flag of each signature in one part, in order."""
+        h = cls.part_header(raw)
+        flags, at = [], PART_HEADER
+        for _ in range(h['call_count']):
+            _, _, _, _, scene, blob, _, *_ = CALL.unpack_from(raw, at)
+            at += CALL.size
+            if scene:
+                at += h['scene_record']
+                flags.append(struct.unpack_from('<I', raw, at)[0])
+                at += 4 + h['signature_bytes']
+            if blob:
+                at += 16 + h['blob_bytes']
+        return flags
+
+    def _read(self, raw, h):
+        at, rest, previous = PART_HEADER, h['scene_bytes'] - h['signature_bytes'], None
+        for _ in range(h['call_count']):
+            require(at + CALL.size <= len(raw), 'trace part %d length differs from its header' % h['number'])
+            sequence, kind, _, result, scene, blob, check, *args = CALL.unpack_from(raw, at)
+            at += CALL.size
+            require(sequence == len(self.calls), 'trace part %d: call %d out of order' % (h['number'], sequence))
+            self.calls.append(dict(sequence=sequence, kind=kind, result=result, scene=scene, blob=blob,
+                                   check=check, a=args))
+            if scene:
+                number = scene - 1
+                require(number == len(self.scenes), 'trace part %d: Scene %d out of order' % (h['number'], number))
+                require(at + h['scene_record'] + 4 + h['signature_bytes'] <= len(raw),
+                        'trace part %d length differs from its header' % h['number'])
+                call, skind, digest = struct.unpack_from('<IIQ', raw, at)
+                body = raw[at + 16:at + 16 + rest]
+                after = raw[at + 16 + rest:at + 16 + rest + h['status_bytes']]
+                observation = raw[at + 16 + rest + h['status_bytes']:at + h['scene_record']]
+                at += h['scene_record']
+                delta = struct.unpack_from('<I', raw, at)[0]
+                data = raw[at + 4:at + 4 + h['signature_bytes']]
+                at += 4 + h['signature_bytes']
+                if delta:
+                    require(previous is not None, 'trace part %d: a signature difference without its base' % h['number'])
+                    data = bytes((a + b) & 255 for a, b in zip(data, previous))
+                require(fnv(data) == digest, 'trace part %d: signature %d does not match its Scene record'
+                        % (h['number'], number))
+                previous = data
+                self.scenes[number] = dict(call=call, kind=skind, signature_hash=digest, body=body, after=after,
+                                           observation=observation)
+                self.signatures[number] = data
+            if blob:
+                number = blob - 1
+                require(number == len(self.blobs), 'trace part %d: structure %d out of order' % (h['number'], number))
+                call, bkind, size, recorded = struct.unpack_from('<IIII', raw, at)
+                require(recorded == number, 'trace part %d: structure number differs' % h['number'])
+                self.blobs[number] = dict(call=call, kind=bkind, size=size, data=raw[at + 16:at + 16 + h['blob_bytes']])
+                at += 16 + h['blob_bytes']
+        require(at == len(raw), 'trace part %d length differs from its header' % h['number'])
+
+    def scene_bytes(self, number):
+        record, signature = self.scenes[number], self.signatures.get(number)
+        if signature is None:
+            return None
+        offset = self.header['signature_offset']
+        return record['body'][:offset] + signature + record['body'][offset:]
+
+
+def replay_parts(lib, parts, limit=None, observe=None):
+    """Replay a whole run from its creation call; the report has the shape of ``replay``."""
+    built = (C.c_uint32 * len(LAYOUT_FIELDS))()
+    lib.ng2_replay_layout(C.byref(built))
+    layout = dict(zip(LAYOUT_FIELDS, built))
+    for field in ('scene_bytes', 'signature_offset', 'signature_bytes', 'status_bytes', 'call_record',
+                  'scene_record', 'blob_bytes', 'abi_version', 'irregular_observation_bytes'):
+        require(parts.header[field] == layout[field], 'controller layout differs: %s is %d in the trace, %d in this build'
+                % (field, parts.header[field], layout[field]))
+    first = parts.calls[0]
+    require(first['kind'] in (1, 2), 'the first call of the parts is not the creation')
+    engine = (lib.ng2_controller_create if first['kind'] == 1 else lib.ng2_controller_create_cycle)(first['a'][0])
+    require(engine, 'create failed')
+    differences, replayed = [], 1
+    try:
+        for call in parts.calls[1:limit]:
+            buffers = []
+            result, command = apply(lib, engine, parts, call, buffers)
+            replayed += 1
+            name = KINDS.get(call['kind'], str(call['kind']))
+            if call['kind'] not in VOID_KINDS and result != call['result']:
+                differences.append(dict(call=call['sequence'], kind=name, field='result',
+                                        recorded=call['result'], replayed=result))
+            if call['kind'] == 6 and result == 1:
+                issued = (command.id, command.kind, command.direction, check(bytes(command)))
+                recorded = (call['a'][4], signed(call['a'][5]), signed(call['a'][6]), call['check'])
+                if issued != recorded:
+                    differences.append(dict(call=call['sequence'], kind=name, field='command',
+                                            recorded=recorded, replayed=issued))
+            if call['kind'] in SCENE_KINDS and call['scene']:
+                after = Status()
+                lib.ng2_controller_status(engine, C.byref(after))
+                recorded = status(parts.scenes[call['scene'] - 1]['after'])
+                for field, _ in STATUS_FIELDS:
+                    if getattr(after, field) != getattr(recorded, field):
+                        differences.append(dict(call=call['sequence'], kind=name, field='status.' + field,
+                                                recorded=getattr(recorded, field), replayed=getattr(after, field)))
+            if observe is not None:
+                observe(call, engine)
+        final = Status()
+        lib.ng2_controller_status(engine, C.byref(final))
+        return dict(image_call=0, image_scene=0, replayed=replayed, differences=differences, final=bytes(final))
+    finally:
+        lib.ng2_controller_destroy(engine)
 
 
 GROWN = False

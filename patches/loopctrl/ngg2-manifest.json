@@ -67,11 +67,11 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "37edc7169c46b23e08058a760e0bd4c1749ed8a1114f3593f50ee3cc2a081d99"
+      "sha256": "570c65f9fbdb43da344ff2a9d97267a167daccea0b5d6ae4c74d4427b4204c5d"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
-      "sha256": "71fb6d4c5921fb44e23eb0522ebb6f64001ebd9db913f9cdf782df307fbb30e4"
+      "sha256": "200de9a8ccbf417b8a143bcfee02d318ab0f1871c2d451963d11491ee67606b2"
     },
     "LoopCtrlUITests/NG2Core.h": {
       "source": "NG2Core.h",
