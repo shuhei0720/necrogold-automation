@@ -13,7 +13,10 @@ single rebind, the lower route's far refresh), it still does: that is not a
 stop. Where a refusal would end the run (the UP entry's static proof, the
 upper route after its single rebind, the current view after its data
 downgrade, the FULL observation after its wait and data paths), a frame whose
-only differences pass this rule is the same view.
+only differences pass this rule is the same view. The send checks of a
+reserved step (the upper route, the FULL observation and its transferred
+view) use the same rule: a far reading that lasts until the send would
+otherwise only move the stop to the send (review P1-1).
 
 TEST148 lap 3 (3f681f37): after the upper route's single rebind, the far
 (8,2) FLOOR->UNKNOWN (with two shop-interior cells, now read as floor by rule
@@ -22,7 +25,10 @@ TEST148 lap 3 (3f681f37): after the upper route's single rebind, the far
 from copy import deepcopy
 import unittest
 
+from tests import test_native_current_data118 as current
 from tests import test_native_entry_episode102 as entry
+from tests import test_native_full_framing101 as framing
+from tests import test_native_transferred_view124 as transferred
 from tests import test_native_upper_postunit_material125 as material
 
 
@@ -101,6 +107,37 @@ class UpperAfterRebind149Tests(material.NativeUpperPostunitMaterial125Tests):
                          (current.job_id, current.capture_id, current.pending, status.input_state),
                          'the reserved step stays reserved')
 
+    def test_TEST149_a_far_reading_that_lasts_until_the_send_is_sent(self):
+        """Lap 3 replayed past 1432: the far reading continued (frames
+        138->139 equal), so the reserved step's send saw it too."""
+        first, bound, command = self.reserved()
+        second = deepcopy(first)
+        second.tiles[(6, -3)] = 'stone'
+        self.t.frame(second)
+        while self.h.now < command.not_before_ns:
+            self.t.frame(second, min(20_000_000, command.not_before_ns - self.h.now))
+        sent = self.lib.ng2_controller_begin(self.h.engine, command.id, self.h.now, 1, 0, 1)
+        status = self.h.status()
+        self.assertEqual((1, 0, 2), (sent, status.reason, status.input_state),
+                         'the send check uses the same still-view rule')
+
+    def test_TEST149_near_or_protection_change_after_the_single_rebind_still_stops(self):
+        """Review P2-6: the player's 3x3, the destination's 3x3 (the step is
+        LEFT, to (-1,0)) and protection are never a far reading."""
+        for fault in ('player', 'destination', 'diagonal', 'protected'):
+            with self.subTest(fault=fault):
+                self.setUp()
+                first, bound, command = self.reserved()
+                second = deepcopy(first)
+                if fault == 'protected':
+                    point = next(p for p in sorted(first.tiles) if abs(p[0]) >= 4 and p not in first.protected)
+                    second.protected.add(point)
+                else:
+                    point = {'player': (1, 1), 'destination': (-2, 0), 'diagonal': (-2, -1)}[fault]
+                    second.tiles[point] = 'stone' if first.tiles.get(point) != 'stone' else 'dirt'
+                self.t.frame(second)
+                self.assertEqual(17, self.h.status().reason, fault)
+
     def test_TEST149_structure_after_the_single_rebind_still_stops(self):
         for kind in ('door', 'gold'):
             with self.subTest(kind=kind):
@@ -115,6 +152,108 @@ class UpperAfterRebind149Tests(material.NativeUpperPostunitMaterial125Tests):
 for _name in [n for n in dir(material.NativeUpperPostunitMaterial125Tests) if n.startswith('test_')]:
     if not _name.startswith('test_TEST149'):
         setattr(UpperAfterRebind149Tests, _name, None)
+
+
+def send(case, h, lib, command, frame):
+    """Keep observing `frame` until the step may be sent, then send it."""
+    while h.now < command.not_before_ns:
+        frame(min(20_000_000, command.not_before_ns - h.now))
+    sent = lib.ng2_controller_begin(h.engine, command.id, h.now, 1, 0, 1)
+    status = h.status()
+    return sent, status.reason, status.input_state
+
+
+class CurrentSend149Tests(current.NativeCurrentData118Tests):
+    """The current view after its result (TEST118): a far reading in both
+    proofs reserves the observation step, and the step is sent."""
+
+    def test_TEST149_a_far_reading_in_both_proofs_is_sent(self):
+        p = self.pending_current()
+        self.start_worker()
+        value = p.producer(p.current, left=375, sy=44, unknown=True)
+        p.frame(p.current)
+        p.commit(value)
+        far = self.distant_material(p)
+        p.frame(far)
+        p.frame(far)
+        command = self.h.next_move(far)
+        self.assertEqual((4, 3), (command.kind, command.direction))
+        self.assertEqual((1, 0, 2), send(self, self.h, self.lib, command,
+                                         lambda advance: p.frame(far, advance=advance)))
+
+
+for _name in [n for n in dir(current.NativeCurrentData118Tests) if n.startswith('test_')]:
+    if not _name.startswith('test_TEST149'):
+        setattr(CurrentSend149Tests, _name, None)
+
+
+class FullSend149Tests(framing.NativeFullFraming101Tests):
+    """The FULL UNKNOWN observation (TEST101): the frame after the admission
+    reads the shop's right wall above the door differently and a far cell
+    outside the shop (a far terrain reading alone is a new DATA job here:
+    cycle_full_waitable and cycle_full_data_relation re-classify it)."""
+
+    FAR = {(0, -3): 'door', (5, -3): 'stone'}
+
+    def far(self, source, changes):
+        value = deepcopy(source)
+        for point, kind in changes.items():
+            value.tiles[point] = kind
+        return value
+
+    def test_TEST149_a_far_reading_in_the_full_observation_is_sent(self):
+        source, old, state, moves = self.admitted()
+        far = self.far(source, self.FAR)
+        self.h.now += 10_000_000
+        self.h.observe_actual(self.h.scene(2, 2, far, beat=True))
+        status = self.h.status()
+        self.assertEqual((0, False), (status.terminal, status.reason == 17))
+        command = self.h.next_move(far)
+        self.assertEqual((4, 1), (command.kind, command.direction))
+
+        def frame(advance):
+            self.h.now += advance
+            self.h.observe_actual(self.h.scene(2, 2, far, beat=True))
+        self.assertEqual((1, 0, 2), send(self, self.h, self.lib, command, frame))
+
+    def test_TEST149_a_near_change_or_structure_still_stops_the_full_observation(self):
+        for changes in ({(-1, -1): 'dirt'}, {(-2, 0): 'stone'}, {(5, -3): 'gold'}, {(5, -3): 'door'}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                source, old, state, moves = self.admitted()
+                self.h.now += 10_000_000
+                self.h.observe_actual(self.h.scene(2, 2, self.far(source, changes), beat=True))
+                ready, command = self.h.tick()
+                self.assertFalse(ready and command.kind == 4, 'no observation MOVE')
+
+
+for _name in [n for n in dir(framing.NativeFullFraming101Tests) if n.startswith('test_')]:
+    if not _name.startswith('test_TEST149'):
+        setattr(FullSend149Tests, _name, None)
+
+
+class TransferredSend149Tests(transferred.NativeTransferredView124Tests):
+    """The transferred one view (TEST124): its two current proofs and the
+    reservation see a far reading, and the step is sent."""
+
+    def test_TEST149_a_far_reading_in_the_transferred_view_is_sent(self):
+        latest, job = self.current_unknown('B')
+        far = deepcopy(latest)
+        point = next(p for p in sorted(set((x, y) for x in range(-11, 12) for y in range(-5, 5)))
+                     if abs(p[0]) >= 4 and p not in latest.tiles and p not in latest.protected)
+        far.tiles[point] = 'stone'
+        f = self.f
+        self.assertEqual(1, f.observe(far))
+        self.assertEqual(1, f.observe(far))
+        command = f.h.next_move(far)
+        self.assertEqual((4, 1), (command.kind, command.direction))
+        self.assertEqual((1, 0, 2), send(self, f.h, f.lib, command,
+                                         lambda advance: f.observe(far, advance=advance)))
+
+
+for _name in [n for n in dir(transferred.NativeTransferredView124Tests) if n.startswith('test_')]:
+    if not _name.startswith('test_TEST149'):
+        setattr(TransferredSend149Tests, _name, None)
 
 
 if __name__ == '__main__':

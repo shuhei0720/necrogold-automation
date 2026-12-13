@@ -726,29 +726,44 @@ static int relative_glyph_auth121(const unsigned char *rgba,const NG2RingSign *f
                    ||x+glyph->width>face->x1||y+glyph->height>face->y1)continue;
                 /* TEST149: the sign is scaled with interpolation. A stroke
                  * lying between two of the four reference phases is drawn
-                 * with a half-dark edge (up to 3/4 of the face) or spread by
-                 * one pixel to one side (the same side for the whole word).
-                 * A reference pixel that is dark or half-dark is ink. Beside
-                 * the reference, on the spread side, a dark pixel whose next
-                 * pixel further out is not dark (a one-pixel spread that
-                 * never closes the gap to the next stroke) and any half-dark
-                 * pixel do not count against the match; every other dark
-                 * pixel does. Spread 0 is the reference alone. The old
-                 * measure (dark ink only) is never larger. */
+                 * with a half-dark edge (up to 3/4 of the face) beside its
+                 * dark core, or spread by one pixel to one side (the same
+                 * side for the whole word). A reference pixel is ink when it
+                 * is dark, or half-dark beside a dark pixel (the edge of a
+                 * dark stroke; a letterless half-dark face is no ink: review
+                 * P1-2). Every dark pixel off the reference counts against
+                 * the match, except on the spread side beside the reference
+                 * when its next pixel further out is not dark (a one-pixel
+                 * spread that never closes the gap to the next stroke).
+                 * Half-dark pixels off the reference do not count (received
+                 * signs at a reference phase have them on both sides of a
+                 * stroke). Spread 0 is the reference alone. The old measure
+                 * (dark ink only) is never larger. */
                 for(int spread=-1;spread<=1;spread++) {
                     unsigned intersection=0,total_union=0;
                     for(int dy=0;dy<glyph->height;dy++)for(int dx=0;dx<glyph->width;dx++) {
-                        const unsigned char *p=rgba+4*((size_t)(y+dy)*RING_W+x+dx);
+                        int px=x+dx,py=y+dy;
+                        const unsigned char *p=rgba+4*((size_t)py*RING_W+px);
                         int dark=2*p[0]<=median[0]&&2*p[1]<=median[1];
                         int half=4*p[0]<=3*median[0]&&4*p[1]<=3*median[1];
                         int reference=(int)((glyph->rows[dy][dx/64]>>(dx%64))&1),sx=dx-spread;
-                        int spill=0;
+                        int inked=dark,spill=0;
+                        if(reference&&half&&!dark) {
+                            static const int nx[4]={-1,1,0,0},ny[4]={0,0,-1,1};
+                            for(int k=0;k<4&&!inked;k++) {
+                                int qx=px+nx[k],qy=py+ny[k];
+                                if(qx<0||qx>=RING_W||qy<0||qy>=RING_HH)continue;
+                                const unsigned char *q=rgba+4*((size_t)qy*RING_W+qx);
+                                inked=2*q[0]<=median[0]&&2*q[1]<=median[1];
+                            }
+                        }
                         if(dark&&!reference&&spread&&sx>=0&&sx<glyph->width
-                           &&(int)((glyph->rows[dy][sx/64]>>(sx%64))&1)) {
+                           &&(int)((glyph->rows[dy][sx/64]>>(sx%64))&1)
+                           &&px+spread>=0&&px+spread<RING_W) {
                             const unsigned char *q=p+4*spread;
                             spill=!(2*q[0]<=median[0]&&2*q[1]<=median[1]);
                         }
-                        intersection+=reference&&half;total_union+=reference||(dark&&!spill);
+                        intersection+=reference&&inked;total_union+=reference||(dark&&!spill);
                     }
                     double iou=ng2_ring_round9(bank_div(intersection,total_union?total_union:1));
                     double coverage=ng2_ring_round9(bank_div(intersection,glyph->ink));

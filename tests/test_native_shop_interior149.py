@@ -102,6 +102,26 @@ class SharedRule149Tests(unittest.TestCase):
         self.assertEqual(expected, after, 'only the interior DIRT changes')
         self.assertEqual((0, after), self.both(after), 'applying it again changes nothing')
 
+    def test_TEST149_the_shopkeeper_column_above_the_items_is_kept(self):
+        """Review P1-3: the shopkeeper stands in the middle column two rows
+        above the items, his hearts one row above him; received images read
+        both as DIRT (every TEST146-148 run with a shop). A step into him is
+        an attack, so the middle column above the lowest item row is never
+        made FLOOR. The other interior DIRT still is."""
+        tiles = shop({(0, -3): 'dirt'})
+        changed, after = self.both(tiles)
+        self.assertEqual(('dirt', 'floor', 'floor'), (after[(0, -3)], after[(-2, 0)], after[(1, -1)]))
+        self.assertEqual(2, changed)
+        below = shop({(0, 0): 'dirt', (0, 1): 'dirt'})
+        self.assertEqual(('floor', 'floor'), tuple(self.both(below)[1][p] for p in ((0, 0), (0, 1))),
+                         'below the items the middle column is the way to the door')
+
+    def test_TEST149_without_item_cells_the_whole_middle_column_is_kept(self):
+        tiles = shop({(-1, -2): None, (0, -2): None, (1, -2): None, (0, -3): 'dirt', (0, 1): 'dirt'})
+        self.assertNotIn('item', tiles.values())
+        changed, after = self.both(tiles, goods=1)
+        self.assertEqual(('dirt', 'dirt', 'floor'), (after[(0, -3)], after[(0, 1)], after[(-2, 0)]))
+
     def test_partial_goods_also_place_the_shop(self):
         self.assertEqual(2, self.both(shop(), goods=1)[0])
 

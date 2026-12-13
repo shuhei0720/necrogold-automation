@@ -172,13 +172,19 @@ def _shop_interior_floor(tiles, goods):
     when the GOLD/ITEM cells span exactly 7 columns (the shop with its side
     walls) and both end columns hold GOLD, DIRT strictly inside their
     bounding box is the unlit shop floor; a GOLD cell strictly inside
-    contradicts the one room. Only DIRT changes."""
+    contradicts the one room. Only DIRT changes. The middle column above the
+    lowest item row (all of it without item cells) is the shopkeeper's and
+    never changes (review P1-3)."""
     box = _shop_box(tiles, goods)
     if box is None:
         return 0
     x0, x1, y0, y1 = box[:4]
+    middle = x0 + 3
+    rows = [y for _, y in (p for p, kind in tiles.items() if kind == "item")]
+    item_y = max(rows) if rows else None
     inside = [p for p, kind in tiles.items()
-              if kind == "dirt" and x0 < p[0] < x1 and y0 < p[1] < y1]
+              if kind == "dirt" and x0 < p[0] < x1 and y0 < p[1] < y1
+              and not (p[0] == middle and (item_y is None or p[1] < item_y))]
     for point in inside:
         tiles[point] = "floor"
     return len(inside)

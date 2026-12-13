@@ -1,4 +1,6 @@
-/* Read-only fixed-view merchandise geometry. No target/catalog authority. */
+/* Fixed-view merchandise geometry. No target/catalog authority. The price
+ * helpers only read; ng2_shop_interior_floor (TEST149) rewrites DIRT tiles
+ * of the Scene it is given. */
 #ifndef NG2_SHOP_PRICE_GEOMETRY_H
 #define NG2_SHOP_PRICE_GEOMETRY_H
 #include <stdint.h>
@@ -232,10 +234,20 @@ static inline int ng2_shop_lower_price_geometry(const unsigned char *rgba,size_t
  * strictly inside their bounding box is inside the shop, and a DIRT
  * reading there is the unlit floor. A GOLD cell strictly inside the box
  * contradicts the one room (none in the 145 received boxes): no change. Only DIRT changes (to FLOOR); STONE,
- * GOLD, DOOR, ITEM, UNKNOWN, the box border and protection stay. Applying
- * it again changes nothing. One rule for Perception, the controller's
- * scene intake and the Python twin (necroprobe/shop_navigation.py). Tile
- * codes and cell order are NG2Core.h's. Returns the cells changed. */
+ * GOLD, DOOR, ITEM, UNKNOWN, the box border and protection stay. The
+ * shopkeeper stands in the middle column two rows above the items, his
+ * hearts above him, and images read both as DIRT (review P1-3): a step
+ * into him is an attack, so the middle column above the lowest ITEM row
+ * (all of it when no ITEM cell is read) is never made FLOOR. Applying it
+ * again changes nothing. One rule for Perception (NG2Perception.c) and the
+ * Python twin (necroprobe/shop_navigation.py); the controller takes the
+ * tiles as Perception reads them. Tile codes, states and cell order are
+ * NG2Core.h's (checked below when it is included). Returns the cells
+ * changed. */
+#ifdef NG2_CORE_H
+typedef char ng2_shop_interior_codes[(NG2_TILE_UNKNOWN==0&&NG2_TILE_FLOOR==1&&NG2_TILE_GOLD==2
+    &&NG2_TILE_DIRT==4&&NG2_TILE_ITEM==6&&NG2_FLOOR==2&&NG2_TILE_COUNT==230)?1:-1];
+#endif
 /* The shop's rectangle as above: box[0..3] = x0,x1,y0,y1 of the GOLD/ITEM
  * cells, box[4]/box[5] whether the top/bottom row is a wall (three or more
  * GOLD cells in it). 0 when there is no such shop on screen. */
@@ -268,10 +280,13 @@ static inline int ng2_shop_wall(const int box[6],int x,int y){
         ||(((box[4]&&y==box[2])||(box[5]&&y==box[3]))&&x>=box[0]&&x<=box[1]);
 }
 static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
-    int i,box[6],changed=0;
+    int i,box[6],changed=0,middle,items=0,item_y=-5;
     if(!ng2_shop_box(tiles,state,goods,box))return 0;
+    middle=box[0]+3;
+    for(i=0;i<230;++i)if(tiles[i]==6&&(!items++||i/23-5>item_y))item_y=i/23-5;
     for(i=0;i<230;++i){
         int x=i%23-11,y=i/23-5;
+        if(x==middle&&(!items||y<item_y))continue;  /* The shopkeeper's column. */
         if(x>box[0]&&x<box[1]&&y>box[2]&&y<box[3]&&tiles[i]==4){tiles[i]=1;++changed;}
     }
     return changed;

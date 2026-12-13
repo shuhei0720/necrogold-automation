@@ -8343,8 +8343,18 @@ static int upper_same_zero(const NG2Controller *p,const NG2Scene *scene){
         &&!memcmp(&z->anchor,&p->cycle_anchor,sizeof(z->anchor))
         &&!memcmp(&z->current,scene,sizeof(z->current));
 }
+/* TEST149 (FR-149-STILL-VIEW): the still view of the upper route where a
+ * refusal would stop it: only far terrain readings (and the shop's wall
+ * readings) differ from the anchor. Normal zero is still required. */
+static int upper_still_view149(const NG2Controller *p,const NG2Scene *scene){
+    return upper_identity(p)&&upper_floor(p,scene)&&scene->goods==p->cycle_anchor.goods
+        &&still_view_tiles(&p->cycle_anchor,scene,upper_direction(p));
+}
 static int upper_begin_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
-    if(!upper_static_footprint(p,scene))return NG2_REVALIDATE_PROTECTED;
+    /* The send of a reserved step stops the run on a refusal, so it uses
+     * the same still view as the observation that reserved it. */
+    if(!upper_static_footprint(p,scene))
+        return upper_still_view149(p,scene)?upper_normal_zero(p,scene,motion):NG2_REVALIDATE_PROTECTED;
     /* This is the exact earlier normal-zero fact, not a synthetic Motion
      * result. All command, model, fresh/time and external guards remain. */
     if(upper_same_zero(p,scene))return NG2_REVALIDATE_NONE;
@@ -8432,9 +8442,7 @@ static int upper_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         /* TEST149 (FR-149-STILL-VIEW): where the run would stop, a still
          * view whose only differences are far terrain readings is the same
          * view (TEST148 3f681f37: the far (8,2) after the single rebind). */
-        if(validation==NG2_REVALIDATE_PROTECTED&&upper_identity(p)&&upper_floor(p,scene)
-            &&scene->goods==p->cycle_anchor.goods
-            &&still_view_tiles(&p->cycle_anchor,scene,upper_direction(p)))
+        if(validation==NG2_REVALIDATE_PROTECTED&&upper_still_view149(p,scene))
             validation=upper_normal_zero(p,scene,&still);
         if(validation){
             cycle_record_rejection(p,scene,id,validation);
@@ -9990,11 +9998,11 @@ static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t
     int reissuing=kind==NG2_ACTION_MOVE&&p->continuous_pending;
     uint64_t inherited_sync_deadline=reissuing?p->command_sync_deadline:0;
     if(kind==NG2_ACTION_MOVE&&p->transferred_view124.stage){
-        NG2Motion still={0};
+        NG2Motion still={0};  /* TEST149: the still view of its two proofs. */
         if(reissuing||p->transferred_view124.stage!=2||p->cycle_current_proofs!=2
             ||p->model_capture_id<p->cycle_current_proof_id
             ||direction!=p->transferred_view124.choice.direction
-            ||now>p->transferred_view124.P||cycle_transferred_static124(p,&p->scene,&still,0))return 0;
+            ||now>p->transferred_view124.P||cycle_transferred_static124(p,&p->scene,&still,1))return 0;
     }
     if(kind==NG2_ACTION_MOVE&&p->refined_data124.stage
         &&(reissuing||!refined_data_ready124(p,now,0)||direction!=p->refined_data124.choice.direction))return 0;
@@ -11050,9 +11058,11 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
         &&(p->s.last_completed_id!=p->cycle_credit_prefix||now>p->cycle.continuation_deadline_ns
             ||!cycle_partial_relation(p,&p->scene)))reason=NG2_REASON_SCREEN;
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->cycle_full_framing){
+        /* TEST149 (FR-149-STILL-VIEW): the send uses the observation's
+         * still view; a refusal here stops the run. */
         NG2Motion still={0};
         if(p->cycle_full_framing!=3||p->s.last_completed_id!=p->cycle.prefix
-            ||now>p->cycle.continuation_deadline_ns||cycle_full_static(p,&p->scene,&still)
+            ||now>p->cycle.continuation_deadline_ns||cycle_full_static_view(p,&p->scene,&still,1)
             ||!same_choice(&p->command_choice,&p->cycle_full_choice))reason=NG2_REASON_SCREEN;
         if(p->cycle_current_active&&(!cycle_current_identity(p)||p->cycle_current_proofs!=2
             ||p->model_capture_id<p->cycle_current_proof_id))reason=NG2_REASON_SCREEN;

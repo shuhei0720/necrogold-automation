@@ -9,7 +9,9 @@ in view, but the visible-evidence negative proof (policy 24) did not hold:
   pixel that is dark or half-dark is now ink; beside the reference, on one
   side for the whole word, a dark pixel whose next pixel further out is not
   dark (a one-pixel spread that never closes the gap to the next stroke) and
-  any half-dark pixel no longer count against the match.
+  a half-dark pixel no longer count against the match. A half-dark reference
+  pixel is ink only beside a dark pixel (review P1-2: a letterless half-dark
+  face matched the reference perfectly).
 * A five-pixel white glint of the middle item lay over its icon top, where a
   name covering the icon would be, so the proof asked for that item's own
   name line. White within one 4x4 box is the item's glint, not a name.
@@ -65,6 +67,11 @@ def redraw_sign(out, spread):
             dx = end + 1
 
 
+def ring_white(rgb):
+    """The ring observation's white pixel (tools/ring_native/observe.c)."""
+    return min(rgb) > 140 and max(rgb) - min(rgb) < 40
+
+
 def without_names(out):
     """The game option that hides item names: every name pixel (rows above the
     prices, which are white too) is floor again."""
@@ -90,6 +97,32 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
         redraw_sign(out, 2)
         self.not_negative(out, label='every stroke two pixels wider')
 
+    def letterless(self, fill, marks=False, strokes=False):
+        """The left sign's letter area painted without the letters' shape:
+        ``fill`` over the whole box, optional sparse dark marks on one row,
+        or the reference strokes painted ``HALF`` only."""
+        out = visible.pixels(missing_merchant=True)
+        rows = glyph_rows()
+        x0, y0 = LEFT - 12, SY - 3
+        for dy, row in enumerate(rows):
+            for dx in range(-1, len(row) + 1):
+                ink = 0 <= dx < len(row) and row[dx]
+                colour = fill
+                if strokes and ink: colour = HALF
+                _put(out, x0 + dx, y0 + dy, colour)
+        if marks:
+            for dx in range(0, len(rows[0]), 3):
+                _put(out, x0 + dx, y0 + len(rows) // 2, DARK)
+        return out
+
+    def test_TEST149_a_letterless_half_dark_sign_does_not_anchor(self):
+        """Review P1-2: half-dark is ink only on a stroke that has dark ink."""
+        for label, out in (('a uniform half-dark box', self.letterless(HALF)),
+                           ('a half-dark box with sparse dark marks', self.letterless(HALF, marks=True)),
+                           ('the strokes painted half-dark only', self.letterless(FACE, strokes=True))):
+            with self.subTest(label=label):
+                self.not_negative(out, label=label)
+
     def test_TEST149_a_glint_over_an_icon_is_not_a_name(self):
         """With names hidden, the middle item's own sprite shows three white
         pixels (a 3x1 glint) at the top of its icon area, as lap 2's 3x3."""
@@ -105,6 +138,28 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
         for x, y in ((x0 + 1, y0 - 2), (x0, y0 - 1), (x0 + 1, y0 - 1)):
             _put(out, x, y, (245, 245, 245))  # Five more: lap 2's glint, still within 4x4.
         self.negative(out)
+
+    def test_TEST149_the_glint_box_boundary(self):
+        """Review P2-9: white spanning exactly 4x4 (its corners, so the icon
+        itself stays the same item) is still a glint; white spanning five
+        columns is not (a name's part is wider at any height)."""
+        for label, size, negative in (('4x4', (4, 4), True), ('5x1', (5, 1), False)):
+            with self.subTest(label=label):
+                out = visible.pixels(missing_merchant=True)
+                without_names(out)
+                cx = LEFT + 36
+                white = [(x, y) for y in range(SY + 24, SY + 36) for x in range(cx - 18, cx + 18)
+                         if ring_white(out[4 * (y * WIDTH + x):4 * (y * WIDTH + x) + 3])]
+                x0, y0 = min(x for x, _ in white), max(y for _, y in white)
+                self.assertLess(max(x for x, _ in white) - x0, size[0])
+                self.assertLess(y0 - min(y for _, y in white), 4)
+                for dx in (0, size[0] - 1):
+                    for dy in (0, size[1] - 1):
+                        _put(out, x0 + dx, y0 - dy, (245, 245, 245))
+                if negative:
+                    self.negative(out)
+                else:
+                    self.not_negative(out, label=label)
 
     def test_TEST149_a_streak_wider_than_a_glint_still_needs_the_name_line(self):
         out = visible.pixels(missing_merchant=True)

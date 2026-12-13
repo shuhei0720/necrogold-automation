@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "19adf31e8d98fb204de5e29faf1de4a75ae566fa",
+ "recorded_at_commit": "fca304a7868063d0f4418f4074d5939374915307",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -769,8 +769,8 @@
    "ids": "096c714f1e30"
   },
   "tests.test_native_dark_view_motion149": {
-   "tests": 4,
-   "ids": "0c7a27ecc3fb"
+   "tests": 5,
+   "ids": "5138b70f5ee9"
   },
   "tests.test_native_device061": {
    "tests": 3,
@@ -2081,8 +2081,8 @@
    "ids": "8881ba5f88e9"
   },
   "tests.test_native_shop_interior149": {
-   "tests": 10,
-   "ids": "68aa6db06536"
+   "tests": 12,
+   "ids": "61a4f83a2c1e"
   },
   "tests.test_native_shop_wall149": {
    "tests": 7,
@@ -2109,8 +2109,8 @@
    "ids": "6589a799d828"
   },
   "tests.test_native_sign_glint149": {
-   "tests": 4,
-   "ids": "4c86810b7d1f"
+   "tests": 6,
+   "ids": "829b1ecf6a7f"
   },
   "tests.test_native_single_gold086": {
    "tests": 6,
@@ -2196,8 +2196,8 @@
    "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
   },
   "tests.test_native_still_view149": {
-   "tests": 4,
-   "ids": "7454196d9e67"
+   "tests": 11,
+   "ids": "a73e5ebf4ccf"
   },
   "tests.test_native_stop099": {
    "tests": 6,
