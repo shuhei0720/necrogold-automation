@@ -2972,7 +2972,12 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }
-    if (best_votes<4 || best_votes<2*second || 2*best_votes<best_valid) return;
+    /* TEST149: in a dark view few blocks have detail (TEST148 0e738230: three
+     * below the closed UP door). The camera staying still is also shown by
+     * three comparable blocks when all three agree on no shift and no other
+     * shift has a single vote. A move still needs four blocks. */
+    if ((best_votes<4 && !(best_votes==3 && best_valid==3 && !second && !sx && !sy))
+        || best_votes<2*second || 2*best_votes<best_valid) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
     else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
              tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR &&
