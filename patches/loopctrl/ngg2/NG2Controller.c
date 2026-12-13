@@ -5005,22 +5005,33 @@ static int cycle_current_partial_local(const NG2Controller *p,const NG2Scene *sc
     return 1;
 }
 static int cycle_current_partial_top_relation(const NG2Controller *p,const NG2Scene *scene);
-/* This history deliberately distinguishes a prior actual opening from
- * the following ACK whose FULL view closed without displacement proof. */
+/* The entry step through a side door, in the two forms the upper door
+ * already takes (cycle_cache_up_history kinds 2 and 1).
+ * Credited: the ACKed step is confirmed as one real cell in its direction.
+ * Uncredited: its FULL view closed without displacement proof, and the last
+ * input sent before it was the actual opening in the same direction. A
+ * reservation that was never begun is not an input and does not stand
+ * between them (TEST142 7a83a903: revoked by a remote change of the screen).
+ * Where the player stands is still proved by the caller from the current
+ * view alone (the door bracket and the exact goods protection). */
 static int cycle_full_history(const NG2Controller *p,int *direction){
-    const NG2ControllerEvent *latest,*opened;
-    if(p->event_count<2||!p->s.door_changes||!p->s.lead_confirmed||level_moves(p)<=0)return 0;
-    latest=&p->events[p->event_count-1];opened=&p->events[p->event_count-2];
+    const NG2ControllerEvent *latest,*opened;int d,i;
+    if(p->event_count<1||!p->s.door_changes||!p->s.lead_confirmed||level_moves(p)<=0)return 0;
+    latest=&p->events[p->event_count-1];d=latest->command.direction;
     if(latest->command.id!=p->s.last_completed_id||latest->outcome!=2||!latest->begin_ns||!latest->end_ns
-        ||latest->motion!=NG2_MOTION_UNKNOWN||latest->dx||latest->dy||!latest->observed_capture_id
-        ||latest->command.kind!=NG2_ACTION_MOVE
-        ||(latest->command.direction!=NG2_LEFT&&latest->command.direction!=NG2_RIGHT)
-        ||opened->command.id>=latest->command.id||opened->outcome!=2||!opened->begin_ns||!opened->end_ns
-        ||opened->command.kind!=NG2_ACTION_MOVE||opened->command.direction!=latest->command.direction
-        ||opened->motion!=NG2_DOOR_OPENED||opened->dx||opened->dy||!opened->observed_capture_id
-        ||opened->end_ns>latest->begin_ns||opened->observed_capture_id>latest->command.source_capture_id
+        ||!latest->observed_capture_id||latest->command.kind!=NG2_ACTION_MOVE
+        ||(d!=NG2_LEFT&&d!=NG2_RIGHT)
         ||latest->end_ns>p->cycle.capture_start_ns||latest->observed_capture_id!=p->cycle.capture_id)return 0;
-    *direction=latest->command.direction;return 1;
+    if(latest->motion==NG2_MOVED&&latest->dx==dx[d]&&!latest->dy){*direction=d;return 1;}
+    if(latest->motion!=NG2_MOTION_UNKNOWN||latest->dx||latest->dy)return 0;
+    for(i=p->event_count-2;i>=0&&p->events[i].outcome==3&&!p->events[i].begin_ns;--i){}
+    if(i<0)return 0;
+    opened=&p->events[i];
+    if(opened->command.id>=latest->command.id||opened->outcome!=2||!opened->begin_ns||!opened->end_ns
+        ||opened->command.kind!=NG2_ACTION_MOVE||opened->command.direction!=d
+        ||opened->motion!=NG2_DOOR_OPENED||opened->dx||opened->dy||!opened->observed_capture_id
+        ||opened->end_ns>latest->begin_ns||opened->observed_capture_id>latest->command.source_capture_id)return 0;
+    *direction=d;return 1;
 }
 /* A complete-looking offer row can already appear in the opening response.
  * That response is positive opening evidence, not an ACK of an unobserved
