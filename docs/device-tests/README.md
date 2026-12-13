@@ -3491,3 +3491,15 @@ build5028、Release `test143-build5028`（CODE `933d69e24833f6d2ef1dab7f1648e10d
 build5029、Release `test144-build5029`（CODE `ddaadc9badb4f72fecb59b2d22598f18f94faa46`、実行 `49061615232`）。`LoopCtrl.ipa` SHA `becfdbd0c4db779b5a0620df1977659765c6c16a5a5449670f4de1beb6f5fccb`、`source.zip` SHA `5cb80bf88dd95bf9e5287c41c716d01ecb33c99dbe0d36019542e9404dcbe016`。iSHのフォルダは `~/necro-test144-build5029/`、入口は `sh run.sh`、返却は終了時に表示される `runtime/return/<日時>/` の中身。build5028は、依頼の直後に利用者のSideStoreの署名が切れて実機未実施のまま、その内容を全部含むこの版に置き換えた。実機の結果は未受領。確かめること: 横の扉から入った後に端が見えないとき店内へ1歩入るか、その画像で端が見えるか、上限の区切りの後に自動で次の周が始まるか、区切りから開始までの時間。
 
 TEST144の導入時の障害（2026-12-13）: 利用者のSideStoreの署名が切れ、iloaderでSideStoreを入れ直した（ログインの `Auth error -22410` は iloader の「Anisette の状態をリセット」と「保存済みのペアリングファイルを削除」で解消したと報告）。入れ直したSideStore（Stable 0.6.4）でLoopCtrlを入れると `InstallAppOperation: extension 'LoopCtrlUITests.xctest' not found in targetAppBundle.` で失敗した。原因はSideStore 0.6.4の不具合: 署名後のアプリは `PlugIns/` の全項目（`.xctest` を含む）を拡張として数え、元のアプリは `.appex` だけを数えるため、`.appex` でない `LoopCtrlUITests.xctest` が「元にない」と判定される（0.6.4のソース `InstallAppOperation.swift` 約301行、SideSign 7f81842 の `loadExtensions`）。0.6.3にはこの検査がなく、Nightly（タグ `nightly` = cd26085、2026-10-26）は署名後のアプリも `.appex` だけを数える形に直っている。build5029のIPAは `PlugIns/` に `.appex` 2つと `LoopCtrlUITests.xctest` を持つ。iloaderで「SideStore (Nightly)」を入れ直す案を利用者へ伝えた。実機での解消は未確認。
+
+### TEST144受領（2026-12-13 日本時間）
+
+build5029（Release `test144-build5029`）で `sh run.sh` の3周。ユーザー報告は、1周目と3周目は場面3（商店の扉の前・扉を開けた後で停止）、2周目は「商店に向かう途中で多分経路がおかしくなってウロウロして停止」。返却フォルダは `session-20261213T051454Z`（原本・画像・記録はGit外、非公開の保管先 `runs/test144`・`sessions/test144`）。4回分のトレースは全部、開発機の再生でiPhoneの判断と一致した（差0）。
+
+- `test-126-28b37d05cdeb44e1a28a987e09ad927b.zip`：5,702,897 bytes、SHA `4b6d233fec58ab157255b6bfbd3dcef419594243c083b0d262d168b3fd07163b`。RS1回・5歩・`goods`（1周目）。
+- `session-20261213T051454Z.zip` 内 `test-126-df80e4b20ac3479ab9ecb2520cfe8850.records.zip`（2周目1回目、記録のみ）：RS6回・4歩・扉1。左の扉を開けて入り、商品を全部見て対象なし（NEGATIVE）→ポーズ→リスタート→同じ周の次の回へ自動で続いた。
+- `test-126-f0e3d50161b04fe6aa78af0cbfe7c725.zip`：6,348,114 bytes、SHA `0e72b4dff3c0757916083858077808c8f6604dcf0994b20e36430815f14b0394`。RS0回・15歩・`screen`（2周目2回目）。
+- `test-126-ca5cf99307c6445c8cc2b08922c65800.zip`：6,516,953 bytes、SHA `146a2a5b24406b0569fa8c3bb6b6dac3f4e1008afe21ad05ea87fd61c564740d`。RS5回・7歩・`screen`（3周目）。
+- `session-20261213T051454Z.zip`：329,996 bytes、SHA `d4ac56c3ee3ffda7a047e46c14de1f350ba8102631b617f8b950b1cb5bbf76ce`。
+
+商品の確認まで到達したのは4回中1回（2周目1回目）。今回の変更のうち、横の扉での観測の1歩と、上限の区切りでの自動続行は、どちらもその場面が起きず未確認。停止の原因は [FR-144-UPPER-TOP-VIEW・FR-144-ROUTE-OSCILLATION](../fix-records.md)。
