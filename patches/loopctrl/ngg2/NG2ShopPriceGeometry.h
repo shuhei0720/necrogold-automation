@@ -54,10 +54,12 @@ static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
 }
-/* TEST147: where the overlays are drawn, for evidence pixels. The same
- * boxes, with the beat heart at its drawn extent: its red pixels lie in
- * x422-472, y333-399 in every received image (normal and beat), and its
- * outline adds 2-3 px. The box above stays wider for whole cells. */
+/* TEST147: where the fixed overlays are drawn, for evidence pixels (the
+ * goods judgement's evidence boxes and the controller's re-check of them).
+ * The same boxes, with the beat heart at its drawn extent: its red pixels
+ * lie in x422-472, y333-399 in every received image (normal and beat), and
+ * its outline adds 2-3 px. The box above stays wider for whole terrain cells
+ * and the sign mask. */
 static inline int ng2_overlay_drawn_hit(int x0,int y0,int x1,int y1){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
         {418,329,477,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
@@ -65,18 +67,26 @@ static inline int ng2_overlay_drawn_hit(int x0,int y0,int x1,int y1){
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
 }
+/* TEST147: the pixels an overlay may hide, for evidence that has no row
+ * bound of its own (the goods row, the visible-evidence proof): the drawn
+ * fixed overlays and the band the beat markers cross (y354-386 in every
+ * received capture, plus 2 px). The older proofs keep their row bounds
+ * (sy<=224 and the like) and the drawn table alone. */
+static inline int ng2_overlay_unseen_hit(int x0,int y0,int x1,int y1){
+    return ng2_overlay_drawn_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);
+}
 /* TEST147: whether the evidence of the goods row at (left,sy) is in view:
  * each item area (the bright-pixel window cx-17..cx+17, sy+24..sy+65) and
  * the ink of each price (its white pixels in cx-11..cx+11, sy+69..sy+88,
- * grown by 3 px, so a digit that may continue under an overlay does not
- * count) are clear of the drawn overlays. It replaces the test of the row's
+ * grown by 4 px: digits can stand 4 px apart, so a digit that may continue
+ * under an overlay does not count) are clear of the drawn overlays. It replaces the test of the row's
  * outer box (left-18..left+89) against the overlay boxes, which hid a row in
  * plain view beside the beat heart (TEST146 4a082f99). A price without ink
  * is not in view. */
 static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int left,int sy){
     for(int s=0;s<3;++s){
         int cx=left+36*s,x0=896,y0=414,x1=-1,y1=-1;
-        if(ng2_overlay_drawn_hit(cx-17,sy+24,cx+18,sy+66))return 0;
+        if(ng2_overlay_unseen_hit(cx-17,sy+24,cx+18,sy+66))return 0;
         for(int y=sy+69;y<sy+89;++y)for(int x=cx-11;x<cx+12;++x){
             if(x<0||x>=896||y<0||y>=414)continue;
             const unsigned char *p=rgba+(size_t)y*stride+4*(size_t)x;
@@ -90,7 +100,7 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
                 if(y>y1)y1=y;
             }
         }
-        if(x1<0||ng2_overlay_drawn_hit(x0-3,y0-3,x1+4,y1+4))return 0;
+        if(x1<0||ng2_overlay_unseen_hit(x0-4,y0-4,x1+5,y1+5))return 0;
     }
     return 1;
 }

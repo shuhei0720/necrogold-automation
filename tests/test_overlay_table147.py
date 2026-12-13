@@ -5,7 +5,9 @@ the goods judgement, the price row and the controller use. The ring kernel
 (tools/ring_native/observe.c, staged as NG2RingKernel/observe.c) is also the
 shipped i386 helper, bound to the files of its own folder, so it keeps copies
 of both tables, which must hold the same rectangles. The table of drawn
-extents (`ng2_overlay_drawn_hit`) differs only at the beat heart. The copies the plan replaced must not come back. Source text
+extents (`ng2_overlay_drawn_hit`) differs only at the beat heart; the
+pixels an overlay may hide (`ng2_overlay_unseen_hit`) add the band the beat
+markers cross. The copies the plan replaced must not come back. Source text
 only, no game image.
 """
 from pathlib import Path
@@ -42,11 +44,14 @@ class OverlayTable147Tests(unittest.TestCase):
                          table_after(kernel, 'static int drawn('))
         self.assertNotIn('#include "../', kernel, 'the helper is built from its own folder only')
 
-    def test_the_drawn_table_differs_only_at_the_beat_heart(self):
+    def test_the_drawn_table_is_the_cell_table_with_the_heart_drawn(self):
         header = (NGG2 / 'NG2ShopPriceGeometry.h').read_text()
         cells = table_after(header, 'static inline int ng2_overlay_hit(')
         drawn = table_after(header, 'static inline int ng2_overlay_drawn_hit(')
-        self.assertEqual([(418, 329, 477, 414) if box == (405, 321, 485, 414) else box for box in cells], drawn)
+        self.assertEqual([(418, 329, 477, 414) if box == (405, 321, 485, 414) else box for box in cells], drawn,
+                         'the heart where it is drawn')
+        self.assertIn('return ng2_overlay_drawn_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);', header,
+                      'the pixels an overlay may hide add the beat marker band')
 
     def test_the_replaced_copies_do_not_come_back(self):
         for name in ('NG2Perception.c', 'NG2Ring.c', 'NG2Controller.c'):
