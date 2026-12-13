@@ -1350,6 +1350,50 @@
    "items": 3,
    "target": false,
    "why": "names off (TEST147 lap 4): heart 63, scroll 125, crossbow 25; left sign only, the right sign and right end cell dark"
+  },
+  {
+   "test": "test140",
+   "run_id": "4bbc695446724a71a4d76b79bb4f65e5",
+   "capture": 138,
+   "raw_sha256": "91d137ee203da0b1213d999115a35eaf5356cc46396ae10c15cfa46869fa73b8",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 4bbc6954 137/139 (rapier 150, chainmail 150, item 80); the pause icon under the sign, read from TEST148 (FR-148-PAUSE-BARS)"
+  },
+  {
+   "test": "test141",
+   "run_id": "0f24cef2a05e46dba3d2541f60d2b0e2",
+   "capture": 241,
+   "raw_sha256": "d8eea896f71ecbd499b38ec69455fa7d0976cb6f6eb2db133cc22de75aed08dc",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 0f24cef2 240/243 (golden rapier 330, item 100, item 8); the pause icon under the sign, read from TEST148"
+  },
+  {
+   "test": "test141",
+   "run_id": "0f24cef2a05e46dba3d2541f60d2b0e2",
+   "capture": 242,
+   "raw_sha256": "ae53a1b2988eab5fce3158bcf541d01bce37bbf6fa501de916eb3ece7fbb3c76",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 0f24cef2 240/243 (golden rapier 330, item 100, item 8); the pause icon under the sign, read from TEST148"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 159,
+   "raw_sha256": "d72f02888de9000d8020f6fcfcc88488f3bf67603a5664be7989ad8757020d8f",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 5e085d32 153-158 (rapier 150, blood drum 63, chest 100); the TEST147 lap 3 stop image, read from TEST148"
   }
  ],
  "screenshots": [

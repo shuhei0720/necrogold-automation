@@ -19,6 +19,7 @@ static int ng2_index(int x,int y){return x>=-11&&x<=11&&y>=-5&&y<=4?(y+5)*23+x+1
 static unsigned char ng2_gray(const unsigned char *p){
     return (unsigned char)((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16);
 }
+static int ng2_low(const unsigned char *p){return ng2_min(p[0],ng2_min(p[1],p[2]));}
 static int ng2_neutral(const unsigned char *p){
     return 2*ng2_min(p[0],ng2_min(p[1],p[2]))>=ng2_max(p[0],ng2_max(p[1],p[2]));
 }
@@ -84,6 +85,22 @@ static int ng2_pause_icon(const unsigned char *rgba,size_t stride,const unsigned
     for(k=0;k<2;++k){
         ng2_icon_rect3x9(masks[k],eroded,opened);
         if(ng2_icon_overlap(opened))return 1;
+    }
+    /* TEST148 (FR-148-PAUSE-BARS): the icon is a translucent white overlay.
+     * Over the yellow SHOP sign of a goods row at the top edge its bars are
+     * not neutral grey (5e085d32 capture 159), yet on most of its 24 rows
+     * each bar is bright (smallest channel 70 or more on average) and 20
+     * brighter than the gap between the bars, whatever lies behind. A dimmed
+     * or missing icon (a screen transition) fails both. Received images: 20
+     * to 24 rows on the floor and under the sign, at most 9 elsewhere. */
+    {int rows=0;
+        for(y=12;y<36;++y){int left=0,right=0,gap=0;
+            for(x=436;x<442;++x)left+=ng2_low(rgba+y*stride+4*x);
+            for(x=452;x<458;++x)right+=ng2_low(rgba+y*stride+4*x);
+            for(x=445;x<449;++x)gap+=ng2_low(rgba+y*stride+4*x);
+            rows+=left>=420&&right>=420&&2*left>=3*gap+240&&2*right>=3*gap+240;
+        }
+        if(rows>=16)return 1;
     }
     return 0;
 }

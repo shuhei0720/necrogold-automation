@@ -78,7 +78,7 @@ def _vertical_icon(mask):
     return opened
 
 
-def _matches_pause_icon(image, gray):
+def _matches_pause_icon_neutral(image, gray):
     """半透明のpause棒を保持し、背後の金壁の強い色だけ除く暫定判定。
 
     36×36原寸crop内の輝度>=55（不一致時は85）かつ2*最小RGB>=最大RGB。参照maskは
@@ -110,6 +110,33 @@ def _matches_pause_icon(image, gray):
             if intersection >= minimum * max(1, union):return True
     return False
 
+
+
+def _pause_bars(image):
+    """TEST148: 半透明の白い棒は、背後が何でも、棒の間より明るい。
+
+    上端の商品の行の黄色い看板の上では棒が無彩色にならない（5e085d32の取得159）。
+    24行（y12〜35）のうち16行以上で、左右の棒（x436〜441・x452〜457）の最小RGBの
+    平均がどちらも70以上かつ棒の間（x445〜448）より20以上明るければ棒とみなす。
+    暗くなった棒・無い棒（画面の切り替わり）はどちらも満たさない。
+    受領画像の実測: 床と看板の下で20〜24行、それ以外は9行以下。C版と同じ整数の比較。
+    """
+    pixels = image.load()
+    def low(x, y):
+        return min(pixels[x, y][:3])
+    rows = 0
+    for y in range(12, 36):
+        left = sum(low(x, y) for x in range(436, 442))
+        right = sum(low(x, y) for x in range(452, 458))
+        gap = sum(low(x, y) for x in range(445, 449))
+        rows += (left >= 420 and right >= 420
+                 and 2 * left >= 3 * gap + 240 and 2 * right >= 3 * gap + 240)
+    return rows >= 16
+
+
+def _matches_pause_icon(image, gray):
+    """pauseの印: 無彩色の棒の形（従来）か、半透明の白い棒の明るさ（TEST148）。"""
+    return _matches_pause_icon_neutral(image, gray) or _pause_bars(image)
 
 def _matches_footer(image, gray, name):
     """白い文字を照合し、背後の赤いハート等を輝度だけで数字に含めない。"""

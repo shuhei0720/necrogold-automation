@@ -5792,7 +5792,10 @@ static int cycle_far_change_cell(const NG2Controller *p,const NG2Scene *a,const 
     if(a->protected_cells[i]!=scene->protected_cells[i]
         ||(old==NG2_TILE_GOLD&&next!=NG2_TILE_GOLD)
         ||((old==NG2_TILE_ITEM)!=(next==NG2_TILE_ITEM)))return 0;
-    if(old==next)return 1;
+    /* TEST148: a cell the static relation keeps (cycle_partial_quiet_cell,
+     * near the step too) is no reason to refuse the new classification that
+     * a far change asks for. The reasons add up, as in TEST144. */
+    if(old==next||cycle_partial_quiet_cell(p,a,scene,d,i))return 1;
     return !((a->protected_cells[i]&&!observed_wall)||(abs(x)<=1&&abs(y)<=1)
         ||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1));
 }
