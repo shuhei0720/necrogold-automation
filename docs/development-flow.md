@@ -36,7 +36,7 @@
    2. pushすると[配布のworkflow](../.github/workflows/release.yml)が試し運転する。宣言の検査の後、全試験（CIと同じ）・Swiftの試験（native workflow）・macOSのビルド（未署名IPA、compilerとsealの照合、完全ソース）を並行して行う。全部が成功するまで直す。
    3. 版の説明 `release/notes/testN.md`・README・status を仕上げる（`tools/check_docs.py` が版の名前の一致を確かめる）。
    4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。READMEがその版のIPAと完全ソースを指し、statusがその版を名指ししていなければ、`approve` は依頼を書かずに断る（2026-12-13、文書の検査で不合格の依頼を `main` へ出した反省。検査の終了コードをパイプで隠さない）。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
-   5. 公開物を認証なしで取得してSHA-256を照合し、記録する。
+   5. 公開物を、READMEに書いたリンク（宣言したタグのURL）から認証なしで取得してSHA-256を照合し、記録する。jobの成功の表示だけで公開済みと扱わない（2026-12-13、build5027は成功と表示されたが別の名前で公開されていた。道具も宣言したタグで見つかることを確かめる）。公開が壊れたときは、同じ製品を次のbuild番号で宣言し直す（AIの作業環境からはReleaseを編集できない）。
    6. 実機試験を1回で依頼する（IPAと完全ソースのリンク、iSHは新しいフォルダ、`sh run.sh`、返却フォルダ）。
 
 ## モデルの使い分けと使用量（2026-12-13 日本時間）
