@@ -359,6 +359,25 @@ class Rounds(Folder):
         self.assertIn('前回までの未回収分を回収しました', self.text())
         self.assertNotIn('止まった場面', self.text())
 
+    def test_records_of_an_app_that_has_since_restarted_are_a_recovery_not_a_round(self):
+        # LoopCtrl keeps its campaigns in memory only.  Records it left before
+        # a restart are found at prepare, the status call answers -32097 and
+        # the index is read back read-only: the ledger then has the same shape
+        # as a round whose app restarted.  Only the child's own words tell the
+        # two apart: here it says that it starts no game.
+        self.campaign(1, 'device', ['unknown'], recovery_ids=[identifier('device')],
+                      index_source='recovered_readonly')
+        self.plan.append({'print': [field_session.RECOVERY_ONLY_NOTICE]})
+        self.session(['q']).run()
+        journal = self.journal()
+        self.assertEqual([None], [e['number'] for e in journal['executions']])
+        self.assertIn('前回までの未回収分を回収しました', self.text())
+        self.assertNotIn('止まった場面', self.text())
+
+    def test_the_recovery_only_notice_is_the_one_the_campaign_prints(self):
+        source = (ROOT / 'necroprobe/campaign116.py').read_text(encoding='utf-8')
+        self.assertEqual(1, source.count("notice('%s')" % field_session.RECOVERY_ONLY_NOTICE))
+
     def test_a_round_whose_app_restarted_during_the_campaign_is_still_a_round(self):
         # Review of 2026-12-13: when LoopCtrl restarts during a campaign (-32097),
         # the client adds the unpublished runs to recovery_ids of the campaign's

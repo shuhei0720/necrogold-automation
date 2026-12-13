@@ -43,6 +43,9 @@ RUN = re.compile(r'^test-126-([0-9a-f]{32})\.zip$')
 BUNDLE = re.compile(r'^test-126-campaign-([0-9a-f]{32})-r([0-9]{1,9})\.zip$')
 SESSION = re.compile(r'^[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?$')
 REACHED = ('negative', 'target', 'candidate')
+# campaign116が、端末に残っていた記録の回収だけを行うときに表示する文。この実行は
+# ゲームを開始していない。文を変えるときは両方を変える（試験が照合する）。
+RECOVERY_ONLY_NOTICE = '端末の未回収記録を確認しました。新しいゲームは開始しません。'
 RETURN_FAILED = 74  # 返却フォルダを作れなかった（試験本体の終了コードと重ならない値）
 MAX_INDEX = 4 * 1024 * 1024
 MAX_ARCHIVE = 100 * 1024 * 1024
@@ -237,7 +240,17 @@ def ledger_state(spool):
             'stop_reason': value.get('stop_reason'), 'last_error': value.get('last_error')}
 
 
-def started_now(before, after):
+def announced_recovery_only(console):
+    """子が「回収だけで、新しいゲームは開始しない」と表示したか（表示の写しから）。"""
+    try:
+        with open(str(console), 'rb') as stream:
+            text = stream.read(MAX_INDEX)
+    except OSError:
+        return False
+    return RECOVERY_ONLY_NOTICE.encode('utf-8') in text
+
+
+def started_now(before, after, recovery_only=False):
     """この実行が新しくゲームを始めた周回のID。始めていなければNone。
 
     開始は台帳の「開始の意思」で判断する。実行前から開始済みだった周回（未回収
@@ -245,10 +258,13 @@ def started_now(before, after):
     開始を拒否されて準備のまま残った台帳は、次の実行が同じIDで開始する。
     周回の途中でLoopCtrlが再起動した台帳（-32097）も未回収のIDを持つが、
     索引を読み取り専用で回収した印（index_source）があり、開始した周回である。
+    LoopCtrlは周回をメモリにだけ持つので、再起動の前に残した記録の回収も同じ
+    印になる。この2つは台帳では区別できず、子が回収だけと表示したか
+    （recovery_only）で分ける。表示の写しが読めない場合は周回として数える。
     """
     if after is None or not after['start_intent']:
         return None
-    if after['recovery'] and after.get('index_source') != 'recovered_readonly':
+    if after['recovery'] and (recovery_only or after.get('index_source') != 'recovered_readonly'):
         return None
     if before is not None and before['campaign_id'] == after['campaign_id'] and before['start_intent']:
         return None
@@ -448,7 +464,7 @@ class Session:
         entry['interrupted'] = interrupted
         entry['ledger']['after'] = after = ledger_state(self.spool)
         entry['campaigns'] = self.analyse(before, snapshot(self.runtime))
-        started = started_now(ledger, after)
+        started = started_now(ledger, after, announced_recovery_only(self.work / entry['console']))
         if started is None and ledger is None and after is None:
             # 台帳を読めない場合だけ、増えたまとめZIPをこの実行の周として扱う
             fresh = [c['campaign_id'] for c in entry['campaigns'] if c['campaign_id'] not in self.record['rounds']]
