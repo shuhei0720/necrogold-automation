@@ -299,8 +299,8 @@ func s131PreviousSlotReservation() throws {
     do { _ = try source.commitRecord(kind: "continuation_reservation", cycle: 0, payload: previous) } catch { accepted = false }
     t131Check(accepted && !source.readOnly, "a_156_mib_reservation_record_is_accepted")
     let recovered = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: rootID, owner: s131Owner)
-    t131Check(!recovered.diagnosticInterrupted
-        && (try recovered.records()).contains(where: { $0.kind == "continuation_reservation" }),
+    let kept = try recovered.records()
+    t131Check(!recovered.diagnosticInterrupted && kept.contains(where: { $0.kind == "continuation_reservation" }),
         "a_spool_with_a_156_mib_reservation_recovers_whole")
     var other = next.payload
     other["slot_bytes"] = 200 * 1024 * 1024
