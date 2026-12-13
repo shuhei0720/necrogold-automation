@@ -72,21 +72,26 @@ def first_reading():
     return []
 
 
-def current_release():
+def current_release(request=None):
+    """The problems of rule 3 for the request on disk, or for ``request`` (tools/release.py approve)."""
     path = ROOT / REQUEST
-    if not path.exists():
-        return []
-    request = json.loads(path.read_bytes())
+    if request is None:
+        if not path.exists():
+            return []
+        request = json.loads(path.read_bytes())
     if request.get('publish') is not True:
         return []
     tag = 'test%d-build%d' % (request['test'], request['build'])
     problems = []
-    readme = (ROOT / 'README.md').read_text(encoding='utf-8', errors='replace')
+    def text(name):
+        target = ROOT / name
+        return target.read_text(encoding='utf-8', errors='replace') if target.is_file() else ''
+    readme = text('README.md')
     for asset in ('LoopCtrl.ipa', 'source.zip'):
         url = 'https://github.com/%s/releases/download/%s/%s' % (REPOSITORY, tag, asset)
         if url not in readme:
             problems.append('README.md does not link %s' % url)
-    if tag not in (ROOT / 'docs/status.md').read_text(encoding='utf-8', errors='replace'):
+    if tag not in text('docs/status.md'):
         problems.append('docs/status.md does not name the declared release %s' % tag)
     return problems
 

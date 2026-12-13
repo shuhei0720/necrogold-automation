@@ -263,6 +263,15 @@ def approve():
         print('%s: the request asks for publication already' % tag_of(request))
         return 0
     request['publish'] = True
+    # The commit that asks for the publication must pass the document check of
+    # CI (README links the release, docs/status.md names it): asked for here,
+    # a failure there is found only after the push to the trunk.
+    spec = importlib.util.spec_from_file_location('check_docs', str(Path(__file__).resolve().parent / 'check_docs.py'))
+    documents = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(documents)
+    documents.ROOT = ROOT
+    problems = documents.current_release(request)
+    require(not problems, '%s is not asked for yet: %s' % (tag_of(request), '; '.join(problems)))
     (ROOT / REQUEST).write_text(json.dumps(request, indent=1) + '\n')
     print('%s: the request now asks for publication; commit %s and push it to %s'
           % (tag_of(request), REQUEST, TRUNK))

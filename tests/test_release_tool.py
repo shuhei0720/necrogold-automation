@@ -44,7 +44,11 @@ class Repository(unittest.TestCase):
         self.write('docs/note.md', 'note\n')
         self.write('tests/test_client.py', 'pass\n')
         self.write('tools/tool.py', 'pass\n')
-        self.write('README.md', 'readme\n')
+        # The first documents of the release the tests declare (approve reads them).
+        self.write('README.md', 'readme\n' + ''.join(
+            'https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5026/%s\n' % name
+            for name in ('LoopCtrl.ipa', 'source.zip')))
+        self.write('docs/status.md', 'test143-build5026\n')
         self.old = self.commit('release 142')
         self.git('tag', OLD)
         self.write('necroprobe/client.py', 'VALUE = 2\n')
@@ -176,6 +180,28 @@ class Declaration(Repository):
         self.assertEqual(0, self.run_tool('prepare', '--test', '144').returncode)
         self.assertEqual({'tag': 'test143-build5026', 'commit': head}, self.request()['previous'])
         self.assertEqual(5027, self.request()['build'])
+
+    def test_publication_is_not_asked_for_until_the_first_documents_name_the_release(self):
+        # 2026-12-13: an approve commit whose docs/status.md did not name the
+        # release reached main and failed the document check there.  approve
+        # refuses it before anything is written.
+        self.declare()
+        declared = self.request()
+        links = (self.root / 'README.md').read_text()
+        named = (self.root / 'docs/status.md').read_text()
+        for name, text, word in (('docs/status.md', 'the release before this one\n', 'docs/status.md does not name'),
+                                 ('README.md', 'no links\n', 'README.md does not link')):
+            with self.subTest(name=name):
+                self.write(name, text)
+                refused = self.run_tool('approve')
+                self.assertEqual(1, refused.returncode, refused.stdout)
+                self.assertIn(word, refused.stderr)
+                self.assertIn('test143-build5026', refused.stderr)
+                self.assertEqual(declared, self.request())
+                self.write('README.md', links)
+                self.write('docs/status.md', named)
+        self.assertEqual(0, self.run_tool('approve').returncode)
+        self.assertEqual(dict(declared, publish=True), self.request())
 
     def test_publication_is_asked_for_in_its_own_step_and_only_for_the_declared_product(self):
         self.declare()

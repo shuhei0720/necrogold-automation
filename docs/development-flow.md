@@ -35,7 +35,7 @@
    1. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` が `release/request.json`（`publish: false`）を書く。製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。
    2. pushすると[配布のworkflow](../.github/workflows/release.yml)が試し運転する。宣言の検査の後、全試験（CIと同じ）・Swiftの試験（native workflow）・macOSのビルド（未署名IPA、compilerとsealの照合、完全ソース）を並行して行う。全部が成功するまで直す。
    3. 版の説明 `release/notes/testN.md`・README・status を仕上げる（`tools/check_docs.py` が版の名前の一致を確かめる）。
-   4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
+   4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。READMEがその版のIPAと完全ソースを指し、statusがその版を名指ししていなければ、`approve` は依頼を書かずに断る（2026-12-13、文書の検査で不合格の依頼を `main` へ出した反省。検査の終了コードをパイプで隠さない）。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
    5. 公開物を認証なしで取得してSHA-256を照合し、記録する。
    6. 実機試験を1回で依頼する（IPAと完全ソースのリンク、iSHは新しいフォルダ、`sh run.sh`、返却フォルダ）。
 
