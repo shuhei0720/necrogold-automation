@@ -21,8 +21,14 @@ from tests.test_native_motion067 import Motion, procedural_pair
 from tests.test_native_blocked067 import Entrance
 from tests.test_native_passage_motion082 import pair as base_pair, cell, DIRS
 from tests.test_native_first_gold083 import SHIM as FIRST_GOLD_SHIM
+from tests.native_layers import earlier_rules_core
 
-CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
+# The TEST086 helper answers UNKNOWN on a frame that shows goods; the credit
+# test below relies on that.  The TEST142 general rule reads the camera shift
+# alone and credits the move the frame shows (the contract allows one credit
+# on the goods frame), so this class runs on the core copy without it.
+# tests/test_native_earlier_rules_on_product142.py runs it on the product core.
+CORE = earlier_rules_core(Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2')
 
 
 def pair(direction=3, pixels=9, gold=(-3, -3)):

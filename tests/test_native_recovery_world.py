@@ -14,9 +14,14 @@ import unittest
 
 import test_native_goal_world as base
 from test_native_controller import Command, Scene, Status
+from tests.native_layers import earlier_rules_core
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / 'patches/loopctrl/ngg2'
+# This world's premise is that the 35px intermediate frame is not confirmed
+# as a move (assert_goal requires it).  The TEST142 general rule credits that
+# frame, so the class runs on the core copy without it;
+# tests/test_native_earlier_rules_on_product142.py runs it on the product core.
+CORE = earlier_rules_core(ROOT / 'patches/loopctrl/ngg2')
 MS = 1_000_000
 SECOND = 1_000 * MS
 ACK = 295 * MS
@@ -208,6 +213,7 @@ class NativeRecoveryWorldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory(prefix='test061-world-')
+        cls.previous_core = base.CORE
         base.CORE = CORE
         override = os.environ.get('NECRO_TEST061_BASELINE_CONTROLLER')
         cls.lib, cls.compile_commands, _ = base.compile_world(cls.directory.name,
@@ -224,6 +230,7 @@ class NativeRecoveryWorldTests(unittest.TestCase):
                 compiler_commands=cls.compile_commands, source_sha256=cls.lib.world_source_sha256,
                 cases=cls.cases), indent=2) + '\n')
         cls.directory.cleanup()
+        base.CORE = cls.previous_core
 
     def run_case(self, name, direction, material, *, turn=False, slow_camera=True):
         run = RecoveryRun(self.lib, direction, material, slow_camera=slow_camera, turn=turn).run()

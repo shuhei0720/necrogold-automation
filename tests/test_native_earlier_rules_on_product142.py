@@ -57,6 +57,11 @@ print(%r + json.dumps({'ran': result.testsRun, 'skipped': len(result.skipped),
 def run_on_product(modules):
     env = {k: v for k, v in os.environ.items() if not re.match(r'NECRO\d+_', k)}
     env[ON_PRODUCT] = '1'
+    # The child imports the modules the way this process can: a runner that
+    # put tests/ on sys.path itself (tools/regress.py) did not put it in the
+    # environment, and a module that imports a sibling by its bare name would
+    # not load there.
+    env['PYTHONPATH'] = os.pathsep.join(entry for entry in sys.path if entry)
     proc = subprocess.run([sys.executable, '-c', CHILD, *modules], cwd=str(ROOT), env=env,
                           capture_output=True, text=True, timeout=3600)
     rows = [line for line in proc.stdout.splitlines() if line.startswith(MARK)]
@@ -78,6 +83,15 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
         self.assertEqual([], unexpected, 'cases that newly differ on the product core')
         self.assertEqual([], now_passing, 'listed cases that now pass on the product core')
         self.assertEqual(expected, got['differing'])
+
+    def test_an_open_weakness_is_a_listed_difference_with_its_reason(self):
+        # ``open`` marks listed differences that are not intended: a weakness
+        # of the product core that is still to be fixed.  Each one must be a
+        # listed difference, so that it leaves both lists when it is fixed.
+        data = json.loads(DATA.read_text(encoding='utf-8'))
+        self.assertEqual([], sorted(set(data['open']) - set(data['differing'])))
+        for case, reason in data['open'].items():
+            self.assertGreater(len(reason.strip()), 20, case)
 
     def test_the_switch_is_honoured_only_when_set_exactly(self):
         from tests.native_layers import earlier_rules_core
