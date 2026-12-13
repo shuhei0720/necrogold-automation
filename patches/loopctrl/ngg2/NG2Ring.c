@@ -4464,7 +4464,345 @@ static int upper_visible_coverage137(const unsigned char *rgba,const RingObserva
     status=checkpoint(options,&work);*result=work;return status;
 }
 
+/* TEST147 (policy 24): absence of the target from visible evidence only.
+ * It runs once every scene-specific proof has left the result UNKNOWN. The
+ * physical row is the kernel's row (and its aliases within 2 px across and
+ * 6 px down); one full SHOP face with its glyph, at the row's left or right
+ * sign place, ties it to the normal 1-1 shop, and every listed sign
+ * component lies in one of the row's two sign places. The scene holds
+ * exactly the row's three ITEM cells with their exact halo; the cells under
+ * them and beside them are FLOOR, or UNKNOWN only where the image judgement
+ * cannot read the cell (its 25x25 box touches a cell overlay box).
+ *
+ * Pixels an overlay may hide (ng2_overlay_unseen_hit: the drawn fixed
+ * overlays and the beat marker band) are never evidence: the item area of
+ * every searched cell (the three goods and the two cells beyond them) must
+ * be clear of them, so a target drawn in any of those cells is fully seen.
+ * The 180x67 strip is only the search area of the exact policy2 sweep; a
+ * pose in it that reaches hidden pixels cannot hold a target of this row.
+ *
+ * Item names are drawn on their own lines above the row (the left item's
+ * lowest, at sy+21..sy+33, about 11 px per line, each centred on its item)
+ * and an item bobs about 6 px, so a name may cover the top of an icon. When
+ * white pixels lie in the top of a goods item area (sy+24..sy+35), that
+ * item's own name line must be shown, centred on it and fully visible: the
+ * target's name would then be shown too, and the word veto of the sweep
+ * finds it. A shop always holds three items (user, 2026-12-13); the cells
+ * beyond the row must be visibly lit floor without item pixels, and the
+ * price below such a cell is checked when it is visible. */
+static int visible_frame147(const int32_t b[4]) {
+    return b[2]>0&&b[3]>0&&b[0]>=0&&b[1]>=0&&b[0]<=RING_W-b[2]&&b[1]<=RING_HH-b[3];
+}
+static int visible_seen147(const int32_t b[4]) {
+    return visible_frame147(b)&&!ng2_overlay_unseen_hit(b[0],b[1],b[0]+b[2],b[1]+b[3]);
+}
+static int visible_masked_cell147(int x,int y) {
+    int cx=448+36*x,cy=207+36*y;
+    return ng2_overlay_hit(cx-12,cy-12,cx+13,cy+13);
+}
+static int visible_tile147(const NG2Scene *s,int x,int y,int want) {
+    int tile=structural_tile(s,x,y);
+    return tile==want||(tile==NG2_TILE_UNKNOWN&&x>=-11&&x<=11&&y>=-5&&y<=4&&visible_masked_cell147(x,y));
+}
+static int visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay) {
+    int gold=0;
+    if(!s||s->abi_version!=NG2_ABI_VERSION||s->struct_size!=sizeof(*s)||s->state!=NG2_FLOOR
+       ||s->goods!=NG2_GOODS_VISIBLE||(s->gold_state!=NG2_GOLD_CANDIDATE&&s->gold_state!=NG2_GOLD_EDGE_DOWN)
+       ||!structural_cell(left,448,ax)||!structural_cell(sy+48,207,ay)
+       ||*ax-1< -11||*ax+3>11||*ay-1< -5||*ay+1>4)return 0;
+    for(int i=0;i<NG2_TILE_COUNT;i++) {
+        int x=i%23-11,y=i/23-5;
+        int item=y==*ay&&x>=*ax&&x<=*ax+2;
+        int halo=(y==*ay&&x>=*ax-1&&x<=*ax+3)||((y==*ay-1||y==*ay+1)&&x>=*ax&&x<=*ax+2);
+        if((s->tiles[i]==NG2_TILE_ITEM)!=item||s->protected_cells[i]!=halo)return 0;
+        gold+=s->tiles[i]==NG2_TILE_GOLD;
+    }
+    if(!gold)return 0;
+    for(int x=*ax;x<=*ax+2;x++)if(!visible_tile147(s,x,*ay+1,NG2_TILE_FLOOR))return 0;
+    return visible_tile147(s,*ax-1,*ay,NG2_TILE_FLOOR)&&visible_tile147(s,*ax+3,*ay,NG2_TILE_FLOOR);
+}
+/* The item areas of the five searched cells (two beyond the row). */
+static int visible_cells_seen147(int left,int sy) {
+    for(int cell=-1;cell<=3;cell++) {
+        int32_t area[4]={left+36*cell-17,sy+24,35,42};
+        if(!visible_seen147(area))return 0;
+    }
+    int32_t strip[4]={left-54,sy+24,180,67};
+    return visible_frame147(strip);
+}
+/* The white-ink extent of the name line centred on cx in rows [y0,y1):
+ * rows whose own ink is centred within 12 px of cx (a neighbouring line's
+ * edge row is centred on its own item). */
+static int visible_line147(const RingObservation *o,int cx,int y0,int y1,int32_t box[4]) {
+    int x0=RING_W,x1=-1,top=RING_HH,bottom=-1,count=0,rows=0;
+    for(int y=y0;y<y1;y++) {
+        int row=0,a=RING_W,b=-1;
+        for(int x=cx-64;x<cx+64;x++) {
+            if(x<0||x>=RING_W||!((o->white[y][x/64]>>(x%64))&1))continue;
+            row++;if(x<a)a=x;if(x>b)b=x;
+        }
+        if(row<2||2*abs((a+b+1)/2-cx)>24)continue;
+        rows++;count+=row;if(a<x0)x0=a;if(b>x1)x1=b;if(y<top)top=y;if(y>bottom)bottom=y;
+    }
+    if(rows<6||count<24||x1<0)return 0;
+    box[0]=x0-2;box[1]=top-2;box[2]=x1-x0+5;box[3]=bottom-top+5;
+    return 2*abs((x0+x1+1)/2-cx)<=16&&visible_seen147(box);
+}
+/* Whether a name may cover the top of goods slot k's icon, and if so the
+ * box of that item's own centred name line. */
+static int visible_name147(const RingObservation *o,int left,int sy,int k,int32_t box[4]) {
+    int cx=left+36*k,text=0;
+    memset(box,0,4*sizeof(*box));
+    if(sy-3<0||sy+36>RING_HH)return 0;
+    for(int y=sy+24;y<sy+36;y++)for(int x=cx-18;x<cx+18;x++)
+        text+=(int)((o->white[y][x/64]>>(x%64))&1);
+    if(!text)return 1;
+    static const int rows[3][2]={{21,34},{9,21},{-3,9}};
+    return visible_line147(o,cx,sy+rows[k][0],sy+rows[k][1],box);
+}
+/* A dim target loses its bound once its gain falls below the .37 clamp. The
+ * target ring's brightest pixel is 215 in the user's screenshot (below .47 of
+ * it at gain .37); every lit offer in the received images reaches 118. Rows
+ * sy+35.. are below every name line. */
+static int visible_lit147(const unsigned char *rgba,int cx,int sy) {
+    for(int y=sy+35;y<sy+66;y++)for(int x=cx-17;x<cx+18;x++) {
+        const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
+        if(((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>=100)return 1;
+    }
+    return 0;
+}
+static int visible_endcap147(const unsigned char *rgba,const RingObservation *o,int cx,int sy,NG2RingEndcap *out) {
+    int32_t box[4]={cx-12,sy+36,25,25},price[4]={cx-11,sy+69,23,20};
+    if(!visible_seen147(box)||!visible_frame147(price))return 0;
+    *out=material_sample(rgba,box[0],box[1],25,25);
+    out->floor_full=material_floor(*out);
+    out->floor_upper=material_floor(material_sample(rgba,box[0],box[1],25,12));
+    out->floor_lower=material_floor(material_sample(rgba,box[0],box[1]+12,25,13));
+    for(int k=0;k<12;k++){int count=white_count(o,cx,sy,k);if(count>out->price_ink_count)out->price_ink_count=count;}
+    return out->floor_full&&out->floor_upper&&out->floor_lower
+        &&100*(out->count-out->black_count)>=90*out->count&&out->bright_count<24
+        &&(!visible_seen147(price)||out->price_ink_count<18);
+}
+/* One full SHOP face with its glyph at the row's left or right sign place;
+ * every listed sign component lies in one of the two sign places. */
+static int visible_anchor147(const unsigned char *rgba,const NG2RingSign signs[12],int count,
+                             int left,int sy,const NG2RingOptions *options,NG2RingResult *result,
+                             NG2RingCoverage *w,int *anchored) {
+    *anchored=0;
+    for(int i=0;i<count;i++) {
+        int placed=0;
+        for(int side=0;side<2;side++) {
+            int cx=left+72*side;
+            if(signs[i].x0>=cx-18&&signs[i].x1<=cx+18&&signs[i].y0>=sy-20&&signs[i].y1<=sy+20)placed=1;
+            if(*anchored||abs(signs[i].cx-cx)>2||abs(signs[i].sy-sy)>2)continue;
+            double iou=0.0,coverage=0.0;int32_t glyph[4];
+            int status=relative_glyph_auth121(rgba,&signs[i],cx,sy,options,result,&iou,&coverage,glyph);
+            if(status)return status;
+            if(iou>=.94&&coverage>=.95) {
+                int32_t face[4]={signs[i].x0,signs[i].y0,signs[i].x1-signs[i].x0,signs[i].y1-signs[i].y0};
+                memcpy(w->board_boxes[side],face,sizeof(face));w->board_counts[side]=signs[i].count;
+                memcpy(w->sign_boxes[side],glyph,sizeof(glyph));w->sign_iou[side]=iou;w->sign_coverage[side]=coverage;
+                *anchored=1;
+            }
+        }
+        if(!placed)w->unmatched_boards++;
+    }
+    return NG2_RING_OK;
+}
+static int visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index) {
+    if(slot->cx!=cx||slot->sy!=sy||slot->slot!=index||slot->kind!=NG2_RING_GENERIC_NON_TARGET
+       ||slot->outcome!=NG2_RING_NON_TARGET||slot->icon_score_exact||!binary_no_candidate(slot)
+       ||slot->icon_score!=slot->icon_upper_bound||slot->non_target_id||slot->ignored_container_id
+       ||slot->non_target_conflict||slot->non_target_icon_score||slot->non_target_name_iou
+       ||slot->non_target_name_coverage||slot->ignored_icon_score||slot->ignored_gold_iou
+       ||slot->ignored_gold_coverage||slot->ignored_dark_iou||slot->ignored_dark_coverage)return 0;
+    const int32_t *pose=slot->icon_box,*cell=slot->non_target_icon_box;
+    if(!visible_frame147(pose)||!((pose[2]==32&&pose[3]==28)||(pose[2]==33&&pose[3]==28)
+       ||(pose[2]==34&&pose[3]==29))||pose[0]+pose[2]/2<cx-18||pose[0]+pose[2]/2>=cx+18
+       ||pose[1]<sy+24||pose[1]+pose[3]>sy+91
+       ||cell[0]!=cx-18||cell[1]!=sy+24||cell[2]!=36||cell[3]!=67)return 0;
+    for(int k=0;k<4;k++)if(slot->non_target_name_box[k]||slot->ignored_icon_box[k])return 0;
+    return 1;
+}
+static int visible_sweep147(const unsigned char *rgba,const RingObservation *observation,
+                            const NG2RingOptions *options,NG2RingResult *result,
+                            const NG2RingResult *prior,const int aliases[4],int count,int selected,
+                            OfferSweepProof proofs[4]) {
+    if(count<1||count>2)return NG2_RING_KERNEL;
+    int x0=RING_W,y0=RING_HH,x1=0,y1=0;
+    for(int i=0;i<count;i++) {
+        if(aliases[i]<0||aliases[i]>=result->row_count)return NG2_RING_KERNEL;
+        const NG2RingRow *row=&result->rows[aliases[i]];
+        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!visible_frame147(strip))return NG2_RING_KERNEL;
+        if(strip[0]<x0)x0=strip[0];
+        if(strip[1]<y0)y0=strip[1];
+        if(strip[0]+180>x1)x1=strip[0]+180;
+        if(strip[1]+67>y1)y1=strip[1]+67;
+    }
+    NG2BoundCache121 cache={.x0=x0,.y0=y0,.width=x1-x0,.height=y1-y0};
+    size_t sprite_count=sizeof(sprites)/sizeof(sprites[0]);
+    if(cache.width<1||cache.width>184||cache.height<1||cache.height>87)return NG2_RING_KERNEL;
+    cache.area=(size_t)cache.width*(size_t)cache.height;
+    if(cache.area>SIZE_MAX/sprite_count||cache.area*sprite_count>SIZE_MAX/sizeof(double))return NG2_RING_ALLOCATION;
+    size_t total=cache.area*sprite_count;
+    cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
+    if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
+    int status=alias_sweep_cached123(rgba,observation,options,result,prior,aliases,count,selected,proofs,&cache);
+    free(cache.values);free(cache.valid);return status;
+}
+static int visible_negative147(const NG2RingResult *result);
+static int visible_coverage147(const unsigned char *rgba,const RingObservation *observation,
+                               const NG2RingSign signs[12],int sign_count,const NG2RingOptions *options,
+                               NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
+    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||!options->scene||result->outcome!=NG2_RING_UNKNOWN
+       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||original->row_count<1||original->row_count>2)return NG2_RING_OK;
+    NG2RingResult work=*original,prior=*result;NG2RingCoverage *w=&work.certificate;
+    int selected=-1,anchored=0,ax=0,ay=0,status;
+    for(int r=0;r<original->row_count&&selected<0;r++) {
+        memset(w,0,sizeof(*w));
+        status=visible_anchor147(rgba,signs,sign_count,original->rows[r].left,original->rows[r].sy,options,&work,w,&anchored);
+        if(status){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
+        if(anchored&&!w->unmatched_boards)selected=r;
+    }
+    result->checks=work.checks;result->finished_ns=work.finished_ns;
+    /* The merchant above the middle offer is the other anchor (.94/.95). */
+    for(int r=0;r<original->row_count&&selected<0;r++) {
+        memset(w,0,sizeof(*w));
+        status=visible_anchor147(rgba,signs,sign_count,original->rows[r].left,original->rows[r].sy,options,&work,w,&anchored);
+        if(status||w->unmatched_boards){result->checks=work.checks;result->finished_ns=work.finished_ns;if(status)return status;continue;}
+        memset(w,0,sizeof(*w));
+        for(int p=0;p<R94_MERCHANT_COUNT;p++) {
+            double score,coverage;int32_t pose[4];
+            status=bank_icon(rgba,original->rows[r].left+36,original->rows[r].sy,&r94_merchants[p],options,&work,&score,&coverage,pose,1);
+            if(status){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
+            if(score>=.94&&coverage>=.95&&score>w->merchant_score) {
+                w->merchant_score=score;w->merchant_coverage=coverage;memcpy(w->merchant_box,pose,sizeof(pose));
+            }
+        }
+        const int32_t *m=w->merchant_box;
+        if(w->merchant_score&&visible_seen147(m)&&m[2]==36&&m[3]==36&&m[0]>=original->rows[r].left+15
+           &&m[0]<=original->rows[r].left+21&&m[1]>=original->rows[r].sy-39&&m[1]<=original->rows[r].sy-33)selected=r;
+    }
+    result->checks=work.checks;result->finished_ns=work.finished_ns;
+    if(selected<0)return NG2_RING_OK;
+    const NG2RingRow base=original->rows[selected];
+    if(!visible_scene147(options->scene,base.left,base.sy,&ax,&ay))return NG2_RING_OK;
+    int aliases[4]={0,1,2,3},n=original->row_count;
+    for(int r=0;r<n;r++) {
+        const NG2RingRow *row=&original->rows[r];int x,y;
+        if(abs(row->left-base.left)>2||abs(row->sy-base.sy)>6||!visible_scene147(options->scene,row->left,row->sy,&x,&y)
+           ||x!=ax||y!=ay||!visible_cells_seen147(row->left,row->sy))return NG2_RING_OK;
+        if(r>=prior.row_count||prior.rows[r].left!=row->left||prior.rows[r].sy!=row->sy)prior.coverage=NG2_RING_COVERAGE_UNKNOWN;
+        work.rows[r]=*row;work.rows[r].word_slot=-1;
+    }
+    /* Name lines over the icons: each covered item's own line must be shown. */
+    int32_t names[3][4];
+    for(int k=0;k<3;k++)if(!visible_name147(observation,base.left,base.sy,k,names[k]))return NG2_RING_OK;
+    work.row_count=n;work.partial_count=0;work.checks=result->checks;work.finished_ns=result->finished_ns;
+    w->layout_version=NG2_RING_VISIBLE_EVIDENCE_LAYOUT;w->policy_version=w->board_mode=NG2_RING_VISIBLE_EVIDENCE_POLICY;
+    w->accepted_rows=1;w->row_index=selected;w->row[0]=base.left;w->row[1]=base.sy;
+    w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;
+    for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
+    int32_t strip[4]={base.left-54,base.sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
+    for(int k=0;k<3;k++)memcpy(w->name_boxes[k],names[k],sizeof(names[k]));
+    status=visible_sweep147(rgba,observation,options,&work,&prior,aliases,n,selected,proofs);
+    if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
+    work.partial_count=0;
+    for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
+    /* The anchored row's cells beyond the offers; an alias is the same
+     * physical row placed up to 6 px off, whose end boxes would reach the
+     * name line (policy22 also proves its ends on the first row only). */
+    for(int side=0;side<2;side++)
+        if(!visible_endcap147(rgba,observation,base.left+(side?108:-36),base.sy,&w->endcaps[side])) {
+            result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
+        }
+    for(int k=0;k<3;k++)if(!visible_lit147(rgba,base.left+36*k,base.sy)) {
+        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
+    }
+    for(int s=0;s<3;s++)memcpy(w->item_boxes[s],work.rows[selected].slots[s].non_target_icon_box,sizeof(w->item_boxes[s]));
+    item_witness(rgba,&work.rows[selected],w);w->non_target_items=3;
+    work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
+    if(w->observed_items!=3||!visible_negative147(&work)) {
+        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
+    }
+    status=checkpoint(options,&work);*result=work;return status;
+}
+static int visible_negative147(const NG2RingResult *result) {
+    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
+       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
+       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>2
+       ||result->selected_row<0||result->selected_row>=result->row_count||result->selected_partial!=-1
+       ||result->partial_safe_no_positive||result->partial_count!=2*result->row_count)return 0;
+    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *base=&result->rows[result->selected_row];
+    if(w->policy_version!=NG2_RING_VISIBLE_EVIDENCE_POLICY||w->board_mode!=NG2_RING_VISIBLE_EVIDENCE_POLICY
+       ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
+       ||w->row_index!=result->selected_row||w->row[0]!=base->left||w->row[1]!=base->sy
+       ||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers||w->observed_prices
+       ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
+       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
+       ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
+    const int32_t *m=w->merchant_box;
+    int merchant=m[0]||m[1]||m[2]||m[3]||w->merchant_score!=0.0||w->merchant_coverage!=0.0;
+    if(merchant&&(!visible_seen147(m)||m[2]!=36||m[3]!=36||m[0]<base->left+15||m[0]>base->left+21
+       ||m[1]<base->sy-39||m[1]>base->sy-33||!proof_score(w->merchant_score,.94)
+       ||!proof_score(w->merchant_coverage,.95)))return 0;
+    int32_t strip[4]={base->left-54,base->sy+24,180,67},ax,ay;
+    if(memcmp(w->strip_box,strip,sizeof(strip))||!visible_frame147(strip)
+       ||!structural_cell(base->left,448,&ax)||!structural_cell(base->sy+48,207,&ay)
+       ||ax-1< -11||ax+3>11||ay-1< -5||ay+1>4)return 0;
+    int anchors=0;
+    for(int side=0;side<2;side++) {
+        const int32_t *face=w->board_boxes[side],*glyph=w->sign_boxes[side];int cx=base->left+72*side;
+        int empty=!face[0]&&!face[1]&&!face[2]&&!face[3];
+        if(empty) {
+            if(w->board_counts[side]||w->sign_iou[side]!=0.0||w->sign_coverage[side]!=0.0)return 0;
+            for(int k=0;k<4;k++)if(glyph[k])return 0;
+            continue;
+        }
+        if(!box_valid(face)||face[2]<29||face[2]>30||face[3]<29||face[3]>30
+           ||w->board_counts[side]<150||w->board_counts[side]>face[2]*face[3]
+           ||abs(face[0]+face[2]/2-cx)>2||abs(face[1]+face[3]/2-base->sy)>2
+           ||!box_valid(glyph)||glyph[0]<face[0]||glyph[1]<face[1]
+           ||glyph[0]+glyph[2]>face[0]+face[2]||glyph[1]+glyph[3]>face[1]+face[3]
+           ||!proof_score(w->sign_iou[side],.94)||!proof_score(w->sign_coverage[side],.95))return 0;
+        anchors++;
+    }
+    if(anchors+merchant!=1)return 0;
+    for(int k=0;k<3;k++) {
+        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;
+        if(!name[0]&&!name[1]&&!name[2]&&!name[3])continue;
+        static const int rows[3][2]={{21,34},{9,21},{-3,9}};
+        if(!visible_seen147(name)||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
+           ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
+    }
+    for(int r=0;r<result->row_count;r++) {
+        const NG2RingRow *alias=&result->rows[r];
+        if(alias->word_slot!=-1||abs(alias->left-base->left)>2||abs(alias->sy-base->sy)>6
+           ||!visible_cells_seen147(alias->left,alias->sy))return 0;
+        for(int j=0;j<r;j++)if(result->rows[j].left==alias->left&&result->rows[j].sy==alias->sy)return 0;
+        for(int s=0;s<3;s++)if(!visible_cell147(&alias->slots[s],alias->left+36*s,alias->sy,s)
+            ||!word_metadata121(&alias->slots[s]))return 0;
+        for(int h=0;h<2;h++)if(!visible_cell147(&result->partial[2*r+h],alias->left+(h?108:-36),alias->sy,0)
+            ||!word_metadata121(&result->partial[2*r+h]))return 0;
+    }
+    for(int side=0;side<2;side++) {
+        const NG2RingEndcap *cap=&w->endcaps[side];int cx=base->left+(side?108:-36);
+        int32_t box[4]={cx-12,base->sy+36,25,25},price[4]={cx-11,base->sy+69,23,20};
+        if(memcmp(cap->box,box,sizeof(box))||!visible_seen147(box)||!visible_frame147(price)
+           ||cap->count!=625||cap->black_count<0||cap->black_count>62||cap->bright_count<0||cap->bright_count>=24
+           ||cap->price_ink_count<0||cap->price_ink_count>23*20||(visible_seen147(price)&&cap->price_ink_count>=18)
+           ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255||cap->spread!=1
+           ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!material_floor(*cap))return 0;
+    }
+    for(int s=0;s<3;s++) {
+        for(int k=0;k<4;k++)if(w->price_boxes[s][k])return 0;
+        if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
+    }
+    return 1;
+}
+
 int ng2_ring_negative_certificate(const NG2RingResult *result) {
+    if(result&&result->certificate.policy_version==NG2_RING_VISIBLE_EVIDENCE_POLICY)return visible_negative147(result);
     if(result&&result->certificate.policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY)return upper_visible_negative137(result);
     if(result&&result->certificate.policy_version==NG2_RING_TWO_SIGN_POLICY)return two_sign_negative_certificate123(result);
     if(result&&result->certificate.policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)
@@ -4705,6 +5043,8 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
         status=two_sign_coverage123(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
         status=upper_visible_coverage137(rgba,&observation,observed_signs,sign_count,options,result,&original);
+    if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
+        status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
 #endif
     if(!status)status=checkpoint(options,result);
     if(!status&&options&&options->scene&&options->scene->abi_version==NG2_ABI_VERSION

@@ -4882,8 +4882,147 @@ static int cycle_two_sign_witness123(const NG2Controller *p,const NG2RingResult 
     return 1;
 }
 
+/* TEST147 (policy 24): the controller's own re-check of the visible-evidence
+ * proof. It recomputes every claim it can from numbers and from its own
+ * Scene: the row and its aliases, the anchor's place (one authenticated SHOP
+ * face or the merchant), the evidence boxes against the pixels an overlay may
+ * hide, the cells and words of the exact sweep, the end floor boxes, the name
+ * line boxes, and the exact three-ITEM scene with its halo. */
+static int cycle_frame147(const int32_t b[4]){
+    return b[2]>0&&b[3]>0&&b[0]>=0&&b[1]>=0&&b[0]<=896-b[2]&&b[1]<=414-b[3];
+}
+static int cycle_seen147(const int32_t b[4]){
+    return cycle_frame147(b)&&!ng2_overlay_unseen_hit(b[0],b[1],b[0]+b[2],b[1]+b[3]);
+}
+static int cycle_visible_tile147(const NG2Scene *s,int x,int y,int want){
+    int t=tile(s,x,y),cx=448+36*x,cy=207+36*y;
+    return t==want||(t==NG2_TILE_UNKNOWN&&x>=-11&&x<=11&&y>=-5&&y<=4
+        &&ng2_overlay_hit(cx-12,cy-12,cx+13,cy+13));
+}
+static int cycle_visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay){
+    int i,x,gold=0;
+    if(s->abi_version!=NG2_ABI_VERSION||s->struct_size!=sizeof(*s)||s->state!=NG2_FLOOR
+        ||s->goods!=NG2_GOODS_VISIBLE||(s->gold_state!=NG2_GOLD_CANDIDATE&&s->gold_state!=NG2_GOLD_EDGE_DOWN)
+        ||!cycle_structural_cell(left,448,ax)||!cycle_structural_cell(sy+48,207,ay)
+        ||*ax-1< -11||*ax+3>11||*ay-1< -5||*ay+1>4)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int cx=i%23-11,cy=i/23-5,item=cy==*ay&&cx>=*ax&&cx<=*ax+2;
+        int halo=(cy==*ay&&cx>=*ax-1&&cx<=*ax+3)||((cy==*ay-1||cy==*ay+1)&&cx>=*ax&&cx<=*ax+2);
+        if((s->tiles[i]==NG2_TILE_ITEM)!=item||s->protected_cells[i]!=halo)return 0;
+        gold+=s->tiles[i]==NG2_TILE_GOLD;
+    }
+    if(!gold)return 0;
+    for(x=*ax;x<=*ax+2;++x)if(!cycle_visible_tile147(s,x,*ay+1,NG2_TILE_FLOOR))return 0;
+    return cycle_visible_tile147(s,*ax-1,*ay,NG2_TILE_FLOOR)&&cycle_visible_tile147(s,*ax+3,*ay,NG2_TILE_FLOOR);
+}
+static int cycle_visible_cells147(int left,int sy){
+    int cell;int32_t strip[4]={left-54,sy+24,180,67};
+    for(cell=-1;cell<=3;++cell){
+        int32_t area[4]={left+36*cell-17,sy+24,35,42};
+        if(!cycle_seen147(area))return 0;
+    }
+    return cycle_frame147(strip);
+}
+static int cycle_visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index){
+    const int32_t *pose=slot->icon_box,*cell=slot->non_target_icon_box;
+    if(slot->cx!=cx||slot->sy!=sy||slot->slot!=index||slot->kind!=NG2_RING_GENERIC_NON_TARGET
+        ||slot->outcome!=NG2_RING_NON_TARGET||slot->icon_score_exact||!cycle_binary_no_positive(slot)
+        ||slot->icon_score!=slot->icon_upper_bound||slot->non_target_id||slot->ignored_container_id
+        ||slot->non_target_conflict||slot->non_target_icon_score!=0.0||slot->non_target_name_iou!=0.0
+        ||slot->non_target_name_coverage!=0.0||slot->ignored_icon_score!=0.0||slot->ignored_gold_iou!=0.0
+        ||slot->ignored_gold_coverage!=0.0||slot->ignored_dark_iou!=0.0||slot->ignored_dark_coverage!=0.0
+        ||!cycle_zero_box(slot->non_target_name_box)||!cycle_zero_box(slot->ignored_icon_box))return 0;
+    return cycle_frame147(pose)&&((pose[2]==32&&pose[3]==28)||(pose[2]==33&&pose[3]==28)
+            ||(pose[2]==34&&pose[3]==29))&&pose[0]+pose[2]/2>=cx-18&&pose[0]+pose[2]/2<cx+18
+        &&pose[1]>=sy+24&&pose[1]+pose[3]<=sy+91
+        &&cell[0]==cx-18&&cell[1]==sy+24&&cell[2]==36&&cell[3]==67;
+}
+static int cycle_visible_numbers147(const NG2RingResult *result){
+    static const int rows[3][2]={{21,34},{9,21},{-3,9}};
+    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *base;const int32_t *m=w->merchant_box;
+    int ax,ay,side,k,r,j,s,anchors=0,merchant;
+    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
+        ||result->outcome!=NG2_RING_NEGATIVE||result->coverage!=NG2_RING_COVERAGE_COMPLETE
+        ||result->row_count<1||result->row_count>2||result->selected_row<0||result->selected_row>=result->row_count
+        ||result->selected_partial!=-1||result->partial_safe_no_positive||result->partial_count!=2*result->row_count
+        ||w->policy_version!=NG2_RING_VISIBLE_EVIDENCE_POLICY||w->board_mode!=NG2_RING_VISIBLE_EVIDENCE_POLICY
+        ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
+        ||w->row_index!=result->selected_row||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers
+        ||w->observed_prices||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
+        ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
+        ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
+    base=&result->rows[result->selected_row];
+    {
+        int32_t strip[4]={base->left-54,base->sy+24,180,67};
+        if(w->row[0]!=base->left||w->row[1]!=base->sy||memcmp(w->strip_box,strip,sizeof(strip))||!cycle_frame147(strip)
+            ||!cycle_structural_cell(base->left,448,&ax)||!cycle_structural_cell(base->sy+48,207,&ay)
+            ||ax-1< -11||ax+3>11||ay-1< -5||ay+1>4)return 0;
+    }
+    merchant=!cycle_zero_box(m)||w->merchant_score!=0.0||w->merchant_coverage!=0.0;
+    if(merchant&&(!cycle_seen147(m)||m[2]!=36||m[3]!=36||m[0]<base->left+15||m[0]>base->left+21
+        ||m[1]<base->sy-39||m[1]>base->sy-33||!cycle_score(w->merchant_score,.94)
+        ||!cycle_score(w->merchant_coverage,.95)))return 0;
+    for(side=0;side<2;++side){
+        const int32_t *face=w->board_boxes[side],*glyph=w->sign_boxes[side];int cx=base->left+72*side;
+        if(cycle_zero_box(face)){
+            if(w->board_counts[side]||w->sign_iou[side]!=0.0||w->sign_coverage[side]!=0.0||!cycle_zero_box(glyph))return 0;
+            continue;
+        }
+        if(!cycle_box(face)||face[2]<29||face[2]>30||face[3]<29||face[3]>30
+            ||w->board_counts[side]<150||w->board_counts[side]>face[2]*face[3]
+            ||abs(face[0]+face[2]/2-cx)>2||abs(face[1]+face[3]/2-base->sy)>2
+            ||!cycle_box(glyph)||glyph[0]<face[0]||glyph[1]<face[1]
+            ||glyph[0]+glyph[2]>face[0]+face[2]||glyph[1]+glyph[3]>face[1]+face[3]
+            ||!cycle_score(w->sign_iou[side],.94)||!cycle_score(w->sign_coverage[side],.95))return 0;
+        ++anchors;
+    }
+    if(anchors+merchant!=1)return 0;
+    for(k=0;k<3;++k){
+        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;
+        if(cycle_zero_box(name))continue;
+        if(!cycle_seen147(name)||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
+            ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
+    }
+    for(r=0;r<result->row_count;++r){
+        const NG2RingRow *alias=&result->rows[r];
+        if(alias->word_slot!=-1||abs(alias->left-base->left)>2||abs(alias->sy-base->sy)>6
+            ||!cycle_visible_cells147(alias->left,alias->sy))return 0;
+        for(j=0;j<r;++j)if(result->rows[j].left==alias->left&&result->rows[j].sy==alias->sy)return 0;
+        for(s=0;s<3;++s)if(!cycle_visible_cell147(&alias->slots[s],alias->left+36*s,alias->sy,s)
+            ||!cycle_price_independent_word122(&alias->slots[s]))return 0;
+        for(s=0;s<2;++s)if(!cycle_visible_cell147(&result->partial[2*r+s],alias->left+(s?108:-36),alias->sy,0)
+            ||!cycle_price_independent_word122(&result->partial[2*r+s]))return 0;
+    }
+    for(side=0;side<2;++side){
+        const NG2RingEndcap *cap=&w->endcaps[side];int cx=base->left+(side?108:-36);
+        int32_t box[4]={cx-12,base->sy+36,25,25},price[4]={cx-11,base->sy+69,23,20};
+        if(memcmp(cap->box,box,sizeof(box))||!cycle_seen147(box)||!cycle_frame147(price)
+            ||cap->count!=625||cap->black_count<0||cap->black_count>62||cap->bright_count<0||cap->bright_count>=24
+            ||cap->price_ink_count<0||cap->price_ink_count>23*20||(cycle_seen147(price)&&cap->price_ink_count>=18)
+            ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!cycle_endcap_floor(cap))return 0;
+    }
+    for(s=0;s<3;++s){
+        if(!cycle_zero_box(w->price_boxes[s]))return 0;
+        if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
+    }
+    return 1;
+}
+static int cycle_visible_witness147(const NG2Controller *p,const NG2RingResult *result){
+    int r,gold=0,ax,ay,x,y;
+    if(p->cycle.partial||p->cycle.candidate_latched||!p->cycle.full_seen||!cycle_visible_numbers147(result)
+        ||p->cycle_anchor.abi_version!=NG2_ABI_VERSION||p->cycle_anchor.struct_size!=sizeof(NG2Scene))return 0;
+    for(r=0;r<NG2_TILE_COUNT;++r)gold+=p->cycle_anchor.tiles[r]==NG2_TILE_GOLD;
+    if(gold!=result->certificate.actual_gold_cells)return 0;
+    if(!cycle_visible_scene147(&p->cycle_anchor,result->rows[result->selected_row].left,
+        result->rows[result->selected_row].sy,&ax,&ay))return 0;
+    for(r=0;r<result->row_count;++r)
+        if(!cycle_visible_scene147(&p->cycle_anchor,result->rows[r].left,result->rows[r].sy,&x,&y)||x!=ax||y!=ay)return 0;
+    return 1;
+}
+
 static int cycle_negative_witness(const NG2Controller *p,const NG2RingResult *result){
     const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row;int i,j,gold=0,named=0,ignored=0;
+    if(w->policy_version==NG2_RING_VISIBLE_EVIDENCE_POLICY)return cycle_visible_witness147(p,result);
     if(w->policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY)return cycle_upper_goods_witness137(p,result);
     if(w->policy_version==NG2_RING_TWO_SIGN_POLICY)return cycle_two_sign_witness123(p,result);
     if(w->policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)return cycle_price_independent_witness122(p,result);
