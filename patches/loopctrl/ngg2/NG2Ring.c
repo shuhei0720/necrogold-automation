@@ -724,18 +724,38 @@ static int relative_glyph_auth121(const unsigned char *rgba,const NG2RingSign *f
                 int32_t candidate[4]={x,y,glyph->width,glyph->height};
                 if(!box_valid(candidate)||x<face->x0||y<face->y0
                    ||x+glyph->width>face->x1||y+glyph->height>face->y1)continue;
-                unsigned intersection=0,total_union=0;
-                for(int dy=0;dy<glyph->height;dy++)for(int dx=0;dx<glyph->width;dx++) {
-                    const unsigned char *p=rgba+4*((size_t)(y+dy)*RING_W+x+dx);
-                    int observed=2*p[0]<=median[0]&&2*p[1]<=median[1];
-                    int reference=(int)((glyph->rows[dy][dx/64]>>(dx%64))&1);
-                    intersection+=observed&&reference;total_union+=observed||reference;
-                }
-                double iou=ng2_ring_round9(bank_div(intersection,total_union?total_union:1));
-                double coverage=ng2_ring_round9(bank_div(intersection,glyph->ink));
-                int qualifies=iou>=.94&&coverage>=.95,old=*best_iou>=.94&&*best_cov>=.95;
-                if((qualifies!=old)?qualifies:(iou>*best_iou||(iou==*best_iou&&coverage>*best_cov))) {
-                    *best_iou=iou;*best_cov=coverage;memcpy(box,candidate,sizeof(candidate));
+                /* TEST149: the sign is scaled with interpolation. A stroke
+                 * lying between two of the four reference phases is drawn
+                 * with a half-dark edge (up to 3/4 of the face) or spread by
+                 * one pixel to one side (the same side for the whole word).
+                 * A reference pixel that is dark or half-dark is ink. Beside
+                 * the reference, on the spread side, a dark pixel whose next
+                 * pixel further out is not dark (a one-pixel spread that
+                 * never closes the gap to the next stroke) and any half-dark
+                 * pixel do not count against the match; every other dark
+                 * pixel does. Spread 0 is the reference alone. The old
+                 * measure (dark ink only) is never larger. */
+                for(int spread=-1;spread<=1;spread++) {
+                    unsigned intersection=0,total_union=0;
+                    for(int dy=0;dy<glyph->height;dy++)for(int dx=0;dx<glyph->width;dx++) {
+                        const unsigned char *p=rgba+4*((size_t)(y+dy)*RING_W+x+dx);
+                        int dark=2*p[0]<=median[0]&&2*p[1]<=median[1];
+                        int half=4*p[0]<=3*median[0]&&4*p[1]<=3*median[1];
+                        int reference=(int)((glyph->rows[dy][dx/64]>>(dx%64))&1),sx=dx-spread;
+                        int spill=0;
+                        if(dark&&!reference&&spread&&sx>=0&&sx<glyph->width
+                           &&(int)((glyph->rows[dy][sx/64]>>(sx%64))&1)) {
+                            const unsigned char *q=p+4*spread;
+                            spill=!(2*q[0]<=median[0]&&2*q[1]<=median[1]);
+                        }
+                        intersection+=reference&&half;total_union+=reference||(dark&&!spill);
+                    }
+                    double iou=ng2_ring_round9(bank_div(intersection,total_union?total_union:1));
+                    double coverage=ng2_ring_round9(bank_div(intersection,glyph->ink));
+                    int qualifies=iou>=.94&&coverage>=.95,old=*best_iou>=.94&&*best_cov>=.95;
+                    if((qualifies!=old)?qualifies:(iou>*best_iou||(iou==*best_iou&&coverage>*best_cov))) {
+                        *best_iou=iou;*best_cov=coverage;memcpy(box,candidate,sizeof(candidate));
+                    }
                 }
             }
         }
@@ -4567,12 +4587,18 @@ static void visible_name_footprint147(int cx,int sy,int k,int32_t box[4]) {
 /* Whether a name may cover the top of goods slot k's icon, and if so the
  * box of that item's own centred name line. */
 static int visible_name147(const RingObservation *o,int left,int sy,int k,int32_t box[4]) {
-    int cx=left+36*k,text=0;int32_t footprint[4];
+    int cx=left+36*k,text=0,x0=RING_W,x1=-1,y0=RING_HH,y1=-1;int32_t footprint[4];
     memset(box,0,4*sizeof(*box));
     if(sy-3<0||sy+36>RING_HH)return 0;
-    for(int y=sy+24;y<sy+36;y++)for(int x=cx-18;x<cx+18;x++)
-        text+=(int)((o->white[y][x/64]>>(x%64))&1);
+    for(int y=sy+24;y<sy+36;y++)for(int x=cx-18;x<cx+18;x++)if((o->white[y][x/64]>>(x%64))&1) {
+        text++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    }
     if(!text)return 1;
+    /* TEST149: white within one 4x4 box is the item's own glint, not a
+     * name (TEST148 918eaf95: five pixels in 3x3; 3b91ed43: one pixel).
+     * Any part of a name line over the icon, at every bob height, spans
+     * more than one such box, and keeps needing the item's own line. */
+    if(x1-x0<4&&y1-y0<4)return 1;
     visible_name_footprint147(cx,sy,k,footprint);
     return visible_seen147(footprint)
         &&visible_line147(o,cx,sy+visible_name_rows147[k][0],sy+visible_name_rows147[k][1],box);

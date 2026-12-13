@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "367162b2f160ec0ba3fd81d72da7d7365d6ca152",
+ "recorded_at_commit": "a0335bd492753d63fad48fe4d209150fe117b6f7",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -2103,6 +2103,10 @@
   "tests.test_native_side_shop_controller100": {
    "tests": 5,
    "ids": "6589a799d828"
+  },
+  "tests.test_native_sign_glint149": {
+   "tests": 4,
+   "ids": "4c86810b7d1f"
   },
   "tests.test_native_single_gold086": {
    "tests": 6,
