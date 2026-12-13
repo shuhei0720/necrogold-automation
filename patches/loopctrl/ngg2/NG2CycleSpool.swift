@@ -5160,6 +5160,16 @@ enum NG2ReplayTrace {
         guard JSONSerialization.isValidJSONObject(candidate) else { return nil }
         return try? JSONSerialization.data(withJSONObject: candidate, options: [.sortedKeys, .withoutEscapingSlashes]).count
     }
+    // The payload with the phone's state (`environment`) in its controller
+    // when the whole payload, encoded as the Spool writes it, plus the
+    // envelope margin stays within `limit`; the payload unchanged otherwise.
+    // The record is never dropped or cut for this diagnostic addition.
+    static func described(payload: [String: Any], environment: [String: Any], limit: Int) -> [String: Any] {
+        guard var controller = payload["controller"] as? [String: Any] else { return payload }
+        var candidate = payload
+        controller["environment"] = environment; candidate["controller"] = controller
+        return candidate
+    }
     static func entry(exports: [Data], limit: Int, payload: [String: Any]) -> [String: Any]? {
         func fits(_ trace: [String: Any]) -> Bool {
             guard let size = size(trace, payload: payload) else { return false }

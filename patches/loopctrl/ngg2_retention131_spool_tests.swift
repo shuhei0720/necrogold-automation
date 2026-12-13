@@ -158,6 +158,46 @@ func s131TerminalTraceRoom() throws {
         "terminal_with_trace_commits_within_final_credit")
     try s131FinishAfterTrace(irregular, exportID: t131ID(8143), "final_budget")
 }
+// TEST143: the phone's state shares the terminal room with the payload. It is
+// in the record when the whole payload plus the envelope margin fits and is
+// left out, with the payload unchanged, when it does not. The trace is then
+// sized against the payload that was kept.
+func s131TerminalEnvironmentRoom() throws {
+    let environment: [String: Any] = ["schema": "ngg2-environment-v1", "os": "Version 26.1 (Build 23B85)",
+        "machine": "iPhone15,3", "processors": 6, "physical_memory": 5_917_114_368, "uptime_ns": 86_400_000_000_000,
+        "thermal_state": 1, "low_power": false, "bundle_version": "5027"]
+    let base = s131TracePayloadBase
+    var controller = base["controller"] as! [String: Any], expected = base
+    controller["environment"] = environment; expected["controller"] = controller
+    let plain = try t131Canonical(base), whole = try t131Canonical(expected)
+    t131Check(whole.count > plain.count + 200, "environment_fixture_has_a_size")
+    let edge = whole.count + NG2ReplayTrace.envelope
+    let kept = try t131Canonical(NG2ReplayTrace.described(payload: base, environment: environment, limit: edge))
+    t131Check(kept == whole, "environment_kept_at_the_exact_room")
+    let left = try t131Canonical(NG2ReplayTrace.described(payload: base, environment: environment, limit: edge - 1))
+    t131Check(left == plain, "environment_left_out_one_byte_under_and_payload_unchanged")
+    // Between the two sizes the record is what it was before the addition:
+    // the same payload, and the trace note sized against it.
+    let between = plain.count + NG2ReplayTrace.envelope + 170
+    let saved = NG2ReplayTrace.described(payload: base, environment: environment, limit: between)
+    let savedBytes = try t131Canonical(saved)
+    let note = NG2ReplayTrace.entry(exports: [Data(count: 500)], limit: between, payload: saved) ?? [:]
+    let before = NG2ReplayTrace.entry(exports: [Data(count: 500)], limit: between, payload: base) ?? [:]
+    let noteBytes = try t131Canonical(note), beforeBytes = try t131Canonical(before)
+    t131Check(savedBytes == plain && before["omitted"] as? String == "no-trace" && noteBytes == beforeBytes,
+        "record_without_environment_is_saved_as_before")
+    let none = try t131Canonical(NG2ReplayTrace.described(payload: base, environment: environment, limit: 0))
+    t131Check(none == plain, "environment_left_out_without_room")
+    // No controller object, or a state that is not JSON: the payload unchanged.
+    let bare: [String: Any] = ["cycle": ["completed_shops": 0]]
+    let bareBytes = try t131Canonical(bare)
+    let bareAfter = try t131Canonical(NG2ReplayTrace.described(payload: bare, environment: environment, limit: 512 * 1024))
+    t131Check(bareAfter == bareBytes, "payload_without_controller_unchanged")
+    let invalid = NG2ReplayTrace.described(payload: base, environment: ["when": Date()], limit: 512 * 1024)
+    t131Check(JSONSerialization.isValidJSONObject(invalid), "state_that_is_not_json_left_out")
+    let invalidBytes = try t131Canonical(invalid)
+    t131Check(invalidBytes == plain, "state_that_is_not_json_leaves_the_payload_unchanged")
+}
 func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool = false) throws -> (String, String) {
     // Use the actual continuation/seal reservation methods and clock contract.
     let rootID = t131ID(100), childID = t131ID(101), rootClock = t131ID(7100)
@@ -445,6 +485,8 @@ if s131Case == "diagnostic_seed" {
         && result["preserved_unknown"] as? Int == 2, "unknown_files_and_broken_metadata_never_retired")
 } else if s131Case == "terminal_trace_room" {
     try s131TerminalTraceRoom()
+} else if s131Case == "terminal_environment_room" {
+    try s131TerminalEnvironmentRoom()
 } else if s131Case == "campaign_keep" || s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
     let published = s131Case == "campaign_keep"
     let (root, child) = try s131Campaign(child: true, publishedChild: published, brokenChild: s131Case == "campaign_broken")
