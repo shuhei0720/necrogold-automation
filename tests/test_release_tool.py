@@ -482,6 +482,8 @@ class FakeGitHub:
         self.before_publish = None
         self.published = {OLD}
         self.trunk = None  # the release/request.json of main; None: the request being published
+        self.paged_refs = False
+        self.ref_calls = 0
 
     def _next(self):
         self.identifier += 1
@@ -493,11 +495,17 @@ class FakeGitHub:
             raw = json.dumps(self.trunk).encode()
             return {'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(raw).decode()}
         if path.split('?')[0] == 'git/matching-refs/tags/test':
-            # As the service answers: 30 rows unless a page size is asked for.
-            query = dict(item.split('=') for item in path.split('?')[1].split('&')) if '?' in path else {}
-            size, page = int(query.get('per_page', 30)), int(query.get('page', 1))
+            # As the service answers today (checked 2026-12-13 with 89 tags): every
+            # matching row, whatever per_page and page say.  ``paged_refs`` models a
+            # service that honours them, so that the tool is right either way.
+            self.ref_calls += 1
+            assert self.ref_calls <= 10, 'the tag list is asked for again and again'
             rows = [{'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': sha}}
                     for tag, sha in sorted(self.tags.items()) if tag.startswith('test')]
+            if not self.paged_refs:
+                return rows
+            query = dict(item.split('=') for item in path.split('?')[1].split('&')) if '?' in path else {}
+            size, page = int(query.get('per_page', 30)), int(query.get('page', 1))
             return rows[(page - 1) * size:page * size]
         if path.startswith('compare/'):
             return {'status': self.status, 'behind_by': 0 if self.status in ('identical', 'ahead') else 1}
@@ -599,14 +607,30 @@ class Publication(Repository):
         self.assertNotIn(self.tag, github.tags)
 
     def test_a_published_build_beyond_the_first_page_of_tags_still_counts(self):
-        github = FakeGitHub()
-        for number in range(130):
-            github.tags['test100-build%d' % (1000 + number)] = self.old
-        github.tags['test999-build%d' % (self.request_value['build'] + 1)] = self.old
-        with self.assertRaisesRegex(self.tool.Refused, 'not above'):
-            self.publish(github)
-        self.assertEqual({}, github.releases)
-        self.assertNotIn(self.tag, github.tags)
+        for paged in (False, True):
+            for count in (130, 199, 200):  # 200 with the newer tag: a last page of exactly one
+                with self.subTest(paged=paged, count=count):
+                    github = FakeGitHub()
+                    github.paged_refs = paged
+                    for number in range(count):
+                        github.tags['test100-build%d' % (1000 + number)] = self.old
+                    github.tags['test999-build%d' % (self.request_value['build'] + 1)] = self.old
+                    with self.assertRaisesRegex(self.tool.Refused, 'not above'):
+                        self.publish(github)
+                    self.assertEqual({}, github.releases)
+                    self.assertNotIn(self.tag, github.tags)
+
+    def test_many_tags_end_the_reading_whether_or_not_the_service_pages(self):
+        for paged in (False, True):
+            for count in (99, 100, 130, 200):
+                with self.subTest(paged=paged, count=count):
+                    github = FakeGitHub()
+                    github.paged_refs = paged
+                    for number in range(count):
+                        github.tags['test100-build%d' % (1000 + number)] = self.old
+                    self.publish(github)
+                    self.assertIn(self.tag, github.tags)
+                    self.assertLessEqual(github.ref_calls, count // 100 + 2)
 
     def test_a_new_release_is_tagged_filled_checked_and_made_public(self):
         github = FakeGitHub()
