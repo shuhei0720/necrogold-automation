@@ -6,7 +6,7 @@
 
 | 作業 | 対象コード・入口 | 対応する試験・資料 |
 | --- | --- | --- |
-| 一般化優先の開発・特例の整理 | [開発フロー](development-flow.md) の一般化優先の節、[修正記録表](fix-records.md) の同系統 | `tools/real_corpus.py`（全受領実画像の回帰。生画像はGit外）・`tests/data/real_corpus_labels.json` |
+| 一般化優先の開発・特例の整理 | [開発フロー](development-flow.md) の一般化優先の節、[修正記録表](fix-records.md) の同系統 | `tools/real_corpus.py`・`goods_corpus.py`（全受領実画像の回帰。生画像はGit外）・`tests/data/real_corpus_labels.json` |
 | 過去の実機修正（TEST093〜141） | 各 `docs/plans/test*.md`、[実機台帳](device-tests/README.md) の該当見出し | 同じ系統の対策を修正記録表で集めてから読む |
 | 現在の不具合・今回の計画 | statusの結果と計画リンク | [検証の区分](testing.md)、該当する受領記録 |
 | 受領した記録の保管・読み方 | `tools/device_data.py add`（非公開の保管先）、[記録の観点と読み方](logging.md) | `tools/device_report.py`、`tools/replay_trace.py explain`・`corpus`・`decisions`・`timeline` |
