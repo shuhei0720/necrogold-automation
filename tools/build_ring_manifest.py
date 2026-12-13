@@ -8,6 +8,7 @@ from necroprobe.ring_native import _elf
 from necroprobe.target_assessment import FEATURE_SHA256
 
 
+NOT_HELPER_INPUTS = frozenset(('generate_closed105.py', 'generate_non_target094.py'))
 FLAGS = ('-target x86-linux-musl -mcpu=i386 -std=c11 -O2 -fno-fast-math '
          '-ffp-contract=off -fexcess-precision=standard -frounding-math '
          '-fno-stack-protector -Wall -Wextra -Werror -static -s -Wl,--build-id=none -lm')
@@ -20,7 +21,10 @@ def main():
     root = Path(__file__).resolve().parents[1]
     binary = root/'necroprobe/bin/ring-i386'
     raw = binary.read_bytes(); _elf(raw)
-    paths = sorted(p for p in (root/'tools/ring_native').iterdir() if p.is_file())
+    # The generators of the app's ring headers (NG2RingBank.h and the like) share the folder
+    # but are not inputs of this helper; the release identity pins 15 sources (TEST147).
+    paths = sorted(p for p in (root/'tools/ring_native').iterdir()
+                   if p.is_file() and p.name not in NOT_HELPER_INPUTS)
     paths += [root/'necroprobe/target_ring_features.json', Path(__file__).resolve()]
     sources = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     assert sources['necroprobe/target_ring_features.json'] == FEATURE_SHA256
