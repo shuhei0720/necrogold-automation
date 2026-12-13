@@ -3542,3 +3542,7 @@ build5032（Release `test147-build5032`）で `sh run.sh` の4周。返却フォ
 - `session-20261213T144435Z.zip`：8,343 bytes、SHA `8e3dc66ad4a04c63f601a7f7cfbe98e70f7a86f864e5a238cb491959970e1b46`。
 
 店内の画像22枚（全周）に正解を付けた（`tests/data/goods_view_labels.json` 122件。3つ見えて値段まで見える19枚、2つだけ見える5枚）。現行の判定は違反0・未ラベル0。止まった4回は3系統: 待つ間のマスの読み揺れ（2回）、上端の店がポーズの印を隠す（1回）、同じ静止中の後の取得の照合不足（1回）。名前なしの周では名前による照合不足は出なかったが、右の看板が暗いと対象なしの証明ができず、名前がないと対象は候補止まり。直しはTEST148で行う。
+
+### TEST148配布（2026-12-13 日本時間）
+
+build5033、Release `test148-build5033`（id 480646574、CODE `2d32f6b401614e7371b2ef2f67ebf0787ff96a24`、実行 `49139850865`、試し運転 `49138436666`）。`LoopCtrl.ipa` 19,068,338 bytes・SHA `980de7098231d7a17e78997e200a49f7ab9277a335e74ab1be50b989fd5cbfc1`（`CFBundleVersion` 5033）、`source.zip` 11,123,232 bytes・SHA `f56cb17af5a99c57f748044538112bb6b8ded6ee4514e5c2b154e975cb167ed4`、`SHA256SUMS.txt` SHA `eaee7a7cdf60b9743c1a4497897debe580bb9b3846e633adccc669c59f3a5ce4`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`ngg2-manifest.json`・`gold_scan.py`・`ring-i386`・`observe.c`・`run.sh` はリポジトリと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。TEST147の実機で止まった4回を一般の規則で直した版（[計画](../plans/test148-still-hold.md)・[レビュー](../reviews/test148-still-hold.md)）: 待つ間の2つの規則の食い違い（FR-148-REBIND-QUIET-CELLS）、上端の店で隠れたポーズの印（FR-148-PAUSE-BARS）、対象なしの後の同じ商品の画面（FR-148-NEGATIVE-SAME-GOODS）、3つの値段で証明された商品が店の全部（FR-148-THREE-PRICED-OFFERS）。受領商品画像127枚で違反0・対象のスクリーンショットは候補のまま・対象なし27→36。iPhone上は未確認。
