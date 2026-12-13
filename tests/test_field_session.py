@@ -506,6 +506,17 @@ class Boundaries(Folder):
                 self.assertEqual(0, self.session(['', 'q']).run())
                 self.assertEqual(2, self.calls())
                 self.assertEqual([stop, None], [entry['continued'] for entry in self.journal()['executions']])
+                # only LoopCtrl's own count of run names needs the app started again
+                self.assertEqual(stop == 'run_limit', 'LoopCtrlを完全終了して開き直し' in self.text())
+
+    def test_only_the_last_run_of_a_round_may_end_without_a_shop_result(self):
+        self.campaign(1, 'a', ['unassessed', 'unassessed'], stop='native_limit', native=dict(SETTLED), last=dict(LIMIT_RUN))
+        self.limit_round(2, 'b')
+        self.plan += [{'print': ['one']}, {'print': ['two']}]
+        self.assertEqual(0, self.session(['', 'q']).run())
+        self.assertEqual(1, self.calls())
+        first, = self.journal()['executions']
+        self.assertIsNone(first['continued'])
 
     def test_anything_a_person_should_look_at_still_stops_and_asks(self):
         cases = {

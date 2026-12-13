@@ -48,6 +48,9 @@ SESSION = re.compile(r'^[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?$')
 REACHED = ('negative', 'target', 'candidate')
 # 周回の終わり方のうち、予算の区切りであって故障や発見ではないもの（campaign116.py の停止理由）
 BOUNDARIES = ('native_limit', 'run_limit', 'escrow_quota', 'session')
+# LoopCtrlは1回の起動で128回分までしか回の名前を作れない。そこへ達した後の周は始まらない。
+RUN_LIMIT_HINT = ('次の周が始まらずに止まったら、LoopCtrlを完全終了して開き直し、'
+                  'Start Serverを押してからEnterで続けてください。')
 # campaign116が、端末に残っていた記録の回収だけを行うときに表示する文。この実行は
 # ゲームを開始していない。文を変えるときは両方を変える（試験が照合する）。
 RECOVERY_ONLY_NOTICE = '端末の未回収記録を確認しました。新しいゲームは開始しません。'
@@ -299,6 +302,9 @@ def boundary(campaign):
         if (run.get('verified') is not True or run.get('diagnostic_only') is not False or run.get('archive') != 'same'
                 or run.get('outcome') not in ('negative', 'unassessed')):
             return None
+    # 途中の回は対象なしの確認→リスタートで次へ進んだものだけ。引き継ぎで終わるのは最後の回だけ。
+    if any(run.get('outcome') != 'negative' for run in runs[:-1]):
+        return None
     last = runs[-1]
     if last.get('outcome') != 'negative' and last.get('stop_reason') != 'handoff':
         return None
@@ -565,6 +571,8 @@ class Session:
                         self.say('%d周目は上限の区切り（%s）で終わり、記録の回収と照合は済んでいます。'
                                  '触らずにそのままにしてください。自動で次の周を始めます（止めるときは Ctrl-C）。'
                                  % (entry['number'], entry['continued']))
+                        if entry['continued'] == 'run_limit':
+                            self.say(RUN_LIMIT_HINT)
                         unattended = True
                         continue
                 if entry['number'] is not None or cancelled:

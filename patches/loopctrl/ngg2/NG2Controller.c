@@ -5317,9 +5317,12 @@ static int cycle_full_admit(const NG2Controller *p,const NG2RingResult *result,N
     for(k=0;k<result->partial_count;++k)
         if(!cycle_full_slot(&result->partial[k],d)
             &&(!direct||!cycle_full_opening_edge_slot(&result->partial[k],d)))return 0;
+    /* The step is taken to see the goods better: every offer lies ahead of
+     * the player in its direction. With the goods behind (the door cell on
+     * the way out) a lit floor ahead is not a reason to walk on. */
     for(k=0;k<NG2_TILE_COUNT;++k)if(p->cycle_anchor.tiles[k]==NG2_TILE_ITEM){
         int cx=448+36*(k%23-11),cy=207+36*(k/23-5);
-        if(!cycle_full_roi(cx-78,cy-86,cx+78,cy+61,d))return 0;
+        if((k%23-11)*dx[d]<=0||!cycle_full_roi(cx-78,cy-86,cx+78,cy+61,d))return 0;
     }
     memset(choice,0,sizeof(*choice));choice->direction=d;choice->reason=5;
     choice->target_x=dx[d];choice->target_y=0;choice->obstacle=NG2_TILE_FLOOR;

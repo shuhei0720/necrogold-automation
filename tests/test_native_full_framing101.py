@@ -200,8 +200,19 @@ class NativeFullFraming101Tests(unittest.TestCase):
                 self.assertEqual(7, self.q.cycle().state)
                 self.assertNotEqual(4, self.h.tick()[1].kind)
 
+    @staticmethod
+    def row_that_stays_on_screen_either_way(value):
+        # The row of real run 7a83a903 (capture 112): its potential regions
+        # stay on screen after a step to either side.
+        value.certificate.row[:] = (302, 81)
+        row = value.rows[0]
+        row.left = 302
+        for index, slot in enumerate(row.slots):
+            slot.cx = 302 + 36 * index
+        value.partial[0].cx, value.partial[1].cx = 266, 410
+
     def test_real_opening_axis_known_floor_protection_and_safe_potential_roi_are_required(self):
-        for fault in ('no_open', 'wrong_axis', 'unknown_next', 'protected_next', 'unexplained_protection', 'hud_partial'):
+        for fault in ('no_open', 'wrong_axis', 'away', 'unknown_next', 'protected_next', 'unexplained_protection', 'hud_partial'):
             with self.subTest(fault=fault):
                 self.setUp()
                 original = self.full_source
@@ -210,10 +221,14 @@ class NativeFullFraming101Tests(unittest.TestCase):
                     if fault == 'unknown_next': value.tiles.pop((-1, 0), None)
                     elif fault == 'protected_next': value.protected.add((-1, 0))
                     elif fault == 'unexplained_protection': value.protected.add((8, 4))
+                    # TEST144: a lit floor on the far side of the door does not make the
+                    # step lead to the goods; they are behind the player.
+                    elif fault == 'away': value.tiles[(1, 0)] = 'floor'
                     return value
                 self.full_source = source
-                terrain, _, state, _ = self.pending(opening=fault != 'no_open', old_direction=2 if fault == 'wrong_axis' else 1,
-                    mutate=(lambda v: setattr(v.partial[0], 'cx', 150)) if fault == 'hud_partial' else None)
+                terrain, _, state, _ = self.pending(opening=fault != 'no_open', old_direction=2 if fault in ('wrong_axis', 'away') else 1,
+                    mutate=(lambda v: setattr(v.partial[0], 'cx', 150)) if fault == 'hud_partial'
+                    else self.row_that_stays_on_screen_either_way if fault == 'away' else None)
                 self.full_source = original
                 parent, hold, first_job = (state.continuation_deadline_ns,
                     state.hold_started_ns, state.job_id)
@@ -255,6 +270,7 @@ class NativeFullFraming101Tests(unittest.TestCase):
                     def unknown(value):
                         self.result(value)
                         if fault == 'hud_partial': value.partial[0].cx = 150
+                        elif fault == 'away': self.row_that_stays_on_screen_either_way(value)
                     self.q.assess(0, 1, unknown)
                     self.assertEqual((saved_credit, saved_events, 0), (credit(),
                         b''.join(bytes(event) for event in self.h.events()),
