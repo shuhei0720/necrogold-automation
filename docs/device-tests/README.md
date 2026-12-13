@@ -3512,3 +3512,16 @@ build5030、Release `test145-build5030`（id 480176472、CODE `f51a87934dc8c4f8c
 
 build5031、Release `test146-build5031`（id 480266442、CODE `7376e3c13d266e0fd71a9eff5ad2016f6ce7ec63`、実行 `49092752251`、試し運転 `49091767922`）。`LoopCtrl.ipa` 19,059,913 bytes・SHA `5c7b1cf2ccb1aa59fba4a336239a70daa74da8945564d5a00d13836602d9f855`（`CFBundleVersion` 5031）、`source.zip` 11,043,116 bytes・SHA `e5925ebd1f94560a73211332336e1af9f0f646a5297868422019805c575b02da`、`SHA256SUMS.txt` SHA `459cc8b1ec69bc4a7060cd47b6c7426e404ad43b9e09bbe8b2c540f2f65a87b4`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Runtime.swift`・`NG2CycleSpool.swift`・`native_cycle.py`・`replay_trace.py` はリポジトリと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。TEST145（build5030）の修正に、全体の記録（[計画](../plans/test146-full-replay.md)）を加えた版。build5030は実機試験を保留したため、TEST145の修正もこの版で確かめる。iSHのフォルダは `~/necro-test146-build5031/`。SideStoreはNightly版が必要。実機の結果は未受領。確かめること: 全回の全体の記録が `complete`（iSHの表示と `replay_trace.py corpus` の `whole run`・差0）、上の扉の手前・暗い床の場面（起きた場合）、開始時のフォルダの片付け、回収の時間。
 
+### TEST146受領（2026-12-13 日本時間）
+
+build5031（Release `test146-build5031`）で `sh run.sh` の3周・6回。返却フォルダは `session-20261213T103017Z`（原本・画像・記録はGit外、非公開の保管先 `runs/test146`・`sessions/test146`）。返却の形（各周の最後の回のZIP3つと、途中の3回の記録を含むセッションZIP）は手順どおり。
+
+- **全体の記録**: 6回とも端末の申告は `complete`（区切り2〜7件・0.4〜1.0MB）。`replay_trace.py corpus` で6回とも作成の呼び出しから通しで再生し、全呼び出しの結果・命令・状態がiPhoneと一致（`same 6`、974〜3,154呼び出し）。回収の時間・操作の時間への影響は、ACK平均274〜277msで従来と同じ範囲。
+- 商品の確認まで到達: 6回中3回（`02d161c5`・`20689faf`・`49ec86a6`。対象なしで自動で次の回へ続いた）。
+- `test-126-4a082f99cb01403693e869527d089a42.zip`：9,742,179 bytes、SHA `41c58429d635c7ad7a40ea90bfad0fc4138efe2702a0379ec76a1d495dfddb6d`。RS1回・9歩・`late`（段階 `cycle_credit`）。利用者の場面は4（商品が見えているのにリスタートしない）。
+- `test-126-964ac68bb78742e3a478fa452eb71a7a.zip`：6,077,330 bytes、SHA `a465f51503b9692098000118873da3b9c576345a1a6d67172abc41a4c6f5fbe5`。RS0回・7歩・`goods`（結果 `unknown`）。場面4。
+- `test-126-5e90fdaf7bd244d8bdbf57a127d1ff3d.zip`：7,298,512 bytes、SHA `93430d1fb2868858f913fffa4731e5b01bef4ff9790459b7ada4c94f8e15bec4`。RS0回・6歩・`screen`（段階 `generic`）。場面3（商店の扉の前・扉を開けた後）。
+- `session-20261213T103017Z.zip`：2,456,183 bytes、SHA `8a80f1d3403469babcd4e90362d1ec80b66a3d7f87b6ec199cd75395b664f82f`。
+
+止まった3回の原因は未調査（全体の記録を作成から再生して調べる）。
+
