@@ -2456,9 +2456,13 @@ static int closed_floor_one_ahead(const NG2Scene *a,const NG2Scene *b,const NG2D
     }
     return gold_a==2&&gold_b==2;
 }
-/* One unstarted closed door can retain its existing ticket through one
- * behind-diagonal DIRT->STONE. Both are positive blockers off its route;
- * every other near difference remains a refusal, including a second corner. */
+/* One unstarted closed door can retain its existing ticket through walls
+ * beside the step that read DIRT in one image and STONE in the other (TEST121
+ * behind corner, TEST146 the wall below the player, either direction, any
+ * number): a wall in both readings cannot open, close or block the step.
+ * Every other near difference (a wall becoming FLOOR or UNKNOWN, a new wall
+ * where nothing was read, the door, its gold, an item or a protected cell)
+ * remains a refusal. */
 static int closed_door_blocking_corner121(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->before;const NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
     int i,near_count=0,d=p->command.direction;
@@ -2485,12 +2489,11 @@ static int closed_door_blocking_corner121(const NG2Controller *p,const NG2Scene 
         if(a->protected_cells[i]||scene->protected_cells[i]||old==NG2_TILE_ITEM||now==NG2_TILE_ITEM)return 0;
         if(old==now)continue;
         if((abs(x)<=1&&abs(y)<=1)||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1)){
-            if(old!=NG2_TILE_DIRT||now!=NG2_TILE_STONE||x*dx[d]+y*dy[d]!=-1
-                ||abs(x*dy[d]-y*dx[d])!=1)return 0;
+            if((old!=NG2_TILE_DIRT&&old!=NG2_TILE_STONE)||(now!=NG2_TILE_DIRT&&now!=NG2_TILE_STONE))return 0;
             ++near_count;
         }
     }
-    return near_count==1;
+    return near_count>=1;
 }
 /* Keep an entrance or the same observed-floor vantage through irrelevant
  * remote flicker. Ticket/before and all bounds stay fixed;

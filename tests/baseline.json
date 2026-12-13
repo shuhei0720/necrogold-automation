@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "e2bfd9a85b73ad5cc78fe0ad19cdc389871e6953",
+ "recorded_at_commit": "e4a091aaed404e1cbeefbbb33f5b619e65ab7739",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -542,8 +542,8 @@
    "note": "TEST093 (7e6b9ba): opened-entry PARTIAL joins the finite recovery"
   },
   "tests.test_native_closed_door_palette121": {
-   "tests": 6,
-   "ids": "68ed148b5caf"
+   "tests": 7,
+   "ids": "efe1db0e600e"
   },
   "tests.test_native_closed_floor113": {
    "tests": 3,

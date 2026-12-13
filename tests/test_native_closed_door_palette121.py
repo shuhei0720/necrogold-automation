@@ -44,7 +44,7 @@ class NativeClosedDoorPalette121Tests(unittest.TestCase):
             x, y = -y, x
         return x, y
 
-    def closed_ticket(self, turns=0, side=1, source_corner='dirt', far_blocker=False):
+    def closed_ticket(self, turns=0, side=1, source_corner='dirt', far_blocker=False, below=None):
         # The exact original remote (8,2) is covered in the unrotated case.
         # Other rotations use a bounded far cell that stays in all four ROIs.
         far = (8, 2) if turns == 0 else (4, 3)
@@ -53,6 +53,8 @@ class NativeClosedDoorPalette121Tests(unittest.TestCase):
             (1, 1): source_corner, (1, 2): 'dirt', far: 'floor', (3, 4): 'dirt'}
         if far_blocker:
             tiles[(-3, 4)] = 'dirt'
+        if below is not None:
+            tiles[(0, 1)] = below
         rotated = {self.rotate(point, turns): kind for point, kind in tiles.items()}
         direction = next(d for d, unit in native.DIRS.items() if unit == self.rotate((-1, 0), turns))
         dx, dy = native.DIRS[direction]
@@ -120,7 +122,10 @@ class NativeClosedDoorPalette121Tests(unittest.TestCase):
                     self.assertEqual((2, 3, 0, 0), (event.outcome, event.motion, event.dx, event.dy))
 
     def test_near_admission_rejects_extra_corners_traversal_goods_and_protection(self):
-        for fault in ('both_corners', 'wrong_corner', 'floor', 'unknown', 'reverse',
+        # TEST146 (device run 5e90fdaf): a wall read DIRT in one image and
+        # STONE in the other is a wall in both, so 'both_corners' and
+        # 'reverse' keep the ticket (test_wall_material_flips_beside_the_step_keep_the_ticket).
+        for fault in ('wrong_corner', 'floor', 'unknown',
                       'lost_door', 'lost_gold', 'item', 'protected', 'goods'):
             with self.subTest(fault=fault):
                 self.fresh_engine()
@@ -145,6 +150,27 @@ class NativeClosedDoorPalette121Tests(unittest.TestCase):
                 self.assertEqual(credit, self.credit())
                 self.assertFalse(self.status().input_state==1 and self.status().current_command_id==old.id
                     and self.status().reason==0, 'the new near rule cannot retain unsafe material')
+
+    def test_wall_material_flips_beside_the_step_keep_the_ticket(self):
+        # TEST146 device run 5e90fdaf, calls 929->940: the wall directly below
+        # the player read DIRT then STONE before the step into the closed
+        # door was sent, and the run stopped with SCREEN. Any wall beside the
+        # step that reads DIRT in one image and STONE in the other is a wall
+        # in both: it cannot open, close or block the step.
+        for case in ('below', 'both_corners', 'reverse'):
+            with self.subTest(case=case):
+                self.fresh_engine()
+                before, after, old = self.closed_ticket(source_corner='stone' if case == 'reverse' else 'dirt',
+                                                        below='dirt' if case == 'below' else None)
+                if case == 'below':
+                    after.tiles[(1, 1)] = 'dirt'
+                    after.tiles[(0, 1)] = 'stone'
+                    self.assertEqual('dirt', before.tiles[(0, 1)])
+                elif case == 'both_corners':
+                    after.tiles[(1, -1)] = 'stone'
+                else:
+                    self.assertEqual(('stone', 'dirt'), (before.tiles[(1, 1)], after.tiles[(1, 1)]))
+                self.retain(before, after, old)
 
     def test_direct_zero_full_choice_and_current_prefix_are_required(self):
         for fault in ('unknown_motion', 'tween', 'unit', 'changed_choice', 'prefix', 'unstable'):
