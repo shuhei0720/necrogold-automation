@@ -130,11 +130,11 @@ class Folder(unittest.TestCase):
             self.addCleanup(os.environ.__setitem__, 'PYTHONUNBUFFERED', inherited)
 
     def ledger(self, name, rows=(), *, revision=30, stop='unknown', start_intent=True, collection_complete=True,
-               recovery_ids=(), state='stopped', index_source='live'):
+               recovery_ids=(), state='stopped', index_source='live', native=None):
         return {'schema': 'necroprobe-continuous-campaign126-v1', 'campaign_id': identifier(name),
                 'revision': revision, 'mode': 'continuous_until_target', 'state': state,
                 'start_intent': start_intent, 'cancel_intent': False, 'complete': collection_complete,
-                'collection_complete': collection_complete, 'stop_reason': stop, 'native_status': None,
+                'collection_complete': collection_complete, 'stop_reason': stop, 'native_status': native,
                 'runs': list(rows), 'last_error': None, 'recovery_ids': list(recovery_ids), 'index_source': index_source}
 
     def leave_ledger(self, call, ledger):
@@ -144,7 +144,7 @@ class Folder(unittest.TestCase):
         (target / 'continuous-campaign.json').write_text(json.dumps(ledger, sort_keys=True))
 
     def campaign(self, call, name, outcomes, *, revision=30, stop='unknown', place_runs=True, recovery_ids=(),
-                 index_source='live'):
+                 index_source='live', native=None, last=None, collection_complete=True):
         """Stage a collected campaign for the child's call: run ZIPs, the bundle and the ledger it leaves."""
         campaign_id = identifier(name)
         staged = self.root / 'staged' / str(call) / 'runtime'
@@ -158,8 +158,9 @@ class Folder(unittest.TestCase):
                             stop='handoff_unavailable' if outcome == 'negative' else stop))
             if place_runs:
                 (staged / ('test-126-%s.zip' % run_id)).write_bytes(raw)
+        rows[-1].update(last or {})
         ledger = self.ledger(name, rows, revision=revision, stop=stop, recovery_ids=recovery_ids,
-                             index_source=index_source)
+                             index_source=index_source, native=native, collection_complete=collection_complete)
         bundle = io.BytesIO()
         with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('campaign-index.json', json.dumps(ledger, sort_keys=True))
@@ -451,6 +452,113 @@ class Rounds(Folder):
             self.assertEqual(2, done.returncode, bad)
         self.assertEqual(1, self.calls())
         self.assertEqual(['20261212T113000Z'], sorted(p.name for p in (self.root / 'runtime/session').iterdir()))
+
+
+# As the client recorded the campaign that ended at twelve restarts without a
+# candidate (044b302b, received with TEST142): the native side stopped with its
+# input settled, and the client verified the handoff of the last run.
+SETTLED = {'terminal': True, 'workers_drained': True, 'input_state': 0, 'native_inflight': False,
+           'ui_frozen': False, 'stop_reason': 'native_limit', 'state': 'stopped'}
+LIMIT_RUN = {'outcome': 'unassessed', 'assessment_adopted': False, 'stop_reason': 'handoff',
+             'controller_reason': 14, 'restarts': 12, 'moves': 0}
+
+
+class Boundaries(Folder):
+    """User, 2026-12-13: no limit on restarts.  A round that ended only at a
+    budget boundary goes on by itself; anything a person should look at still stops."""
+
+    def limit_round(self, call, name, **changes):
+        options = {'stop': 'native_limit', 'native': dict(SETTLED), 'last': dict(LIMIT_RUN)}
+        options.update(changes)
+        return self.campaign(call, name, ['unassessed'], **options)
+
+    def test_a_round_that_ended_at_the_restart_limit_goes_on_without_a_question_or_enter(self):
+        first, _ = self.limit_round(1, 'a')
+        second, _ = self.limit_round(2, 'b')
+        self.campaign(3, 'c', ['negative', 'target'], stop='target')
+        self.plan += [{'print': ['one']}, {'print': ['two']}, {'print': ['three']}]
+        code = self.session(['7', 'q']).run()
+        self.assertEqual(0, code)
+        self.assertEqual(3, self.calls())
+        self.assertEqual([], self.left)  # the scene of the third round and the end; nothing was asked before
+        journal = self.journal()
+        self.assertEqual([1, 2, 3], [entry['number'] for entry in journal['executions']])
+        self.assertEqual(['native_limit', 'native_limit', None], [entry['continued'] for entry in journal['executions']])
+        self.assertEqual([None, None, [7]], [entry['scene'] and entry['scene']['choices']
+                                             for entry in journal['executions']])
+        text = self.text()
+        self.assertEqual(1, text.count('止まった場面を番号で選んでください'))
+        self.assertNotIn('ポーズ画面に戻してからEnter', text[:text.index('3周目の結果')])
+        self.assertEqual(2, text.count('自動で次の周を始めます'))
+        self.assertIn('1回目: リスタートの上限の区切り（リスタート12）', text)
+        # every round is returned, the automatic ones too
+        names = sorted(path.name for path in self.returned().iterdir())
+        for ledger in (first, second):
+            self.assertIn('test-126-%s.zip' % ledger['campaign_id'], names)
+
+    def test_the_limits_of_the_campaign_itself_go_on_after_a_last_shop_without_the_target(self):
+        for stop in ('run_limit', 'escrow_quota', 'session'):
+            with self.subTest(stop=stop):
+                self.setUp()
+                self.campaign(1, 'a', ['negative', 'negative'], stop=stop, native=dict(SETTLED, stop_reason=stop))
+                self.campaign(2, 'b', ['unknown'])
+                self.plan += [{'print': ['one']}, {'print': ['two']}]
+                self.assertEqual(0, self.session(['', 'q']).run())
+                self.assertEqual(2, self.calls())
+                self.assertEqual([stop, None], [entry['continued'] for entry in self.journal()['executions']])
+
+    def test_anything_a_person_should_look_at_still_stops_and_asks(self):
+        cases = {
+            'another stop': {'stop': 'unknown'},
+            'storage': {'stop': 'storage'},
+            'a handoff the client did not verify': {'last': dict(LIMIT_RUN, stop_reason='handoff_unavailable')},
+            'a run that is not verified': {'last': dict(LIMIT_RUN, verified=False)},
+            'a diagnostic record': {'last': dict(LIMIT_RUN, diagnostic_only=True)},
+            'an unknown input': {'native': dict(SETTLED, input_state=3)},
+            'an input in flight': {'native': dict(SETTLED, native_inflight=True)},
+            'a frozen screen': {'native': dict(SETTLED, ui_frozen=True)},
+            'workers still running': {'native': dict(SETTLED, workers_drained=False)},
+            'no native status': {'native': None},
+            'a collection that is not complete': {'collection_complete': False},
+            'a round without a restart or a step': {'last': dict(LIMIT_RUN, restarts=0)},
+            'a run archive that is missing': {'place_runs': False},
+            'a goods result that is not negative': {'last': dict(LIMIT_RUN, outcome='unknown')},
+        }
+        for name, changes in cases.items():
+            with self.subTest(name=name):
+                self.setUp()
+                self.limit_round(1, 'a', **changes)
+                self.limit_round(2, 'b')
+                self.plan += [{'print': ['one']}, {'print': ['two']}]
+                self.assertEqual(0, self.session(['', 'q']).run())
+                self.assertEqual(1, self.calls())
+                first, = self.journal()['executions']
+                self.assertIsNone(first['continued'])
+                self.assertEqual([], first['scene']['choices'])
+
+    def test_a_child_that_failed_is_never_followed_by_an_automatic_round(self):
+        self.limit_round(1, 'a')
+        self.limit_round(2, 'b')
+        self.plan += [{'print': ['one'], 'exit': 2}, {'print': ['two']}]
+        self.assertEqual(2, self.session(['', 'q']).run())
+        self.assertEqual(1, self.calls())
+        self.assertIsNone(self.journal()['executions'][0]['continued'])
+
+    def test_ctrl_c_between_automatic_rounds_ends_the_session_and_returns_the_files(self):
+        self.limit_round(1, 'a')
+        self.plan += [{'print': ['one']}, {'trap': True, 'wait': 30}]
+        session = self.session([])
+        original = session.once
+
+        def once(number):
+            if number == 2:
+                raise KeyboardInterrupt
+            return original(number)
+        session.once = once
+        session.run()
+        self.assertEqual(1, self.calls())
+        self.assertEqual('cancelled', self.journal()['closed_by'])
+        self.assertTrue(self.returned().is_dir())
 
 
 class Scenes(unittest.TestCase):

@@ -10,9 +10,12 @@
   周に数え、まとめZIPの索引から回（その中の各run）を表示する。回収だけの
   実行、開始できなかった実行は周に数えない。終了コードだけでは判断しない。
 * 止まった場面を番号で聞く（Enterで省略、文章も可）。
-* 次の実行は、人がゲームを通常1-1のポーズへ戻してEnterを押したときだけ始める。
+* 次の実行は、人がゲームを通常1-1のポーズへ戻してEnterを押したときに始める。
   子が0以外で終わっても同じで、再実行すると試験本体が未回収の記録を先に回収
   する（新しいゲームは始めない）。Ctrl-Cで止めたときはセッションを終える。
+* 例外は1つ: 周が上限の区切りだけで終わったとき（リスタートの上限など）は、
+  場面を聞かず、Enterも待たずに次の周を始める（``boundary``。ユーザー指示
+  2026-12-13「上限いらん」）。人が見るべきものが1つでもあれば止まって聞く。
 * 終了時に ``runtime/return/<session>/`` を作る。返すのはこのフォルダの中身
   だけ: 各周の最後の回のZIP（そのまま）と ``session-<id>.zip``（周と回の表、
   選んだ場面、画面の写し、各周の索引、最後以外の回の記録＝画像なし）。
@@ -43,6 +46,8 @@ RUN = re.compile(r'^test-126-([0-9a-f]{32})\.zip$')
 BUNDLE = re.compile(r'^test-126-campaign-([0-9a-f]{32})-r([0-9]{1,9})\.zip$')
 SESSION = re.compile(r'^[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?$')
 REACHED = ('negative', 'target', 'candidate')
+# 周回の終わり方のうち、予算の区切りであって故障や発見ではないもの（campaign116.py の停止理由）
+BOUNDARIES = ('native_limit', 'run_limit', 'escrow_quota', 'session')
 # campaign116が、端末に残っていた記録の回収だけを行うときに表示する文。この実行は
 # ゲームを開始していない。文を変えるときは両方を変える（試験が照合する）。
 RECOVERY_ONLY_NOTICE = '端末の未回収記録を確認しました。新しいゲームは開始しません。'
@@ -271,6 +276,37 @@ def started_now(before, after, recovery_only=False):
     return after['campaign_id']
 
 
+def boundary(campaign):
+    """上限の区切りだけで終わった周回なら、その停止理由。それ以外はNone。
+
+    区切りだけ、とは次の全部が索引（iSH側の試験本体が照合して書いたもの）に
+    あること: 周回の停止理由が予算の区切り。回収と照合が完了。端末側は終了して
+    いて、入力は確定（未確認の入力なし・送信中なし・画面の凍結なし）。全部の回
+    が照合済みで、ZIPが索引と一致。対象・候補・判定できない商品は無い。最後の回
+    は、端末が証明した引き継ぎ（``handoff``）か、対象なしの確認。そして周の中
+    でリスタートか歩行が1回はあった（何も進まない周を繰り返さない）。
+    次の周の開始そのものは試験本体が画面を確かめて行い、確かめられなければ
+    開始せずに0以外で終わるので、この層は止まって人に聞く。
+    """
+    native = campaign.get('native')
+    runs = campaign['runs']
+    if (campaign['stop_reason'] not in BOUNDARIES or not campaign['readable'] or campaign.get('complete') is not True
+            or not runs or type(native) is not dict or native.get('terminal') is not True
+            or native.get('workers_drained') is not True or native.get('input_state') != 0
+            or native.get('native_inflight') is not False or native.get('ui_frozen') is not False):
+        return None
+    for run in runs:
+        if (run.get('verified') is not True or run.get('diagnostic_only') is not False or run.get('archive') != 'same'
+                or run.get('outcome') not in ('negative', 'unassessed')):
+            return None
+    last = runs[-1]
+    if last.get('outcome') != 'negative' and last.get('stop_reason') != 'handoff':
+        return None
+    if not any(type(run.get(key)) is int and run[key] > 0 for run in runs for key in ('restarts', 'moves')):
+        return None
+    return campaign['stop_reason']
+
+
 def read_index(path):
     """まとめZIPの索引（bytesと辞書）。読めなければNone。"""
     try:
@@ -297,6 +333,9 @@ def run_line(position, run):
         verdict = 'のろいのゆびわを確認して停止'
     elif outcome == 'candidate':
         verdict = '指輪の候補を保持して停止'
+    elif run.get('stop_reason') == 'handoff' and run.get('controller_reason') == REASONS.index('limit'):
+        return '  %d回目: リスタートの上限の区切り（リスタート%s）%s' % (
+            position, run.get('restarts'), '' if run.get('verified') else '［未照合］')
     else:
         reason = run.get('controller_reason')
         name = REASONS[reason] if type(reason) is int and 0 <= reason < len(REASONS) else str(run.get('stop_reason'))
@@ -368,10 +407,16 @@ class Session:
             loaded = read_index(self.runtime / name)
             size, digest = sha256_file(self.runtime / name)
             entry = {'campaign_id': campaign, 'revision': revision, 'file': name, 'bytes': size, 'sha256': digest,
-                     'round': None, 'readable': loaded is not None, 'stop_reason': None, 'runs': []}
+                     'round': None, 'readable': loaded is not None, 'stop_reason': None, 'complete': None,
+                     'native': None, 'runs': []}
             if loaded is not None:
                 index = loaded[1]
                 entry['stop_reason'] = index.get('stop_reason')
+                entry['complete'] = index.get('complete') is True and index.get('collection_complete') is True
+                native = index.get('native_status')
+                if type(native) is dict:
+                    entry['native'] = {key: native.get(key) for key in (
+                        'terminal', 'workers_drained', 'input_state', 'native_inflight', 'ui_frozen', 'stop_reason')}
                 for run in index['runs']:
                     if type(run) is not dict or not re.fullmatch('[0-9a-f]{32}', str(run.get('run_id'))):
                         continue
@@ -444,7 +489,7 @@ class Session:
         entry = {'position': len(self.record['executions']) + 1, 'number': None, 'started_campaign': None,
                  'started': self.clock(), 'ended': None, 'exit': None, 'interrupted': False,
                  'console': 'console-%02d.txt' % (len(self.record['executions']) + 1),
-                 'ledger': {'before': None, 'after': None}, 'campaigns': [], 'scene': None}
+                 'ledger': {'before': None, 'after': None}, 'campaigns': [], 'scene': None, 'continued': None}
         self.record['executions'].append(entry)
         before = snapshot(self.runtime)
         entry['ledger']['before'] = ledger = ledger_state(self.spool)
@@ -498,9 +543,10 @@ class Session:
         last = 0
         closed_by = 'user'
         first = True
+        unattended = False
         try:
             while True:
-                if not first:
+                if not first and not unattended:
                     answer = self.ask('ゲームを通常1-1のポーズ画面に戻してからEnter（終わるなら q）: ')
                     if answer is None or unicodedata.normalize('NFKC', answer).strip().lower() in ('q', 'quit', 'exit'):
                         break
@@ -510,6 +556,17 @@ class Session:
                 if entry['number'] is not None:
                     number += 1
                 cancelled = entry['interrupted'] or last == 130
+                unattended = False
+                if entry['number'] is not None and last == 0 and not cancelled:
+                    started = [c for c in entry['campaigns'] if c['campaign_id'] == entry['started_campaign']]
+                    entry['continued'] = boundary(started[0]) if len(started) == 1 else None
+                    if entry['continued'] is not None:
+                        self.save()
+                        self.say('%d周目は上限の区切り（%s）で終わり、記録の回収と照合は済んでいます。'
+                                 '触らずにそのままにしてください。自動で次の周を始めます（止めるときは Ctrl-C）。'
+                                 % (entry['number'], entry['continued']))
+                        unattended = True
+                        continue
                 if entry['number'] is not None or cancelled:
                     entry['scene'] = self.menu()
                     self.save()
