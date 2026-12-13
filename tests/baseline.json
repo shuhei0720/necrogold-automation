@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "dd2bf38bfc953d9e3d291a4fe99ec426ae070eb5",
+ "recorded_at_commit": "3520f6d2e3cfeef62d9b1377d5753f91f1c86e60",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -272,8 +272,8 @@
    }
   },
   "tests.test_device_report_tool": {
-   "tests": 8,
-   "ids": "25453f2d5bdd"
+   "tests": 9,
+   "ids": "d0b802b08558"
   },
   "tests.test_diagnose_handover130": {
    "tests": 15,
@@ -318,8 +318,8 @@
    "ids": "c20fd21ebc36"
   },
   "tests.test_field_session": {
-   "tests": 39,
-   "ids": "4ea400c42638"
+   "tests": 41,
+   "ids": "6ae3964bb8a5"
   },
   "tests.test_first_bad_tool": {
    "tests": 7,
@@ -465,13 +465,7 @@
   },
   "tests.test_native_beat": {
    "tests": 12,
-   "ids": "1e3166407c21",
-   "not_passing": {
-    "tests.test_native_beat.NativeBeatTests.test_ties_even_positive_modulo_circle_and_candidate_math": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "1e3166407c21"
   },
   "tests.test_native_blocked067": {
    "tests": 6,
@@ -766,8 +760,8 @@
    "ids": "16907beb6b1b"
   },
   "tests.test_native_earlier_rules_on_product142": {
-   "tests": 2,
-   "ids": "892d0fa86b62"
+   "tests": 3,
+   "ids": "854335de4bc8"
   },
   "tests.test_native_early_full116": {
    "tests": 4,
@@ -1827,19 +1821,7 @@
   },
   "tests.test_native_recovery_world": {
    "tests": 3,
-   "ids": "02673cc2581f",
-   "not_passing": {
-    "tests.test_native_recovery_world.NativeRecoveryWorldTests.test_slow_camera_all_directions_wood_and_iron_reach_full_goods": {
-     "outcome": "fail",
-     "subtests": [
-      "(case='E-I')"
-     ]
-    },
-    "tests.test_native_recovery_world.NativeRecoveryWorldTests.test_turn_left_then_up_open_enter_and_hold_goods": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "02673cc2581f"
   },
   "tests.test_native_rect_icon110": {
    "tests": 7,
@@ -2017,13 +1999,7 @@
   },
   "tests.test_native_single_gold086": {
    "tests": 6,
-   "ids": "f3e2acd6c372",
-   "not_passing": {
-    "tests.test_native_single_gold086.NativeSingleGold086Tests.test_public_controller_credits_only_one_qualified_post_ack_unit_and_goods_has_priority": {
-     "outcome": "fail",
-     "subtests": []
-    }
-   }
+   "ids": "f3e2acd6c372"
   },
   "tests.test_native_single_gold117": {
    "tests": 5,
@@ -2343,8 +2319,8 @@
    "ids": "51b87f5f5418"
   },
   "tests.test_real_corpus": {
-   "tests": 18,
-   "ids": "138fb2254fb2"
+   "tests": 35,
+   "ids": "d2d42d7a2bc2"
   },
   "tests.test_recover087": {
    "tests": 3,
@@ -2355,8 +2331,8 @@
    "ids": "b8a51faa9a94"
   },
   "tests.test_release_tool": {
-   "tests": 53,
-   "ids": "a496643026a7"
+   "tests": 54,
+   "ids": "4e72b521580e"
   },
   "tests.test_replay_trace_corpus143": {
    "tests": 9,
