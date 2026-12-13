@@ -270,11 +270,13 @@
 
 ### 今の状態
 
-- 2026-12-13 09:40（日本時間）更新。作業ブランチ `claude/magical-mendel-gxjrhk`（push済み）。`main` は7d747e3（整理まで）。何も公開していない。`release/request.json` は試し運転用（`publish: false`）のまま。
+- 2026-12-13 夜（日本時間）更新。作業ブランチ `claude/magical-mendel-gxjrhk`（push済み）。`main` は6a2d5b2（基準の監査・レビューの採否・対応表まで）。何も公開していない。`release/request.json` は試し運転用（`publish: false`）のまま。
 - 下の「残りの作業」の1〜5は終わった。READMEの手順（`sh run.sh`・返却フォルダ）だけは配布の時に書く。
-- 基準の監査（`docs/validation/test143-baseline-audit.md`）: 81本の分類が終わった。「最上位モデルで判断する事項」の5つが残る。
-- 独立レビュー3件（`docs/reviews/test143-foundation.md`）: P0なし。P1は9件中8件を直した（Red→Green）。残るP1は製品と端末側のP1-2（`environment` が入らない場合のSwiftのcase。試し運転の前に足す）。
-- CI: 86d5923〜3571fdfは足した試験の基準の行が未更新でINVENTORYにより不合格。19313d2で基準を更新した。
+- 「最上位モデルで行うこと」の1〜3は終わった。
+  - 基準の監査: 判断5件を確定（[監査](../validation/test143-baseline-audit.md)）。後退0本。製品コアの到達の弱さ1系統を [FR-143-RESIDUAL-REFERENCE](../fix-records.md) に未解決で記録（製品は未変更）。基準の不合格55モジュールに `kind`・`note`。
+  - レビューの採否: 8件を採用し、確認の中で4点を直した（[レビュー](../reviews/test143-foundation.md)の「採否の確認」）。
+  - 対応表: 落ちた指示なし（[整理の記録](../validation/test143-cleanup.md)の最後の節）。
+- 4（配布）の途中。SwiftのcaseのP1-2は、Red用のコミット87965db（case `terminal_environment_room`、判定は上限を見ない仮の形）をpushし、[native workflow](../../.github/workflows/native.yml)を手動で実行した。Redを見た後に判定を入れてRuntimeを切り替える（Green）。
 
 ### 最上位モデルで行うこと（この順番）
 
