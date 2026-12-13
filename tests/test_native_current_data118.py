@@ -154,7 +154,28 @@ class NativeCurrentData118Tests(goods.Goods113Base):
         value = p.producer(p.current, left=375, sy=44, unknown=True)
         p.commit(value)
         self.assertEqual(3, self.q.cycle().state)
+        result = self.q.cycle()
+        # TEST149 rewrite (plan section 5): the distant material frame is a far
+        # terrain reading, the same still view (FR-149-STILL-VIEW), where this
+        # path used to end the run. It neither ends the run nor reopens a
+        # DATA epoch: the classified result and its job stay as they are.
         p.frame(self.distant_material(p))
+        self.assertEqual((0, 0, 3, result.job_id, 0), (self.q.cycle().outcome,
+            self.q.cycle().status, self.q.cycle().state, self.q.cycle().job_id, self.q.cycle().pending))
+        p.no_move_or_restart()
+
+    def test_TEST149_structure_after_the_result_still_ends_the_run(self):
+        """The original boundary with a real change: a newly lit wall far away
+        is structure, so the downgrade still cannot reopen an epoch."""
+        p = self.pending_current()
+        self.start_worker()
+        value = p.producer(p.current, left=375, sy=44, unknown=True)
+        p.commit(value)
+        self.assertEqual(3, self.q.cycle().state)
+        changed = deepcopy(p.current)
+        self.assertNotIn((5, 4), changed.protected)
+        changed.tiles[(5, 4)] = 'gold'
+        p.frame(changed)
         self.assertEqual((0, 5, 7), (self.q.cycle().outcome,
             self.q.cycle().status, self.q.cycle().state))
         p.no_move_or_restart()

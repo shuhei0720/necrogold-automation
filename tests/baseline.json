@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "7b50e7d768ce37233b32a2c94117c15aee2bdf7c",
+ "recorded_at_commit": "4b10b472f5f780999c51065d177f7ef9f286ab86",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -733,8 +733,8 @@
    "ids": "e1c8456fc421"
   },
   "tests.test_native_current_data118": {
-   "tests": 8,
-   "ids": "31040cbdec60"
+   "tests": 9,
+   "ids": "00447faa426a"
   },
   "tests.test_native_current_view114": {
    "tests": 12,
@@ -2182,6 +2182,10 @@
    },
    "kind": "superseded",
    "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
+  },
+  "tests.test_native_still_view149": {
+   "tests": 4,
+   "ids": "7454196d9e67"
   },
   "tests.test_native_stop099": {
    "tests": 6,

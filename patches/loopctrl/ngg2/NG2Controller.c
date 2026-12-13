@@ -541,7 +541,7 @@ static void trace_decision(NG2Controller *p,uint32_t call,const NG2Command *out)
 static int restart_yield_basis(const NG2Controller *,uint64_t);
 static int restart_yield_ui_source(const NG2Controller *,uint64_t,uint64_t,uint64_t,int);
 static int cycle_current_data_pair(const NG2Scene *,const NG2Scene *);
-static int cycle_transferred_static124(const NG2Controller *,const NG2Scene *,NG2Motion *);
+static int cycle_transferred_static124(const NG2Controller *,const NG2Scene *,NG2Motion *,int);
 static void restart_yield_invalidate(NG2Controller *p){
     if(p->restart_yield.s.pending){p->restart_yield.s.invalid=1;p->restart_yield.s.permitted=0;}
 }
@@ -618,6 +618,32 @@ static int valid_scene(const NG2Scene *s){
     return 1;
 }
 static NG2ControllerEvent *event(NG2Controller *p){return p->event_count?&p->events[p->event_count-1]:NULL;}
+/* TEST149 (FR-149-STILL-VIEW): the one cell rule for a still view. While
+ * the player stands still (each caller proves zero image motion itself and
+ * keeps its own premises: same decision, goods, clocks, budgets), a later
+ * frame may read a cell differently from its anchor. Protection must be
+ * identical and no protected cell may change. In the 3x3 of the player and
+ * of the step's destination (d; 0 for none) nothing may change. Elsewhere
+ * UNKNOWN, FLOOR, DIRT and STONE may change into each other. GOLD, DOOR and
+ * ITEM changes are structure, never a reading flicker. Every relation
+ * accepts at least these cells; its own wider premise-bound cases remain
+ * with their premises (an actual opening, a safe result, the same choice). */
+static int still_terrain(int t){
+    return t==NG2_TILE_UNKNOWN||t==NG2_TILE_FLOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
+}
+static int still_view_cell(const NG2Scene *a,const NG2Scene *b,int d,int i){
+    int old=a->tiles[i],next=b->tiles[i],x=i%23-11,y=i/23-5;
+    if(a->protected_cells[i]!=b->protected_cells[i])return 0;
+    if(old==next)return 1;
+    return !a->protected_cells[i]&&!(abs(x)<=1&&abs(y)<=1)
+        &&!(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
+        &&still_terrain(old)&&still_terrain(next);
+}
+static int still_view_tiles(const NG2Scene *a,const NG2Scene *b,int d){
+    int i;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(!still_view_cell(a,b,d,i))return 0;
+    return 1;
+}
 static void clear_route120(NG2Controller *p){
     p->route120.active=p->route120.issued=0;p->route120.proof_id=0;
 }
@@ -5548,20 +5574,26 @@ static int cycle_full_admit(const NG2Controller *p,const NG2RingResult *result,N
     choice->target_x=dx[d];choice->target_y=0;choice->obstacle=NG2_TILE_FLOOR;
     return 1;
 }
-static int cycle_full_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
+static int same_view149(const NG2Scene *a,const NG2Scene *b,int d,int still){
+    return still?still_view_tiles(a,b,d)
+        :!memcmp(a->tiles,b->tiles,NG2_TILE_COUNT)&&!memcmp(a->protected_cells,b->protected_cells,NG2_TILE_COUNT);
+}
+static int cycle_full_static_view(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion,int still){
     if(p->cycle_current_partial==2&&p->transferred_view124.stage>=2)
-        return cycle_transferred_static124(p,scene,motion);
+        return cycle_transferred_static124(p,scene,motion,still);
     const NG2Scene *a=p->cycle_full_source_valid?&p->cycle_full_source:&p->cycle_anchor;
     int local=p->cycle_current_partial&&p->cycle_current_active?
         (p->cycle_full_choice.direction==NG2_UP&&cycle_current_partial_local(p,scene)):
         cycle_full_local_proof(scene,p->cycle_full_choice.direction);
     if(!local
-        ||((memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT)
-            ||memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))
+        ||(!same_view149(a,scene,p->cycle_full_choice.direction,still)
             &&!cycle_current_partial_top_relation(p,scene)))return NG2_REVALIDATE_PROTECTED;
     if(!ng2_motion(a,scene,p->cycle_full_choice.direction,motion)
         ||motion->kind!=NG2_BLOCKED||motion->dx||motion->dy)return NG2_REVALIDATE_MOTION;
     return NG2_REVALIDATE_NONE;
+}
+static int cycle_full_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
+    return cycle_full_static_view(p,scene,motion,0);
 }
 /* An unreserved observation may wait for the same classified view to become
  * directly stationary again. This is not a replacement anchor or a motion
@@ -7244,7 +7276,7 @@ static int cycle_transferred_identity124(const NG2Controller *p){
         &&!p->cycle_pause_attempted&&!p->finish_requested&&!p->s.terminal
         &&!p->entry.active&&!p->lower.active&&!p->upper.active;
 }
-static int cycle_transferred_static124(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
+static int cycle_transferred_static124(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion,int still){
     const NG2TransferredView124 *t=&p->transferred_view124;const NG2Scene *a=&p->cycle_current_source;
     int d=t->choice.direction;
     if(t->stage<2||!cycle_transferred_identity124(p)||p->cycle_current_active!=2
@@ -7259,8 +7291,7 @@ static int cycle_transferred_static124(const NG2Controller *p,const NG2Scene *sc
                 ||p->command.kind!=NG2_ACTION_MOVE||p->command.direction!=d)))return NG2_REVALIDATE_STATE;
     if(!cycle_full_local_proof(a,d)||!cycle_full_local_proof(scene,d)
         ||a->gold_state!=scene->gold_state||!actual_gold(scene)
-        ||memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT)
-        ||memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))return NG2_REVALIDATE_PROTECTED;
+        ||!same_view149(a,scene,d,still))return NG2_REVALIDATE_PROTECTED;
     return ng2_motion(a,scene,d,motion)&&motion->kind==NG2_BLOCKED&&!motion->dx&&!motion->dy?
         NG2_REVALIDATE_NONE:NG2_REVALIDATE_MOTION;
 }
@@ -7335,18 +7366,19 @@ static int cycle_current_partial_top_relation(const NG2Controller *p,const NG2Sc
     }
     return changed;
 }
-static int cycle_current_relation(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
+static int cycle_current_relation_view(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion,int still){
     const NG2Scene *a=&p->cycle_current_source;
     if(p->cycle_current_partial==2&&p->transferred_view124.stage>=2)
-        return cycle_transferred_static124(p,scene,motion)==NG2_REVALIDATE_NONE;
+        return cycle_transferred_static124(p,scene,motion,still)==NG2_REVALIDATE_NONE;
     if(p->cycle_current_partial==2)
         return cycle_current_identity(p)&&cycle_current_data_pair(a,scene);
     return cycle_current_identity(p)&&scene->gold_state==a->gold_state
         &&(p->cycle_current_partial?cycle_current_partial_local(p,scene):cycle_full_up_local(scene))
-        &&((!memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT)
-            &&!memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))
-            ||cycle_current_partial_top_relation(p,scene))
+        &&(same_view149(a,scene,NG2_UP,still)||cycle_current_partial_top_relation(p,scene))
         &&ng2_motion(a,scene,NG2_UP,motion)&&motion->kind==NG2_BLOCKED&&!motion->dx&&!motion->dy;
+}
+static int cycle_current_relation(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
+    return cycle_current_relation_view(p,scene,motion,0);
 }
 /* A pending FULL worker may keep its immutable DATA authority even when a
  * distant material label prevents the stronger observation-MOVE proof.
@@ -7427,6 +7459,11 @@ static int cycle_current_observe(NG2Controller *p,const NG2Scene *scene,uint64_t
         &&now<=p->cycle_current_parent&&now<=start+CYCLE_CAPTURE_BUDGET
         &&cycle_current_relation(p,scene,&still);
     if(!safe&&cycle_current_keep_data(p,scene,start,end,prefix,now))safe=1;
+    /* TEST149 (FR-149-STILL-VIEW): where the run would stop, a still view
+     * whose only differences are far terrain readings is the same view. */
+    if(!safe&&prefix==p->cycle_current_prefix&&p->s.input_state<=1
+        &&now<=p->cycle_current_parent&&now<=start+CYCLE_CAPTURE_BUDGET
+        &&cycle_current_relation_view(p,scene,&still,1))safe=1;
     if(!safe){
         validation=now>p->cycle_current_parent||now>start+CYCLE_CAPTURE_BUDGET?
             NG2_REVALIDATE_TIMING:prefix!=p->cycle_current_prefix||p->s.input_state>1?
@@ -7512,8 +7549,7 @@ static int entry_assess(NG2Controller *p,const NG2RingResult *result,uint64_t no
     p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
 }
 static int entry_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *still){
-    if(!entry_identity(p)||!entry_local(p,scene)||memcmp(p->cycle_anchor.tiles,scene->tiles,NG2_TILE_COUNT)
-        ||memcmp(p->cycle_anchor.protected_cells,scene->protected_cells,NG2_TILE_COUNT)
+    if(!entry_identity(p)||!entry_local(p,scene)||!still_view_tiles(&p->cycle_anchor,scene,NG2_UP)
         ||scene->goods!=p->cycle_anchor.goods)return NG2_REVALIDATE_PROTECTED;
     if(!entry_preserves(p->entry.parent_box,36*p->entry.moves)||!entry_preserves(p->entry.current_box,0))return NG2_REVALIDATE_FLOOR;
     if(!ng2_motion(&p->cycle_anchor,scene,NG2_UP,still)||still->kind!=NG2_BLOCKED||still->dx||still->dy)return NG2_REVALIDATE_MOTION;
@@ -8376,8 +8412,17 @@ static int upper_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         /* No response, model or latest mask may stand in for direct zero.
          * Unchanged unsafe floor may wait, but never gains a ticket. */
         if(p->upper.stage!=3&&upper_observed_world124(p,scene))return 1;
-        cycle_record_rejection(p,scene,id,validation);
-        cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;
+        /* TEST149 (FR-149-STILL-VIEW): where the run would stop, a still
+         * view whose only differences are far terrain readings is the same
+         * view (TEST148 3f681f37: the far (8,2) after the single rebind). */
+        if(validation==NG2_REVALIDATE_PROTECTED&&upper_identity(p)&&upper_floor(p,scene)
+            &&scene->goods==p->cycle_anchor.goods
+            &&still_view_tiles(&p->cycle_anchor,scene,upper_direction(p)))
+            validation=upper_normal_zero(p,scene,&still);
+        if(validation){
+            cycle_record_rejection(p,scene,id,validation);
+            cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;
+        }
     }
     if(p->upper.stage==1){
         if(p->upper.variant==2&&!p->upper.first_proof)p->upper.first_proof=id;
@@ -8633,6 +8678,10 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                 p->s.phase=NG2_PHASE_SYNC;
                 return 1;
             }
+            /* TEST149 (FR-149-STILL-VIEW): where the run would stop, a still
+             * view whose only differences are far terrain readings is the
+             * same view. */
+            if(validation==NG2_REVALIDATE_PROTECTED)validation=cycle_full_static_view(p,scene,&still,1);
             diagnostic_comparison(p,id,validation,&still);
             if(validation){cycle_record_rejection(p,scene,id,validation);
                 cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;}
@@ -9928,7 +9977,7 @@ static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t
         if(reissuing||p->transferred_view124.stage!=2||p->cycle_current_proofs!=2
             ||p->model_capture_id<p->cycle_current_proof_id
             ||direction!=p->transferred_view124.choice.direction
-            ||now>p->transferred_view124.P||cycle_transferred_static124(p,&p->scene,&still))return 0;
+            ||now>p->transferred_view124.P||cycle_transferred_static124(p,&p->scene,&still,0))return 0;
     }
     if(kind==NG2_ACTION_MOVE&&p->refined_data124.stage
         &&(reissuing||!refined_data_ready124(p,now,0)||direction!=p->refined_data124.choice.direction))return 0;
