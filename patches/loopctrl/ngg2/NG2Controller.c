@@ -3957,14 +3957,9 @@ static int cycle_current(const NG2Controller *p,uint64_t job,uint64_t now){
         &&job==p->cycle.job_id&&valid_time(now)&&now>=p->last_now;
 }
 static int cycle_box(const int32_t box[4]){
-    static const int hud[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    size_t i;
     if(box[0]<0||box[1]<0||box[2]<=0||box[3]<=0||box[2]>896||box[3]>414
         ||box[0]>896-box[2]||box[1]>414-box[3])return 0;
-    for(i=0;i<sizeof(hud)/sizeof(hud[0]);++i)
-        if(box[0]<hud[i][2]&&hud[i][0]<box[0]+box[2]&&box[1]<hud[i][3]&&hud[i][1]<box[1]+box[3])return 0;
-    return 1;
+    return !ng2_overlay_hit(box[0],box[1],box[0]+box[2],box[1]+box[3]);
 }
 static int cycle_contains(const int32_t outer[4],const int32_t inner[4]){
     return inner[0]>=outer[0]&&inner[1]>=outer[1]

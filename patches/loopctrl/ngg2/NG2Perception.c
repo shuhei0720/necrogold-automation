@@ -11,18 +11,10 @@
 #define W NG2_WIDTH
 #define H NG2_HEIGHT
 #define PIXELS ((size_t)W*H)
-static const int ng2_hud[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-    {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
 static int ng2_min(int a,int b){return a<b?a:b;}
 static int ng2_max(int a,int b){return a>b?a:b;}
-static int ng2_overlap(int x0,int y0,int x1,int y1,const int *b){
-    return x0<b[2] && b[0]<x1 && y0<b[3] && b[1]<y1;
-}
-static int ng2_hud_overlap(int x0,int y0,int x1,int y1){
-    size_t k;for(k=0;k<sizeof(ng2_hud)/sizeof(ng2_hud[0]);++k)
-        if(ng2_overlap(x0,y0,x1,y1,ng2_hud[k]))return 1;
-    return 0;
-}
+/* The fixed overlays are defined once (NG2ShopPriceGeometry.h, TEST147). */
+static int ng2_hud_overlap(int x0,int y0,int x1,int y1){return ng2_overlay_hit(x0,y0,x1,y1);}
 static int ng2_index(int x,int y){return x>=-11&&x<=11&&y>=-5&&y<=4?(y+5)*23+x+11:-1;}
 static unsigned char ng2_gray(const unsigned char *p){
     return (unsigned char)((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16);

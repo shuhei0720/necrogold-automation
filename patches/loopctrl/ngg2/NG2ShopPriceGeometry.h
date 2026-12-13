@@ -40,13 +40,21 @@ static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *low
     if(choices!=1)return 0;
     *lower_slot=found;return 1;
 }
-static inline int ng2_spg_hud(int x,int y){
+/* TEST147: the fixed screen overlays (HUD) of a 896x414 capture, one
+ * definition for the image judgement, the goods judgement, the price row and
+ * the controller: the buttons and counters at the top, the beat heart and
+ * the beat bar at the bottom, the pause button, the right edge. Whether a
+ * half-open box [x0,x1)x[y0,y1) touches one of them. The ring kernel
+ * (tools/ring_native/observe.c) keeps the same table, checked equal by a
+ * test; the terrain judgement (NG2Navigation.c) keeps its own. */
+static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
         {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
     for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
-        if(x>=areas[i][0]&&x<areas[i][2]&&y>=areas[i][1]&&y<areas[i][3])return 1;
+        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
 }
+static inline int ng2_spg_hud(int x,int y){return ng2_overlay_hit(x,y,x+1,y+1);}
 static inline int ng2_spg_white(const unsigned char *rgba,int x,int y){
     const unsigned char *p=rgba+4*((size_t)y*896+x);
     int low=p[0]<p[1]?p[0]:p[1],high=p[0]>p[1]?p[0]:p[1];

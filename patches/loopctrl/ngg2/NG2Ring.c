@@ -272,13 +272,7 @@ static int score_slot(const unsigned char *rgba,const RingObservation *observati
     return checkpoint(options,result);
 }
 typedef struct { int count,cx,sy,x0,y0,x1,y1; } NG2RingSign;
-static int partial_hud(int x0,int y0,int x1,int y1) {
-    static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    for(size_t i=0;i<sizeof(areas)/sizeof(areas[0]);i++)
-        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
-    return 0;
-}
+static int partial_hud(int x0,int y0,int x1,int y1) {return ng2_overlay_hit(x0,y0,x1,y1);}
 static int partial_exists(const NG2RingResult *result,int cx,int sy) {
     for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)
         if(result->rows[r].slots[s].cx==cx&&result->rows[r].slots[s].sy==sy)return 1;
