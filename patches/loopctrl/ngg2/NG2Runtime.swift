@@ -409,6 +409,22 @@ private enum NG2ExportAdmission {
     case build(String, UInt64, [NG2Frame], UInt64, Set<UInt64>)
 }
 
+// TEST146: the run's controller trace in numbered parts from the creation
+// call. controlQueue takes each closed part, a utility queue compresses it,
+// and the terminal writer stores every part as `trace_part` records. The
+// controller and input never read anything here.
+private final class NG2TraceParts {
+    let lock = NSLock()
+    var packed: [NG2ReplayTrace.Part] = []
+    var packedBytes = 0
+    // Raw bytes taken and not yet compressed: an upper bound of their share.
+    var pendingBytes = 0
+    var taken = 0
+    var failed = false
+    var limitStop = false
+    var finished = false
+}
+
 private final class NG2Run {
     let lock = NSLock()
     let owner: String
@@ -502,6 +518,7 @@ private final class NG2Run {
     var exportBuildID: String?
     let cycle: NG2CycleRun?
     let irregular: NG2IrregularRun?
+    let traceParts = NG2TraceParts()
     init(owner: String, id: String, now: UInt64, profile: String = "normal-1-1-v1", clock: String? = nil,
          yieldAfterRestart: Bool = false, initialRestart: Bool = false,
          readOnlyContinuousMode: Bool = false, campaign: NG2ContinuousCampaign? = nil,
@@ -654,6 +671,8 @@ final class NG2Runtime {
     private let watchdogQueue = DispatchQueue(label: "necro.native.watchdog", qos: .userInteractive)
     private let classificationQueue = DispatchQueue(label: "necro.native.cycle.classification", qos: .userInteractive)
     private let persistenceQueue = DispatchQueue(label: "necro.native.cycle.persistence", qos: .userInitiated)
+    // TEST146: compresses trace parts off the control path.
+    private let traceQueue = DispatchQueue(label: "necro.native.trace.parts", qos: .utility)
     private var cycleScanState = "pending"
     private var cycleScanFailure = "recovery_scan_failed"
     private var cycleScanStarted = false
@@ -1235,7 +1254,7 @@ final class NG2Runtime {
         for key in ["retired_runs", "retired_directories", "preserved_runs", "preserved_unpublished", "preserved_unknown"] {
             guard case .int(let count)? = value[key], count >= 0, count <= 256 else { throw NG2HandoverRuntimeFailure.invalidStatus }
         }
-        guard case .int(let bytes)? = value["retired_bytes"], bytes >= 0, bytes <= 256 * 156 * 1024 * 1024,
+        guard case .int(let bytes)? = value["retired_bytes"], bytes >= 0, bytes <= 256 * NG2CycleSpool.CampaignQuota.slotBytes,
               case .int(let preserved)? = value["preserved_runs"],
               case .int(let unpublished)? = value["preserved_unpublished"],
               case .int(let unknown)? = value["preserved_unknown"], unpublished + unknown <= preserved else {
@@ -3315,6 +3334,13 @@ final class NG2Runtime {
             return
         }
         let traceExports = Self.controllerTraceExports(run.core)
+        // TEST146: the last part ends here; calls after the terminal record
+        // are not part of the run's record.
+        var partState: [UInt32] = [0, 0, 1]
+        if let core = run.core {
+            serviceTraceParts(run, core: core, final: true)
+            partState.withUnsafeMutableBufferPointer { ng2_controller_trace_part_state(core, $0.baseAddress!) }
+        }
         let assessment = run.lock.ng2Locked { cycle.assessment }
         let adopted = run.lock.ng2Locked { cycle.assessmentAdopted }
         let irregularProjection: [String: JSONValue]? = run.lock.ng2Locked {
@@ -3332,6 +3358,7 @@ final class NG2Runtime {
                 for frame in fresh {
                     _ = try spool.commitFrame(captureID: frame.id, rgba: frame.rgba, metadata: self.cycleFrameMetadata(frame)); saved.insert(frame.id)
                 }
+                let traceParts = self.storeTraceParts(run, spool: spool, cycle: UInt64(max(state.completed_shops, 0)), state: partState)
                 var body: [String: JSONValue] = ["cycle": .object(NG2CycleWire.companion(state)),
                     "assessment": assessment.map { .object($0) } ?? .null, "assessment_adopted": .bool(adopted),
                     "controller": snapshot.map { .object(self.encodeCycleSnapshot($0, origin: "cycle_terminal")) } ?? .null]
@@ -3346,6 +3373,10 @@ final class NG2Runtime {
                 // Sized after this writer's frames, so the trace spends no
                 // credit another record of the run can need.
                 var payload = try NG2CycleWire.object(body)
+                if var controller = payload["controller"] as? [String: Any] {
+                    controller["trace_parts"] = traceParts
+                    payload["controller"] = controller
+                }
                 if payload["controller"] is [String: Any] {
                     // The diagnostic additions share the terminal room and are
                     // left out when they do not fit: the phone's state first
@@ -4988,6 +5019,7 @@ final class NG2Runtime {
                 }
                 run.lock.ng2Locked { run.capturePipelineIDs.remove(frame.id) }
         }
+        serviceTraceParts(run, core: core)
         serviceRestartYield(run)
         var status = NG2ControllerStatus(); ng2_controller_status(core, &status)
         serviceCycleAssessment(run)
@@ -5645,6 +5677,90 @@ final class NG2Runtime {
         return value
     }
 
+    // TEST146, controlQueue: take every closed part (the controller then
+    // frees it) and compress it off this queue. When the compressed parts
+    // and those still compressing could pass the run's limit, the run stops
+    // as at its other limits, with every part so far kept. `final` ends the
+    // last part before the terminal record is written.
+    private func serviceTraceParts(_ run: NG2Run, core: OpaquePointer, final: Bool = false) {
+        let parts = run.traceParts
+        if final { ng2_controller_trace_part_close(core) }
+        var over = false
+        while true {
+            let size = ng2_controller_trace_part_take(core, nil, 0)
+            guard size > 0 else { break }
+            var data = Data(count: size)
+            let written = data.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return ng2_controller_trace_part_take(core, base, size)
+            }
+            // Parts of a run without a Spool, after a lost part or after the
+            // terminal record are taken only to free them.
+            let keep = parts.lock.ng2Locked { () -> Bool in
+                guard run.cycle != nil, !parts.finished, !parts.failed else { return false }
+                guard written == size, size <= NG2ReplayTrace.maximumPartBytes else { parts.failed = true; return false }
+                parts.taken += 1; parts.pendingBytes += size
+                over = over || parts.packedBytes + parts.pendingBytes + NG2ReplayTrace.stopMarginBytes
+                    > NG2ReplayTrace.maximumPackedBytes
+                return true
+            }
+            guard written == size else { break }
+            guard keep else { continue }
+            let raw = data
+            traceQueue.async {
+                let part = NG2ReplayTrace.pack(raw)
+                parts.lock.ng2Locked {
+                    parts.pendingBytes -= size
+                    if let part { parts.packed.append(part); parts.packedBytes += part.packed.count } else { parts.failed = true }
+                }
+            }
+        }
+        if final { parts.lock.ng2Locked { parts.finished = true }; return }
+        if over {
+            let first = parts.lock.ng2Locked { () -> Bool in defer { parts.limitStop = true }; return !parts.limitStop }
+            if first { run.cancel(14); ng2_controller_cancel(core, Self.now(), 14) }
+        }
+    }
+    // TEST146, persistenceQueue, before the terminal record: every part in
+    // order as `trace_part` records, and the list the terminal names. It
+    // writes only when the Spool says all of them fit, so a missing part is
+    // reported, never a damaged Spool.
+    private func storeTraceParts(_ run: NG2Run, spool: NG2CycleSpool, cycle: UInt64, state: [UInt32]) -> [String: Any] {
+        traceQueue.sync {}
+        let parts = run.traceParts
+        let held = parts.lock.ng2Locked { () -> ([NG2ReplayTrace.Part], Bool, Bool, Int) in
+            let value = (parts.packed.sorted { $0.number < $1.number }, parts.failed, parts.limitStop, parts.taken)
+            parts.packed.removeAll(); parts.packedBytes = 0
+            return value
+        }
+        let (list, failed, limitStop, taken) = held
+        let groups = NG2ReplayTrace.recordGroups(list)
+        var rows: [[String: Any]] = [], failure: String?
+        if !groups.isEmpty {
+            if spool.traceRoom(records: groups.count, bytes: groups.reduce(0) { $0 + NG2ReplayTrace.recordBound($1) }) {
+                for group in groups {
+                    do {
+                        let ref = try spool.commitRecord(kind: NG2CycleSpool.traceKind, cycle: cycle,
+                                                         payload: NG2ReplayTrace.recordPayload(group))
+                        rows.append(["sequence": ref.sequence, "sha256": ref.sha256,
+                                     "first_number": group[0].number, "count": group.count])
+                    } catch { failure = "trace_part_commit_failed"; break }
+                }
+            } else { failure = "trace_no_room" }
+        }
+        let numbers = list.map { $0.number }
+        let complete = state.count == 3 && state[2] == 0 && !failed && failure == nil && taken == list.count
+            && !list.isEmpty && numbers == Array(0..<list.count) && list.count == Int(state[0])
+            && list.last?.final == true && rows.count == groups.count
+        var summary: [String: Any] = ["schema": NG2ReplayTrace.partsSchema, "complete": complete,
+            "parts": list.count, "taken": taken, "next_number": Int(state.count == 3 ? state[0] : 0),
+            "streamed_calls": Int(state.count == 3 ? state[1] : 0), "broken": state.count != 3 || state[2] != 0,
+            "failed": failed, "limit_stop": limitStop,
+            "raw_bytes": list.reduce(0) { $0 + $1.rawBytes }, "compressed_bytes": list.reduce(0) { $0 + $1.packed.count },
+            "limit_bytes": NG2ReplayTrace.maximumPackedBytes, "records": rows]
+        if let failure { summary["failure"] = failure }
+        return summary
+    }
     private static func controllerTraceExports(_ core: OpaquePointer?) -> [Data] {
         guard let core else { return [] }
         var result: [Data] = []

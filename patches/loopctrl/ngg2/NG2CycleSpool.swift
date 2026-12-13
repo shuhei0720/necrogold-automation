@@ -27,6 +27,12 @@ final class NG2CycleSpool {
     static let maximumMetadataBytes = 2 * 1024 * 1024
     static let maximumExportTemporaryBytes = 2 * 1024 * 1024
     static let maximumPNGBytes = 88 * 1024 * 1024
+    // TEST146: the run's controller trace from the creation call, kept as
+    // `trace_part` records in their own room beside metadata: 64 MiB
+    // compressed (the user's limit, 2026-12-13) as base64 with its records.
+    // Metadata, the terminal credit and every other room are unchanged.
+    static let maximumTraceBytes = 88 * 1024 * 1024
+    static let traceKind = "trace_part"
     // 414 filter bytes + RGBA, 23 stored blocks, zlib wrapper and PNG chunks.
     static let storedPNGBytes = (width * 4 + 1) * height + 23 * 5 + 6 + 57
 
@@ -49,10 +55,12 @@ final class NG2CycleSpool {
         var metadata: Int = 0
         var png: Int = 0
         var temporary: Int = 0
-        var total: Int { raw + metadata + png + temporary }
+        var trace: Int = 0
+        var total: Int { raw + metadata + png + temporary + trace }
     }
     final class CampaignQuota {
-        static let slotBytes = 156 * 1024 * 1024
+        // raw 64 + PNG 88 + metadata 2 + temporary 2 + trace 88 (TEST146).
+        static let slotBytes = 244 * 1024 * 1024
         static let maximumSlots = 16
         static let maximumBytes = maximumSlots * slotBytes
         private final class Slot {
@@ -69,7 +77,7 @@ final class NG2CycleSpool {
             var usage: CampaignUsage {
                 writers.reduce(CampaignUsage()) { a, entry in
                     let b=effective(entry.value,writer:entry.key)
-                    return CampaignUsage(raw:a.raw+b.raw,metadata:a.metadata+b.metadata,png:a.png+b.png,temporary:a.temporary+b.temporary)
+                    return CampaignUsage(raw:a.raw+b.raw,metadata:a.metadata+b.metadata,png:a.png+b.png,temporary:a.temporary+b.temporary,trace:a.trace+b.trace)
                 }
             }
         }
@@ -233,12 +241,13 @@ final class NG2CycleSpool {
             var all = slot.writers; all[writer] = usage
             let total = all.reduce(CampaignUsage()) { a, entry in
                 let b=slot.effective(entry.value,writer:entry.key)
-                return CampaignUsage(raw:a.raw+b.raw,metadata:a.metadata+b.metadata,png:a.png+b.png,temporary:a.temporary+b.temporary)
+                return CampaignUsage(raw:a.raw+b.raw,metadata:a.metadata+b.metadata,png:a.png+b.png,temporary:a.temporary+b.temporary,trace:a.trace+b.trace)
             }
             guard total.raw >= 0, total.raw <= NG2CycleSpool.maximumRawBytes,
                   total.metadata >= 0, total.metadata <= NG2CycleSpool.maximumMetadataBytes,
                   total.png >= 0, total.png <= NG2CycleSpool.maximumPNGBytes,
                   total.temporary >= 0,total.temporary <= NG2CycleSpool.maximumExportTemporaryBytes,
+                  total.trace >= 0, total.trace <= NG2CycleSpool.maximumTraceBytes,
                   total.total <= Self.slotBytes else {
                 throw Failure.limit("campaign-slot-bytes")
             }
@@ -2536,16 +2545,18 @@ final class NG2CycleSpool {
             defer { close(pair) }
             let attributes = try Self.namedAttributes(pair, name: name, directory: true)
             let directory = try HandoverStore.directory(pair, name)!; defer { close(directory) }
-            var files: [[String: Any]] = [], total = 0, raw = 0, png = 0, metadata = 0
+            var files: [[String: Any]] = [], total = 0, raw = 0, png = 0, metadata = 0, trace = 0
             for name in try HandoverStore.entries(directory, maximum: 1024) {
                 guard NG2CycleSpool.validArtifactName(name), !name.hasPrefix(".part-"), name != ".publication-pending" else { throw Failure.invalid("retention-unknown") }
                 let attributes = try Self.namedAttributes(directory, name: name, directory: false)
                 guard let count = HandoverStore.integer(attributes["bytes"], maximum: UInt64(NG2CycleSpool.maximumExportTemporaryBytes)) else { throw Failure.invalid("retention-file-size") }
                 total += count
-                if name.hasSuffix(".rgba") { raw += count } else if name.hasSuffix(".png") { png += count } else { metadata += count }
+                if name.hasSuffix(".rgba") { raw += count } else if name.hasSuffix(".png") { png += count }
+                else if NG2CycleSpool.traceRecordName(name) { trace += count } else { metadata += count }
                 files.append(["name": name, "attributes": attributes])
             }
             guard raw <= NG2CycleSpool.maximumRawBytes, png <= NG2CycleSpool.maximumPNGBytes, metadata <= NG2CycleSpool.maximumMetadataBytes,
+                  trace <= NG2CycleSpool.maximumTraceBytes,
                   total <= CampaignQuota.slotBytes else { throw Failure.limit("retention-directory-bytes") }
             return ["schema": "ngg2-retention-directory-v1", "root": kind, "directory": name, "attributes": attributes,
                     "files": files, "byte_count": total]
@@ -3192,6 +3203,7 @@ final class NG2CycleSpool {
     private var artifactMap: [String: ArtifactRef] = [:]
     private var manifestRef: ManifestRef?
     private var metadataBytes = 0
+    private var traceBytes = 0
     private var incompleteEntries = false
     private var nativeProfile: String?
     private var irregularBudget: IrregularBudget?
@@ -3210,7 +3222,7 @@ final class NG2CycleSpool {
     var controlContentSealed: Bool { gate.lock(); defer { gate.unlock() }; return contentSealed }
     private var campaignWriter: String { rootName + "/" + directoryName }
     private var campaignUsage: CampaignUsage {
-        CampaignUsage(raw: registered.count * Self.rasterBytes, metadata: metadataBytes, png: pngBytes)
+        CampaignUsage(raw: registered.count * Self.rasterBytes, metadata: metadataBytes, png: pngBytes, trace: traceBytes)
     }
     private var reservedRawSlots: Int { irregularBudget?.rawSlots ?? 0 }
     private var reservedMetadata: Int { (irregularBudget?.metadata ?? 0) + (finalBudget?.metadata ?? 0) + (continuationSealCredit ? 8 * 1024 : 0) }
@@ -3279,7 +3291,7 @@ final class NG2CycleSpool {
                 catch {
                     diagnosticInterrupted = true; incompleteEntries = true
                     registered.removeAll(); registeredPNGs.removeAll(); recordList.removeAll()
-                    pngBytes = 0; metadataBytes = 0; ownerSHA256 = ""; manifestRef = nil
+                    pngBytes = 0; metadataBytes = 0; traceBytes = 0; ownerSHA256 = ""; manifestRef = nil
                     try loadInterrupted(verifyRasters: verifyRasters)
                 }
                 if incompleteEntries { diagnosticInterrupted = true }
@@ -3451,6 +3463,10 @@ final class NG2CycleSpool {
     static func testStartupUnpublishedRunIDs(rootURL: URL) throws -> [String] {
         try startupUnpublished(rootURL: rootURL)
     }
+    func testRoomBytes() -> [String: Int] {
+        gate.lock(); defer { gate.unlock() }
+        return ["metadata": metadataBytes, "trace": traceBytes, "records": recordList.count]
+    }
     func testIrregularCredits() -> [String: Int] {
         gate.lock(); defer { gate.unlock() }
         return ["episode_raw_slots": reservedRawSlots, "episode_metadata_bytes": irregularBudget?.metadata ?? 0,
@@ -3603,10 +3619,18 @@ final class NG2CycleSpool {
             "sequence": recordList.count + 1, "kind": kind, "cycle": cycle,
             "previous": prior as Any? ?? NSNull(), "payload": payload]
         let encoded = try Self.canonical(envelope)
+        let trace = kind == Self.traceKind
         try consumeRecordCredit(kind, bytes: encoded.count, payload: payload, reservation: reservation)
         guard recordList.count + 1 + reservedRecords <= 512 else { throw Failure.limit("records") }
-        try checkMetadata(encoded.count)
-        try checkSpace(raw: 0, metadata: encoded.count)
+        if trace {
+            guard reservation == nil, recordList.last?.kind != "terminal",
+                  encoded.count <= Self.maximumExportTemporaryBytes else { throw Failure.invalid("trace-record") }
+            try checkTrace(encoded.count)
+            try checkSpace(raw: 0, metadata: 0, trace: encoded.count)
+        } else {
+            try checkMetadata(encoded.count)
+            try checkSpace(raw: 0, metadata: encoded.count)
+        }
         let sequence = recordList.count + 1
         if kind == "published" {
             // A failed directory sync after the receipt rename must not
@@ -3621,8 +3645,9 @@ final class NG2CycleSpool {
         }
         let record = RecordRef(sequence: sequence, kind: kind, cycle: cycle,
             sha256: Self.sha(encoded), previous: prior,
-            payload: (try JSONSerialization.jsonObject(with: encoded) as! [String: Any])["payload"] as! [String: Any])
-        recordList.append(record); metadataBytes += encoded.count
+            payload: Self.retainedPayload(kind, (try JSONSerialization.jsonObject(with: encoded) as! [String: Any])["payload"] as! [String: Any]))
+        recordList.append(record)
+        if trace { traceBytes += encoded.count } else { metadataBytes += encoded.count }
         return record
     }
     // Runtime calls only after terminal plus the actual capture/producer/main
@@ -3704,7 +3729,7 @@ final class NG2CycleSpool {
                   (value["previous"] as? String) == previous,
                   (previous == nil ? value["previous"] is NSNull : value["previous"] is String),
                   let payload=value["payload"] as? [String:Any],
-                  (try Self.canonical(payload)) == (try Self.canonical(ref.payload)),
+                  (try Self.canonical(Self.retainedPayload(ref.kind,payload))) == (try Self.canonical(ref.payload)),
                   (try Self.canonical(value)) == bytes else { throw Failure.invalid("continuation-record-chain") }
             previous=ref.sha256
         }
@@ -4264,6 +4289,22 @@ final class NG2CycleSpool {
             throw Failure.limit("metadata")
         }
     }
+    private func checkTrace(_ bytes: Int) throws {
+        guard bytes >= 0, bytes <= Self.maximumTraceBytes - traceBytes else { throw Failure.limit("trace") }
+    }
+    // TEST146, read only: whether `records` trace records of `bytes` in all
+    // (each at most 2 MiB) can be written now, with room left for the
+    // terminal and the records after it (seal, receipt). A write that would
+    // fail marks the Spool damaged, so the runtime asks first and writes
+    // only what fits; what does not is named in the terminal record.
+    func traceRoom(records: Int, bytes: Int) -> Bool {
+        gate.lock(); defer { gate.unlock() }
+        guard writable, !damaged, !contentSealed, manifestRef == nil, records >= 0, bytes >= 0,
+              !recordList.contains(where: { $0.kind == "terminal" || $0.kind == "published" }),
+              recordList.count + records + reservedRecords + 8 <= 512,
+              bytes <= Self.maximumTraceBytes - traceBytes else { return false }
+        return (try? checkSpace(raw: 0, metadata: 0, trace: bytes)) != nil
+    }
     private func consumeFrameCredit(_ captureID: UInt64, bytes: Int,
                                     reservation: IrregularReservation?) throws {
         guard let reservation else {
@@ -4412,6 +4453,7 @@ final class NG2CycleSpool {
             case "raw":value.raw += ref.bytes
             case "png":value.png += ref.bytes
             case "uncommitted":value.temporary += ref.bytes
+            case "trace":value.trace += ref.bytes
             default:value.metadata += ref.bytes
             }
             return value
@@ -4508,11 +4550,11 @@ final class NG2CycleSpool {
         Self.recoveredQuotas[key]=WeakCampaignQuota(quota)
         return quota
     }
-    private func checkSpace(raw: Int, metadata requested: Int, png: Int = 0) throws {
+    private func checkSpace(raw: Int, metadata requested: Int, png: Int = 0, trace: Int = 0) throws {
         if let quota = campaignQuota {
             try quota.check(runID: runID, writer: campaignWriter,
                 usage: CampaignUsage(raw: registered.count * Self.rasterBytes + raw,
-                    metadata: metadataBytes + requested, png: pngBytes + png))
+                    metadata: metadataBytes + requested, png: pngBytes + png, trace: traceBytes + trace))
             return
         }
 
@@ -4532,7 +4574,7 @@ final class NG2CycleSpool {
         #endif
         let futureRaw = reservedRawSlots * Self.rasterBytes
         let futurePNG = finalBudget?.manifest == true ? Self.maximumPNGBytes - pngBytes : 0
-        let reserve = UInt64(raw + futureRaw + futurePNG
+        let reserve = UInt64(raw + futureRaw + futurePNG + trace
                              + max(requested, Self.maximumMetadataBytes - metadataBytes)
                              + Self.maximumExportTemporaryBytes)
         guard available >= reserve else { throw Failure.limit("space") }
@@ -4790,11 +4832,17 @@ final class NG2CycleSpool {
                     guard try validContinuationSeal(payload,prior:recordList.last) else { throw Failure.invalid("continuation-seal") }
                     contentSealed = true
                 }
+                if kind == Self.traceKind {
+                    // Trace parts come before the terminal; the terminal names them.
+                    guard recordList.last?.kind != "terminal" else { throw Failure.invalid("trace-record") }
+                }
                 recordList.append(RecordRef(sequence: Int(encodedSequence), kind: kind, cycle: cycle,
-                    sha256: Self.sha(bytes), previous: value["previous"] as? String, payload: payload))
-                metadataBytes += bytes.count
+                    sha256: Self.sha(bytes), previous: value["previous"] as? String,
+                    payload: Self.retainedPayload(kind, payload)))
+                if kind == Self.traceKind { traceBytes += bytes.count } else { metadataBytes += bytes.count }
             } else { throw Failure.invalid("directory-entry") }
             guard metadataBytes <= Self.maximumMetadataBytes else { throw Failure.limit("metadata") }
+            guard traceBytes <= Self.maximumTraceBytes else { throw Failure.limit("trace") }
         }
     }
     private func frameName(_ id: UInt64, suffix: String) -> String {
@@ -4828,6 +4876,17 @@ final class NG2CycleSpool {
               ["s", "i", "l", "q", "S", "I", "L", "Q"].contains(String(cString: number.objCType)),
               number.int64Value >= 0 else { return nil }
         return number.uint64Value
+    }
+    // A trace record keeps only its small fields in memory; its parts stay
+    // on disk (the record SHA binds them) until the export reads the file.
+    static func retainedPayload(_ kind: String, _ payload: [String: Any]) -> [String: Any] {
+        kind == traceKind ? payload.filter { $0.key != "parts" } : payload
+    }
+    static func traceRecordName(_ name: String) -> Bool {
+        let suffix = "-" + traceKind + ".json"
+        guard name.hasPrefix("record-"), name.hasSuffix(suffix),
+              name.count == 7 + 4 + suffix.count else { return false }
+        return name.dropFirst(7).prefix(4).allSatisfy { $0.isASCII && $0.isNumber }
     }
     private static func validKind(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 32 && value.utf8.allSatisfy { (97...122).contains($0) || $0 == 45 || $0 == 95 }
@@ -4940,7 +4999,7 @@ final class NG2CycleSpool {
     }
     private func artifactEntries(hashes: Bool) throws -> [ArtifactRef] {
         var result: [ArtifactRef] = []
-        var rawTotal = 0, pngTotal = 0, metadataTotal = 0, pendingTotal = 0
+        var rawTotal = 0, pngTotal = 0, metadataTotal = 0, pendingTotal = 0, traceTotal = 0
         for name in try entryNames() {
             var value = stat()
             guard Self.validArtifactName(name), fstatat(directoryFD, name, &value, AT_SYMLINK_NOFOLLOW) == 0,
@@ -4952,9 +5011,11 @@ final class NG2CycleSpool {
             if name.hasSuffix(".rgba") { rawTotal += count; role = "raw" }
             else if name.hasSuffix(".png") { pngTotal += count; role = "png" }
             else if name.hasPrefix(".part-") || name == ".publication-pending" { pendingTotal += count; role = "uncommitted" }
+            else if Self.traceRecordName(name) { traceTotal += count; role = "trace" }
             else { metadataTotal += count; role = "metadata" }
             guard rawTotal <= Self.maximumRawBytes, pngTotal <= Self.maximumPNGBytes,
-                  metadataTotal <= Self.maximumMetadataBytes, pendingTotal <= Self.maximumExportTemporaryBytes else {
+                  metadataTotal <= Self.maximumMetadataBytes, pendingTotal <= Self.maximumExportTemporaryBytes,
+                  traceTotal <= Self.maximumTraceBytes else {
                 throw Failure.limit("diagnostic-total")
             }
             let digest: String
@@ -5203,5 +5264,74 @@ enum NG2ReplayTrace {
         let omitted: [String: Any] = ["schema": schema, "level": 3, "omitted": tried.isEmpty ? "no-trace" : "no-room",
             "limit_bytes": limit, "candidates": tried]
         return fits(omitted) ? omitted : nil
+    }
+    // TEST146: the whole run from the creation call, in the controller's
+    // numbered parts (NG2Controller.h). Each part is compressed alone; the
+    // terminal writer stores them in order as `trace_part` records of about
+    // 1 MiB compressed each and names them in the terminal record.
+    static let partsSchema = "ngg2-trace-parts-v1"
+    static let partRecordSchema = "ngg2-trace-part-v1"
+    // The compressed bytes a run may keep (the user's limit, 2026-12-13).
+    static let maximumPackedBytes = 64 * 1024 * 1024
+    // Kept below that limit when the run is told to stop: the parts it may
+    // still close (each at most 1 MiB plus one call, incompressible) fit.
+    static let stopMarginBytes = 6 * 1024 * 1024
+    static let recordPackedBytes = 1024 * 1024
+    static let maximumPartBytes = 2 * 1024 * 1024
+    struct Part {
+        let number: Int
+        let final: Bool
+        let rawBytes: Int
+        let rawSHA256: String
+        let packed: Data
+    }
+    private static func u32(_ data: Data, _ at: Int) -> Int {
+        let i = data.startIndex + at
+        return Int(data[i]) | Int(data[i+1]) << 8 | Int(data[i+2]) << 16 | Int(data[i+3]) << 24
+    }
+    // The part compressed, or nil when it is not a whole part or does not
+    // compress (the terminal record then says the trace is incomplete).
+    static func pack(_ raw: Data) -> Part? {
+        guard raw.count >= 96, raw.count <= maximumPartBytes,
+              raw.prefix(8) == Data("NG2PART".utf8) + Data([0]),
+              u32(raw, 8) == 1, u32(raw, 12) == 96, u32(raw, 88) == raw.count - 96,
+              u32(raw, 20) <= 1 else { return nil }
+        let capacity = raw.count + raw.count / 8 + 4096
+        var packed = Data(count: capacity)
+        let count = packed.withUnsafeMutableBytes { destination -> Int in
+            raw.withUnsafeBytes { source -> Int in
+                guard let output = destination.bindMemory(to: UInt8.self).baseAddress,
+                      let input = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return compression_encode_buffer(output, capacity, input, raw.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard count > 0 else { return nil }
+        packed.count = count
+        return Part(number: u32(raw, 16), final: u32(raw, 20) == 1, rawBytes: raw.count,
+                    rawSHA256: SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined(), packed: packed)
+    }
+    // Consecutive parts per record: up to about 1 MiB compressed (a single
+    // larger part alone), so a record stays under the 2 MiB file limit.
+    static func recordGroups(_ parts: [Part]) -> [[Part]] {
+        var groups: [[Part]] = [], group: [Part] = [], size = 0
+        for part in parts {
+            if !group.isEmpty && size + part.packed.count > recordPackedBytes { groups.append(group); group = []; size = 0 }
+            group.append(part); size += part.packed.count
+        }
+        if !group.isEmpty { groups.append(group) }
+        return groups
+    }
+    // An upper bound of a group's record bytes: base64, each part's fields
+    // and the record envelope.
+    static func recordBound(_ group: [Part]) -> Int {
+        group.reduce(1024) { $0 + ($1.packed.count + 2) / 3 * 4 + 384 }
+    }
+    static func recordPayload(_ group: [Part]) -> [String: Any] {
+        ["schema": partRecordSchema, "encoding": "deflate-raw",
+         "first_number": group.first?.number ?? 0, "count": group.count,
+         "parts": group.map { part -> [String: Any] in
+            ["number": part.number, "final": part.final, "raw_bytes": part.rawBytes,
+             "raw_sha256": part.rawSHA256, "compressed_bytes": part.packed.count,
+             "data_base64": part.packed.base64EncodedString()] }]
     }
 }

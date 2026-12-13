@@ -72,8 +72,8 @@ checkHandover128(try FileManager.default.contentsOfDirectory(atPath:
     "handover128_reproduces_actual_physical128_boundary")
 var volumeHandover128 = statfs()
 checkHandover128(statfs(root116.path, &volumeHandover128) == 0
-    && UInt64(volumeHandover128.f_bavail) * UInt64(volumeHandover128.f_bsize) >= 156 * 1024 * 1024,
-    "handover128_actual_volume_has_at_least_one156MiB_slot")
+    && UInt64(volumeHandover128.f_bavail) * UInt64(volumeHandover128.f_bsize) >= 244 * 1024 * 1024,
+    "handover128_actual_volume_has_at_least_one_slot")
 let unusedHandover128 = id116()
 let quotaHandover128 = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root116,
     rootID: unusedHandover128, owner: owner116)

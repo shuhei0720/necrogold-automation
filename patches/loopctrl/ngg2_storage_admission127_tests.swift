@@ -63,16 +63,16 @@ switch selected127 {
 case "namespace_count":
     try createNames127(128)
     var volume127 = statfs()
-    check127(statfs(root127.path, &volume127) == 0 && UInt64(volume127.f_bavail) * UInt64(volume127.f_bsize) >= 156 * 1024 * 1024,
+    check127(statfs(root127.path, &volume127) == 0 && UInt64(volume127.f_bavail) * UInt64(volume127.f_bsize) >= 244 * 1024 * 1024,
         "storage127_actual_fixture_volume_has_one_slot_available")
     expected127 = expectation127("reservation", "limit", "campaign-namespace", "quota_namespace_count", count: 128)
 case "namespace_collision":
     try createNames127(1, collision: true)
     expected127 = expectation127("reservation", "limit", "campaign-namespace", "quota_namespace_collision", count: 1)
 case "space_insufficient":
-    NG2CycleSpoolTestHooks.availableBytes = 156 * 1024 * 1024 - 1
+    NG2CycleSpoolTestHooks.availableBytes = 244 * 1024 * 1024 - 1
     expected127 = expectation127("reservation", "limit", "escrow-quota", "quota_available_bytes",
-        count: 0, available: 156 * 1024 * 1024 - 1)
+        count: 0, available: 244 * 1024 * 1024 - 1)
 case "support_missing":
     support127 = root127.appendingPathComponent("missing-support")
     expected127 = expectation127("quota_create", "io", "campaign-support", "quota_create")

@@ -55,6 +55,7 @@
     "canonical_session_changed",
     "terminal_trace_room",
     "terminal_environment_room",
+    "trace_parts_room",
     "startup_published_continuous",
     "startup_recovery_publication",
     "startup_invalid_metadata",

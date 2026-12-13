@@ -265,6 +265,60 @@ func g131ReplayTraceFailure(_ id: String) -> String? {
     guard word(128 + 4) & 0xffff == 2 else { return "trace_first_kind_\(word(128 + 4) & 0xffff)" }
     return nil
 }
+// TEST146: the terminal record names every trace part of the run, each part
+// is a record before it with the named SHA, and the parts join from the
+// controller's creation call (number 0, first call 0) to the last, marked
+// final, with no gap.
+func g131TracePartsFailure(_ id: String) -> String? {
+    let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
+          let terminalName = names.first(where: { $0.hasPrefix("record-") && $0.hasSuffix("-terminal.json") }),
+          let terminalBytes = try? Data(contentsOf: directory.appendingPathComponent(terminalName)),
+          let terminal = (try? JSONSerialization.jsonObject(with: terminalBytes)) as? [String: Any],
+          let controller = (terminal["payload"] as? [String: Any])?["controller"] as? [String: Any] else { return "no_terminal_controller" }
+    guard let summary = controller["trace_parts"] as? [String: Any],
+          summary["schema"] as? String == "ngg2-trace-parts-v1" else { return "no_trace_parts" }
+    guard summary["complete"] as? Bool == true, summary["broken"] as? Bool == false, summary["failed"] as? Bool == false,
+          summary["limit_stop"] as? Bool == false, summary["failure"] == nil,
+          let count = summary["parts"] as? Int, count >= 1, summary["next_number"] as? Int == count,
+          summary["taken"] as? Int == count, let rows = summary["records"] as? [[String: Any]], !rows.isEmpty else {
+        return "trace_parts_summary_" + String(describing: summary.filter { $0.key != "records" })
+    }
+    guard let terminalSequence = Int(terminalName.dropFirst(7).prefix(4)) else { return "terminal_name" }
+    var expectedNumber = 0, nextCall = 0, final = false
+    for row in rows {
+        guard let sequence = row["sequence"] as? Int, sequence < terminalSequence, let digest = row["sha256"] as? String,
+              let bytes = try? Data(contentsOf: directory.appendingPathComponent(String(format: "record-%04d-trace_part.json", sequence))),
+              t131SHA(bytes) == digest,
+              let record = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+              let payload = record["payload"] as? [String: Any], payload["schema"] as? String == "ngg2-trace-part-v1",
+              payload["encoding"] as? String == "deflate-raw", payload["first_number"] as? Int == expectedNumber,
+              let parts = payload["parts"] as? [[String: Any]], parts.count == payload["count"] as? Int,
+              row["first_number"] as? Int == expectedNumber, row["count"] as? Int == parts.count else {
+            return "trace_part_record_\(row["sequence"] ?? "?")"
+        }
+        for part in parts {
+            guard !final, part["number"] as? Int == expectedNumber, let text = part["data_base64"] as? String,
+                  let packed = Data(base64Encoded: text), part["compressed_bytes"] as? Int == packed.count,
+                  let inflated = try? (packed as NSData).decompressed(using: .zlib) else { return "trace_part_\(expectedNumber)_data" }
+            let raw = Data(referencing: inflated)
+            func word(_ offset: Int) -> Int {
+                var value = 0
+                for index in 0..<4 { value |= Int(raw[raw.startIndex + offset + index]) << (8 * index) }
+                return value
+            }
+            guard raw.count == part["raw_bytes"] as? Int, t131SHA(raw) == part["raw_sha256"] as? String, raw.count >= 96,
+                  raw.prefix(8) == Data("NG2PART".utf8) + Data([0]), word(16) == expectedNumber,
+                  word(24) == nextCall, word(28) >= 1, word(88) == raw.count - 96,
+                  (word(20) == 1) == (part["final"] as? Bool == true) else { return "trace_part_\(expectedNumber)_header" }
+            final = word(20) == 1; nextCall += word(28); expectedNumber += 1
+        }
+    }
+    guard final, expectedNumber == count, summary["streamed_calls"] as? Int ?? -1 >= nextCall else {
+        return "trace_parts_end_final_\(final)_parts_\(expectedNumber)_calls_\(nextCall)"
+    }
+    return nil
+}
 func g131Witness(_ id: String) throws -> [String: String] {
     let directory = root116.appendingPathComponent("NGG2Cycles/" + id)
     guard FileManager.default.fileExists(atPath: directory.path) else { return [:] }
@@ -523,6 +577,9 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
         + "touches=\(NG2Fake.countTouches()) result=" + (failure ?? "ok"))
     t131Check(drained, "trace_cycle_stops_itself_and_drains")
     t131Check(failure == nil, "terminal_record_carries_controller_replay_trace_" + (failure ?? "ok"))
+    let partsFailure = g131TracePartsFailure(id)
+    print("EVIDENCE TRACE146 terminal_trace_parts result=" + (partsFailure ?? "ok"))
+    t131Check(partsFailure == nil, "terminal_record_names_every_trace_part_from_creation_" + (partsFailure ?? "ok"))
     t131Check(NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty, "trace_cycle_issued_no_input")
     // The closing check covers the cleanup gates; this case runs no cleanup,
     // and only its own run captured.

@@ -399,7 +399,7 @@ func orphanAccounting116() throws {
     check116(source.readOnly && savedPNGs.isEmpty,"failed_png_remains_physical_but_unregistered")
     let before=try original116(source), used=before.values.reduce(0) {$0+$1.count}
     check116(before.keys.contains(where:{$0.hasSuffix(".png")}),"PNG_fault_fixture_left_real_uncommitted_original")
-    NG2CycleSpoolTestHooks.availableBytes = UInt64(2 * 156 * 1024 * 1024 - used + 512 * 1024)
+    NG2CycleSpoolTestHooks.availableBytes = UInt64(2 * 244 * 1024 * 1024 - used + 512 * 1024)
     try source.sealForRecovery()
     let ledger:NG2CycleSpool
     do { ledger=try source.createRecoveryExport(owner:owner116) }

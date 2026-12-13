@@ -198,6 +198,90 @@ func s131TerminalEnvironmentRoom() throws {
     let invalidBytes = try t131Canonical(invalid)
     t131Check(invalidBytes == plain, "state_that_is_not_json_leaves_the_payload_unchanged")
 }
+// TEST146: the run's trace parts, from the controller's creation call, are
+// `trace_part` records in their own room. They spend no metadata, no
+// terminal credit and no record slot a final record needs; nothing comes
+// after the terminal; recovery counts them in the same room.
+func s131TracePart(number: Int, final: Bool, random: Int, zeros: Int = 4096) -> Data {
+    var data = Data(count: 96 + random + zeros)
+    data.withUnsafeMutableBytes { raw in
+        let bytes = raw.bindMemory(to: UInt8.self)
+        var state = UInt64(0x9e37_79b9_7f4a_7c15) &* UInt64(number + 7)
+        for index in 0..<random {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            bytes[96 + index] = UInt8(truncatingIfNeeded: state >> 33)
+        }
+        for (index, byte) in "NG2PART".utf8.enumerated() { bytes[index] = byte }
+        func put(_ at: Int, _ value: Int) { for k in 0..<4 { bytes[at + k] = UInt8(truncatingIfNeeded: value >> (8 * k)) } }
+        put(8, 1); put(12, 96); put(16, number); put(20, final ? 1 : 0); put(88, random + zeros)
+    }
+    return data
+}
+func s131TracePartsRoom() throws {
+    NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
+    // A whole part compresses alone and keeps its number, flag and digest.
+    let raw = s131TracePart(number: 0, final: false, random: 1000, zeros: 200_000)
+    let part = NG2ReplayTrace.pack(raw)
+    t131Check(part?.number == 0 && part?.final == false && part?.rawBytes == raw.count
+        && part?.rawSHA256 == t131SHA(raw) && (part?.packed.count ?? 0) > 0
+        && (part?.packed.count ?? raw.count) < raw.count / 10, "part_packs_with_its_number_flag_and_digest")
+    var unnamed = raw; unnamed[unnamed.startIndex] = 0
+    t131Check(NG2ReplayTrace.pack(unnamed) == nil, "a_part_without_its_header_is_refused")
+    t131Check(NG2ReplayTrace.pack(raw.dropLast()) == nil, "a_part_of_the_wrong_length_is_refused")
+    t131Check(NG2ReplayTrace.pack(s131TracePart(number: 3, final: true, random: 0, zeros: 10))?.final == true,
+        "the_last_part_is_marked")
+    // About 1 MiB compressed per record, in order; an incompressible part alone.
+    let big = (0..<3).compactMap { NG2ReplayTrace.pack(s131TracePart(number: $0, final: false, random: 1_000_000, zeros: 0)) }
+    let bigGroups = NG2ReplayTrace.recordGroups(big)
+    t131Check(big.count == 3 && bigGroups.map { $0.count } == [1, 1, 1], "incompressible_parts_take_a_record_each")
+    let small = (0..<40).compactMap { NG2ReplayTrace.pack(s131TracePart(number: $0, final: $0 == 39, random: 30_000)) }
+    let groups = NG2ReplayTrace.recordGroups(small)
+    t131Check(small.count == 40 && groups.count == 2 && groups.flatMap { $0 }.map { $0.number } == Array(0..<40)
+        && groups.allSatisfy { g in g.reduce(0) { $0 + $1.packed.count } <= NG2ReplayTrace.recordPackedBytes },
+        "small_parts_share_records_in_order")
+    let store = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(146), owner: s131Owner,
+        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7146)])
+    _ = try store.commitFrame(captureID: 1, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
+    let room = store.terminalRecordLimit, metadata = store.testRoomBytes()["metadata"] ?? -1
+    let all = bigGroups + groups
+    let bound = all.reduce(0) { $0 + NG2ReplayTrace.recordBound($1) }
+    t131Check(store.traceRoom(records: all.count, bytes: bound), "room_for_every_part")
+    t131Check(!store.traceRoom(records: 1, bytes: NG2CycleSpool.maximumTraceBytes + 1)
+        && !store.traceRoom(records: 512, bytes: 1), "no_room_past_the_trace_room_or_the_record_slots")
+    var refs: [NG2CycleSpool.RecordRef] = [], stored = 0
+    for group in all {
+        let ref = try store.commitRecord(kind: NG2CycleSpool.traceKind, cycle: 0, payload: NG2ReplayTrace.recordPayload(group))
+        let bytes = try store.recordBytes(ref)
+        t131Check(bytes.count <= 2 * 1024 * 1024 && bytes.count <= NG2ReplayTrace.recordBound(group), "record_within_its_bound")
+        stored += bytes.count; refs.append(ref)
+    }
+    let counted = store.testRoomBytes()
+    t131Check(counted["trace"] == stored && counted["metadata"] == metadata && store.terminalRecordLimit == room,
+        "parts_spend_no_metadata_and_no_terminal_room")
+    t131Check(refs.allSatisfy { $0.payload["parts"] == nil && $0.payload["schema"] as? String == NG2ReplayTrace.partRecordSchema },
+        "parts_stay_on_disk_not_in_memory")
+    let saved = try JSONSerialization.jsonObject(with: store.recordBytes(refs[3])) as! [String: Any]
+    let rows = (saved["payload"] as! [String: Any])["parts"] as! [[String: Any]]
+    t131Check(rows.count == groups[0].count && Data(base64Encoded: rows[0]["data_base64"] as! String) == small[0].packed
+        && rows[0]["raw_sha256"] as? String == small[0].rawSHA256 && rows[0]["number"] as? Int == 0,
+        "the_record_holds_the_compressed_parts")
+    _ = try store.commitRecord(kind: "terminal", cycle: 0, payload: s131TracePayload(nil))
+    t131Check(!store.readOnly && !store.traceRoom(records: 1, bytes: 1), "no_parts_after_the_terminal")
+    try s131FinishAfterTrace(store, exportID: t131ID(8146), "after_trace_parts")
+    let recovered = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: t131ID(146), owner: s131Owner)
+    let again = recovered.testRoomBytes()
+    t131Check(again["trace"] == stored && (again["metadata"] ?? 0) < 2 * 1024 * 1024
+        && again["records"] == store.testRoomBytes()["records"], "recovery_counts_parts_in_their_own_room")
+    t131Check(try recovered.records().filter { $0.kind == NG2CycleSpool.traceKind }.allSatisfy { $0.payload["parts"] == nil },
+        "recovery_keeps_parts_on_disk")
+    // A part after the terminal is refused (the refusal freezes that store).
+    let late = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(147), owner: s131Owner,
+        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7147)])
+    _ = try late.commitRecord(kind: "terminal", cycle: 0, payload: s131TracePayload(nil))
+    s131Throws("a_part_after_the_terminal_is_refused") {
+        _ = try late.commitRecord(kind: NG2CycleSpool.traceKind, cycle: 0, payload: NG2ReplayTrace.recordPayload([small[0]]))
+    }
+}
 func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool = false) throws -> (String, String) {
     // Use the actual continuation/seal reservation methods and clock contract.
     let rootID = t131ID(100), childID = t131ID(101), rootClock = t131ID(7100)
@@ -487,6 +571,8 @@ if s131Case == "diagnostic_seed" {
     try s131TerminalTraceRoom()
 } else if s131Case == "terminal_environment_room" {
     try s131TerminalEnvironmentRoom()
+} else if s131Case == "trace_parts_room" {
+    try s131TracePartsRoom()
 } else if s131Case == "campaign_keep" || s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
     let published = s131Case == "campaign_keep"
     let (root, child) = try s131Campaign(child: true, publishedChild: published, brokenChild: s131Case == "campaign_broken")
