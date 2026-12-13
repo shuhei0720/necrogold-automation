@@ -3485,3 +3485,7 @@ build5025（Release `test142-build5025`）でリセマラを開始。ユーザ�
 ### TEST143配布（2026-12-13 日本時間）
 
 build5028、Release `test143-build5028`（CODE `933d69e24833f6d2ef1dab7f1648e10d74f66689`、実行 `49054764771`）。`LoopCtrl.ipa` SHA `fabbf022c227de19309d1380b4910340b66c34adadf42f8e24bba5b7dba7478c`、`source.zip` SHA `0a6ad9faf29d7663c3c2d4013d642af2b841cac2ece130ae2333fe231405db50`。iSHのフォルダは `~/necro-test143-build5028/`、入口は `sh run.sh`、返却は終了時に表示される `runtime/return/<日時>/` の中身。実機の結果は未受領。build5027は公開の名前が壊れたため依頼していない。
+
+### TEST144配布（2026-12-13 日本時間）
+
+build5029、Release `test144-build5029`（CODE `ddaadc9badb4f72fecb59b2d22598f18f94faa46`、実行 `49061615232`）。`LoopCtrl.ipa` SHA `becfdbd0c4db779b5a0620df1977659765c6c16a5a5449670f4de1beb6f5fccb`、`source.zip` SHA `5cb80bf88dd95bf9e5287c41c716d01ecb33c99dbe0d36019542e9404dcbe016`。iSHのフォルダは `~/necro-test144-build5029/`、入口は `sh run.sh`、返却は終了時に表示される `runtime/return/<日時>/` の中身。build5028は、依頼の直後に利用者のSideStoreの署名が切れて実機未実施のまま、その内容を全部含むこの版に置き換えた。実機の結果は未受領。確かめること: 横の扉から入った後に端が見えないとき店内へ1歩入るか、その画像で端が見えるか、上限の区切りの後に自動で次の周が始まるか、区切りから開始までの時間。
