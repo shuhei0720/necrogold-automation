@@ -347,8 +347,8 @@ enum { NG2_TRACE_CREATE=1, NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE=3, NG2_TR
        NG2_TRACE_RESTART_YIELD_PERMIT=25, NG2_TRACE_ENABLE_CONTINUOUS=26,
        NG2_TRACE_ENABLE_INITIAL_RESTART=27, NG2_TRACE_CONTINUOUS_FINISH=28 };
 size_t ng2_controller_trace_export(const NG2Controller *, int32_t level, uint8_t *out, size_t capacity);
-/* TEST146: the whole run in numbered parts, from the creation call (every 64
- * Scenes, 4096 calls or 1.5 MB). take returns the next closed part's size and
+/* TEST146: the whole run in numbered parts, from the creation call (every
+ * 4096 calls or once a part holds 1 MiB, about 43 Scenes). take returns the next closed part's size and
  * writes it (removing it from the controller) when out holds it; 0 when none
  * is waiting. close ends the open part as the run's last. state: parts handed
  * out, calls streamed, 1 when the stream broke. Diagnostic only. */

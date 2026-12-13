@@ -408,9 +408,10 @@ struct NG2Controller {
 #define TRACE_DECISION_HEAD 48u
 #define TRACE_DECISION_RECORD (TRACE_DECISION_HEAD+TRACE_SCENE_RECORD)
 /* TEST146 parts: the whole run, from its creation call, in numbered parts. */
-#define TRACE_PART_SCENES 64u
+/* A part closes at 4096 calls or once it holds 1 MiB: at most 1 MiB plus one
+ * call, so base64 of it with its record stays under the 2 MiB record limit. */
 #define TRACE_PART_CALLS 4096u
-#define TRACE_PART_BYTES (1536u*1024u)
+#define TRACE_PART_BYTES (1024u*1024u)
 #define TRACE_PART_HEADER 96u
 typedef struct NG2TracePart { struct NG2TracePart *next; size_t size; uint8_t data[]; } NG2TracePart;
 typedef struct {
@@ -11420,7 +11421,7 @@ static void part_call(NG2Trace *t,uint32_t k){
         t->part_blobs++;t->next_blob++;
     }
     t->part_size=(size_t)(o-t->part);t->part_calls++;
-    if(t->part_scenes>=TRACE_PART_SCENES||t->part_calls>=TRACE_PART_CALLS||t->part_size>=TRACE_PART_BYTES)part_close(t,0);
+    if(t->part_calls>=TRACE_PART_CALLS||t->part_size>=TRACE_PART_BYTES)part_close(t,0);
 }
 static void trace_stream(NG2Trace *t){
     while(!t->part_broken&&t->streamed<t->calls){part_call(t,t->streamed);t->streamed++;}

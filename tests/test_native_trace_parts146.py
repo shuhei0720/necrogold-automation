@@ -2,7 +2,7 @@
 
 User, 2026-12-13: keep a record that replays the whole run, not only the
 last ~128 observations, and never lose part of it.  The controller hands out
-its trace in numbered parts (every 64 Scenes, 4096 calls or 1.5 MB), each
+its trace in numbered parts (every 4096 calls or 1 MiB), each
 holding its calls, Scene records, signatures (the first of a part whole, the
 rest as byte differences) and structure inputs.  Taken parts leave the
 controller, so its memory does not grow with the run.  Joined in order they
@@ -28,6 +28,10 @@ import test_native_replay_trace142 as trace142  # noqa: E402
 
 SECOND = trace142.SECOND
 T0 = trace142.T0
+MIB = 1024 * 1024
+# One call's most bytes in a part: its record, a Scene record with the
+# difference flag and signature, and a structure record (16 + NG2RingResult).
+LARGEST_CALL = 80 + 1064 + 4 + 23296 + 16 + 6112
 
 
 def take_all(lib, engine):
@@ -133,13 +137,17 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
             self.observe(trace142.scene(seed))
             self.tick()
 
-    def test_a_part_closes_at_64_scenes_and_the_next_begins_where_it_ended(self):
+    def test_a_part_closes_when_it_reaches_1_mib_and_the_next_begins_where_it_ended(self):
+        # A part stays one record on the phone: 1 MiB plus one call, as
+        # base64 with its record, is under the 2 MiB record limit.
         self.drive(130)
         parts = take_all(self.lib, self.engine)
-        self.assertEqual(2, len(parts), 'two closed parts of 64 Scenes; the rest is still open')
+        self.assertEqual(3, len(parts), 'three closed parts of 43 Scenes; the rest is still open')
+        self.assertTrue(all(MIB <= len(part) < MIB + LARGEST_CALL for part in parts), [len(p) for p in parts])
         joined = rt.Parts(parts, final=False)
-        self.assertEqual([64, 64], [h['scene_count'] for h in joined.headers])
-        self.assertEqual(joined.headers[1]['first_call'], joined.headers[0]['first_call'] + joined.headers[0]['call_count'])
+        self.assertEqual([43, 43, 43], [h['scene_count'] for h in joined.headers])
+        for before, after in zip(joined.headers, joined.headers[1:]):
+            self.assertEqual(after['first_call'], before['first_call'] + before['call_count'])
         self.lib.ng2_controller_trace_part_close(self.engine)
         rest = take_all(self.lib, self.engine)
         self.assertEqual(1, len(rest))
@@ -150,7 +158,7 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         self.drive(70)
         part = take_all(self.lib, self.engine)[0]
         flags = rt.Parts.signature_flags(part)
-        self.assertEqual([0] + [1] * 63, flags)
+        self.assertEqual([0] + [1] * 42, flags)
 
     def test_taking_parts_changes_nothing_the_controller_keeps(self):
         self.drive(70)
@@ -170,7 +178,7 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
 
     def test_taken_parts_leave_the_controller(self):
         self.drive(200)
-        self.assertEqual(3, self.lib.ng2_controller_trace_part_waiting(self.engine))
+        self.assertEqual(4, self.lib.ng2_controller_trace_part_waiting(self.engine))
         take_all(self.lib, self.engine)
         self.assertEqual(0, self.lib.ng2_controller_trace_part_waiting(self.engine))
 
