@@ -6,16 +6,16 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST142　停止を系統で分けた一般規則（暗所・照明変化での移動判定、入口の暗い上/左通路）と、停止時の再生記録
+## TEST143　商品の値段の行と上端の切れた行の一般規則、実機手順（`sh run.sh`）と記録の見直し
 
-[実機試験用IPA（build5025）](https://github.com/shuhei0720/necrogold-automation/releases/download/test142-build5025/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test142-build5025/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test142-build5025/SHA256SUMS.txt)
+[実機試験用IPA（build5027）](https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5027/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5027/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5027/SHA256SUMS.txt)
 
-build5021のリセマラでは、RSまで進んだのは4周目1回目だけで、4回止まりました。停止ごとに特例を足すのをやめ、停止を系統に分けて一般的な規則で直しました。移動の判定は、画面をマスの大きさの区画に分けて前後の画像を区画ごとに合わせ、多数の区画が同じずれで一致したときだけ、そのずれを動いた量とします。暗い場所や、扉に入って店内が明るくなる1歩でも止まりにくくなります。通路の候補は、部屋の上または左の壁の列に両側を壁に挟まれた欠けがあり、その外側に通路の壁が見えていれば、入口が暗くても候補にして、見えている床を歩いて近づきます。受け取った全19回分の実画像で、確認済みの判定が逆になったものは0件でした。[計画と停止理由](docs/plans/test142-generalization.md)
+build5025の実機2回は、どちらも商店の扉を開けた後に止まりました。1回目は宝箱の値段が他の商品より低い位置にあり、商品の列を「作るとき」と「確かめるとき」で値段の行の決め方が違っていたためです。2回目は画面の最上端で切れて見える商品の行の表示が1マスずれて戻り、新しい商品が現れたと数えたためです。どちらも、その画面だけに合わせた条件ではなく一般的な規則で直しました（値段の行は作るときと確かめるときで同じ規則。上端の切れた行の表示の揺れは画面の変化に数えない）。受け取った全画像と2回の記録の再生で確かめています。iPhone上での改善は未確認です。[計画と停止理由](docs/plans/test143-device-stops.md)
 
-あわせて、12月10日に約束していた停止時の記録を入れました。各回の最終記録に、制御への全入力、画面判定ごとの結果と直後の状態、停止直前の制御の内部状態が入り、手元で同じ入力から停止までを再生できます。記録は診断専用で、操作の判断には使いません。保存容量に収まらない回は記録を省き、従来どおり保存します。[記録の設計](docs/plans/test142-replay-trace.md)
+今回から、iSHの操作を `sh run.sh` の1つにまとめました。周回を数え、止まるたびに結果を表示し、止まった場面を番号で聞き、最後に返却用のフォルダを作ります。記録には、各面で最初に操作を出した画面とポーズを出した画面（リスタートの判断を後から確かめるため）、終了時の端末の状態（iOS・機種・発熱・省電力など）が加わりました。記録は診断専用で、操作の判断には使いません。[記録の観点と読み方](docs/logging.md)
 
 1. LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test142-build5025/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
+2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test143-build5027/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
 python3 -B - <<'PY'
@@ -23,9 +23,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test142-build5025/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5027/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test142-build5025/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test143-build5027/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -35,11 +35,11 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test142-build5025'
+    dst = Path.home()/'necro-test143-build5027'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
-    scripts = list(dst.glob('*/test_126_retained.sh'))
+    scripts = list(dst.glob('*/run.sh'))
     if len(scripts) != 1:
         raise ValueError()
     os.chdir(scripts[0].parent)
@@ -49,19 +49,23 @@ try:
 except Exception:
     raise SystemExit('取得内容または保存先を確認できません。既存の記録を変更せず、ゲームは開始していません。') from None
 print('取得完了。今回と未回収の記録を保護して開始します。', flush=True)
-os.execvp('sh', ['sh', 'test_126_retained.sh', '--until-target'])
+os.execvp('sh', ['sh', 'run.sh'])
 PY
 ```
 
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test142-build5025/necrogold-automation && sh test_126_retained.sh --until-target
+cd "$HOME"/necro-test143-build5027/necrogold-automation && sh run.sh
 ```
 
-3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。商品が見えた後にリスタートせず止まった場合は、何周目の何回目かを控えてください。終了時に表示された今回のZIP（`test-126-*.zip` と `test-126-campaign-*.zip`）を全て返してください。ZIPの場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test142-build5025」→「necrogold-automation」→「runtime」です。ゲームが落ちた回はその旨を添えてください。
+3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。止まると、iSHがその周の結果を表示し、止まった場面を番号で聞きます。当てはまる番号を入力してEnterを押してください（Enterだけで省略、番号に無ければ文章でも構いません）。ゲームが落ちた回は「ゲームが落ちた・画面が固まった」の番号を選んでください。
+4. 続ける場合は、ゲームを通常1-1のポーズ画面に戻してからEnterを押すと次の周が始まります。終わる場合は `q` とEnterです（Ctrl-Cでも終われます）。
+5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test143-build5027」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
 
-`test_126_retained.sh` と `test-126-*.zip` の「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。変えるにはiSH側とLoopCtrl側のプログラムと、保存済みの記録の置き場所を変える必要があるため、今回は変えていません。以前の `~/necro-test141-build5021/` などのフォルダは消さずに残してかまいません（iSH側のプログラムはbuild5021と同じです）。
+返却フォルダの `test-126-*.zip` などの「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。以前の `~/necro-test142-build5025/` などのフォルダは消さずに残してかまいません。
+
+前回のTEST142（build5025、停止を系統で分けた一般規則と停止時の再生記録）は[計画](docs/plans/test142-generalization.md)と[記録の設計](docs/plans/test142-replay-trace.md)にあります。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
