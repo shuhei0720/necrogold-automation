@@ -83,7 +83,7 @@
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
-      "sha256": "5e45f79da7ddd655aaea97da12c1b00918014db9e04239bf7ae70fac92949bcd"
+      "sha256": "7d3a82d48c27ac2b721407c9684ebb1a59f391e97753712cba1fdf44a19c9547"
     },
     "LoopCtrlUITests/NG2CycleWire.swift": {
       "source": "NG2CycleWire.swift",
@@ -123,7 +123,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "b0096ff4cdb2da71f9ba5812007ff786c796d41735f7a2500b6ce46b04ecf4c4"
+      "sha256": "09d8f61e5fb25b9cfb14134ea9da861f8ceee55aa4caf7c2b34882c485db1bf4"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
