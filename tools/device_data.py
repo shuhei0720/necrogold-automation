@@ -221,7 +221,10 @@ def store_session(writes, index, test, name, raw, label, report):
     report.append('stored session %s %s' % (name, relative))
 
 
-def add(data, test, files, note=None, received=None, build=None):
+RECEIVED_LIST = ROOT / 'necroprobe' / 'received.json'
+
+
+def add(data, test, files, note=None, received=None, build=None, received_list=None):
     """Store received files; returns the report lines.
 
     Every file is checked first; nothing is written when one is refused.
@@ -290,6 +293,15 @@ def add(data, test, files, note=None, received=None, build=None):
     if build is not None:
         entry['build'] = int(build)
     save_index(data, index)
+    if build is not None and received_list is not None:
+        # The iSH session removes the folders of received builds (user, 2026-12-13):
+        # the shipped list only moves forward, and only from a stored receipt.
+        listed = Path(received_list)
+        current = json.loads(listed.read_text())
+        if int(build) > current['through_build']:
+            current['through_build'] = int(build)
+            listed.write_text(json.dumps(current, indent=1) + '\n')
+            report.append('received list: through build %d (%s); commit it with the next release' % (int(build), listed))
     return report
 
 
@@ -336,7 +348,8 @@ def main(argv=None):
     try:
         data = data_directory(args.data)
         if args.command == 'add':
-            for line in add(data, test_name(args.test), args.files, args.note, args.received, args.build):
+            for line in add(data, test_name(args.test), args.files, args.note, args.received, args.build,
+                            received_list=RECEIVED_LIST):
                 print(line)
             print('index and README updated; commit and push the data repository')
             return 0

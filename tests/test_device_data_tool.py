@@ -99,6 +99,19 @@ class DeviceDataToolTests(unittest.TestCase):
         self.assertIn(RUN_A[:8], text)
         self.assertIn('## TEST143 (received 2026-12-12, device build 5025)', text)
 
+    def test_a_received_build_moves_the_shipped_received_list_forward_only(self):
+        listed = self.work / 'received.json'
+        listed.write_text(json.dumps({'schema': 'necrogold-received-v1', 'through_build': 5025,
+                                      'through_test_without_build': 138}))
+        raw = run_zip(RUN_A)
+        device_data.add(self.data, 'test144', [self.put('test-126-%s.zip' % RUN_A, raw)], build=5029,
+                        received_list=listed)
+        self.assertEqual(5029, json.loads(listed.read_text())['through_build'])
+        device_data.add(self.data, 'test144', [self.put('test-126-%s.zip' % RUN_A, raw)], build=5017,
+                        received_list=listed)
+        self.assertEqual({'schema': 'necrogold-received-v1', 'through_build': 5029, 'through_test_without_build': 138},
+                         json.loads(listed.read_text()), 'an older build never moves it back')
+
     def test_adding_the_same_files_again_changes_nothing(self):
         files = [self.put('test-126-%s.zip' % RUN_A, run_zip(RUN_A))]
         device_data.add(self.data, 'test143', files, received='2026-12-12')

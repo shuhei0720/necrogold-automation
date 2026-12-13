@@ -279,6 +279,58 @@ def started_now(before, after, recovery_only=False):
     return after['campaign_id']
 
 
+RECEIVED_SCHEMA = 'necrogold-received-v1'
+TEST_FOLDER = re.compile(r'necro-test(\d+)(?:-build(\d+))?')
+
+
+def received_list():
+    """The list of received versions that ships in the source (None if unreadable)."""
+    try:
+        return json.loads((Path(__file__).resolve().parent / 'received.json').read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def tidy(home, current, received, say=print):
+    """Remove the iSH test folders of versions whose results the developer received (user, 2026-12-13).
+
+    A folder ``necro-test<N>-build<B>`` goes when B is at most ``through_build``;
+    an older ``necro-test<N>`` without a build when N is at most
+    ``through_test_without_build``. The folder this session runs from, newer
+    folders, other names, files and symbolic links stay. Without a valid list
+    nothing is removed. Returns the removed paths.
+    """
+    if (type(received) is not dict or received.get('schema') != RECEIVED_SCHEMA
+            or type(received.get('through_build')) is not int
+            or type(received.get('through_test_without_build')) is not int):
+        return []
+    home, current = Path(home), Path(current).resolve()
+    chosen = []
+    for path in sorted(home.iterdir()) if home.is_dir() else []:
+        match = TEST_FOLDER.fullmatch(path.name)
+        if not match or path.is_symlink() or not path.is_dir():
+            continue
+        if current == path.resolve() or path.resolve() in current.parents:
+            continue
+        test, build = int(match.group(1)), match.group(2)
+        if (build is not None and int(build) <= received['through_build']) or (
+                build is None and test <= received['through_test_without_build']):
+            chosen.append(path)
+    if not chosen:
+        return []
+    def size(path):
+        total = 0
+        for item in path.rglob('*'):
+            if item.is_file() and not item.is_symlink():
+                total += item.stat().st_size
+        return total
+    say('受け取り済みの版の古いフォルダを片付けます（結果は開発側で保管済み）:')
+    for path in chosen:
+        say('  %s（%.1f MB）' % (path.name, size(path) / 1e6))
+        shutil.rmtree(path)
+    return chosen
+
+
 def boundary(campaign):
     """上限の区切りだけで終わった周回なら、その停止理由。それ以外はNone。
 
@@ -357,8 +409,9 @@ def run_line(position, run):
 
 
 class Session:
-    def __init__(self, root, *, ask=read_line, say=None, relay=None, spool=None, clock=None, options=()):
+    def __init__(self, root, *, ask=read_line, say=None, relay=None, spool=None, clock=None, options=(), home=None):
         self.root = Path(root)
+        self.home = Path(home) if home is not None else Path.home()
         self.runtime = self.root / 'runtime'
         self.ask = ask
         self.say = say or (lambda text: print(text, flush=True))
@@ -541,6 +594,10 @@ class Session:
     def run(self):
         self.finish_earlier()
         self.open()
+        try:
+            tidy(self.home, self.root, received_list(), say=self.say)
+        except OSError as error:
+            self.say('古いフォルダの片付けに失敗しました（試験は続けます）: %s' % error)
         client = self.record['client']
         self.say('実機試験セッション %s（iSH側: TEST%s / build%s）' % (
             self.record['session'], client['test'], client['build']))

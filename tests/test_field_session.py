@@ -189,6 +189,7 @@ class Folder(unittest.TestCase):
             return answers.pop(0)
 
         self.left = answers
+        options.setdefault('home', self.root.parent / 'home')
         return field_session.Session(self.root, ask=ask, say=self.said.append, relay=self.relay,
                                      spool=self.spool, clock=lambda: '20261212T113000Z', **options)
 
@@ -940,6 +941,72 @@ class Child(Folder):
         self.assertEqual(1, len(sessions), output)
         self.assertIn('test-126-%s.zip' % ledger['campaign_id'], [p.name for p in sessions[0].iterdir()])
         self.assertNotIn('Traceback', output)
+
+
+class Tidy(unittest.TestCase):
+    """User, 2026-12-13: the folders of earlier versions whose results were received may go.
+
+    Only the developer knows what was received: the list ships in the source
+    (necroprobe/received.json). The current folder, newer folders, anything
+    not named like a test folder, files and symbolic links stay.
+    """
+
+    def setUp(self):
+        self.holder = tempfile.TemporaryDirectory(prefix='field-tidy-')
+        self.addCleanup(self.holder.cleanup)
+        self.home = Path(self.holder.name).resolve()
+        self.elsewhere = self.home / 'elsewhere'
+        self.elsewhere.mkdir()
+        (self.elsewhere / 'keep.txt').write_text('x')
+        for name in ('necro-test139-build5017', 'necro-test144-build5029', 'necro-test145-build5030',
+                     'necro-test146-build5031', 'necro-test120', 'necro-test150', 'keepme'):
+            (self.home / name / 'necrogold-automation' / 'runtime').mkdir(parents=True)
+            (self.home / name / 'necrogold-automation' / 'runtime' / 'test-126-x.zip').write_bytes(b'z' * 1000)
+        (self.home / 'necro-test140-build5019').symlink_to(self.elsewhere)
+        (self.home / 'necro-test141-build5020').write_text('a file')
+        self.current = self.home / 'necro-test145-build5030' / 'necrogold-automation'
+        self.received = {'schema': 'necrogold-received-v1', 'through_build': 5029, 'through_test_without_build': 138}
+
+    def left(self):
+        return sorted(path.name for path in self.home.iterdir())
+
+    def test_received_folders_are_removed_and_everything_else_stays(self):
+        said = []
+        removed = field_session.tidy(self.home, self.current, self.received, say=said.append)
+        self.assertEqual(['necro-test120', 'necro-test139-build5017', 'necro-test144-build5029'],
+                         sorted(path.name for path in removed))
+        self.assertEqual(['elsewhere', 'keepme', 'necro-test140-build5019', 'necro-test141-build5020',
+                          'necro-test145-build5030', 'necro-test146-build5031', 'necro-test150'], self.left())
+        self.assertTrue((self.elsewhere / 'keep.txt').exists(), 'a link is never followed')
+        text = '\n'.join(said)
+        for name in ('necro-test120', 'necro-test139-build5017', 'necro-test144-build5029'):
+            self.assertIn(name, text)
+        self.assertIn('受け取り済み', text)
+
+    def test_the_current_folder_stays_even_when_its_build_was_received(self):
+        self.current = self.home / 'necro-test144-build5029' / 'necrogold-automation'
+        removed = field_session.tidy(self.home, self.current, self.received, say=lambda *_: None)
+        self.assertNotIn('necro-test144-build5029', [path.name for path in removed])
+        self.assertIn('necro-test144-build5029', self.left())
+
+    def test_without_a_valid_list_nothing_is_removed(self):
+        for received in (None, {}, {'schema': 'other', 'through_build': 5029, 'through_test_without_build': 138},
+                         {'schema': 'necrogold-received-v1', 'through_build': '5029', 'through_test_without_build': 138}):
+            with self.subTest(received=received):
+                self.assertEqual([], field_session.tidy(self.home, self.current, received, say=lambda *_: None))
+        self.assertIn('necro-test139-build5017', self.left())
+
+    def test_a_session_tidies_its_home_at_the_start(self):
+        # The session's own home (never the developer's in a test).
+        session = field_session.Session(self.current, ask=lambda prompt: None, say=lambda *_: None,
+                                        spool=self.home / 'spool', home=self.home)
+        self.assertEqual(self.home, session.home)
+
+    def test_the_shipped_list_names_the_last_received_build(self):
+        shipped = json.loads((Path(field_session.__file__).parent / 'received.json').read_text())
+        self.assertEqual('necrogold-received-v1', shipped['schema'])
+        self.assertGreaterEqual(shipped['through_build'], 5029)
+        self.assertEqual(138, shipped['through_test_without_build'])
 
 
 class Entry(unittest.TestCase):
