@@ -37,7 +37,7 @@ local再生203paths。`tests/test_native_perception.py` の `required_profile_fi
 
 rootへ相対配置する。AI目視は暫定、商品未観測は陰性にしない。元ZIPもGit外へ置き、`NECRO_TEST055_RECORDING_ZIP=/private/test-054.zip`、`NECRO_TEST058_RECORDING_ZIP=/private/test-057.zip`、`NECRO_TEST059_RECORDING_ZIP=/private/test-058.zip`、`NECRO_TEST060_RECORDING_ZIP=/private/test-059.zip` をexportする。SHA256は対応test/manifestに固定。
 
-[CI](../.github/workflows/ci.yml) は全試験を毎回実行し、Git外の私有資料が要る試験は基準（`tests/baseline.json`）に不合格・skipの行として記録する（2026-12-13までの旧native workflowは私有資料31methodを名前の厳密照合で除外していた）。原記録は057未完了、058商品未達、059複数runであり、整合性と到達を分ける。未収録操作の未来画像は使わない。local・CI除外・旧skipは別集計。既知調整画像/同run隣接画像は未見評価に数えない。
+[CI](../.github/workflows/ci.yml) は全試験を毎回実行し、Git外の私有資料が要る試験は基準（`tests/baseline.json`）に不合格・skipの行として記録する（2026-12-13までの旧native workflowは私有資料31methodを名前の厳密照合で除外していた）。不合格の行は基準の `kind`（私有資料が要る・凍結した過去の状態の固定・後の計画が置き換えた・混在）と `note` に理由を書く（[基準の監査](validation/test143-baseline-audit.md)）。原記録は057未完了、058商品未達、059複数runであり、整合性と到達を分ける。未収録操作の未来画像は使わない。local・CI除外・旧skipは別集計。既知調整画像/同run隣接画像は未見評価に数えない。
 
 ## TEST058の独立合成商店world
 

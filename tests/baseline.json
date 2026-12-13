@@ -5,6 +5,12 @@
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
  },
+ "kinds": {
+  "private_evidence": "needs the device images and records of TEST019-059 that are kept outside Git; skipped or failing without them",
+  "frozen": "pins a frozen past state (a string count or a file hash of an old version), not a property of the current product",
+  "superseded": "pins the expectation of an earlier plan that a later plan replaced; plan, direction and the product behaviour were checked in docs/validation/test143-baseline-audit.md",
+  "mixed": "more than one of the kinds above; the note says which tests are which"
+ },
  "timed": {
   "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.15 s budget against a 0.1 s sleep in the stand-in server"
  },
@@ -31,7 +37,9 @@
       "(label='recovery-actual-commit')"
      ]
     }
-   }
+   },
+   "kind": "frozen",
+   "note": "TEST061 public selection: counts of a string in the Runtime source"
   },
   "test_check_ngg2_rpc": {
    "tests": 5,
@@ -137,7 +145,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_client100": {
    "tests": 4,
@@ -235,7 +244,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_cycle_http098": {
    "tests": 4,
@@ -269,7 +279,8 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_device_report_tool": {
    "tests": 9,
@@ -287,7 +298,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_dispatch_window": {
    "tests": 6,
@@ -341,7 +353,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_foreground_refresh": {
    "tests": 4,
@@ -355,7 +368,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_forensic_orphan116": {
    "tests": 10,
@@ -369,7 +383,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_gold_scan": {
    "tests": 5,
@@ -379,7 +394,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_http_and_cli": {
    "tests": 6,
@@ -441,7 +457,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_motion_luts": {
    "tests": 9,
@@ -451,7 +468,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_motion_stats": {
    "tests": 5,
@@ -461,7 +479,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_native_beat": {
    "tests": 12,
@@ -504,7 +523,9 @@
       "(stage='begin', result=1, kind=4)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): the send-time check is the stored stationary qualification, not a new motion evaluation"
   },
   "tests.test_native_clipped_entry081": {
    "tests": 6,
@@ -516,7 +537,9 @@
       "(fault='deadline_late')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST093 (7e6b9ba): opened-entry PARTIAL joins the finite recovery"
   },
   "tests.test_native_closed_door_palette121": {
    "tests": 6,
@@ -550,7 +573,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST111 (7974482): a strong unnamed image with its own price is TARGET (2), still held, never restarts; the sibling closed_price106 was corrected in TEST117"
   },
   "tests.test_native_closed_refresh081": {
    "tests": 6,
@@ -584,7 +609,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices"
   },
   "tests.test_native_controller": {
    "tests": 184,
@@ -689,7 +716,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "mixed",
+   "note": "5 required_test05x tests need private evidence; 10 are TEST062 (afcb339) confirmation spacing; 1 is TEST063 (d7b42b6) deadline equality; 2 are TEST072 (8a54beb) remote quiet keeps the ticket"
   },
   "tests.test_native_corner_vantage086": {
    "tests": 6,
@@ -771,7 +800,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices"
   },
   "tests.test_native_edge068": {
    "tests": 6,
@@ -837,7 +868,9 @@
       "(fault='unknown')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST113 (a565681) and TEST108 (e8c4bb8): an UNKNOWN FULL is observed again instead of held"
   },
   "tests.test_native_full_framing101": {
    "tests": 9,
@@ -865,7 +898,9 @@
       "(fault='far_gold')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket"
   },
   "tests.test_native_gate069": {
    "tests": 8,
@@ -1008,7 +1043,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause"
   },
   "tests.test_native_gold_stationary092": {
    "tests": 4,
@@ -1026,7 +1063,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST119 (02d811e): the same shop is proven by policy 4; only the policy number and coverage value differ"
   },
   "tests.test_native_goods113": {
    "tests": 18,
@@ -1213,7 +1252,8 @@
       "(profile='unchanged_o0')"
      ]
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_native_navigation116": {
    "tests": 6,
@@ -1326,7 +1366,9 @@
       "(stage='observing', fault='wrong_prefix')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST113 (a565681): the fixture is exactly the closed-door approach that now keeps its ticket; the five tests stop in the fixture (see the remaining items of the audit)"
   },
   "tests.test_native_observed_mouth104": {
    "tests": 7,
@@ -1342,7 +1384,9 @@
       "(target=False, unknown=True)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_occluded_corner097": {
    "tests": 8,
@@ -1358,7 +1402,9 @@
       "(target=False, name=True, price=1)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_offer_coverage104": {
    "tests": 8,
@@ -1368,7 +1414,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_offer_geometry105": {
    "tests": 3,
@@ -1399,7 +1447,9 @@
       "(kwargs={'missing_price': 1})"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_open_edge109": {
    "tests": 7,
@@ -1427,7 +1477,9 @@
       "(fault='safe_partial')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
   },
   "tests.test_native_open_entry077": {
    "tests": 6,
@@ -1447,7 +1499,9 @@
       "(fault='hud')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
   },
   "tests.test_native_opened_entry093": {
    "tests": 6,
@@ -1505,7 +1559,9 @@
       "(point=(8, 1), old='unknown', new='floor', protected=False)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST104 (47e695e): a remote material change withdraws the ticket and re-judges the latest image instead of holding"
   },
   "tests.test_native_partial_continuation125": {
    "tests": 10,
@@ -1545,7 +1601,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST104 (47e695e): withdraw and re-judge instead of holding; the new_floor case changed again in TEST125 (c18db30), which admits a remote unprotected UNKNOWN to FLOOR cell"
   },
   "tests.test_native_partial_rebind100": {
    "tests": 6,
@@ -1745,7 +1803,8 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_native_plural_stationary103": {
    "tests": 8,
@@ -1795,7 +1854,9 @@
      "outcome": "error",
      "subtests": []
     }
-   }
+   },
+   "kind": "frozen",
+   "note": "pins the TEST084 file hashes in setUpClass, so no test of the class runs"
   },
   "tests.test_native_publication069": {
    "tests": 14,
@@ -1813,7 +1874,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST062 (afcb339): later confirmation images are spaced by the command period"
   },
   "tests.test_native_recovery_results": {
    "tests": 15,
@@ -1855,7 +1918,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST070 (f9bcc3b): only a fresh start moves to the v15 capability"
   },
   "tests.test_native_revealed_ack113": {
    "tests": 2,
@@ -1895,7 +1960,9 @@
       "(upper=False, fault='third_price')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_ring117": {
    "tests": 8,
@@ -1939,7 +2006,9 @@
       "(fault='gold')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket"
   },
   "tests.test_native_shop071": {
    "tests": 5,
@@ -1963,7 +2032,9 @@
       "(target=False, unknown=True)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
   },
   "tests.test_native_shop_coverage102": {
    "tests": 12,
@@ -2076,7 +2147,9 @@
       "(issued=True)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
   },
   "tests.test_native_stop099": {
    "tests": 6,
@@ -2153,7 +2226,9 @@
       "(variant='unknown')"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged"
   },
   "tests.test_native_unknown_wait103": {
    "tests": 7,
@@ -2169,7 +2244,9 @@
       "(preparation=44000000)"
      ]
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged"
   },
   "tests.test_native_unsent_continuous": {
    "tests": 12,
@@ -2258,7 +2335,9 @@
      "outcome": "fail",
      "subtests": []
     }
-   }
+   },
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
   },
   "tests.test_native_wait_entry087": {
    "tests": 3,
@@ -2276,7 +2355,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_navigation_stats": {
    "tests": 4,
@@ -2286,7 +2366,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_owned_worker": {
    "tests": 3,
@@ -2304,7 +2385,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_precise_dispatch": {
    "tests": 8,
@@ -2406,7 +2488,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_rpc_diagnostics": {
    "tests": 28,
@@ -2428,7 +2511,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_shop_navigation": {
    "tests": 22,
@@ -2450,7 +2534,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_shop_walk": {
    "tests": 63,
@@ -2508,7 +2593,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_stop_integration": {
    "tests": 6,
@@ -2550,7 +2636,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_trial_refresh": {
    "tests": 15,
@@ -2560,7 +2647,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_walk_approach": {
    "tests": 6,
@@ -2574,7 +2662,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_walk_burst": {
    "tests": 12,
@@ -2600,7 +2689,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_walk_obstacles": {
    "tests": 8,
@@ -2610,7 +2700,8 @@
      "outcome": "skip",
      "subtests": []
     }
-   }
+   },
+   "kind": "private_evidence"
   },
   "tests.test_walk_sequence": {
    "tests": 9,

@@ -20,6 +20,7 @@
 | なぜ止まったか | 停止理由・最後の64〜128観測の画面・保存状態からの再生。理由を決めた呼び出しと確定した呼び出しで実行されたC行 | `replay_trace.py replay`・`explain` | あり |
 | 止まらない誤りはどの画面で決めたか | 各面の最初の操作とポーズの画面（終了まで保持） | `replay_trace.py decisions` | TEST143の配布物から |
 | 画像の判定は正しかったか | PNGと全観測の判定 | `tools/real_corpus.py` | あり |
+| 確認に使った画像を次の入力の参照にしても続くか | 連続する入力の前後のPNGと実機の結果 | `tools/real_corpus.py chain --core DIR [--baseline-core DIR] ZIPDIR…` | あり。誤った結果だけが失敗、見失い・未確認は報告（参照が更新されない最悪の仮定での値） |
 | 直せば進むか・成功を壊さないか | 受領済み全トレースの再生 | `replay_trace.py corpus` | あり。状態の大きさが変わるコアでは再生できない（下記） |
 | 速さ・到達率 | 終了記録の結果・停止理由・時刻・移動のACK時間・取得数・端末状態 | `tools/device_report.py` | あり |
 | どの版・どんな端末状態か | 版はsession記録。端末状態は終了記録の `controller.environment`（iOS・機種・発熱・省電力・CPU数・メモリ・起動からの時間・ビルド番号） | 同上 | TEST143の配布物から（macOS CIと実機は未確認） |
