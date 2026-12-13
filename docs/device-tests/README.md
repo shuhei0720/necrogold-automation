@@ -3528,3 +3528,17 @@ build5031（Release `test146-build5031`）で `sh run.sh` の3周・6回。返�
 ### TEST147配布（2026-12-13 日本時間）
 
 build5032、Release `test147-build5032`（id 480477832、CODE `ac4aec4f5d68ee00bc18bff47369e70102676430`、実行 `49118142704`、試し運転 `49116539036`）。`LoopCtrl.ipa` 19,068,006 bytes・SHA `909981775c6d9d6b1437874447ebca3ddc8b07c52aaf399d80020ea6622a0ac6`（`CFBundleVersion` 5032）、`source.zip` 11,099,912 bytes・SHA `575d000ca06d5b39ffbfc1a73dd413dfb141e1163de3d736f5e9c783362119f0`、`SHA256SUMS.txt` SHA `3923c4d8d4915d19e4f7c20eea9487a57a84173ef43c01d4e4b4487eb747c389`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Ring.c`・`NG2Controller.c`・`NG2Perception.c`・`NG2ShopPriceGeometry.h`・`observe.c`・`ring-i386`・`ring_native_manifest.json`・`run.sh` はリポジトリと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。TEST146の実機で止まった3回を一般の規則で直した版（[計画](../plans/test147-overlay-occlusion.md)・[レビュー](../reviews/test147-overlay-occlusion-design.md)）: 扉の前の壁の読み揺れ（FR-146-WALL-MATERIAL-BESIDE-DOOR）、拍のハートの横の行（FR-147-HEART-ROW-EVIDENCE）、商品名が看板に重なる・片側の看板が暗い店の一般の「対象なし」の証明 方式24（FR-147-VISIBLE-EVIDENCE-NEGATIVE）。受領商品画像100枚で違反0・対象のスクリーンショットは候補のまま・対象なし13→26。`sh run.sh` は開始時に受け取り済み（build5031まで）の古いフォルダを消すので、指輪のZIPを探す場合は先にコピーするよう依頼した。iPhone上は未確認。
+
+### TEST147受領（2026-12-13 日本時間）
+
+build5032（Release `test147-build5032`）で `sh run.sh` の4周。返却フォルダは `session-20261213T144435Z`（原本・画像・記録はGit外、非公開の保管先 `runs/test147`・`sessions/test147`）。利用者はゲームの設定で4周目から商品名の表示を切った。
+
+- **全体の記録**: 4回とも `complete`（区切り4〜6件）。`replay_trace.py corpus` で4回とも作成から通しで再生し、全呼び出しがiPhoneと一致（`same 4`、1,638〜2,794呼び出し）。ACK平均275〜277ms。
+- 商品の確認まで到達: 0/4回。リスタート計12。
+- `test-126-71e04293ba8f40aeb021c193469a2cb7.zip`：6,626,460 bytes、SHA `e6beb37e46ba48a62ccff510a6f3f81c71f56b09f87f1cc473b73b86763677e0`。1周目・名前あり・RS2回・8歩・`goods`（結果 `unknown`）。場面4（商品が見えているのにリスタートしない）。取得177は方式15で対象なしだったが、同じ静止中の次の取得178が名前と看板の重なりで照合不足（看板の文字.900・店主.846）となり、後の結果で止まった。
+- `test-126-d4dade50575d44c0a901e348a076d00f.zip`：6,164,806 bytes、SHA `6b684e1538516ed510ee00ab1e7b07382ff536e1fc6c404de091d574c96bbc72`。2周目・RS2回・5歩・`screen`（段階 `cycle_credit`）。場面3（扉）。商品の行が上端の店で、静止中に離れたマスの読みが土・床の間で揺れ、部分の比較の再確認に失敗した（呼び出し1583、`NG2Controller.c:9639`）。
+- `test-126-5e085d3216df472aa88c8fa9208216bd.zip`：6,223,478 bytes、SHA `c5b2845d49e7c44b97ca10bd53a036ade0bd3b4f206d6eeaa536d6ef64135544`。3周目・RS2回・5歩・`screen`（段階 `cycle_credit`）。場面3。上端の店の看板と名前が半透明のポーズの印に重なり、取得159で画面の状態が床にならず（158は床）止まった。
+- `test-126-3b91ed43f8e9433c9d59d279a716048c.zip`：6,593,848 bytes、SHA `6042b5f1dbca13441df5fbe0cda7172f998350f72ca7de3ddc467b8c89af5dc7`。4周目・名前なし・RS6回・7歩・`screen`（段階 `cycle_observe`）。場面3。商品3つが見えたが右の看板と右端のマスが暗く（取得289/290は右端の74%が黒）、方式24は右端の照明で不成立。待つ間に離れたマスの読みが土・床・石・不明の間で揺れて止まった（`NG2Controller.c:8624`）。
+- `session-20261213T144435Z.zip`：8,343 bytes、SHA `8e3dc66ad4a04c63f601a7f7cfbe98e70f7a86f864e5a238cb491959970e1b46`。
+
+店内の画像22枚（全周）に正解を付けた（`tests/data/goods_view_labels.json` 122件。3つ見えて値段まで見える19枚、2つだけ見える5枚）。現行の判定は違反0・未ラベル0。止まった4回は3系統: 待つ間のマスの読み揺れ（2回）、上端の店がポーズの印を隠す（1回）、同じ静止中の後の取得の照合不足（1回）。名前なしの周では名前による照合不足は出なかったが、右の看板が暗いと対象なしの証明ができず、名前がないと対象は候補止まり。直しはTEST148で行う。

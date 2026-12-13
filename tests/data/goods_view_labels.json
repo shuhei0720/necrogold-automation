@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST139-146 received run ZIPs (private store runs/*); images are not in this repository",
+ "source": "TEST139-147 received run ZIPs (private store runs/*); images are not in this repository",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -1108,6 +1108,248 @@
    "items": 3,
    "target": false,
    "why": "TEST146 stop B: longsword 125, shovel 100, torch 50; right sign dark, names over it"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 168,
+   "raw_sha256": "cb95e81396222aed705774ce5feb9e4048a200aa81fa700978d5a7868e8fa7e4",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "names on: torch 8, whip 50; only 2 of the 3 items shown: the player is not near enough yet (the third slot under the right sign is still dark)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 169,
+   "raw_sha256": "6400a9019599cf9171a98d97e86b20ccf09055b7dcaa278af45e2cb62fedfa37",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "names on: torch 8, whip 50; only 2 of the 3 items shown: the player is not near enough yet (the third slot under the right sign is still dark)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 170,
+   "raw_sha256": "60a073856e107d88d083102ed2760aba295fbcde12cb2e485f94ab40fa651c57",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "names on: torch 8, whip 50; only 2 of the 3 items shown: the player is not near enough yet (the third slot under the right sign is still dark)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 171,
+   "raw_sha256": "5cfa4187d39c573824bbc661f15ef99ee87d485cb4b8ee174b7d3e1984eb2eda",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "names on: torch 8, whip 50; only 2 of the 3 items shown: the player is not near enough yet (the third slot under the right sign is still dark)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 172,
+   "raw_sha256": "8180868eb3fb40f63df1f7e376cd044c366b554d77f44a40089a387ed48b64b0",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "names on: torch 8, whip 50; only 2 of the 3 items shown: the player is not near enough yet (the third slot under the right sign is still dark)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 176,
+   "raw_sha256": "bcd2b5871e1659d23a4f487f64e967c70cae6f7e511cb7f67f3147fb42f0a8ba",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "names on: torch 8, whip 50, bag 13; names over the right sign (TEST147 lap 1)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 177,
+   "raw_sha256": "f66f9f09e590cc76aaceb380dce094a410226712cc042372d988a7d0f15ebdc7",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 176 (TEST147 lap 1 stop: 177 negative, 178 unknown)"
+  },
+  {
+   "test": "test147",
+   "run_id": "71e04293ba8f40aeb021c193469a2cb7",
+   "capture": 178,
+   "raw_sha256": "4f09a9f897f75f9b69d927201744608dadaa1005a93302cc6ac2104fa2afcd6f",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "same view as 176 (TEST147 lap 1 stop: 177 negative, 178 unknown)"
+  },
+  {
+   "test": "test147",
+   "run_id": "d4dade50575d44c0a901e348a076d00f",
+   "capture": 159,
+   "raw_sha256": "739290301969199485c985176709a2c7be90c2f211586487a929bfdfcba9b05f",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: obsidian dagger 63, teleport crown (テレポートのかんむり) 50, torch 8; signs cut, names over the right sign"
+  },
+  {
+   "test": "test147",
+   "run_id": "d4dade50575d44c0a901e348a076d00f",
+   "capture": 160,
+   "raw_sha256": "3d1b60f7653b53950db42a6a8fff8d564580867c49adf8695a057dceb7c32d14",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: obsidian dagger 63, teleport crown (テレポートのかんむり) 50, torch 8; signs cut, names over the right sign"
+  },
+  {
+   "test": "test147",
+   "run_id": "d4dade50575d44c0a901e348a076d00f",
+   "capture": 161,
+   "raw_sha256": "3bdf25594c8315e3cea31e6b2abf468ab1cbf2088bde4e5f7dc3418c0b94315e",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: obsidian dagger 63, teleport crown (テレポートのかんむり) 50, torch 8; signs cut, names over the right sign"
+  },
+  {
+   "test": "test147",
+   "run_id": "d4dade50575d44c0a901e348a076d00f",
+   "capture": 162,
+   "raw_sha256": "927d6cee0bf5b7d3b0c74c0d855064adc79dbb021e45787af3bd5a84f1870c53",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: obsidian dagger 63, teleport crown (テレポートのかんむり) 50, torch 8; signs cut, names over the right sign"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 153,
+   "raw_sha256": "508a8a4c408dee17fac5c04082be468511cfeb91b63299ea56398d7ed0202097",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 154,
+   "raw_sha256": "85f99be657626fe598dbf00ca10c77503559360eda928c855c969fd4151039a6",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 155,
+   "raw_sha256": "4ce86e8e7409e35923ef7cdfeae724002b51b849fc25e171b8d5886698d6c980",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 156,
+   "raw_sha256": "1b4a6cb40b7f28cafe8dcc2edabe3d8ba2a71f43c68b2978b943be9af916bbef",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 157,
+   "raw_sha256": "7e90ff5a11045280ff28464a36e4be7018823ac3dc6ec7b5852a9f19e6c90146",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 158,
+   "raw_sha256": "897ebe7561d1ff1fe35175ff1517cb9430fda271fa3e99b05d6fdad1e822d4e2",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "5e085d3216df472aa88c8fa9208216bd",
+   "capture": 184,
+   "raw_sha256": "426c6b58080fa5b677c786d789c362a648aab36a0b8bf1b4ffc6bc9b6e244e1e",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "row at the top: rapier 150, blood drum 63, chest 100; signs and names cut at the top edge, the pause icon under the sign (TEST147 lap 3)"
+  },
+  {
+   "test": "test147",
+   "run_id": "3b91ed43f8e9433c9d59d279a716048c",
+   "capture": 289,
+   "raw_sha256": "55747527f890d83f9e123259fbef2b777ce729f976f12e25639c24968e1b8b50",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "names off (TEST147 lap 4): heart 63, scroll 125, crossbow 25; left sign only, the right sign and right end cell dark"
+  },
+  {
+   "test": "test147",
+   "run_id": "3b91ed43f8e9433c9d59d279a716048c",
+   "capture": 290,
+   "raw_sha256": "804aa0974b8b8d5d0524bb81a73d11c252745a36cde896e72554c12eeb1b1278",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "names off (TEST147 lap 4): heart 63, scroll 125, crossbow 25; left sign only, the right sign and right end cell dark"
+  },
+  {
+   "test": "test147",
+   "run_id": "3b91ed43f8e9433c9d59d279a716048c",
+   "capture": 291,
+   "raw_sha256": "95094ad48f5e578d9f06b52f99a8e5eb5032ea15c843b1cc671bfcdd6a1c5663",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "names off (TEST147 lap 4): heart 63, scroll 125, crossbow 25; left sign only, the right sign and right end cell dark"
   }
  ],
  "screenshots": [

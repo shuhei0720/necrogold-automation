@@ -7,4 +7,4 @@
 - 基盤: リポジトリの整理（幹は `main`）、全試験を毎回基準と比べるCI、配布の一本化（prepare→試し運転→approve）、記録の第2版（判断の画面・端末状態）と読む道具、実機の入口 `sh run.sh` と返却フォルダ。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 基準の監査: 不合格の全行を分類し、後退は0本。未解決は1系統（[FR-143-RESIDUAL-REFERENCE](fix-records.md)。合成の世界だけで、実機の停止は未観測）。[監査](validation/test143-baseline-audit.md)
 
-次: 返却フォルダを受領したら `tools/device_data.py add`→`device_report.py`→`replay_trace.py corpus`→止まった回は `explain`→新しい店内の画像に正解を足して `goods_corpus.py`。TEST146受領（6回）: 商品確認まで3回。
+次: TEST147受領（4回・商品確認0）の3系統（待つ間のマスの読み揺れ・上端の店がポーズの印を隠す・同じ静止中の後の取得の照合不足）をTEST148で直す。受領の手順は[開発フロー](development-flow.md)。
