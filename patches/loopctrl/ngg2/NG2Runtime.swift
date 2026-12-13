@@ -3346,21 +3346,14 @@ final class NG2Runtime {
                 // Sized after this writer's frames, so the trace spends no
                 // credit another record of the run can need.
                 var payload = try NG2CycleWire.object(body)
-                if var controller = payload["controller"] as? [String: Any] {
+                if payload["controller"] is [String: Any] {
                     // The diagnostic additions share the terminal room and are
                     // left out when they do not fit: the phone's state first
                     // (a few hundred bytes), then the trace.
                     let room = spool.terminalRecordLimit
-                    var described = controller
-                    described["environment"] = Self.deviceEnvironment()
-                    var candidate = payload
-                    candidate["controller"] = described
-                    if JSONSerialization.isValidJSONObject(candidate),
-                       let bytes = try? JSONSerialization.data(withJSONObject: candidate, options: [.sortedKeys, .withoutEscapingSlashes]),
-                       bytes.count + NG2ReplayTrace.envelope <= room {
-                        controller = described; payload = candidate
-                    }
-                    if let trace = NG2ReplayTrace.entry(exports: traceExports, limit: room, payload: payload) {
+                    payload = NG2ReplayTrace.described(payload: payload, environment: Self.deviceEnvironment(), limit: room)
+                    if var controller = payload["controller"] as? [String: Any],
+                       let trace = NG2ReplayTrace.entry(exports: traceExports, limit: room, payload: payload) {
                         controller["trace"] = trace
                         payload["controller"] = controller
                     }

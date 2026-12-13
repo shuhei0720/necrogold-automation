@@ -5168,6 +5168,9 @@ enum NG2ReplayTrace {
         guard var controller = payload["controller"] as? [String: Any] else { return payload }
         var candidate = payload
         controller["environment"] = environment; candidate["controller"] = controller
+        guard JSONSerialization.isValidJSONObject(candidate),
+              let bytes = try? JSONSerialization.data(withJSONObject: candidate, options: [.sortedKeys, .withoutEscapingSlashes]),
+              bytes.count + envelope <= limit else { return payload }
         return candidate
     }
     static func entry(exports: [Data], limit: Int, payload: [String: Any]) -> [String: Any]? {
