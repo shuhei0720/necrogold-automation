@@ -236,8 +236,11 @@ static inline int ng2_shop_lower_price_geometry(const unsigned char *rgba,size_t
  * it again changes nothing. One rule for Perception, the controller's
  * scene intake and the Python twin (necroprobe/shop_navigation.py). Tile
  * codes and cell order are NG2Core.h's. Returns the cells changed. */
-static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
-    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,changed=0;
+/* The shop's rectangle as above: box[0..3] = x0,x1,y0,y1 of the GOLD/ITEM
+ * cells, box[4]/box[5] whether the top/bottom row is a wall (three or more
+ * GOLD cells in it). 0 when there is no such shop on screen. */
+static inline int ng2_shop_box(const uint8_t *tiles,int32_t state,int32_t goods,int box[6]){
+    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,top=0,bottom=0;
     if(!tiles||state!=2||goods==0)return 0;
     for(i=0;i<230;++i)if(tiles[i]==2||tiles[i]==6){
         int x=i%23-11,y=i/23-5;
@@ -252,11 +255,24 @@ static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t g
         if(x==x0)left=1;
         if(x==x1)right=1;
         if(x>x0&&x<x1&&y>y0&&y<y1)return 0;
+        top+=y==y0;bottom+=y==y1;
     }
     if(!left||!right)return 0;
+    box[0]=x0;box[1]=x1;box[2]=y0;box[3]=y1;box[4]=top>=3;box[5]=bottom>=3;
+    return 1;
+}
+/* TEST149 (FR-149-SHOP-WALL): a cell of the shop's wall: the two side
+ * columns of the box, and its top or bottom row when that row is a wall. */
+static inline int ng2_shop_wall(const int box[6],int x,int y){
+    return ((x==box[0]||x==box[1])&&y>=box[2]&&y<=box[3])
+        ||(((box[4]&&y==box[2])||(box[5]&&y==box[3]))&&x>=box[0]&&x<=box[1]);
+}
+static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
+    int i,box[6],changed=0;
+    if(!ng2_shop_box(tiles,state,goods,box))return 0;
     for(i=0;i<230;++i){
         int x=i%23-11,y=i/23-5;
-        if(x>x0&&x<x1&&y>y0&&y<y1&&tiles[i]==4){tiles[i]=1;++changed;}
+        if(x>box[0]&&x<box[1]&&y>box[2]&&y<box[3]&&tiles[i]==4){tiles[i]=1;++changed;}
     }
     return changed;
 }

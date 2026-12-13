@@ -631,17 +631,33 @@ static NG2ControllerEvent *event(NG2Controller *p){return p->event_count?&p->eve
 static int still_terrain(int t){
     return t==NG2_TILE_UNKNOWN||t==NG2_TILE_FLOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
 }
-static int still_view_cell(const NG2Scene *a,const NG2Scene *b,int d,int i){
+/* TEST149 (FR-149-SHOP-WALL): a shop has one door (user, 2026-12-13); a
+ * wooden door stays open, an iron door closes once passed. So the shop's
+ * wall (ng2_shop_wall of the anchor's shop box) never really changes, but
+ * the one entry door may close. A wall cell other than the player's cell
+ * and the step's destination that was not read as GOLD may now read any of
+ * UNKNOWN, GOLD, DOOR, DIRT and STONE, and an open (FLOOR) one may read
+ * closed. A GOLD reading lost stays a change (the goods proofs veto it), a
+ * wall cell never newly reads FLOOR here, and an ITEM is never a wall. */
+static int still_wall_reading(int t){
+    return t==NG2_TILE_UNKNOWN||t==NG2_TILE_GOLD||t==NG2_TILE_DOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
+}
+static int still_view_cell_in(const NG2Scene *a,const NG2Scene *b,int d,int i,const int *wall){
     int old=a->tiles[i],next=b->tiles[i],x=i%23-11,y=i/23-5;
     if(a->protected_cells[i]!=b->protected_cells[i])return 0;
     if(old==next)return 1;
-    return !a->protected_cells[i]&&!(abs(x)<=1&&abs(y)<=1)
-        &&!(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
+    if(a->protected_cells[i])return 0;
+    if(wall&&ng2_shop_wall(wall,x,y)&&(x||y)&&!(d>=1&&d<=4&&x==dx[d]&&y==dy[d])
+       &&old!=NG2_TILE_GOLD&&(still_wall_reading(old)||old==NG2_TILE_FLOOR)&&still_wall_reading(next))return 1;
+    return !(abs(x)<=1&&abs(y)<=1)&&!(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
         &&still_terrain(old)&&still_terrain(next);
 }
+static const int *still_view_wall(const NG2Scene *a,int box[6]){
+    return ng2_shop_box(a->tiles,a->state,a->goods,box)?box:NULL;
+}
 static int still_view_tiles(const NG2Scene *a,const NG2Scene *b,int d){
-    int i;
-    for(i=0;i<NG2_TILE_COUNT;++i)if(!still_view_cell(a,b,d,i))return 0;
+    int i,box[6];const int *wall=still_view_wall(a,box);
+    for(i=0;i<NG2_TILE_COUNT;++i)if(!still_view_cell_in(a,b,d,i,wall))return 0;
     return 1;
 }
 static void clear_route120(NG2Controller *p){
@@ -6291,13 +6307,14 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
 /* The near-neighborhood material refresh is DATA only. Neither this helper
  * nor its original anchor can grant MOVE or loosen pure-DEADLINE recovery. */
 static int cycle_retry_data_relation(const NG2Controller *p,const NG2Scene *scene){
-    const NG2Scene *a=&p->cycle_retry_source;NG2Motion still={0};int i;
+    const NG2Scene *a=&p->cycle_retry_source;NG2Motion still={0};int i,box[6];
+    const int *wall=still_view_wall(a,box);
     if(!p->cycle_retry_data||!cycle_retry_source_qualified(a)||!cycle_retry_source_qualified(scene)
         ||a->gold_state!=scene->gold_state)return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i];
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
-        if(old==latest)continue;
+        if(old==latest||still_view_cell_in(a,scene,0,i,wall))continue;
         if(a->protected_cells[i]
             ||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)
             ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT))return 0;

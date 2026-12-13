@@ -139,6 +139,33 @@ def _gates(tiles):
     return result
 
 
+def _shop_box(tiles, goods):
+    """Mirror of ng2_shop_box (NG2ShopPriceGeometry.h): (x0, x1, y0, y1, top,
+    bottom) of the shop's rectangle, or None."""
+    if goods == "unknown":
+        return None
+    shop = [p for p, kind in tiles.items() if kind in ("gold", "item")]
+    if not shop:
+        return None
+    x0, x1 = min(x for x, _ in shop), max(x for x, _ in shop)
+    y0, y1 = min(y for _, y in shop), max(y for _, y in shop)
+    gold = [p for p, kind in tiles.items() if kind == "gold"]
+    walls = {x for x, _ in gold}
+    if (x1 - x0 != 6 or x0 not in walls or x1 not in walls
+            or any(x0 < x < x1 and y0 < y < y1 for x, y in gold)):
+        return None
+    top = sum(1 for _, y in gold if y == y0) >= 3
+    bottom = sum(1 for _, y in gold if y == y1) >= 3
+    return x0, x1, y0, y1, top, bottom
+
+
+def _shop_wall(box, x, y):
+    """Mirror of ng2_shop_wall."""
+    x0, x1, y0, y1, top, bottom = box
+    return (((x in (x0, x1)) and y0 <= y <= y1)
+            or (((top and y == y0) or (bottom and y == y1)) and x0 <= x <= x1))
+
+
 def _shop_interior_floor(tiles, goods):
     """TEST149: the shop interior has no dirt wall. Mirror of
     ng2_shop_interior_floor (NG2ShopPriceGeometry.h): with goods on screen,
@@ -146,18 +173,10 @@ def _shop_interior_floor(tiles, goods):
     walls) and both end columns hold GOLD, DIRT strictly inside their
     bounding box is the unlit shop floor; a GOLD cell strictly inside
     contradicts the one room. Only DIRT changes."""
-    if goods == "unknown":
+    box = _shop_box(tiles, goods)
+    if box is None:
         return 0
-    shop = [p for p, kind in tiles.items() if kind in ("gold", "item")]
-    if not shop:
-        return 0
-    x0, x1 = min(x for x, _ in shop), max(x for x, _ in shop)
-    y0, y1 = min(y for _, y in shop), max(y for _, y in shop)
-    gold = [p for p, kind in tiles.items() if kind == "gold"]
-    walls = {x for x, _ in gold}
-    if (x1 - x0 != 6 or x0 not in walls or x1 not in walls
-            or any(x0 < x < x1 and y0 < y < y1 for x, y in gold)):
-        return 0
+    x0, x1, y0, y1 = box[:4]
     inside = [p for p, kind in tiles.items()
               if kind == "dirt" and x0 < p[0] < x1 and y0 < p[1] < y1]
     for point in inside:
