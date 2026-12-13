@@ -11,6 +11,7 @@ must be clear of where the overlays are drawn; the beat heart is drawn inside
 """
 import ctypes as C
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -109,6 +110,33 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         image = shop(left=632, heart=False)
         self.assertEqual(self.goods(image), 1)
         self.assertNotIn((636, 260), self.rows(image))
+
+    def test_the_kernel_copy_agrees_with_the_shared_definition(self):
+        # The kernel is also the shipped i386 helper and keeps its own copy.
+        harness = Path(self.tmp.name) / 'agree.c'
+        harness.write_text('#include "%s"\n#include "%s"\n'
+                           'int agree(const unsigned char *rgba,int left,int sy){\n'
+                           ' return 2*row_seen(rgba,left,sy)+ng2_goods_row_seen(rgba,896*4,left,sy);}\n'
+                           % (KERNEL / 'observe.c', CORE / 'NG2ShopPriceGeometry.h'))
+        library = Path(self.tmp.name) / 'agree.so'
+        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-fPIC',
+                        '-shared', str(harness), '-o', str(library)], check=True)
+        agree = C.CDLL(str(library)).agree
+        agree.argtypes = [C.c_char_p, C.c_int, C.c_int]
+        rng = random.Random(147)
+        outcomes = set()
+        for case in range(40):
+            image = Image.new('RGB', (896, 414), (40, 30, 20))
+            for _ in range(60):
+                x, y = rng.randrange(300, 896), rng.randrange(200, 414)
+                image.paste((200, 200, 200), (x, y, x + rng.randrange(1, 5), y + rng.randrange(1, 7)))
+            raw = image.convert('RGBA').tobytes()
+            for _ in range(40):
+                left, sy = rng.randrange(300, 700), rng.randrange(200, 300)
+                value = agree(raw, left, sy)
+                self.assertIn(value, (0, 3), (case, left, sy))
+                outcomes.add(value)
+        self.assertEqual(outcomes, {0, 3})
 
     def test_the_drawn_overlays_differ_from_the_cell_boxes_only_at_the_heart(self):
         header = (CORE / 'NG2ShopPriceGeometry.h').read_text()

@@ -2,10 +2,10 @@
 
 `ng2_overlay_hit` in NG2ShopPriceGeometry.h is the table the image judgement,
 the goods judgement, the price row and the controller use. The ring kernel
-(tools/ring_native/observe.c, staged as NG2RingKernel/observe.c) includes the
-same header since the goods-row evidence test (step 2); before that it kept a
-copy. The table of drawn extents (`ng2_overlay_drawn_hit`) differs only at
-the beat heart. The copies the plan replaced must not come back. Source text
+(tools/ring_native/observe.c, staged as NG2RingKernel/observe.c) is also the
+shipped i386 helper, bound to the files of its own folder, so it keeps copies
+of both tables, which must hold the same rectangles. The table of drawn
+extents (`ng2_overlay_drawn_hit`) differs only at the beat heart. The copies the plan replaced must not come back. Source text
 only, no game image.
 """
 from pathlib import Path
@@ -33,13 +33,14 @@ class OverlayTable147Tests(unittest.TestCase):
         self.assertEqual(7, len(shared))
         self.assertIn((405, 321, 485, 414), shared, 'the beat heart')
 
-    def test_the_ring_kernel_uses_the_one_definition(self):
+    def test_the_ring_kernel_copies_hold_the_same_rectangles(self):
+        header = (NGG2 / 'NG2ShopPriceGeometry.h').read_text()
         kernel = (ROOT / 'tools/ring_native/observe.c').read_text()
-        self.assertEqual([], rectangles(kernel), 'no copy of the table in the kernel')
-        self.assertIn('#include "../NG2ShopPriceGeometry.h"', kernel)
-        self.assertIn('#include "../../patches/loopctrl/ngg2/NG2ShopPriceGeometry.h"', kernel)
-        self.assertIn('ng2_overlay_hit(x,y,x+1,y+1)', kernel)
-        self.assertIn('ng2_goods_row_seen(rgba,RING_W*4,left,sy)', kernel)
+        self.assertEqual(table_after(header, 'static inline int ng2_overlay_hit('),
+                         table_after(kernel, 'static int hud('))
+        self.assertEqual(table_after(header, 'static inline int ng2_overlay_drawn_hit('),
+                         table_after(kernel, 'static int drawn('))
+        self.assertNotIn('#include "../', kernel, 'the helper is built from its own folder only')
 
     def test_the_drawn_table_differs_only_at_the_beat_heart(self):
         header = (NGG2 / 'NG2ShopPriceGeometry.h').read_text()

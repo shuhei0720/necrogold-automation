@@ -155,7 +155,7 @@
     "LoopCtrlUITests/NG2RingKernel/observe.c": {
       "source": "observe.c",
       "source_root": "ring_native",
-      "sha256": "488aaae758f41002bef8ef78a62ae2cbf3d32ab4dd30dfe73e37153e212d3b1d"
+      "sha256": "9457d7c6f30cfb26b011ef3a84812080060b35a042a7f3a79d5070fbd3c0640a"
     },
     "LoopCtrlUITests/NG2RingKernel/ring.h": {
       "source": "ring.h",

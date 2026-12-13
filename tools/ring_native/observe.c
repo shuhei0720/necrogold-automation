@@ -4,13 +4,58 @@
 #include "ring.h"
 #include <stdlib.h>
 #include <string.h>
-/* The overlays and the goods-row evidence test (TEST147) have one definition.
- * In the app this file is NG2RingKernel/observe.c beside the header. */
-#if __has_include("../NG2ShopPriceGeometry.h")
-#include "../NG2ShopPriceGeometry.h"
-#else
-#include "../../patches/loopctrl/ngg2/NG2ShopPriceGeometry.h"
-#endif
+
+/* The fixed overlays: the cell boxes (hud) and where they are drawn (drawn,
+ * the beat heart at its measured extent), and the goods-row evidence test
+ * (TEST147). This kernel is also the shipped i386 helper, bound to the files
+ * of this folder only, so it keeps copies of ng2_overlay_hit,
+ * ng2_overlay_drawn_hit and ng2_goods_row_seen (NG2ShopPriceGeometry.h);
+ * tests/test_overlay_table147.py and tests/test_goods_row_evidence147.py
+ * check that they agree. */
+static int overlap(const int areas[7][4],int x0,int y0,int x1,int y1){
+    int i;
+    for(i=0;i<7;i++)
+        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
+    return 0;
+}
+
+static int hud(int x0,int y0,int x1,int y1){
+    static const int areas[7][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
+        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+    return overlap(areas,x0,y0,x1,y1);
+}
+
+static int drawn(int x0,int y0,int x1,int y1){
+    static const int areas[7][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
+        {418,329,477,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+    return overlap(areas,x0,y0,x1,y1);
+}
+
+/* Each item area and each price's ink, grown by 3 px, clear of the drawn
+ * overlays. */
+static int row_seen(const unsigned char *rgba,int left,int sy){
+    int slot,x,y;
+    for(slot=0;slot<3;slot++){
+        int cx=left+36*slot,x0=RING_W,y0=RING_HH,x1=-1,y1=-1;
+        if(drawn(cx-17,sy+24,cx+18,sy+66))return 0;
+        for(y=sy+69;y<sy+89;y++)for(x=cx-11;x<cx+12;x++){
+            const unsigned char *p;int low,high;
+            if(x<0||x>=RING_W||y<0||y>=RING_HH)continue;
+            p=rgba+4*((size_t)y*RING_W+x);
+            low=p[0]<p[1]?p[0]:p[1];high=p[0]>p[1]?p[0]:p[1];
+            if(p[2]<low)low=p[2];
+            if(p[2]>high)high=p[2];
+            if(low>140&&high-low<40){
+                if(x<x0)x0=x;
+                if(x>x1)x1=x;
+                if(y<y0)y0=y;
+                if(y>y1)y1=y;
+            }
+        }
+        if(x1<0||drawn(x0-3,y0-3,x1+4,y1+4))return 0;
+    }
+    return 1;
+}
 
 #define PIXELS ((size_t)RING_W*RING_HH)
 typedef struct {int count,cx,sy;} Component;
@@ -84,7 +129,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
         if(r>140&&g>140&&b>140&&maximum-minimum<40)
             out->white[y][x/64]|=UINT64_C(1)<<(x%64);
         green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
-        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!ng2_overlay_hit(x,y,x+1,y+1))
+        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!hud(x,y,x+1,y+1))
             signs[at]=1;
     }
     for(at=0;at<PIXELS;at++){
@@ -116,7 +161,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
     for(i=0;i<top_length;i++)for(j=0;j<2;j++){
         int left=top[i].cx-(j?72:0),sy=top[i].sy,start=sy+69;
         int slot,k,price=0,minimum_bright=RING_W*RING_HH;
-        if(left<18||left+72>=878||start<0||start+20>=RING_HH||!ng2_goods_row_seen(rgba,RING_W*4,left,sy))continue;
+        if(left<18||left+72>=878||start<0||start+20>=RING_HH||!row_seen(rgba,left,sy))continue;
         for(k=0;k<12;k++){
             int minimum=RING_W*RING_HH;
             for(slot=0;slot<3;slot++){
