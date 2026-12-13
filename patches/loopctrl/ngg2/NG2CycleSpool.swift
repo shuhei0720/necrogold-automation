@@ -3463,6 +3463,7 @@ final class NG2CycleSpool {
     static func testStartupUnpublishedRunIDs(rootURL: URL) throws -> [String] {
         try startupUnpublished(rootURL: rootURL)
     }
+    static func testReservationValue(_ value: [String: Any]) -> Reservation? { reservationValue(value) }
     func testRoomBytes() -> [String: Int] {
         gate.lock(); defer { gate.unlock() }
         return ["metadata": metadataBytes, "trace": traceBytes, "records": recordList.count]

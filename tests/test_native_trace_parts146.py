@@ -304,6 +304,37 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         joined = rt.Parts(parts + rest)
         self.assertEqual(130, len(joined.scenes))
 
+    def test_a_run_whose_last_call_closes_a_part_still_ends_with_its_last_part(self):
+        # Review P1-1: the 43rd observation fills the first part; closing the
+        # run right after must still hand out a part marked as the last.
+        self.drive(42)
+        self.observe(trace142.scene(42))
+        parts = take_all(self.lib, self.engine)
+        self.assertEqual(1, len(parts), 'the 43rd observation closed the first part')
+        self.lib.ng2_controller_trace_part_close(self.engine)
+        parts += take_all(self.lib, self.engine)
+        joined = rt.Parts(parts)
+        self.assertTrue(joined.headers[-1]['final'])
+        self.assertEqual(0, joined.headers[-1]['call_count'])
+        self.assertEqual(43, len(joined.scenes))
+
+    def test_a_part_closes_at_4096_calls(self):
+        for _ in range(4100):
+            self.tick()
+        parts = take_all(self.lib, self.engine)
+        self.assertEqual(1, len(parts))
+        self.assertEqual(4096, rt.Parts.part_header(parts[0])['call_count'])
+
+    def test_the_part_state_counts_parts_and_streamed_calls(self):
+        self.drive(50)
+        parts = take_all(self.lib, self.engine)
+        state = (C.c_uint32 * 3)()
+        self.lib.ng2_controller_trace_part_state(self.engine, state)
+        joined = rt.Parts(parts, final=False)
+        self.assertEqual([1, len(joined.calls) + 0, 0][0], state[0])
+        self.assertGreater(state[1], len(joined.calls), 'the open part holds the calls after the first')
+        self.assertEqual(0, state[2])
+
     def test_the_first_signature_of_a_part_is_whole_and_the_others_are_differences(self):
         self.drive(70)
         part = take_all(self.lib, self.engine)[0]

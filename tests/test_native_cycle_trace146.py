@@ -55,7 +55,7 @@ def record(sequence, kind, previous, payload):
 class TraceServer(base094.Server):
     """The TEST094 run with trace records 2..n and the terminal after them."""
 
-    def __init__(self, base, payloads, *, summary=None):
+    def __init__(self, base, payloads, *, summary=None, terminal=True):
         super().__init__(base)
         previous = sha(self.records[1])
         rows = []
@@ -71,11 +71,18 @@ class TraceServer(base094.Server):
                       raw_bytes=0, compressed_bytes=0, limit_bytes=64 * MIB, records=rows)
         if summary is not None:
             listed = summary(listed)
-        terminal = 2 + len(payloads)
-        self.terminal = terminal
-        controller = {} if listed is False else {'trace_parts': listed}
-        self.records[terminal] = record(terminal, 'terminal', previous, {'controller': controller})
-        kinds = {0: 'session', 1: 'assessment', 513: 'frame', terminal: 'terminal'}
+        kinds = {0: 'session', 1: 'assessment', 513: 'frame'}
+        self.terminal = None
+        if terminal:
+            terminal = 2 + len(payloads)
+            self.terminal = terminal
+            controller = {} if listed is False else {'trace_parts': listed}
+            self.records[terminal] = record(terminal, 'terminal', previous, {'controller': controller})
+            kinds[terminal] = 'terminal'
+        else:
+            # The app stopped after the parts and before the terminal: the
+            # phone exports it as an interrupted diagnostic run.
+            self.manifest.update(complete=False, interrupted=True)
         kinds.update({2 + index: 'trace_part' for index in range(len(payloads))})
         self.manifest['records'] = [dict(sequence=seq, kind=kinds[seq], cycle=1 if seq != 0 and seq != 513 else 0,
                                          bytes=len(self.records[seq]), sha256=sha(self.records[seq]))
@@ -200,6 +207,19 @@ class TraceCollection146Tests(base094.CycleClient094Tests):
         with self.assertRaisesRegex(ProbeError, 'host_deadline'):
             cycle.collect(self.server, self.base, record, notice=self.notices.append, clock=clock,
                           deadline=300_000_000_000)
+
+    def test_parts_without_a_terminal_record_are_collected_and_reported_incomplete(self):
+        # Review P0-2: a run that lost its terminal record stays collectable,
+        # as before TEST146; its parts are kept and called incomplete.
+        self.use(self.large(2, final=False), terminal=False)
+        record = self.collect()
+        self.assertTrue(record['resolved'])
+        self.assertIn('制御の記録（全体）: 不完全（終了記録なし）', '\n'.join(self.notices))
+
+    def test_parts_without_a_terminal_record_must_still_follow_each_other(self):
+        self.use([trace_payload(0, 1), trace_payload(2, 1)], terminal=False)
+        with self.assertRaisesRegex(ProbeError, 'cycle_trace_part'):
+            self.collect()
 
     def test_a_run_without_trace_records_is_unchanged(self):
         self.server = base094.Server(self.base)

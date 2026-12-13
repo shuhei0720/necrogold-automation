@@ -309,7 +309,7 @@ func g131TracePartsFailure(_ id: String) -> String? {
             }
             guard raw.count == part["raw_bytes"] as? Int, t131SHA(raw) == part["raw_sha256"] as? String, raw.count >= 96,
                   raw.prefix(8) == Data("NG2PART".utf8) + Data([0]), word(16) == expectedNumber,
-                  word(24) == nextCall, word(28) >= 1, word(88) == raw.count - 96,
+                  word(24) == nextCall, word(28) >= 1 || word(20) == 1, word(88) == raw.count - 96,
                   (word(20) == 1) == (part["final"] as? Bool == true) else { return "trace_part_\(expectedNumber)_header" }
             final = word(20) == 1; nextCall += word(28); expectedNumber += 1
         }

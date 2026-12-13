@@ -137,6 +137,20 @@ class ForensicOrphanClient116Tests(unittest.TestCase):
                 self.assertTrue(all(m['published'] for m in server.models.values()))
                 self.assertTrue(result['campaign_archive'].is_file())
 
+    def test_a_reservation_written_by_a_156_mib_build_is_still_read(self):
+        # TEST146 review P0-1: spools of the builds before TEST146 (156 MiB
+        # slots) stay on the phone; a new build must still collect them.
+        global SLOT_BYTES
+        saved=SLOT_BYTES;SLOT_BYTES=156*1024*1024
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                dest=Path(temporary);base=dest/'spool'/'test-116';base.mkdir(parents=True)
+                server=OrphanServer116(base,header=True,artifacts=False)
+                result=self.run_client(server,base,dest)
+                self.assertTrue(result['ledger'].get('collection_complete',False))
+        finally:
+            SLOT_BYTES=saved
+
     def test_same_root_recovery_closes_then_only_a_later_explicit_call_starts(self):
         with tempfile.TemporaryDirectory() as temporary:
             dest=Path(temporary);base=dest/'spool'/'test-116';base.mkdir(parents=True)

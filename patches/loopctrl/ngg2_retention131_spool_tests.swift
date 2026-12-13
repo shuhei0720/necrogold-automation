@@ -282,6 +282,31 @@ func s131TracePartsRoom() throws {
         _ = try late.commitRecord(kind: NG2CycleSpool.traceKind, cycle: 0, payload: NG2ReplayTrace.recordPayload([small[0]]))
     }
 }
+// TEST146 review P0-1: a continuous spool written by a build before TEST146
+// names its successor's 156 MiB slot. Such spools stay on the phone (the
+// retention keeps the last round); a new build still reads them whole.
+func s131PreviousSlotReservation() throws {
+    NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
+    let rootID = t131ID(146_100), childID = t131ID(146_101), clock = t131ID(7_146_100)
+    let quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: s131Root, rootID: rootID, owner: s131Owner)
+    let token = try quota.reserveNext(runID: rootID, index: 0, predecessorID: nil)
+    let source = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: rootID, owner: s131Owner,
+        provenance: provenance116(token, clock: clock), quota: quota, reservation: token)
+    let next = try quota.reserveNext(runID: childID, index: 1, predecessorID: rootID)
+    var previous = next.payload
+    previous["slot_bytes"] = 156 * 1024 * 1024
+    var accepted = true
+    do { _ = try source.commitRecord(kind: "continuation_reservation", cycle: 0, payload: previous) } catch { accepted = false }
+    t131Check(accepted && !source.readOnly, "a_156_mib_reservation_record_is_accepted")
+    let recovered = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: rootID, owner: s131Owner)
+    t131Check(!recovered.diagnosticInterrupted
+        && (try recovered.records()).contains(where: { $0.kind == "continuation_reservation" }),
+        "a_spool_with_a_156_mib_reservation_recovers_whole")
+    var other = next.payload
+    other["slot_bytes"] = 200 * 1024 * 1024
+    t131Check(NG2CycleSpool.testReservationValue(other) == nil && NG2CycleSpool.testReservationValue(previous) != nil
+        && NG2CycleSpool.testReservationValue(next.payload) != nil, "only_the_two_known_slot_sizes_are_read")
+}
 func s131Campaign(child: Bool, publishedChild: Bool = false, brokenChild: Bool = false) throws -> (String, String) {
     // Use the actual continuation/seal reservation methods and clock contract.
     let rootID = t131ID(100), childID = t131ID(101), rootClock = t131ID(7100)
@@ -573,6 +598,8 @@ if s131Case == "diagnostic_seed" {
     try s131TerminalEnvironmentRoom()
 } else if s131Case == "trace_parts_room" {
     try s131TracePartsRoom()
+} else if s131Case == "previous_slot_reservation" {
+    try s131PreviousSlotReservation()
 } else if s131Case == "campaign_keep" || s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
     let published = s131Case == "campaign_keep"
     let (root, child) = try s131Campaign(child: true, publishedChild: published, brokenChild: s131Case == "campaign_broken")
