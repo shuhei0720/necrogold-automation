@@ -114,6 +114,48 @@ class NativeGoldBand152Tests(unittest.TestCase):
                     ' goods evidence stays PARTIAL_GOODS, anything else stays SCREEN')
                 self.assertEqual((1, 1), (self.status().inputs, self.status().moves))
 
+    def test_TEST152_a_band_frame_that_shows_news_is_not_discarded(self):
+        # Review P2-3: the frame must say nothing new but "gold uncertain".
+        # Its cells keep the still-view rule (TEST149) against the accepted
+        # scene; any other change keeps the existing handling (SCREEN).
+        cases = (('near', None, (0, 1), 'stone', 17),
+                 ('far door', None, (2, -2), 'door', 17),
+                 ('destination', 'reserved', (-2, 1), 'stone', 17),
+                 ('far flicker', None, (2, -2), 'dirt', 0),
+                 ('far flicker', 'reserved', (2, -2), 'dirt', 0))
+        for name, reserved, cell, kind, reason in cases:
+            with self.subTest(change=name, reserved=reserved):
+                self.fresh_engine()
+                terrain = self.fit_clear(passage.passage_room((-3, 0)))
+                first = self.next_move(terrain)
+                terrain = self.moved(terrain, first)
+                state = 0
+                if reserved:
+                    following = self.next_move(terrain)
+                    self.assertEqual(1, following.direction)
+                    state = 1
+                self.assertNotEqual(kind, terrain.tiles.get(cell))
+                changed = deepcopy(terrain)
+                changed.tiles[cell] = kind
+                self.later(self.uncertain(changed), amount=2_000_000)
+                self.assertEqual(reason, self.status().reason)
+                self.assertEqual((1, 1), (self.status().inputs, self.status().moves))
+                if not reason:
+                    self.assertEqual(state, self.status().input_state)
+
+    def test_TEST152_a_band_frame_under_the_first_step_ticket(self):
+        # Review P2-3: before rule A the FR-091 path revoked this ticket.
+        terrain = self.settled(fitted=True)
+        command = self.next_move(terrain)
+        self.assertEqual((1, command.id), (self.status().input_state,
+            self.status().current_command_id))
+        self.assertEqual(0, self.later(self.uncertain(terrain), amount=2_000_000))
+        self.assertEqual((0, 1, command.id), (self.status().reason,
+            self.status().input_state, self.status().current_command_id))
+        self.assertEqual([], [e for e in self.events() if e.outcome])
+        self.moved(terrain, command)
+        self.quiet(1, 1)
+
     def test_TEST152_a_begun_input_keeps_the_acknowledgement_rules(self):
         terrain = self.fit_clear(passage.passage_room((-3, 0)))
         command = self.next_move(terrain)

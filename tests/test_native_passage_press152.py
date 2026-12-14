@@ -24,6 +24,8 @@ import tempfile
 import unittest
 
 from tests import test_native_controller as native
+from tests import test_native_observation072 as observation
+from tests import test_native_passage072 as passage
 from tests import test_native_passage_source119 as source119
 from tests import test_native_recovery as fixture_recovery
 from tests.test_native_blocked067 import Decision
@@ -31,6 +33,13 @@ from tests.test_native_blocked067 import Decision
 
 RELATION_SHIM = r'''
 int test152_same_step(const NG2Decision*a,const NG2Decision*b){return same_step(a,b);}
+int test152_same_continuous(const NG2Decision*a,const NG2Decision*b){return same_continuous_action(a,b);}
+int test152_memo_new_source(NG2Controller*p,const NG2Scene*a,const NG2Scene*b,const NG2Scene*s,
+    int d,NG2Motion*first,NG2Motion*second){
+    int r;p->passage_source.anchor=*a;r=passage_source_motion(p,s,d,first);
+    create_passage_source(p);p->passage_source.anchor=*b;
+    return r*2+passage_source_motion(p,s,d,second);
+}
 '''
 
 
@@ -114,7 +123,8 @@ for _name in [n for n in dir(source119.NativePassageSource119Tests) if n.startsw
 
 
 class PassagePressRelation152Tests(unittest.TestCase):
-    """same_step, the relation every re-check of an unsent passage press uses."""
+    """same_step, the relation every re-check of an unsent passage press uses,
+    the continuous SAME relation, and the kept source comparison."""
 
     @classmethod
     def setUpClass(cls):
@@ -132,6 +142,11 @@ class PassagePressRelation152Tests(unittest.TestCase):
         finally:
             fixture_recovery.CORE = previous
         cls.lib.test152_same_step.argtypes = [C.POINTER(Decision)] * 2
+        cls.lib.test152_same_continuous.argtypes = [C.POINTER(Decision)] * 2
+        scene, motion = C.POINTER(native.Scene), C.POINTER(observation.Motion)
+        cls.lib.ng2_motion.argtypes = [scene, scene, C.c_int, motion]
+        cls.lib.test152_memo_new_source.argtypes = [C.c_void_p, scene, scene, scene, C.c_int,
+                                                     motion, motion]
 
     @classmethod
     def tearDownClass(cls):
@@ -140,6 +155,13 @@ class PassagePressRelation152Tests(unittest.TestCase):
 
     def same(self, a, b):
         return self.lib.test152_same_step(C.byref(Decision(*a)), C.byref(Decision(*b)))
+
+    def continuous(self, a, b):
+        return self.lib.test152_same_continuous(C.byref(Decision(*a)), C.byref(Decision(*b)))
+
+    def frame(self, terrain):
+        self.now = native.SECOND + 100_000_000
+        return native.NativeControllerTests.scene(self, 2, 1, terrain, beat=True)
 
     def test_TEST152_same_step_relation(self):
         floor, dirt = 1, 4
@@ -155,6 +177,38 @@ class PassagePressRelation152Tests(unittest.TestCase):
         self.assertEqual(0, self.same(approach, (3, 10, 0, -2, dirt)), 'another material')
         for decision in (approach, (3, 8, 0, -3, floor), (1, 6, -2, 0, dirt), (2, 5, 1, 0, floor)):
             self.assertEqual(1, self.same(decision, decision), 'an identical decision')
+
+    def test_TEST152_a_new_passage_source_forgets_the_kept_comparison(self):
+        # Review P2-1: the kept comparison belongs to one anchor. A new
+        # passage source (another anchor) asks again about the same bytes.
+        engine = self.lib.ng2_controller_create(native.SECOND)
+        self.assertTrue(engine)
+        self.addCleanup(self.lib.ng2_controller_destroy, engine)
+        room = passage.passage_room((-3, 0))
+        anchor = self.frame(room)
+        later = self.frame(native.translated(room, 1))
+        first, second, direct = (observation.Motion() for _ in range(3))
+        self.assertEqual(1, self.lib.ng2_motion(C.byref(later), C.byref(later), 1, C.byref(direct)))
+        self.assertEqual((2, 0, 0), (direct.kind, direct.dx, direct.dy))
+        self.assertEqual(3, self.lib.test152_memo_new_source(engine, C.byref(anchor), C.byref(later),
+            C.byref(later), 1, C.byref(first), C.byref(second)))
+        self.assertNotEqual((2, 0, 0), (first.kind, first.dx, first.dy),
+            'the first anchor sees the player moved')
+        self.assertEqual((2, 0, 0), (second.kind, second.dx, second.dy),
+            'the new anchor is the same image: the comparison is made again')
+
+    def test_TEST152_same_continuous_action_relation(self):
+        # Review P2-1: the continuous SAME relation keeps one passage press.
+        floor, dirt = 1, 4
+        approach = (3, 10, 0, -3, floor)
+        self.assertEqual(1, self.continuous(approach, (3, 10, -2, -1, floor)),
+                         'a passage approach onto FLOOR may follow its moving target')
+        self.assertEqual(1, self.continuous((3, 8, 0, -3, floor), (3, 8, -2, -1, floor)),
+                         'the vantage step (TEST072) as before')
+        self.assertEqual(0, self.continuous(approach, (1, 10, 0, -3, floor)), 'another direction')
+        self.assertEqual(0, self.continuous((3, 10, 0, -3, dirt), (3, 10, 0, -2, dirt)), 'not onto FLOOR')
+        self.assertEqual(0, self.continuous((3, 6, 0, -3, floor), (3, 6, 0, -2, floor)),
+                         'other rules keep their target')
 
 
 if __name__ == '__main__':

@@ -108,7 +108,7 @@ class NativeInitialUncertain113Tests(unittest.TestCase):
         trace.append((self.status().reason, self.status().inputs, self.status().moves))
         return trace
 
-    def test_empty_changed_or_missing_retained_support_never_becomes_restart_authority(self):
+    def test_band_frames_with_changed_or_missing_support_have_no_authority_and_empty_is_the_normal_pause(self):
         for fault in ('empty', 'changed_mask', 'support'):
             with self.subTest(fault=fault):
                 trace = self.changed_frames(fault, band=True)

@@ -8,7 +8,8 @@ in for something else:
 * A yellow offer (the scroll, slot 0) is a yellow component of sign size.
   It lies wholly in its own offer cell, which the sweep and the item witness
   already search, so it is explained by the offers and is not a foreign sign
-  (R1). A yellow component anywhere else keeps the proof open.
+  (R1). A yellow component anywhere else keeps the proof open, and a flat
+  yellow shape may hide the target (below).
 * Item names are not shown: the user set the game so at TEST148 lap 4
   (2026-12-13) and repeated it on 2026-12-14 ("商品の名前はひょうじしない").
   White over an icon is that item's own pixels (the shovel's top outline,
@@ -16,8 +17,13 @@ in for something else:
   no name line is searched and the certificate holds no name box (R2). This
   replaces the TEST147 name proof with its TEST149 4x4 glint and an empty
   name band tried first for this receipt. The target's own white keeps the
-  target (pinned below); a foreign white drawn over the target is not a
-  game element with names hidden (docs/plans/test152-general-rules.md).
+  target (pinned below).
+* White or sign-yellow drawn over the target (an enemy such as a white
+  skeleton, the beat-skip text with its dark outline) hides part of it. The
+  absence claim holds only with those pixels at their worst (the TEST147
+  rule for pixels that may be hidden): filled with the target's own value,
+  no target pose where an offer stands may reach the candidate bound .80
+  (review of the diff, P1-1).
 * A price is a white line of at least 18 pixels (the TEST143 price-row rule).
   The drum's two white stick tips (about 13 pixels) between two price
   columns were counted as a fourth, unmatched price. A white fragment of
@@ -37,16 +43,19 @@ from tests.test_native_sign_glint149 import without_names
 
 LEFT, SY = visible.LEFT, visible.SY
 WIDTH = visible.WIDTH
-YELLOW, WHITE = (200, 190, 20), (245, 245, 245)
+YELLOW, WHITE, INK = (200, 190, 20), (245, 245, 245), (120, 60, 20)
 
 
-def yellow_offer(out, slot):
-    """Slot ``slot``'s offer drawn in the sign's yellow (the scroll of lap 3)."""
+def yellow_offer(out, slot, writing=True):
+    """Slot ``slot``'s offer drawn in the sign's yellow. With ``writing`` it is
+    the scroll of lap 3: yellow paper with broken dark lines of writing (every
+    third row, 4 of each 6 px); without, one flat yellow shape."""
     sprite = bank_data()['entries'][slot]['icons'][0]
     cx = LEFT + 36 * slot
     x0, y0 = cx - sprite['width'] // 2, SY + 35
     for x, y, _r, _g, _b in sprite['bright']:
-        _put(out, x0 + x, y0 + y, YELLOW)
+        line = writing and y % 3 == 1 and x % 6 < 4
+        _put(out, x0 + x, y0 + y, INK if line else YELLOW)
     return out
 
 
@@ -74,6 +83,26 @@ def outline_top(out, slot, width=14):
     return out
 
 
+def cover_block(out, x0, y0, width, height, colour):
+    for y in range(y0, y0 + height):
+        for x in range(x0, x0 + width):
+            _put(out, x, y, colour)
+    return out
+
+
+# Blocks drawn over the target whose top is at ``top``: (label, x offset from
+# the centre, y offset from the top, width, height, colour).
+COVERS = (
+    ('white 8x6 over the top', -4, 0, 8, 6, WHITE),
+    ('white 6x4 near the top', -3, 2, 6, 4, WHITE),
+    ('white 6x4 in the middle', -3, 12, 6, 4, WHITE),
+    ('white 6x4 low', -3, 22, 6, 4, WHITE),
+    ('white 16x10 in the middle', -8, 9, 16, 10, WHITE),
+    ('yellow 24x20', -12, 4, 24, 20, YELLOW),
+    ('yellow 12x10', -6, 8, 12, 10, YELLOW),
+)
+
+
 def fragment(out, x0, count):
     """``count`` white pixels between slot 0's and slot 1's price columns, in
     the price rows (the drum's stick tips of lap 5)."""
@@ -86,10 +115,21 @@ def fragment(out, x0, count):
 class VisibleOffers152Tests(visible.VisibleEvidence147Tests):
     # R1: a yellow offer in its own cell.
     def test_TEST152_a_yellow_offer_in_its_own_cell_is_not_a_sign(self):
+        """The scroll of lap 3 in slot 0: its yellow paper is one component of
+        sign size (the build 5036 core leaves this image UNKNOWN for it), and
+        its writing is the item's own detail that the target does not have."""
+        value, _ = self.negative(yellow_offer(visible.pixels(missing_merchant=True), 0))
+        self.assertEqual(0, value.certificate.unmatched_boards)
+
+    def test_TEST152_a_flat_yellow_shape_may_hide_the_target(self):
+        """Premise change (review of the diff, P1-1; this was the case above
+        without writing): a flat yellow shape over a cell is as a yellow block
+        over the target. Filled with the target's own value, it reaches the
+        candidate bound, so the proof stays open."""
         for slot in (0, 2):
             with self.subTest(slot=slot):
-                value, _ = self.negative(yellow_offer(visible.pixels(missing_merchant=True), slot))
-                self.assertEqual(0, value.certificate.unmatched_boards)
+                self.not_negative(yellow_offer(visible.pixels(missing_merchant=True), slot, writing=False),
+                                  label='a flat yellow shape')
 
     def test_TEST152_a_yellow_component_outside_the_offer_cells_still_opens_the_proof(self):
         cases = (
@@ -163,6 +203,25 @@ class VisibleOffers152Tests(visible.VisibleEvidence147Tests):
                     _put(out, x, y, WHITE)
                 value = self.not_negative(out)
                 self.assertIn(value.outcome, (1, 2))
+
+    def test_TEST152_white_or_yellow_over_the_target_is_not_absence(self):
+        """Review of the diff (P1-1): at every bob height, in both rows (the
+        second beside the pause button), a white or yellow block or white
+        text with its dark outline over part of the target keeps the proof
+        open. Before the fill rule the 8x6, 6x4 (top), 16x10 and yellow
+        blocks certified absence at every lift, and the text at lifts 8-9."""
+        for left, sy in ((LEFT, SY), (362, 22)):
+            scene = two.shop_scene(left, sy)
+            cx = left + 36
+            for lift in range(10):
+                top = sy + 35 - lift
+                for label, dx, dy, width, height, colour in COVERS:
+                    with self.subTest(row=(left, sy), lift=lift, cover=label):
+                        out = visible.names_over_target(left, sy, lift, names=False)
+                        cover_block(out, cx + dx, top + dy, width, height, colour)
+                        self.not_negative(out, scene, label)
+                with self.subTest(row=(left, sy), lift=lift, cover='white text with its outline'):
+                    self.not_negative(visible.names_over_target(left, sy, lift, own_name=False), scene)
 
     def test_TEST152_both_verifiers_reject_a_name_box(self):
         """No name line is searched, so a policy-24 certificate holds no name

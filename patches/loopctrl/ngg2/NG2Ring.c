@@ -932,7 +932,7 @@ static void price_witness(const RingObservation *observation,const NG2RingRow *r
                     int cx=left+36*matched,perimeter=0;
                     for(int xx=cx-12;xx<=cx+12;xx++)
                         perimeter|=price_white(observation,out,xx,y0-1)|price_white(observation,out,xx,y1+1);
-                    if(ink_count<18||y0<bottom||y0<sy+69||y1>=sy+90||y1-y0>=9||perimeter)
+                    if(y0<bottom||y0<sy+69||y1>=sy+90||y1-y0>=9||perimeter)
                         out->unmatched_prices++;
                 } else if(row->slots[matched].kind==R94_BANK_IGNORED_CONTAINER) {
                     int count=0,perimeter=0,cx=left+36*matched;
@@ -4506,7 +4506,8 @@ static int upper_visible_coverage137(const unsigned char *rgba,const RingObserva
  * physical row is the kernel's row (and its aliases within 2 px across and
  * 6 px down); one full SHOP face with its glyph, at the row's left or right
  * sign place, ties it to the normal 1-1 shop, and every listed sign
- * component lies in one of the row's two sign places. The scene holds
+ * component lies in one of the row's two sign places or wholly in one offer
+ * cell. The scene holds
  * exactly the row's three ITEM cells with their exact halo; the cells under
  * them and beside them are FLOOR, or UNKNOWN only where the image judgement
  * cannot read the cell (its 25x25 box touches a cell overlay box).
@@ -4518,13 +4519,11 @@ static int upper_visible_coverage137(const unsigned char *rgba,const RingObserva
  * The 180x67 strip is only the search area of the exact policy2 sweep; a
  * pose in it that reaches hidden pixels cannot hold a target of this row.
  *
- * Item names are drawn on their own lines above the row (the left item's
- * lowest, at sy+21..sy+33, about 11 px per line, each centred on its item)
- * and an item bobs about 6 px, so a name may cover the top of an icon. When
- * white pixels lie in the top of a goods item area (sy+24..sy+35), that
- * item's own name line must be shown, centred on it and fully visible: the
- * target's name would then be shown too, and the word veto of the sweep
- * finds it. A shop always holds three items (user, 2026-12-13), and the
+ * Item names are not shown (the user's game setting since TEST148 lap 4):
+ * white over an icon is that item's own pixels or something drawn over it,
+ * and the fill rule (visible_cover152) keeps the proof open where such
+ * pixels could hide the target. A shop always holds three items (user,
+ * 2026-12-13), and the
  * row's three items are proven by their three prices (the shared price-row
  * rule): every shop item is sold with its price. So the cells beyond the row
  * cannot hold a fourth item, lit or not (TEST148: an unlit right end beside
@@ -4576,7 +4575,7 @@ static int visible_cells_seen147(int left,int sy) {
 /* A dim target loses its bound once its gain falls below the .37 clamp. The
  * target ring's brightest pixel is 215 in the user's screenshot (below .47 of
  * it at gain .37); every lit offer in the received images reaches 118. Rows
- * sy+35.. are below every name line. */
+ * sy+35.. hold every offer's lower part at every bob height. */
 static int visible_lit147(const unsigned char *rgba,int cx,int sy) {
     for(int y=sy+35;y<sy+66;y++)for(int x=cx-17;x<cx+18;x++) {
         const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
@@ -4597,18 +4596,18 @@ static int visible_endcap147(const unsigned char *rgba,const RingObservation *o,
 /* One full SHOP face with its glyph at the row's left or right sign place;
  * every listed sign component lies in one of the two sign places or wholly
  * in one offer cell (TEST152: a yellow offer such as the scroll is sign
- * coloured; the sweep and the item witness search its cell). */
+ * coloured; the sweep, the fill rule and the item witness search its cell). */
 static int visible_anchor147(const unsigned char *rgba,const NG2RingSign signs[12],int count,
                              int left,int sy,const NG2RingOptions *options,NG2RingResult *result,
                              NG2RingCoverage *w,int *anchored) {
     *anchored=0;
     for(int i=0;i<count;i++) {
         int placed=0;
+        for(int k=0;k<3;k++){int ox=left+36*k;
+            if(signs[i].x0>=ox-18&&signs[i].x1<=ox+18&&signs[i].y0>=sy+24&&signs[i].y1<=sy+91)placed=1;}
         for(int side=0;side<2;side++) {
             int cx=left+72*side;
             if(signs[i].x0>=cx-18&&signs[i].x1<=cx+18&&signs[i].y0>=sy-20&&signs[i].y1<=sy+20)placed=1;
-            for(int k=0;k<3;k++){int ox=left+36*k;
-                if(signs[i].x0>=ox-18&&signs[i].x1<=ox+18&&signs[i].y0>=sy+24&&signs[i].y1<=sy+91)placed=1;}
             if(*anchored||abs(signs[i].cx-cx)>2||abs(signs[i].sy-sy)>2)continue;
             double iou=0.0,coverage=0.0;int32_t glyph[4];
             int status=relative_glyph_auth121(rgba,&signs[i],cx,sy,options,result,&iou,&coverage,glyph);
@@ -4665,6 +4664,123 @@ static int visible_sweep147(const unsigned char *rgba,const RingObservation *obs
     int status=alias_sweep_cached123(rgba,observation,options,result,prior,aliases,count,selected,proofs,&cache);
     free(cache.values);free(cache.valid);return status;
 }
+/* TEST152 review (P1-1), the fill rule: white or sign-yellow over an offer
+ * may be that item's own pixels (the shovel's outline, the scroll of TEST151
+ * lap 3) or something drawn over the target (an enemy such as a white
+ * skeleton, the beat-skip text). The absence claim must hold with such
+ * pixels at their worst (the TEST147 rule for pixels that may be hidden):
+ * each is filled with the target's own value at the gain of the pose's other
+ * pixels, and no target pose where an offer stands may then reach the
+ * candidate bound .80. White is the observation's white (as price ink),
+ * yellow the observation's sign colour, and a dark pixel within 2 px of
+ * white is that white's outline. The item's own detail that the target does
+ * not have (the scroll's writing) keeps its bound low. */
+static int visible_cover_pixel152(const unsigned char *rgba,const RingObservation *o,int x,int y) {
+    if((o->white[y][x/64]>>(x%64))&1)return 1;
+    const unsigned char *p=rgba+4*((size_t)y*RING_W+x);int r=p[0],g=p[1],b=p[2];
+    int green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
+    return r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000;
+}
+static double visible_filled_bound152(const unsigned char *rgba,const unsigned char *cover,int x0,int y0,
+                                      int width,const Sprite *sp,int x,int y) {
+    double count=sp->count,dark=sp->dark_count;
+    int64_t dot=0,energy=0,total=0,square=0,cross=0,held_sum=0,held_square=0;int held=0;
+    for(int k=0;k<sp->count;k++) {
+        const Bright *p=&sp->bright[k];int px=x+p->dx,py=y+p->dy,t=p->r+p->g+p->b;
+        if(cover[(py-y0)*width+px-x0]){held++;held_sum+=t;held_square+=(int64_t)t*t;continue;}
+        const unsigned char *q=rgba+4*((size_t)py*RING_W+px);int v=q[0]+q[1]+q[2];
+        dot+=q[0]*p->r+q[1]*p->g+q[2]*p->b;energy+=p->r*p->r+p->g*p->g+p->b*p->b;
+        total+=v;square+=(int64_t)v*v;cross+=(int64_t)v*t;
+    }
+    for(int k=0;k<sp->dark_count;k++)held+=cover[(y+sp->dark[k].dy-y0)*width+x+sp->dark[k].dx-x0]!=0;
+    if(!held)return 0.0;
+    /* The held pixels take the target's own value at the other pixels' gain. */
+    double gain=energy>0?probe_div((double)dot,(double)energy):1.0;if(gain<.37)gain=.37;if(gain>1.3)gain=1.3;
+    double sum=probe_add((double)total,probe_mul(gain,(double)held_sum));
+    double squares=probe_add((double)square,probe_mul(probe_mul(gain,gain),(double)held_square));
+    double products=probe_add((double)cross,probe_mul(gain,(double)held_square));
+    double product=probe_mul(probe_sub(squares,probe_div(probe_mul(sum,sum),count)),sp->target_var);
+    double norm=probe_sqrt(product>0.0?product:0.0);
+    double shape=probe_div(probe_sub(products,probe_div(probe_mul(sum,(double)sp->target_sum),count)),norm>9.0?norm:9.0);
+    if(shape<0.0)shape=0.0;
+    /* As binary_pose_bound: every pixel possible and outlined bounds the value. */
+    if(probe_add(.55,probe_mul(.45,shape))<.799999999)return 0.0;
+    double limit=probe_add(probe_mul(3.0,probe_add(13.0,probe_mul(15.0,gain))),1e-9);
+    int possible=0,outline=0;
+    for(int k=0;k<sp->count;k++) {
+        const Bright *p=&sp->bright[k];int px=x+p->dx,py=y+p->dy;
+        if(cover[(py-y0)*width+px-x0]){possible++;continue;}
+        const unsigned char *q=rgba+4*((size_t)py*RING_W+px);
+        possible+=fabs(probe_sub(q[0]+q[1]+q[2],probe_mul(gain,p->r+p->g+p->b)))<limit
+            &&fabs(probe_sub(q[1],probe_mul(gain,p->g)))<limit;
+    }
+    for(int k=0;k<sp->dark_count;k++) {
+        int px=x+sp->dark[k].dx,py=y+sp->dark[k].dy;
+        if(cover[(py-y0)*width+px-x0]){outline++;continue;}
+        const unsigned char *q=rgba+4*((size_t)py*RING_W+px);outline+=q[0]+q[1]+q[2]<144;
+    }
+    double value=probe_mul(probe_add(probe_div(probe_mul(.55,possible),count),probe_mul(.45,shape)),
+                           probe_add(.80,probe_div(probe_mul(.20,outline),dark)));
+    value=probe_add(value,1e-12);return ng2_ring_round9(value<1.0?value:1.0);
+}
+static int visible_cover152(const unsigned char *rgba,const RingObservation *observation,
+                            const NG2RingOptions *options,NG2RingResult *result,
+                            const NG2RingRow *rows,int count,int *open) {
+    *open=1;
+    int x0=RING_W,y0=RING_HH,x1=0,y1=0,items=0,status;
+    for(int i=0;i<count;i++) {
+        if(rows[i].sy+68>items)items=rows[i].sy+68;
+        if(rows[i].left-54<x0)x0=rows[i].left-54;
+        if(rows[i].sy+24<y0)y0=rows[i].sy+24;
+        if(rows[i].left+126>x1)x1=rows[i].left+126;
+        if(rows[i].sy+91>y1)y1=rows[i].sy+91;
+    }
+    int width=x1-x0,height=y1-y0;
+    if(x0<0||y0<0||x1>RING_W||y1>RING_HH||width<1||width>184||height<1||height>87)return NG2_RING_KERNEL;
+    unsigned char cover[184*87];
+    /* Only the item area can hide the target (an offer bobs down to sy+68,
+     * visible_cells_seen147); the prices below are the price witness's. */
+    for(int dy=0;dy<height;dy++)for(int dx=0;dx<width;dx++)
+        cover[dy*width+dx]=y0+dy<items&&visible_cover_pixel152(rgba,observation,x0+dx,y0+dy);
+    /* A white overlay's dark outline (2 px, as the game draws white text such
+     * as the beat-skip text) hides the pixels under it too. */
+    for(int dy=0;dy<height;dy++)for(int dx=0;dx<width;dx++) {
+        const unsigned char *p=rgba+4*((size_t)(y0+dy)*RING_W+x0+dx);
+        if(cover[dy*width+dx]||y0+dy>=items||p[0]+p[1]+p[2]>=144)continue;
+        for(int ny=dy-2;ny<=dy+2&&!cover[dy*width+dx];ny++)for(int nx=dx-2;nx<=dx+2;nx++) {
+            int gx=x0+nx,gy=y0+ny;
+            if(gx<0||gy<0||gx>=RING_W||gy>=RING_HH)continue;
+            if((observation->white[gy][gx/64]>>(gx%64))&1){cover[dy*width+dx]=2;break;}
+        }
+    }
+    /* Poses without such a pixel keep the sweep's result. */
+    uint16_t prefix[185*88];uint64_t seen[sizeof(sprites)/sizeof(sprites[0])][87][3];
+    memset(prefix,0,sizeof(prefix));memset(seen,0,sizeof(seen));
+    for(int dy=0;dy<height;dy++) {
+        int run=0;
+        for(int dx=0;dx<width;dx++) {
+            run+=cover[dy*width+dx]!=0;
+            prefix[(dy+1)*(width+1)+dx+1]=(uint16_t)(prefix[dy*(width+1)+dx+1]+run);
+        }
+    }
+    /* The target stands where an offer stands: centred on one of the three
+     * offer cells of the anchored row (the cells beyond hold no offer,
+     * TEST148; the row is anchored to 2 px), its top within the bob (sy+26
+     * to sy+35 in the received images, TEST147) and 2 px either way. */
+    for(int i=0;i<count;i++)for(int k=0;k<3;k++)for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++) {
+        const Sprite *sp=&sprites[s];int cx=rows[i].left+36*k;
+        if((status=checkpoint(options,result)))return status;
+        for(int y=rows[i].sy+24;y<=rows[i].sy+37;y++)for(int x=cx-sp->width/2-2;x<=cx-sp->width/2+2;x++) {
+            if(x<x0||y<y0||x+sp->width>x1||y+sp->height>y1)return NG2_RING_KERNEL;
+            int ax=x-x0,ay=y-y0,bx=ax+sp->width,by=ay+sp->height;
+            if((seen[s][ay][ax/64]>>(ax%64))&1)continue;
+            seen[s][ay][ax/64]|=UINT64_C(1)<<(ax%64);
+            if(!(prefix[by*(width+1)+bx]-prefix[ay*(width+1)+bx]-prefix[by*(width+1)+ax]+prefix[ay*(width+1)+ax]))continue;
+            if(visible_filled_bound152(rgba,cover,x0,y0,width,sp,x,y)>=.80)return NG2_RING_OK;
+        }
+    }
+    *open=0;return checkpoint(options,result);
+}
 static int visible_negative147(const NG2RingResult *result);
 static int visible_coverage147(const unsigned char *rgba,const RingObservation *observation,
                                const NG2RingSign signs[12],int sign_count,const NG2RingOptions *options,
@@ -4713,9 +4829,10 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     /* TEST152: item names are not shown (the user's game setting since
      * TEST148 lap 4, 2026-12-13). White over an icon is that item's own
      * pixels, judged by the sweep and the witnesses with the rest of the
-     * icon; no name line is searched and the name boxes stay empty. This
-     * replaces the TEST147 name proof with its TEST149 glint and TEST152
-     * empty-band exceptions. */
+     * icon, or something drawn over it, which the fill rule
+     * (visible_cover152) judges; no name line is searched and the name
+     * boxes stay empty. This replaces the TEST147 name proof with its
+     * TEST149 glint and TEST152 empty-band exceptions. */
     work.row_count=n;work.partial_count=0;work.checks=result->checks;work.finished_ns=result->finished_ns;
     w->layout_version=NG2_RING_VISIBLE_EVIDENCE_LAYOUT;w->policy_version=w->board_mode=NG2_RING_VISIBLE_EVIDENCE_POLICY;
     w->accepted_rows=1;w->row_index=selected;w->row[0]=base.left;w->row[1]=base.sy;
@@ -4728,8 +4845,8 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     work.partial_count=0;
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
     /* The anchored row's cells beyond the offers; an alias is the same
-     * physical row placed up to 6 px off, whose end boxes would reach the
-     * name line (policy22 also proves its ends on the first row only). */
+     * physical row placed up to 6 px off, whose end boxes would reach above
+     * the item area (policy22 also proves its ends on the first row only). */
     for(int side=0;side<2;side++)
         if(!visible_endcap147(rgba,observation,base.left+(side?108:-36),base.sy,&w->endcaps[side])) {
             result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
@@ -4737,6 +4854,9 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int k=0;k<3;k++)if(!visible_lit147(rgba,base.left+36*k,base.sy)) {
         result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
     }
+    int open=1;
+    status=visible_cover152(rgba,observation,options,&work,work.rows,n,&open);
+    if(status||open){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
     /* The three prices follow the shared price-row rule (TEST143), as for
      * policies 19/20: an unexplained or misplaced price keeps the row open. */
     price_witness(observation,&work.rows[selected],w);

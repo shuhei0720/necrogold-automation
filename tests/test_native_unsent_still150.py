@@ -39,6 +39,7 @@ from tests import test_native_unsent_continuous as unsent
 from tests import test_native_passage_unsent076 as passage076
 from tests import test_native_opened_entry093 as opened093
 from tests import test_native_observation072 as observation
+from tests.test_native_one_press151 import gate_corridor
 
 
 SHIM = r'''
@@ -86,6 +87,15 @@ class _Core150:
 
 
 class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.lib.ng2_choose.argtypes = [C.POINTER(fixture.Scene), C.c_int32, C.c_int32,
+            C.POINTER(C.c_uint16), C.c_size_t, C.POINTER(observation.Entrance),
+            C.POINTER(observation.Decision)]
+        cls.lib.ng2_motion.argtypes = [C.POINTER(fixture.Scene), C.POINTER(fixture.Scene),
+            C.c_int32, C.POINTER(observation.Motion)]
+
     for _name in ('setUp', 'scene', 'observe', 'observe_actual', 'tick', 'status', 'events',
                   'motion_wait', 'recovery', 'ack', 'fit', 'next_move', 'fresh_engine',
                   'publish_procedural_candidate', 'continuous_walk', 'scene_details',
@@ -93,6 +103,8 @@ class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
                   'next_recovery_ticket'):
         locals()[_name] = getattr(unsent.NativeUnsentContinuousTests, _name)
     del _name
+    choice = observation.NativeObservation072Tests.choice
+    motion = observation.NativeObservation072Tests.motion
 
     def latest(self, terrain):
         frame = self.scene(2, 2, terrain, beat=True)
@@ -151,6 +163,30 @@ class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
                 new = self.next_recovery_ticket(later)
                 self.assertNotEqual(command.id, new.id)
                 self.assertEqual((2, 2), (self.status().inputs, self.status().moves))
+
+    def test_TEST152_a_far_reading_that_changes_the_latest_press_is_not_recovered(self):
+        # Review of the diff (P1-3): the recovery compares the press chosen on
+        # the source frame with the latest frame's (same_step(&before,&latest)),
+        # not only with the ticket's. Each far STONE reading is a still frame
+        # (still-view rule, BLOCKED zero motion) on which the chooser picks
+        # another gate target, another route rule or another direction (the
+        # gate corridors of TEST151's review P1-2); the source frame's press
+        # is the ticket's. A passage ticket cannot isolate this comparison:
+        # its safe_step already demands the same direction, reason 10 and
+        # FLOOR on both frames.
+        cases = (('target', 'below', 2, (-4, 0)), ('route rule', None, 2, (-4, 0)),
+                 ('direction', 'right', 1, (-6, 0)))
+        for name, gate, moves, cell in cases:
+            with self.subTest(change=name):
+                self.fresh_engine()
+                terrain, command = fixture.NativeControllerTests.continuous_walk(
+                    self, moves=moves, terrain=gate_corridor(gate))
+                later = deepcopy(terrain); later.tiles[cell] = 'stone'
+                self.assertNotEqual(self.choice(terrain), self.choice(later))
+                self.assertEqual((2, 0, 0), self.motion(terrain, later, command.direction))
+                self.latest(later)
+                self.late_complete(command)
+                self.assert_not_recovered(command, f'{name}: the latest press differs')
 
     def test_a_moved_signature_alone_keeps_the_ticket_unrecovered(self):
         # Isolates the motion premise: the tiles pass the still-view rule
@@ -232,7 +268,9 @@ class PassageUnsentStill150Tests(_Core150, unittest.TestCase):
         # the same press UP onto FLOOR (reason 10), which is the same press
         # (same_passage_press) and recovers (next test). The decision change
         # this test refuses is now a different press: the fixture turns the
-        # ticket's reserved decision to another direction.
+        # ticket's reserved decision to another direction. (The comparison
+        # with the latest frame's press is pinned on the walking ticket:
+        # NativeUnsentStill150Tests, review of the diff P1-3.)
         self.lib.test152_turn_reserved_press.argtypes = [C.c_void_p]
         for kind in ('dirt', 'stone', None):
             with self.subTest(kind=kind):

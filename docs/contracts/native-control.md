@@ -28,17 +28,21 @@ sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→comple
 
 091は初歩state1のScene拒否だけ、同level入力/移動/lead=0・固定原点・同prefix・確実未送信・正常FLOOR/商品UNKNOWN/非保護下で旧票とslot/modelを撤回する。既初歩replan上限2回と元sync12秒/initial view/walk/sessionを保持し、独立2枚の新しい同候補支持（新actual GOLDも含む）が揃うまで別IDなし。送信済みUNKNOWN/移動後へ広げない。[限定計画](../plans/test091-device-stops.md)。
 
+TEST152（[計画](../plans/test152-general-rules.md)規則A）: 通路を歩く間・入力前（state0/1）に、重ならない新しい画面がFLOOR・商品UNKNOWN・金UNKNOWN・山100〜134・足元FLOOR・GOLD/ITEM/保護なしで、受けた画面と静止の見え方の規則（TEST149）で同じなら、その画面はSceneにせず、拍の標本にせず、票・当てはめ・slotを撤回しない（捨てた数に数える。地面の記録・静止待ちの証明の取り消し・片付けの引き継ぎの取り消しなど、どの新しい画面でも動く処理はそのまま）。091の撤回もこの画面には及ばない。それ以外の画面・state2以上・リスタートの意図の間は従来どおり。FR-113の初歩前の再取得は廃止。
+
 ## 5. 未送信再予約
 
-[066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
+[066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。TEST152からreason10/FLOOR（通路への一歩）も同じ（下のTEST152の段落）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
 
 TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。店の入口を開けた後の一部見えの一歩（TEST093）も同じ規則（店の箱がある画面では店の壁の項を含む）で比べ、一部見え・入口の床・取り下げの後に始まった取得を待つ前提は変えない。取り下げた後の待ち（TEST065）は、地形の違う画面ではこの分岐に届かない（観測が先にSCREEN）。
 
 TEST151（[計画](../plans/test151-one-press.md)3節）: 送る前の同ID保持（`quiet_gate_scene`）に、入口の外の経路の一歩（reason6/7/8、行き先FLOORかDIRT）を加え、TEST072のreason8/FLOOR保持とTEST079のreason6/DIRT保持を置き換えた。条件: 確実未送信のstate1、TEST149の1つのマスの規則で同じ見え方、行き先は両Sceneで床か土（保護でない）、画像の移動0（行き先の土→床のTERRAIN_OPENEDもずれ0なら可）、両Sceneから選び直した一歩が同じ押し方（同じ向き・同じ目標。reason6/7は材質の違いだけ、reason8は目標座標の移動を許す）。保つのは元のID/target/notBefore/deadline/予算で、保持は予約し直しの予算を使わない。SAME/FRESHと送る直前の同じ出所の確認（`preinput_same_source`）は生の床（`safe_step`）を求めたまま（行き先が両Sceneとも生の床なら、送る直前の確認が同じ向きのSAMEを1回出すことは従来どおりある）。送る瞬間に行き先の生の床を確かめる処理は入口の外の一歩には元々無く、保った土の行き先の一歩もそのまま送られ、ACKと実変位が結果を決める（UNKNOWN無再送）。TEST113の閉じた扉の1マス手前の床の一歩で遠い石の読みを拒む制限は製品では使わない（規則が静止として決める）。期限を過ぎた送る前の遅い回復（`unsent_quiet_approach_scene`、TEST111）は元の前提（reason8/FLOOR・行き先が両Sceneとも生の床・完全に同じ選び直し）を自分で持ち、保持の広がりを持ち込まない。
 
+TEST152（[計画](../plans/test152-general-rules.md)規則B）: 通路への一歩（reason10、行き先FLOOR）の2つの判断は、同じ向きで両方reason10・両方FLOORなら、目標座標が動いても同じ押し方とする（`same_step`＝完全5field一致か`same_passage_press`）。TEST072のreason8/FLOORの遠方target（`same_continuous_action`）と同じ扱いで、敵などで計画の目標だけが動いた通路の一歩（TEST151周4 9a0bbc99）を変わった画面として止めない。使う所: 送る前の通路の静かな観測（`quiet_passage_observation`）、通路の元の画面の証明（`passage_source_proof`）、期限後の確実未送信の回復（`recover_unsent_continuous_scene`。通路の券は`safe_step`が両Sceneで同じ向き・reason10・FLOORを既に求める）、FRESHの予約の照合、送る直前の通路の確認、`same_continuous_action`。各所のそれ以外の前提（`safe_step`・保護・金・商品・静止の見え方・strict BLOCKED・期限・予算・UNKNOWN無再送）は変えない。reason10以外の判断は完全5field一致のまま。
+
 FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新判断へ替える。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・origin FLOOR・全protected不変・source5field単一証明・strict BLOCKEDを要求。全230セルでUNKNOWN→FLOOR/DIRT/STONE/GOLD/DOOR、FLOOR→DIRT/STONE/GOLD/DOOR、DIRT→STONE/GOLD/DOORだけ許可。GOLD/STONE/DOOR/ITEM不変、新DOORはgold bracket必須。
 
-通常1MOVEを別ID/latest sourceへ予約。pending全5field/最新direction・x・yを検査。FRESH→SAMEで元方向へ戻さず、SAMEとchain2/run8・同拍/ordinal/全凍結期限を共有。未予約FRESHの重複/元source・phase horizon延長は禁止。
+通常1MOVEを別ID/latest sourceへ予約。pending全5field（TEST152からreason10/FLOORは同じ押し方）/最新direction・x・yを検査。FRESH→SAMEで元方向へ戻さず、SAMEとchain2/run8・同拍/ordinal/全凍結期限を共有。未予約FRESHの重複/元source・phase horizon延長は禁止。
 
 090は前方3セルの旧DIRT→bracket DOORと旧金1→金2の露出、遠方DIRT→FLOORだけの限定関係を、元guard/完全source Decisionと同方向・同目標・FLOOR/reason8→7・strict BLOCKED後のFRESH12へ追加する。global monotone・旧時刻/予算・UNKNOWN無再送は変更しない。
 
@@ -86,7 +90,7 @@ TEST118の限定例外は[最後D3](../plans/test118-upper-last-slot.md)から[�
 
 入力権限は最新Scene。immutable元Scene/capture・start・prefix/元ticket・period・期限/完全Decision/位置・visits・entranceはlead確認済/moves>0のcontinuous safe-floor logical MOVEだけ保持。資格付き未送信更新が必須。
 
-元画像から送信前の全安定current-prefix画像へ直接strict BLOCKED(dx=dy=0)を確認。mask0/HUD/signatureのみ/pending→reserveも含む。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・safe_floor、全gold/保護、元/保存/最新5field Decision、位置/visits/入口/prefix/全凍結境界を検査。初不成立で同MOVE中の資格は永久失効。
+元画像から送信前の全安定current-prefix画像へ直接strict BLOCKED(dx=dy=0)を確認。mask0/HUD/signatureのみ/pending→reserveも含む。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・safe_floor、全gold/保護、元/保存/最新5field Decision（TEST152からreason10/FLOORは同じ押し方）、位置/visits/入口/prefix/全凍結境界を検査。初不成立で同MOVE中の資格は永久失効。
 
 FRESH後の旧referenceは再作成/SAME復活禁止。primary UNKNOWN時だけ元画像で既存ng2_motionを補助し同方向unit MOVEDのみ採用。TWEEN/BLOCKED/既知/開扉等を上書きせず、初歩/retune/次ordinalへ流用しない。fallbackはscheduleD/元位相で失効しvisualDへ延長しない。reference失格だけでreason8再予約/primary確認を追加拒否しない。
 
@@ -155,12 +159,12 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 
 [計画](../plans/test147-overlay-occlusion.md) 11節。他の全方式の後、結果が不明で全商品の証明が未完のときだけ走る。`policy_version`=`board_mode`=24、`layout_version`=7。公開POD/ABI・元source150ms/worker100msを保持する。
 
-- 行は観測行とその別名（左右2px・上下6px以内、最大2）。目印は行の左右の看板の位置にそろう29〜30pxの面と元4SHOP文字形の照合（.94/.95、測り方はTEST149の節）、または中央の商品の上の商人（.94/.95）。表に載る黄色の部品は全部、行の2つの看板の位置に入る。
+- 行は観測行とその別名（左右2px・上下6px以内、最大2）。目印は行の左右の看板の位置にそろう29〜30pxの面と元4SHOP文字形の照合（.94/.95、測り方はTEST149の節）、または中央の商品の上の商人（.94/.95）。表に載る黄色の部品は全部、行の2つの看板の位置か、1つの商品マスの中に入る（TEST152: 巻物のような黄色の商品）。
 - シーンは行の3つの品物マスちょうどと保護範囲ちょうど、金1マス以上。行の下と両脇は床で、不明は地形の広い表にかかるマスだけ許す。
 - 隠れうる画素（`ng2_overlay_unseen_hit`: 描かれる固定表示（拍のハートは実測の形）と拍のマーカーの帯）は証拠にしない。全別名の5cellの商品領域（商品はsy+68まで、両端はsy+65まで）はそれにかからない。180×67は探索範囲で、全別名の5cellと広い名前領域を従来どおり対象探索する。
-- 名前の白がアイコンの上端（sy+24〜35）にかかる商品は、その商品自身の名前の行（中心から8px以内）を要り、その行で対象の名前が立ちうる範囲（中心±52px）全体が見えている。対象の名前は従来の照合で候補にする。各商品の領域（sy+35〜）に明るさ100以上の画素を要る。3つの価格は共通の価格の並びの規則（TEST143）に従い、見えている。
+- TEST152から商品名は見ない（利用者のゲーム設定で商品名は表示されない。TEST148の4周目から）。名前の行を探さず、証明の名前の箱は空（2つの検査が空でない箱を拒否する）。アイコンの上の白は、その商品自身の画素か、上に描かれた物（白い敵・ビートスキップの文字）。埋める規則（TEST152のレビューP1-1）: 商品の領域（sy+68まで）の白・看板の黄色・白から2px以内の暗い縁取りを、隠れうる画素として対象の値で埋め、商品が立つ位置（3つの商品マスの中心±2px、上端sy+24〜37）のどの対象の姿勢も候補の上限.80に届かないときだけ証明を続ける。各商品の領域（sy+35〜）に明るさ100以上の画素を要る。3つの価格は共通の価格の並びの規則（TEST143）に従い、見えている。白が18画素未満の欠片は全方式で価格に数えない（TEST152）。
 - 選んだ行の両端の床の箱（25×25）は見えて品物の画素（明るさ55超が24画素以上）が無い。その下の価格は見えていれば白18未満、隠れていれば問わない。TEST148から明るい床は求めない: 店の商品は常に3つで値段とともに売られる（[要件](../requirements/necrogold.md)の2026-12-13）ので、3つの値段で証明された3つの商品が店の全部。この前提だけに依る点は要件に記録した。
-- 商品の判定（`ng2_ring_negative_certificate`）と制御（`cycle_negative_witness`）が数値と自分のシーンを独立に検査する。目印・名前の行・明るさ・見えている画素のどれかが欠ければ不明のまま。追加MOVE・UNKNOWN再送・未観測商品の陰性化を許可しない。
+- 商品の判定（`ng2_ring_negative_certificate`）と制御（`cycle_negative_witness`）が数値と自分のシーンを独立に検査する。目印・明るさ・見えている画素・埋める規則のどれかが欠ければ不明のまま。追加MOVE・UNKNOWN再送・未観測商品の陰性化を許可しない。
 
 ## TEST148の待つ間の変更
 
@@ -178,4 +182,4 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 - 静止の見え方（止まる所）: 店で待つ間に断れば止まる所（上の入口の静止、上の経路の取り直しの後、現在の見え方のデータへの切り替えの後、FULLの観測の待ちとデータの後）と、予約した一歩を送る直前の検査（上の経路、FULLの観測と現在の見え方の送信、移した見え方の予約）は、1つのマスの規則で同じ見え方を決める: 保護は同じで保護のマスは変わらない。足元と行き先の3×3の外の不明・床・土・石の読みの違いは同じ見え方。店の長方形の壁のマス（両端の列と、両端の列を含めて金壁が3つ以上ある上下の行）は、足元のマスと行き先のマスだけを除き（3×3の中でも）、金壁でない読みから不明・金壁・扉・土・石へ、開いた（床の）マスから閉じた読みへの違いも同じ見え方（店の扉は1つで、鉄の扉は通り過ぎると閉じる。閉じる扉は足元の隣にある）。壁でないマスの足元と行き先の3×3の変化、金壁を失う読み・商品・保護・店の外の新しい金壁と扉は変化。商品の再試行の関係（期限・DATA）も同じ規則を使う。そこで断ると立つ印は待ちの間に走行を止め、陰性の判定し直しにも使われる（TEST148）ので、判定中の陰性は店の壁の読みの違いでは判定し直さず前の画面の証明のまま進み、店の外の新しい金壁・扉では従来どおり判定し直す。各関係の経路の検査（行き先と足元の床、商品の保護の一致）と画像の移動0は従来どおり要る。新しい判定をする所（データの仕事、上の経路の1回の取り直し、下の経路の遠い変化）はそのまま（上の陰性の判定し直しの例外を除く）。
 - 区画の合意（TEST142）: 閉じた扉へ向かう入力（カメラは動かない）だけ、比べられる区画が3つで全員が0ずれ・他のずれへの票0なら静止（扉が開いたかは既存の静止分類）。他のマスへ向かう入力は従来どおり4区画以上。扉の読みが開いた入口の誤読である場合も、mask はプレイヤーの周りを除くので、3区画の0票は世界の内容が動いていないことを示す。動いた（1マス）は4区画以上。
 - 看板の文字の照合（方式19/20/24で共通、閾値 .94/.95 は同じ）: 基準の線の画素は、暗いか、暗い画素の隣の中間（面の3/4以下）なら文字。基準の外の暗い画素は数えるが、語全体で同じ片側に1画素だけ広がり、その先が暗くない画素は数えない。基準の外の中間の画素は従来どおり数えない（文字の間を中間で埋めた面はTEST149の前の測り方でも成立する）。文字の無い中間の明るさの面は成立しない。
-- 名前の判定（方式24）: 商品の上端の白が4×4の中に収まるなら、その商品の光沢で名前ではない。
+- 名前の判定（方式24）: 商品の上端の白が4×4の中に収まるなら、その商品の光沢で名前ではない。TEST152で名前を見なくなり廃止（上の方式24の節の埋める規則が白を扱う）。

@@ -1029,16 +1029,23 @@ static int uncertain_passage_floor(const NG2Scene *s){
  * beat and lifted the gold peak into the band on 1-5 frames of every 13. On
  * the passage walk such a frame is no evidence at all. A proper new frame
  * (after the last accepted one, fresh, not overlapping) whose only news is
- * "gold uncertain" is discarded while no input has begun: it grants, revokes
- * and samples nothing and does not become the scene. The CLEAR frames around
- * it decide. Gold, items, protection, an overlap or a begun/acknowledged
- * input keep their own handling. This replaces the FR-113 prefirst
- * reacquisition, which revoked the fit on each such frame. */
+ * "gold uncertain" is discarded while no input has begun: it does not become
+ * the scene, adds no beat sample and revokes no ticket, fit or slot. "Only
+ * news" includes the cells: they keep the still-view rule against the
+ * accepted scene (the 3x3 of the player and of a reserved step's
+ * destination, every door, gold, item and protection unchanged), so a frame
+ * that shows a change keeps its existing handling. What observe does for any
+ * new frame before this point still happens (the ground note, the
+ * stationary-wait proof and clear-handoff revocations, the diagnostic id).
+ * The CLEAR frames around it decide. Gold, items, protection, an overlap or
+ * a begun/acknowledged input keep their own handling. This replaces the
+ * FR-113 prefirst reacquisition, which revoked the fit on each such frame. */
 static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
     uint64_t id,uint64_t start,uint64_t end,uint64_t now){
+    int d=p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE?p->command.direction:0;
     return p->passage_active&&p->s.input_state<=1&&uncertain_passage_floor(scene)
         &&id>p->s.last_capture_id&&start>=p->s.last_capture_end_ns
-        &&end>=start&&now>=end&&now-start<=FRESH;
+        &&end>=start&&now>=end&&now-start<=FRESH&&still_view_tiles(&p->scene,scene,d);
 }
 static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene){
     return (p->initial_view_pending||p->initial_candidate_waiting)

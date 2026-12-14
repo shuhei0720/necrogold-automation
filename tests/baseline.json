@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "4710203ef739ff44f631d6624c81d141d6897795",
+ "recorded_at_commit": "21cefbc9d1ac83c4c5aa2cd03be13999a4418091",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -1045,6 +1045,10 @@
    "kind": "superseded",
    "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause"
   },
+  "tests.test_native_gold_band152": {
+   "tests": 7,
+   "ids": "db802d933485"
+  },
   "tests.test_native_gold_stationary092": {
    "tests": 4,
    "ids": "5d5a95edc191"
@@ -1115,7 +1119,7 @@
   },
   "tests.test_native_initial_uncertain113": {
    "tests": 3,
-   "ids": "8693db6a3629"
+   "ids": "047c192b55ad"
   },
   "tests.test_native_irregular110": {
    "tests": 30,
@@ -1663,6 +1667,10 @@
    "tests": 6,
    "ids": "ad278f9dc0e9"
   },
+  "tests.test_native_passage_press152": {
+   "tests": 7,
+   "ids": "0861d75d68cd"
+  },
   "tests.test_native_passage_rule142": {
    "tests": 12,
    "ids": "57d741b52cd0"
@@ -2092,7 +2100,7 @@
   },
   "tests.test_native_sign_glint149": {
    "tests": 6,
-   "ids": "829b1ecf6a7f"
+   "ids": "5c6d1915b2f1"
   },
   "tests.test_native_single_gold086": {
    "tests": 6,
@@ -2291,8 +2299,8 @@
    "ids": "9e6fe614eb1e"
   },
   "tests.test_native_unsent_still150": {
-   "tests": 13,
-   "ids": "a8abcf28ea6c"
+   "tests": 15,
+   "ids": "33ea7da5a040"
   },
   "tests.test_native_upper118": {
    "tests": 7,
@@ -2368,7 +2376,11 @@
   },
   "tests.test_native_visible_evidence147": {
    "tests": 14,
-   "ids": "6fe536533582"
+   "ids": "7caa080de2d8"
+  },
+  "tests.test_native_visible_offers152": {
+   "tests": 11,
+   "ids": "f4c3db9774c1"
   },
   "tests.test_native_wait_diagnostics082": {
    "tests": 3,
