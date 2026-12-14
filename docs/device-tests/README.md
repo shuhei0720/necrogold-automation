@@ -3595,3 +3595,7 @@ build5035（Release `test150-build5035`）で `sh run.sh` の2周。返却フォ
 - 再生で、TEST148周4（9347146f、`screen`、当時は未解析）も同じ系統と分かった（扉へ向かう床の一歩が遠い揺れのたびに出し直され、予算を使い切って停止）。
 
 新しい店の画像は無い（商品まで届いた5回は引き継いだ回で、記録だけの返却）。商品の判定のコーパス（179枚）は違反0・ラベル無し0。
+
+### TEST151配布（2026-12-14 日本時間）
+
+build5036、Release `test151-build5036`（id 481311136、CODE `ada8ea3277216a38871eaa725ee50c995985bacc`、実行 `49243226040`、試し運転 `49241309446`、CI `49240037774`）。`LoopCtrl.ipa` 19,073,006 bytes・SHA `0a909b9cc1e72c2468758f788971b656b22cc4557e0fb5ae7c050aae0594593e`（`CFBundleVersion` 5036）、`source.zip` 11,252,840 bytes・SHA `31a4bb2de50fa8106cdcce5a1ae25049d97861840af424827d2de0911e714fb5`、`SHA256SUMS.txt` SHA `ef0a8359868daf03a6d07401f49c77a78d1beb4808205cad84d9d4d14480429b`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`NG2Navigation.c`・`NG2ShopPriceGeometry.h`・`ngg2-manifest.json`・`shop_navigation.py`・`received.json`・`run.sh`・`README.md` は公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した（同じフォルダがあれば何も変えずに止まる）。TEST150の実機で止まった2回（どちらも `screen`）を一般の規則で直した版（[計画](../plans/test151-one-press.md)・[レビュー](../reviews/test151-one-press.md)、独立した差分レビュー1回）: 経路の一歩は1回のキー入力で、静止の画面では同じ一歩のまま保つ（FR-151-ONE-PRESS）。TEST072・TEST079の特例とTEST113の遠い石の制限を置き換えた。止まった2回の左のマスは歩ける床で、上の土壁の側面が立体的に重なって見えている（利用者が確認）。全受領トレースの再生（32回）で変わるのは止まった2回の所と、旧コードが同じ向きに出し直していた14回の所だけ。画像の判定は変えていない。iPhone上は未確認。
