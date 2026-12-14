@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST139-148 received run ZIPs (private store runs/*); images are not in this repository",
+ "source": "TEST139-149 received run ZIPs (private store runs/*); images are not in this repository",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -1812,6 +1812,160 @@
    "items": 3,
    "target": false,
    "why": "shovel 200, flail 150, chest 50; names off, both signs (TEST148 lap 2 stop: glyph .89/.86 below the .94 anchor)"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 137,
+   "raw_sha256": "a684d29d61d2b20a605d4ced65123903c4130431416fdbc985db9d2538b072b5",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "outside the shop's top-right door (TEST149 lap 2, the top-door shop): shopkeeper and the left sign, the item row still dark"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 138,
+   "raw_sha256": "7094d63e6537f72ea3561c96838d2dabefcdf5322799df4be29eb887caba696a",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "outside the shop's top-right door (TEST149 lap 2, the top-door shop): shopkeeper and the left sign, the item row still dark"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 139,
+   "raw_sha256": "a26ce2cc08d2f4b7abc4cb878076008cdc74b03717f2736cd20307593ff76ee9",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "outside the shop's top-right door (TEST149 lap 2, the top-door shop): shopkeeper and the left sign, the item row still dark"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 140,
+   "raw_sha256": "21040c6bbfb65e6a92bc9936ec92e98ae764703f65bd33e946d7258606efb1d2",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "outside the shop's top-right door (TEST149 lap 2, the top-door shop): shopkeeper and the left sign, the item row still dark"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 141,
+   "raw_sha256": "5f4061d88a5e4bd7c49c7673271040956a35c9881cd7f1c9c1311c397f0b0c06",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "outside the shop's top-right door (TEST149 lap 2, the top-door shop): shopkeeper and the left sign, the item row still dark"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 146,
+   "raw_sha256": "4d5bca72bcaf06b1d277f211042e1e284327663b834e638184f1e035e2da0625",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "in the top-right door (TEST149 lap 2): monocle 88, bombs 150; the third slot behind the beat heart"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 147,
+   "raw_sha256": "3d9e4b402a4a431fe8aee99ec96b2c65887acd1cad74582017543418e1ae6cd4",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "in the top-right door (TEST149 lap 2): monocle 88, bombs 150; the third slot behind the beat heart"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 148,
+   "raw_sha256": "1ae867fee44dfcd454e991aa6840011d944bdff3525b18ddccf0a6685530fd4a",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "in the top-right door (TEST149 lap 2): monocle 88, bombs 150; the third slot behind the beat heart"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 149,
+   "raw_sha256": "83564d9fdf1fdc1c5d4a97e07b1311b368794637356ac85b138253f09ebfc82d",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "in the top-right door (TEST149 lap 2): monocle 88, bombs 150; the third slot behind the beat heart"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 150,
+   "raw_sha256": "69c84efade2144fa8bf0f9f49fff83e46e0d56efb4b7e5d90ca6254a2583d791",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "in the top-right door (TEST149 lap 2): monocle 88, bombs 150; the third slot behind the beat heart"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 155,
+   "raw_sha256": "3c15f8d2cb3322918d6ba553592354fdaac4cd9de9dc334bea281687b6daa558",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 156,
+   "raw_sha256": "08effd900df49e45efddf90325e4249d399d0e1ebb339a4ddd32da933b337902",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 157,
+   "raw_sha256": "7a724644f2d1b2f9d2cb1e98b61da75f8e041df9c3d112c76a94e7fffb50423c",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+  },
+  {
+   "test": "test149",
+   "run_id": "15be5dd67f4e4ac9b33e5c24e0c7cea3",
+   "capture": 158,
+   "raw_sha256": "b397da94a0731a3303bc65a51d7d7ee06deeb63a72be7c45e6398d9ca14b27c1",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
   }
  ],
  "screenshots": [

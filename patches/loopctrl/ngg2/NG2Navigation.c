@@ -2937,12 +2937,16 @@ static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene 
  * enters an unprotected floor (a player never walks into a wall, a door or
  * an item).  Tile kinds themselves are not compared: lighting changes them
  * between frames far more often than the camera is wrong. */
-static int block_votes(const View *a,const View *b,int sx,int sy,int *valid) {
-    int x0,y0,votes=0;
+/* The 9x9 consensus blocks: x0 40..175 and y0 20..74 in steps of 9. */
+#define CONSENSUS_BLOCKS 112
+static int block_votes(const View *a,const View *b,int sx,int sy,int *valid,
+                       unsigned char *valid_at,unsigned char *matched) {
+    int x0,y0,votes=0,k=-1;
     *valid=0;
     for (y0=20;y0<79;y0+=9) for (x0=40;x0<179;x0+=9) {
         int64_t c=0,sa=0,sb=0,qa=0,qb=0,ab=0,va,vb,cov;
         int x,y;
+        ++k;
         for (y=y0;y<y0+9 && y<79;++y) for (x=x0;x<x0+9 && x<179;++x) {
             int64_t av,bv;
             if (!mask(x,y,0) || !mask(x+sx,y+sy,0)) continue;
@@ -2954,13 +2958,15 @@ static int block_votes(const View *a,const View *b,int sx,int sy,int *valid) {
         va=c*qa-sa*sa;vb=c*qb-sb*sb;
         if (va<9*c*c || vb<9*c*c) continue;
         ++*valid;cov=c*ab-sa*sb;
-        if (cov>0 && 25*cov*cov>=9*va*vb) ++votes;
+        if (valid_at) valid_at[k]=1;
+        if (cov>0 && 25*cov*cov>=9*va*vb) { ++votes; if (matched) matched[k]=1; }
     }
     return votes;
 }
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                                    const View views[2],NG2Motion *out) {
-    int n,amount,d,best_votes=0,best_valid=0,second=0,sx=0,sy=0;
+    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0;
+    unsigned char zero_valid[CONSENSUS_BLOCKS]={0},matched[CONSENSUS_BLOCKS]={0};
     if (out->kind!=NG2_MOTION_UNKNOWN || out->dx || out->dy ||
         before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
         tile(before,0,0)!=NG2_TILE_FLOOR || tile(after,0,0)!=NG2_TILE_FLOOR ||
@@ -2968,10 +2974,16 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
     for (n=0;n<73;++n) {
         int tx=0,ty=0,votes,valid;
         if (n) { amount=(n-1)/4+1;d=(n-1)%4+1;tx=amount*ddx[d];ty=amount*ddy[d]; }
-        votes=block_votes(&views[0],&views[1],tx,ty,&valid);
+        votes=block_votes(&views[0],&views[1],tx,ty,&valid,n?NULL:zero_valid,matched);
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }
+    /* TEST150: a block that matches at no shift at all changes in place
+     * (the fading description at the start of a floor, flickering light:
+     * TEST149 laps 3 and 4). It shows neither a still nor a moved camera, so
+     * for no shift only the blocks matching at some shift count towards the
+     * half. A move still needs half of all textured blocks. */
+    if (!sx && !sy) for (k=0;k<CONSENSUS_BLOCKS;++k) kept+=zero_valid[k]&&matched[k];
     /* TEST149: in a dark view few blocks have detail (TEST148 0e738230: three
      * below the closed UP door). For an input into a closed door, which never
      * moves the camera, staying still is also shown by three comparable
@@ -2981,7 +2993,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
      * A move still needs four blocks. */
     if ((best_votes<4 && !(best_votes==3 && best_valid==3 && !second && !sx && !sy
                            && tile(before,ddx[direction],ddy[direction])==NG2_TILE_DOOR))
-        || best_votes<2*second || 2*best_votes<best_valid) return;
+        || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
     else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
              tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR &&
