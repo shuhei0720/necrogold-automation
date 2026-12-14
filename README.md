@@ -6,21 +6,22 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST148　店で待つ間・上端の店・対象なしの後・暗い端のマスで止まらない
+## TEST149　店の中の土壁・待つ間の読み・店の壁・看板の文字・扉を開けた後で止まらない
 
-[実機試験用IPA（build5033）](https://github.com/shuhei0720/necrogold-automation/releases/download/test148-build5033/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test148-build5033/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test148-build5033/SHA256SUMS.txt)
+[実機試験用IPA（build5034）](https://github.com/shuhei0720/necrogold-automation/releases/download/test149-build5034/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test149-build5034/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test149-build5034/SHA256SUMS.txt)
 
-TEST147（build5032）の記録と修正はそのままに、TEST147の実機で止まった4回を一般の規則で直しました。
+TEST148（build5033）の記録と修正はそのままに、TEST148の実機で止まった3回を一般の規則で直しました。
 
-- **店で待つ間の読み揺れ**: 止まっているかの規則が揺れと認めたマスを、新しく判定し直すときにも拒否しない（2つの規則の食い違いをなくした）。
-- **上端の店でポーズの印が隠れる**: 半透明のポーズの印が看板や商品名に重なっても、棒の形と明るさで印を読む（受領画像で読み方が変わったのは隠れていた4枚だけ）。
-- **対象なしの後に届いた画面**: 商品・金壁・扉・足元が同じで止まっている画面なら、地形の読みが違っても「対象なし」を取り消さない。
-- **暗い端のマス**: 店の商品は常に3つで値段とともに売られるので、3つの商品と3つの値段が見えていれば、行の外のマスが暗くても「対象なし」を証明できる。受領した商品の画像127枚（正解付き）で、対象や見えていない商品を「対象なし」にした例は0件、対象の指輪のスクリーンショットは候補のまま。
+- **店の中に土壁は無い**: 店（金壁と商品が張る幅7の長方形）の内側で土と読んだマスは暗い床。店主の列は変えない。TEST141の特例はこの規則で置き換えた。
+- **待つ間の遠い地形の読み**: 止まる所（画面を受け取った時と一歩を送る直前）で、足元と行き先の周りより外の地形の読みの違いは同じ見え方。
+- **店の壁は変わらない**: 店の扉は1つ。待つ間の店の壁の読みの違いと、通り過ぎた鉄の扉が閉じることは同じ見え方。金壁が消える読みは従来どおり止まる。
+- **看板の文字と商品の光沢**: 補間で縁が中間の明るさになった看板の文字を照合し、商品の小さな光沢を名前とみなさない。受領した商品の画像165枚で、対象や見えていない商品を「対象なし」にした例は0件、対象の指輪のスクリーンショットは候補のまま。
+- **扉を開けた後の暗い画面**: 扉を開ける一歩では、比べられる区画が3つでも全部が動いていないで一致すれば「その場」と判定する。
 
-iPhone上では未確認です。[計画と根拠](docs/plans/test148-still-hold.md)・[レビュー](docs/reviews/test148-still-hold.md)
+iPhone上では未確認です。揺れの規則の全経路の統一は未達です（[計画](docs/plans/test149-shop-interior-and-flicker.md)5節）。[計画と根拠](docs/plans/test149-shop-interior-and-flicker.md)・[レビュー](docs/reviews/test149-shop-interior-and-flicker.md)
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します。[実機台帳](docs/device-tests/README.md)のTEST144の導入時の障害）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test148-build5033/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
+2. ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test149-build5034/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
 python3 -B - <<'PY'
@@ -28,9 +29,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test148-build5033/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test149-build5034/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test148-build5033/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test149-build5034/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -40,7 +41,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test148-build5033'
+    dst = Path.home()/'necro-test149-build5034'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -61,18 +62,18 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test148-build5033/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test149-build5034/necrogold-automation && sh run.sh
 ```
 
 3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。止まると、iSHがその周の結果を表示し、止まった場面を番号で聞きます。リスタートの上限などの区切りだけで終わった周は、質問なしで「自動で次の周を始めます」と表示して続きます。そのときは触らずに待ってください。当てはまる番号を入力してEnterを押してください（Enterだけで省略、番号に無ければ文章でも構いません）。ゲームが落ちた回は「ゲームが落ちた・画面が固まった」の番号を選んでください。
 4. 続ける場合は、ゲームを通常1-1のポーズ画面に戻してからEnterを押すと次の周が始まります。終わる場合は `q` とEnterです（Ctrl-Cでも終われます）。
-5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test148-build5033」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
+5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test149-build5034」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
 
 返却フォルダの `test-126-*.zip` などの「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。
 
-**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test147-build5032` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
+**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test148-build5033` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
 
-TEST147（build5032、商品の行の重なり）は[計画](docs/plans/test147-overlay-occlusion.md)、TEST146（build5031、全体を再生できる記録）は[計画](docs/plans/test146-full-replay.md)にあります。
+TEST148（build5033、店で待つ間・暗い端のマス）は[計画](docs/plans/test148-still-hold.md)、TEST147（build5032、商品の行の重なり）は[計画](docs/plans/test147-overlay-occlusion.md)にあります。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
