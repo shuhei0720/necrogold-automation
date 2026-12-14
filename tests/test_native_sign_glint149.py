@@ -85,6 +85,22 @@ def without_names(out):
             out[at:at + 3] = bytes((25 + 4 * phase, 17 + 2 * phase, 15 + 2 * phase))
 
 
+def short_line0(out):
+    """TEST152 (R2): with every name hidden the empty name band proves that
+    no name is shown, so white over an icon is the item's own. Where a case
+    needs a name that may be shown, item 0 gets a short name on line 0 (the
+    36 px torch word, white in the band, off slot 1's icon window)."""
+    from tests.test_native_ring_bank094 import bank_data
+    word = bank_data()['entries'][3]['word']
+    start = LEFT - word['width'] // 2
+    for dy, row in enumerate(word['rows_hex']):
+        bits = int(row, 16)
+        for dx in range(word['width']):
+            if bits >> dx & 1:
+                _put(out, start + dx, SY + 23 + dy, (245, 245, 245))
+    return out
+
+
 class SignGlint149Tests(visible.VisibleEvidence147Tests):
     def test_TEST149_an_interpolated_shop_sign_still_anchors_the_proof(self):
         out = visible.pixels(missing_merchant=True)
@@ -147,6 +163,7 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
             with self.subTest(label=label):
                 out = visible.pixels(missing_merchant=True)
                 without_names(out)
+                short_line0(out)
                 cx = LEFT + 36
                 white = [(x, y) for y in range(SY + 24, SY + 36) for x in range(cx - 18, cx + 18)
                          if ring_white(out[4 * (y * WIDTH + x):4 * (y * WIDTH + x) + 3])]
@@ -164,6 +181,7 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
     def test_TEST149_a_streak_wider_than_a_glint_still_needs_the_name_line(self):
         out = visible.pixels(missing_merchant=True)
         without_names(out)
+        short_line0(out)
         cx = LEFT + 36
         for x in range(cx - 2, cx + 4):
             _put(out, x, SY + 31, (245, 245, 245))

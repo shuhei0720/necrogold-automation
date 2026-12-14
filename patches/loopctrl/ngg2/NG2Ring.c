@@ -909,11 +909,13 @@ static void price_witness(const RingObservation *observation,const NG2RingRow *r
             if(!price_line(observation,out,start,last,sy,y_end,&y0,&y1,&ink_count))
                 for(int y=sy+69;y<y_end;y++)for(int xx=start;xx<=last;xx++)
                     if(price_white(observation,out,xx,y)){if(y<y0)y0=y;if(y>y1)y1=y;ink_count++;}
-            /* The target-only offer proof already requires eighteen white
-             * pixels for each real price. An icon/name fragment with less
-             * support is not a fourth price. The full target sweep and the
-             * exact Scene ITEM projection remain independent requirements. */
-            if((out->policy_version==9||out->policy_version==11||out->policy_version==15||out->policy_version==17||out->policy_version==18)&&ink_count<18) {
+            /* A real price has at least eighteen white pixels (the TEST143
+             * price-row rule). An icon/name fragment with less support is
+             * not a price, under every policy (TEST152: the drum's stick
+             * tips; policies 9/11/15/17/18 said so before). The full target
+             * sweep and the exact Scene ITEM projection remain independent
+             * requirements. */
+            if(ink_count<18) {
                 start=-1;continue;
             }
             out->observed_prices++;
@@ -4609,6 +4611,19 @@ static int visible_name147(const RingObservation *o,int left,int sy,int k,int32_
         text++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
     }
     if(!text)return 1;
+    /* TEST152: only name line 0 reaches the icon windows, and every name
+     * line has white in its top rows (sy+21..sy+23 for line 0 on the received
+     * images). That band, widened to sy+18..sy+24 for the row's placement,
+     * in view across the strip and without white: no name is shown over any
+     * icon, so the white is the item's own (lap 3: the shovel's top). Line
+     * 1's foot or an item's top in the band keeps the name proof. */
+    {int32_t band[4]={left-54,sy+18,180,7};int ink=0;
+        if(visible_seen147(band)) {
+            for(int y=sy+18;y<sy+25&&!ink;y++)for(int x=left-54;x<left+126;x++)
+                if((o->white[y][x/64]>>(x%64))&1){ink=1;break;}
+            if(!ink)return 1;
+        }
+    }
     /* TEST149: white within one 4x4 box is the item's own glint, not a
      * name (TEST148 918eaf95: five pixels in 3x3; 3b91ed43: one pixel).
      * Any part of a name line over the icon, at every bob height, spans
@@ -4640,7 +4655,9 @@ static int visible_endcap147(const unsigned char *rgba,const RingObservation *o,
     return out->bright_count<24&&(!visible_seen147(price)||out->price_ink_count<18);
 }
 /* One full SHOP face with its glyph at the row's left or right sign place;
- * every listed sign component lies in one of the two sign places. */
+ * every listed sign component lies in one of the two sign places or wholly
+ * in one offer cell (TEST152: a yellow offer such as the scroll is sign
+ * coloured; the sweep and the item witness search its cell). */
 static int visible_anchor147(const unsigned char *rgba,const NG2RingSign signs[12],int count,
                              int left,int sy,const NG2RingOptions *options,NG2RingResult *result,
                              NG2RingCoverage *w,int *anchored) {
@@ -4650,6 +4667,8 @@ static int visible_anchor147(const unsigned char *rgba,const NG2RingSign signs[1
         for(int side=0;side<2;side++) {
             int cx=left+72*side;
             if(signs[i].x0>=cx-18&&signs[i].x1<=cx+18&&signs[i].y0>=sy-20&&signs[i].y1<=sy+20)placed=1;
+            for(int k=0;k<3;k++){int ox=left+36*k;
+                if(signs[i].x0>=ox-18&&signs[i].x1<=ox+18&&signs[i].y0>=sy+24&&signs[i].y1<=sy+91)placed=1;}
             if(*anchored||abs(signs[i].cx-cx)>2||abs(signs[i].sy-sy)>2)continue;
             double iou=0.0,coverage=0.0;int32_t glyph[4];
             int status=relative_glyph_auth121(rgba,&signs[i],cx,sy,options,result,&iou,&coverage,glyph);
