@@ -1,0 +1,106 @@
+"""TEST152: one passage press keeps its target-free identity and its proof.
+
+TEST151 lap 4 (9a0bbc99): on the passage walk an enemy moved the planner's
+target from (-1,-1) to (-2,-1). The step stayed one press UP onto observed
+FLOOR, yet the refined source proof compared whole decisions and stopped the
+run as a changed screen. The vantage rule (reason 8) already lets its remote
+target move (TEST072 same_continuous_action, TEST151 same_press); the passage
+approach (reason 10) now does the same.
+
+TEST151 lap 1 (bd314a8e): the begin of a refined passage ticket recomputed
+the motion from the source anchor to the C-owned scene, which observe had
+already computed for the same bytes. That took 4.5 ms on the device and the
+input went out after its window. The result is now kept for the exact scene
+bytes and direction.
+
+Procedural scenes only (the TEST119 refined passage route); passing this file
+is not iPhone acceptance.
+"""
+from copy import deepcopy
+import unittest
+
+from tests import test_native_controller as native
+from tests import test_native_passage_source119 as source119
+
+
+class NativePassagePress152Tests(source119.NativePassageSource119Tests):
+    core = source119.CORE
+    motion_selection_wrapper = native.NativeControllerTests.motion_selection_wrapper
+
+    def counted(self):
+        """Use the motion-counting library (every call still runs the real matcher)."""
+        original = self.lib
+        self.motion_selection_wrapper()
+        for name, function in list(vars(original).items()):
+            if name.startswith('ng2_') and getattr(function, 'argtypes', None) is not None:
+                replacement = getattr(self.lib, name)
+                replacement.argtypes = function.argtypes
+                replacement.restype = function.restype
+        self.fresh_engine()
+
+    def moved_target(self, refined, direction):
+        moved = deepcopy(refined)
+        del moved.tiles[(-1, 0)]  # an enemy over the cell the player came from
+        before, after = self.choice(refined), self.choice(moved)
+        self.assertEqual((before[0], 10, 1), (after[0], after[1], after[4]))
+        self.assertNotEqual(before[2:4], after[2:4], 'only the remote target moves')
+        self.assertEqual((2, 0, 0), self.direct_motion(refined, moved, direction))
+        return moved
+
+    def test_TEST152_a_moved_passage_target_keeps_the_unsent_press(self):
+        _before, refined, _changed, _old, new = self.refined_route()
+        moved = self.moved_target(refined, new.direction)
+        self.now += 2
+        self.observe(moved)
+        self.assertEqual((0, 1, new.id), (self.status().reason,
+            self.status().input_state, self.status().current_command_id))
+        self.assertEqual([], [e for e in self.events() if e.command.id == new.id and e.outcome])
+        self.ack(new)
+        self.now = max(self.now, new.target_ns+80_000_002)
+        self.observe(native.translated(moved, new.direction))
+        self.assertEqual((0, 2, 2), (self.status().reason,
+            self.status().inputs, self.status().moves))
+
+    def test_TEST152_a_changed_press_still_leaves_the_ticket(self):
+        _before, refined, changed, _old, new = self.refined_route()
+        self.assertNotEqual(self.choice(refined)[0], self.choice(changed)[0])
+        self.now += 2
+        self.observe(changed)
+        self.assertEqual((0, 0, 0), (self.status().reason,
+            self.status().input_state, self.status().current_command_id),
+            'a new direction is a different press: the ticket retires into the route wait')
+        retired = next(e for e in self.events() if e.command.id == new.id)
+        self.assertEqual((3, 0), (retired.outcome, retired.begin_ns))
+
+    def test_TEST152_begin_reuses_the_exact_source_comparison(self):
+        self.counted()
+        _before, refined, _changed, _old, new = self.refined_route()
+        self.now = max(self.now, new.not_before_ns)
+        self.lib.test_motion_reset()
+        self.assertEqual(1, self.lib.ng2_controller_begin(self.engine, new.id, self.now, 1, 0, 1))
+        self.assertEqual(0, self.lib.test_motion_calls(),
+            'observe compared this exact scene with the anchor; begin reuses that result')
+
+    def test_TEST152_a_new_scene_is_compared_again(self):
+        self.counted()
+        _before, refined, _changed, _old, new = self.refined_route()
+        later = deepcopy(refined)
+        later.signature = bytes(min(255, value+1) for value in refined.signature)
+        self.assertEqual((2, 0, 0), self.direct_motion(refined, later, new.direction))
+        self.lib.test_motion_reset()
+        self.now += 2
+        self.observe(later)
+        self.assertGreaterEqual(self.lib.test_motion_calls(), 1, 'different bytes are a new comparison')
+        self.assertEqual((0, 1), (self.status().reason, self.status().input_state))
+        self.lib.test_motion_reset()
+        self.now = max(self.now, new.not_before_ns)
+        self.assertEqual(1, self.lib.ng2_controller_begin(self.engine, new.id, self.now, 1, 0, 1))
+        self.assertEqual(0, self.lib.test_motion_calls())
+
+
+for _name in [n for n in dir(source119.NativePassageSource119Tests) if n.startswith('test_')]:
+    setattr(NativePassagePress152Tests, _name, None)
+
+
+if __name__ == '__main__':
+    unittest.main()

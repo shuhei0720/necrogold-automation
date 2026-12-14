@@ -148,6 +148,11 @@ typedef struct {
     NG2Decision choice;
     NG2Entrance entrance;
     uint16_t visits[NG2_VISIT_COUNT];
+    /* TEST152: the anchor never changes after creation, so the motion to
+     * one exact scene in one direction is kept (passage_source_motion). */
+    int memo_valid,memo_direction,memo_result;
+    NG2Motion memo_motion;
+    NG2Scene memo_scene;
 } NG2PassageSource;
 /* A definitely-unsent same-route refinement may own DATA once per level.
  * Its original input/schedule/visual bounds never become fresh authority. */
@@ -1527,6 +1532,21 @@ static int same_choice(const NG2Decision *a,const NG2Decision *b){
     return a->direction==b->direction&&a->reason==b->reason&&a->target_x==b->target_x
         &&a->target_y==b->target_y&&a->obstacle==b->obstacle;
 }
+/* TEST152 (received 9a0bbc99): the passage approach (reason 10) follows a
+ * remote target as the vantage rule (reason 8) does (TEST072,
+ * same_continuous_action; TEST151, same_press). Enemies moved the planner's
+ * target from (-1,-1) to (-2,-1) while the step stayed one press UP onto
+ * observed FLOOR, and the unsent press was stopped as a changed screen. Two
+ * passage decisions are the same press when the direction is the same and
+ * both step onto FLOOR; the target may move. The step's own safety is still
+ * checked on every frame (safe_step, protection, gold, goods, motion). */
+static int same_passage_press(const NG2Decision *a,const NG2Decision *b){
+    return a->direction==b->direction&&a->reason==10&&b->reason==10
+        &&a->obstacle==NG2_TILE_FLOOR&&b->obstacle==NG2_TILE_FLOOR;
+}
+static int same_step(const NG2Decision *a,const NG2Decision *b){
+    return same_choice(a,b)||same_passage_press(a,b);
+}
 /* Waiting for new terrain is separate from any sent input. The fixed local
  * candidate and the original budgets survive; no old ticket is resurrected. */
 enum { PASSAGE_WAIT_GOAL=1,PASSAGE_WAIT_BLOCKED=2,PASSAGE_WAIT_GOLD=3,PASSAGE_WAIT_ROUTE=4 };
@@ -1582,7 +1602,7 @@ static int quiet_passage_observation(const NG2Controller *p,const NG2Scene *scen
         ||!safe_step(p,&p->before,d)||!safe_step(p,scene,d)
         ||memcmp(p->before.protected_cells,scene->protected_cells,NG2_TILE_COUNT)
         ||!choose_step(p,&p->before,&a)||!choose_step(p,scene,&b)
-        ||!same_choice(&a,&p->command_choice)||!same_choice(&a,&b))return 0;
+        ||!same_step(&a,&p->command_choice)||!same_step(&a,&b))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=p->before.tiles[i],latest=scene->tiles[i];
         if(old==latest)continue;
@@ -1616,21 +1636,35 @@ static int passage_source_world(const NG2Controller *p,uint64_t now){
         &&now>=p->model.last_ns&&now-p->model.last_ns<=FRESH
         &&corrected(p,t->target_ns,s->period,&aligned);
 }
-static int passage_source_proof(const NG2Controller *p,const NG2Scene *scene,uint64_t now){
+/* TEST152 (received bd314a8e): the motion from the immutable anchor to a
+ * scene is a pure function of the two images and the direction. Observe
+ * computes it for every accepted frame; tick and begin ask again about the
+ * same C-owned scene, and recomputing it (4.5 ms on the device) made a begin
+ * so late that its input went out after the send window. The result is kept
+ * for the exact scene bytes and direction, so it equals a recomputation. */
+static int passage_source_motion(NG2Controller *p,const NG2Scene *scene,int d,NG2Motion *out){
+    NG2PassageSource *s=&p->passage_source;
+    if(!s->memo_valid||s->memo_direction!=d||memcmp(&s->memo_scene,scene,sizeof(*scene))){
+        s->memo_result=ng2_motion(&s->anchor,scene,d,&s->memo_motion);
+        s->memo_direction=d;s->memo_scene=*scene;s->memo_valid=1;
+    }
+    *out=s->memo_motion;return s->memo_result;
+}
+static int passage_source_proof(NG2Controller *p,const NG2Scene *scene,uint64_t now){
     const NG2PassageSource *s=&p->passage_source;NG2Decision original,latest;NG2Motion zero;
     int i,d=s->ticket.direction;
     if(!passage_source_world(p,now)||d<1||d>4
         ||!clear_gold_floor(&s->anchor)||!clear_gold_floor(scene)
         ||!safe_step(p,&s->anchor,d)||!safe_step(p,scene,d)
         ||memcmp(s->anchor.protected_cells,scene->protected_cells,NG2_TILE_COUNT)
-        ||!choose_step(p,&s->anchor,&original)||!same_choice(&original,&s->choice)
-        ||!same_choice(&original,&p->command_choice)||!choose_step(p,scene,&latest)
-        ||!same_choice(&original,&latest))return 0;
+        ||!choose_step(p,&s->anchor,&original)||!same_step(&original,&s->choice)
+        ||!same_step(&original,&p->command_choice)||!choose_step(p,scene,&latest)
+        ||!same_step(&original,&latest))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i)
         if(s->anchor.protected_cells[i]||s->anchor.tiles[i]==NG2_TILE_GOLD||scene->tiles[i]==NG2_TILE_GOLD
             ||s->anchor.tiles[i]==NG2_TILE_DOOR||scene->tiles[i]==NG2_TILE_DOOR
             ||s->anchor.tiles[i]==NG2_TILE_ITEM||scene->tiles[i]==NG2_TILE_ITEM)return 0;
-    return ng2_motion(&s->anchor,scene,d,&zero)&&zero.kind==NG2_BLOCKED&&!zero.dx&&!zero.dy;
+    return passage_source_motion(p,scene,d,&zero)&&zero.kind==NG2_BLOCKED&&!zero.dx&&!zero.dy;
 }
 static void create_passage_source(NG2Controller *p){
     NG2PassageSource *s=&p->passage_source;
@@ -1647,7 +1681,7 @@ static void create_passage_source(NG2Controller *p){
     s->unresolved=p->passage_unresolved;s->closed=p->passage_closed;s->unlocalized=p->passage_unlocalized_gold;
     s->entrance=p->entrance;memcpy(s->visits,p->visits,sizeof(s->visits));
 }
-static int passage_source_refinable(const NG2Controller *p,const NG2Scene *scene,uint64_t now){
+static int passage_source_refinable(NG2Controller *p,const NG2Scene *scene,uint64_t now){
     const NG2PassageSource *s=&p->passage_source;const NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
     int i,changed=0,d=p->command.direction;
     if(!s->active||s->refreshed||p->s.input_state!=1||p->s.current_command_id!=p->command.id
@@ -2187,6 +2221,7 @@ static int quiet_initial_observation(const NG2Controller *p,const NG2Scene *scen
         &&ng2_motion(&p->before,scene,d,&motion)&&motion.kind==NG2_BLOCKED&&!motion.dx&&!motion.dy;
 }
 static int same_continuous_action(const NG2Decision *a,const NG2Decision *b){
+    if(same_passage_press(a,b))return 1;
     if(a->direction!=b->direction||a->reason!=b->reason||a->obstacle!=b->obstacle)return 0;
     /* Reason 8 is observed_floor_vantage. Its remote target may change while
      * the planner still authorizes the same single step onto observed floor. */
@@ -10327,7 +10362,7 @@ static int recover_unsent_continuous_scene(NG2Controller *p,uint64_t now,
     if(!still_view_tiles(&p->before,scene,p->command.direction)
         ||!choose_step(p,&p->before,&before)
         ||!choose_step(p,scene,&latest)
-        ||!same_choice(&before,expected)||!same_choice(&before,&latest)
+        ||!same_step(&before,expected)||!same_step(&before,&latest)
         ||!ng2_motion(&p->before,scene,p->command.direction,&still)
         ||still.kind!=NG2_BLOCKED||still.dx||still.dy){
         if(!memcmp(p->before.tiles,scene->tiles,NG2_TILE_COUNT)
@@ -11009,7 +11044,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     }else if(p->continuous_pending){
         uint64_t aligned;
         int valid_choice=p->continuous_pending==NG2_CONTINUOUS_FRESH?
-            same_choice(&choice,&p->continuous_pending_choice):
+            same_step(&choice,&p->continuous_pending_choice):
             same_continuous_action(&choice,&p->command_choice)&&safe_step(p,&p->scene,choice.direction);
         if(!valid_choice
             ||!corrected(p,p->continuous_ticket.target_ns,p->continuous_period,&aligned)){
@@ -11122,7 +11157,7 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
         NG2Decision latest;
         if(p->initial_view_pending||p->initial_candidate_waiting
             ||p->passage_wait_kind||!choose_step(p,&p->scene,&latest)
-            ||!same_choice(&latest,&p->command_choice)||!safe_step(p,&p->scene,p->command.direction))
+            ||!same_step(&latest,&p->command_choice)||!safe_step(p,&p->scene,p->command.direction))
             reason=NG2_REASON_SCREEN;
     }
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->passage_source.refreshed
