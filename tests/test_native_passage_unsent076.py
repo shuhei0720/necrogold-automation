@@ -197,7 +197,11 @@ class NativePassageUnsent076Tests(unittest.TestCase):
              self.status().lead_confirmed, self.recovery().post_move_reacquisitions))
 
     def test_started_unknown_authority_and_changed_evidence_cannot_gain_passage_recovery(self):
-        variants = ('started', 'ack', 'unknown', 'cancel', 'signature', 'remote_tile',
+        # TEST150: a far terrain reading (outside the 3x3 of the player and
+        # of the destination) is the still view of the TEST149 cell rule and
+        # recovers (tests/test_native_unsent_still150.py). The changed tile
+        # here is a near one, which that rule refuses.
+        variants = ('started', 'ack', 'unknown', 'cancel', 'signature', 'near_tile',
                     'protection', 'goods', 'partial_goods', 'new_gold', 'gold_unknown',
                     'stale', 'foreground', 'locked', 'owner')
         for variant in variants:
@@ -222,7 +226,7 @@ class NativePassageUnsent076Tests(unittest.TestCase):
                 elif variant not in ('stale',):
                     changed = deepcopy(terrain)
                     if variant == 'signature': changed.signature = bytes([40]) * 23296
-                    elif variant == 'remote_tile': changed.tiles[(-10, 4)] = 'stone'
+                    elif variant == 'near_tile': changed.tiles[(1, 1)] = 'stone'
                     elif variant == 'protection': changed.protected.add((-10, 4))
                     elif variant == 'goods': changed.goods = 'visible'
                     elif variant == 'partial_goods': changed.goods = 'partial'
@@ -240,12 +244,12 @@ class NativePassageUnsent076Tests(unittest.TestCase):
                 self.late(command, at=at)
                 self.assertEqual(recoveries, self.recovery().post_move_reacquisitions)
                 self.assertEqual(before, (self.status().inputs, self.status().moves))
-        for fault in ('remote_tile', 'protection', 'partial_goods', 'signature'):
+        for fault in ('near_tile', 'protection', 'partial_goods', 'signature'):
             with self.subTest(late_observe=fault):
                 self.fresh_engine()
                 terrain, command = self.armed()
                 latest = deepcopy(terrain)
-                if fault == 'remote_tile': latest.tiles[(-10, 4)] = 'stone'
+                if fault == 'near_tile': latest.tiles[(1, 1)] = 'stone'
                 elif fault == 'protection': latest.protected.add((-10, 4))
                 elif fault == 'partial_goods': latest.goods = 'partial'
                 else: latest.signature = bytes([40]) * 23296

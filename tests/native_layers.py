@@ -15,7 +15,11 @@ the player in both frames and an unprotected FLOOR target; an earlier motion
 helper's goods, gold and remote-protection guards limit that helper alone,
 and the controller still requires goods UNKNOWN, the same gold and the same
 protection itself before it acts on a motion (safe_step, same_gold,
-stationary_wait_scene, can_replan).  The product never defines the macro; the general rules
+stationary_wait_scene, can_replan).  TEST150 added the in-place rule to the
+block consensus (for no shift only the blocks that match at some shift count
+towards the half); it reads the still lighting and palette pairs of the
+TEST103-TEST117 stationary helpers as BLOCKED, so those helper suites run here
+too.  The product never defines the macro; the general rules
 are tested by tests/test_native_motion_consensus142.py and
 tests/test_native_passage_rule142.py, by every other native test, and by
 tools/real_corpus.py on the received images.

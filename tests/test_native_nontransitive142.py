@@ -15,8 +15,12 @@ Here the same five suites run on the product core.  Every inherited test
 runs as it is, except the one transitive-zero test of each suite, which is
 replaced by the same controller check with stronger noise, chosen so that
 the product rules also leave the anchor-to-last pair UNKNOWN while each
-adjacent pair is BLOCKED.  Procedural frames only; passing this file is not
-iPhone acceptance.
+adjacent pair is BLOCKED.  TEST150's in-place rule (for no shift only the
+blocks that match at some shift count towards the half) reads the TEST113 and
+TEST114 anchors (contrast 20..240) blended with 80% of narrower noise
+(20..100) as the same picture, so those two use noise of the anchors' own
+contrast.  Procedural frames only; passing this file is not iPhone
+acceptance.
 """
 from copy import deepcopy
 import os
@@ -123,7 +127,9 @@ class ProductCurrentView114Tests(view114.NativeCurrentView114Tests):
     def test_product_two_pairwise_zeros_do_not_bridge_the_immutable_current_anchor(self):
         self.queue_current(); self.current_result()
         rng = random.Random(114440)
-        other = bytes(rng.randrange(20, 100) for _ in self.current.signature)
+        # TEST150: noise with the anchor's own contrast (20..240), so that the
+        # in-place rule also leaves the anchor-to-last pair UNKNOWN.
+        other = bytes(rng.randrange(20, 240) for _ in self.current.signature)
         middle, later = deepcopy(self.current), deepcopy(self.current)
         middle.signature = bytes(round(a*.5+b*.5) for a, b in zip(self.current.signature, other))
         later.signature = bytes(round(a*.2+b*.8) for a, b in zip(self.current.signature, other))
@@ -155,7 +161,9 @@ class ProductGoodsDataRetry113Tests(goods113.NativeGoodsDataRetry113Tests):
 
     def test_product_two_pairwise_zeros_cannot_replace_direct_original_full_proof(self):
         rng = random.Random(113440)
-        other = bytes(rng.randrange(20, 100) for _ in self.source.signature)
+        # TEST150: noise with the anchor's own contrast (20..240), so that the
+        # in-place rule also leaves the anchor-to-last pair UNKNOWN.
+        other = bytes(rng.randrange(20, 240) for _ in self.source.signature)
         middle, later = deepcopy(self.source), deepcopy(self.source)
         middle.signature = bytes(round(a*.5+b*.5) for a, b in zip(self.source.signature, other))
         later.signature = bytes(round(a*.2+b*.8) for a, b in zip(self.source.signature, other))

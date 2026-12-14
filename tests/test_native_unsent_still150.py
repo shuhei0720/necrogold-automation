@@ -29,6 +29,7 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_recovery as fixture_recovery
 from tests import test_native_unsent_continuous as unsent
+from tests import test_native_passage_unsent076 as passage076
 
 
 SHIM = r'''
@@ -42,7 +43,7 @@ int test150_latest_scene(NG2Controller*p,const NG2Scene*s){
 '''
 
 
-class NativeUnsentStill150Tests(unittest.TestCase):
+class _Core150:
     @classmethod
     def setUpClass(cls):
         cls.source_directory = tempfile.TemporaryDirectory(prefix='unsent-still150-')
@@ -69,6 +70,8 @@ class NativeUnsentStill150Tests(unittest.TestCase):
         fixture_recovery.NativeRecoveryTests.tearDownClass.__func__(cls)
         cls.source_directory.cleanup()
 
+
+class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
     for _name in ('setUp', 'scene', 'observe', 'observe_actual', 'tick', 'status', 'events',
                   'motion_wait', 'recovery', 'ack', 'fit', 'next_move', 'fresh_engine',
                   'publish_procedural_candidate', 'continuous_walk', 'scene_details',
@@ -121,6 +124,65 @@ class NativeUnsentStill150Tests(unittest.TestCase):
         self.latest(moved)
         self.late_complete(command)
         self.assert_not_recovered(command, 'a moved view is not a still player')
+
+
+class PassageUnsentStill150Tests(_Core150, unittest.TestCase):
+    """The TEST076 passage ticket under the same rule.
+
+    A passage ticket's in-time observation already continues through far
+    terrain readings (quiet_passage_observation, TEST072). Its late recovery
+    demanded identical tiles; it now uses the one still-view cell rule too,
+    with the passage premises (passage floor, safe step, no protected cell or
+    ITEM, the same choice, BLOCKED zero motion) unchanged.
+    """
+    for _name in ('setUp', 'status', 'events', 'tick', 'ack', 'fresh_engine', 'motion_wait',
+                  'recovery', 'scene', 'observe', 'fit_clear', 'next_operation', 'next_move',
+                  'moved', 'armed', 'late', 'assert_retired', 'next_recovery'):
+        locals()[_name] = getattr(passage076.NativePassageUnsent076Tests, _name)
+    del _name
+
+    def test_far_terrain_reading_retires_the_unsent_passage_ticket(self):
+        for entry in ('complete', 'observe'):
+            with self.subTest(entry=entry):
+                self.fresh_engine()
+                terrain, command = self.armed()
+                later = deepcopy(terrain)
+                later.tiles[(-10, 4)] = 'stone'
+                if entry == 'complete':
+                    self.now += 2
+                    self.assertEqual(1, self.observe(later))
+                    self.assertEqual(0, self.status().reason, 'the in-time observation is quiet')
+                    self.assertEqual(1, self.late(command))
+                else:
+                    self.assertEqual(1, self.late(command, 'observe', scene=later))
+                self.assert_retired(command, (1, 1))
+                new = self.next_recovery(later)
+                self.assertGreater(new.id, command.id)
+                self.assertEqual((command.direction, 1, 1),
+                    (new.direction, self.status().inputs, self.status().moves))
+
+    def test_near_or_structure_change_keeps_the_passage_ticket_unrecovered(self):
+        # An in-time far DOOR already withdraws the live ticket at that
+        # observation (old and new controllers alike); its late case is the
+        # expired observation itself.
+        for name, change, entries in (('player 3x3', {(1, 1): 'stone'}, ('complete', 'observe')),
+                                      ('far door', {(-10, 4): 'door'}, ('observe',))):
+            for entry in entries:
+                with self.subTest(change=name, entry=entry):
+                    self.fresh_engine()
+                    terrain, command = self.armed()
+                    later = deepcopy(terrain)
+                    later.tiles.update(change)
+                    if entry == 'complete':
+                        self.now += 2
+                        self.observe(later)
+                        self.late(command)
+                    else:
+                        self.late(command, 'observe', scene=later)
+                    self.assertEqual((0, 1, 1),
+                        (self.recovery().post_move_reacquisitions,
+                         self.status().inputs, self.status().moves))
+                    self.assertNotEqual(0, self.status().reason)
 
 
 if __name__ == '__main__':

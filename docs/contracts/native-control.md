@@ -32,7 +32,7 @@ sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→comple
 
 [066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
 
-TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。
+TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。
 
 FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新判断へ替える。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・origin FLOOR・全protected不変・source5field単一証明・strict BLOCKEDを要求。全230セルでUNKNOWN→FLOOR/DIRT/STONE/GOLD/DOOR、FLOOR→DIRT/STONE/GOLD/DOOR、DIRT→STONE/GOLD/DOORだけ許可。GOLD/STONE/DOOR/ITEM不変、新DOORはgold bracket必須。
 

@@ -14,8 +14,12 @@ import unittest
 from tests import test_native_controller as native
 from tests.test_native_motion075 import Motion
 from tests.test_native_passage115 import candidate_pair, CELL
+from tests.native_layers import earlier_rules_core
 
-CORE = Path(os.environ.get('NECRO115_SHARED_CORE', native.CORE))
+# TEST150: the in-place rule of the general block consensus reads this
+# module's still lighting/palette pairs as BLOCKED; its earlier rule is tested
+# alone on the core copy without the general rules (tests/native_layers.py).
+CORE = earlier_rules_core(Path(os.environ.get('NECRO115_SHARED_CORE', native.CORE)))
 
 
 class NativeSharedPassageZero115Tests(unittest.TestCase):

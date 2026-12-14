@@ -15,9 +15,13 @@ import unittest
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import Motion, procedural_pair
 from tests.test_native_plural_stationary103 import plural_phase_pair, cell
+from tests.native_layers import earlier_rules_core
 
-CORE = Path(os.environ.get('NECRO117_STATIONARY_CORE',
-    Path(__file__).resolve().parents[1]/'patches/loopctrl/ngg2'))
+# TEST150: the in-place rule of the general block consensus reads this
+# module's still lighting/palette pairs as BLOCKED; its earlier rule is tested
+# alone on the core copy without the general rules (tests/native_layers.py).
+CORE = earlier_rules_core(Path(os.environ.get('NECRO117_STATIONARY_CORE',
+    Path(__file__).resolve().parents[1]/'patches/loopctrl/ngg2')))
 
 
 def gold_dirt_pair():

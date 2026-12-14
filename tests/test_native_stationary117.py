@@ -16,8 +16,12 @@ from tests import test_native_plural_wait103 as plural
 from tests import test_native_stationary_wait076 as stationary
 from tests import test_native_passage072 as passage
 from tests import test_native_clear_stationary095 as clear095
+from tests.native_layers import earlier_rules_core
 
-CORE=Path(os.environ.get("NECRO117_STATIONARY_CORE",native.CORE))
+# TEST150: the in-place rule of the general block consensus reads this
+# module's still lighting/palette pairs as BLOCKED; its earlier rule is tested
+# alone on the core copy without the general rules (tests/native_layers.py).
+CORE=earlier_rules_core(Path(os.environ.get("NECRO117_STATIONARY_CORE",native.CORE)))
 
 
 class NativeClearProof117Tests(unittest.TestCase):

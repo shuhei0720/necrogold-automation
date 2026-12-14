@@ -19,9 +19,13 @@ from tests import test_native_plural_wait103 as plural
 from tests import test_native_plural_stationary103 as scalar
 from tests import test_native_motion075 as motion
 from tests.test_native_beat import NativeSample
+from tests.native_layers import earlier_rules_core
 
 
-CORE = Path(os.environ.get('NECRO115_PASSAGE_CORE', native.CORE))
+# TEST150: the in-place rule of the general block consensus reads this
+# module's still lighting/palette pairs as BLOCKED; its earlier rule is tested
+# alone on the core copy without the general rules (tests/native_layers.py).
+CORE = earlier_rules_core(Path(os.environ.get('NECRO115_PASSAGE_CORE', native.CORE)))
 CELL = geometry.offset
 MOUTH = (-2, -3)
 
