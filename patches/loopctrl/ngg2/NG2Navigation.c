@@ -2930,24 +2930,30 @@ static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene 
  * the correlation is at least 0.6 (25*cov^2 >= 9*var_a*var_b, all integers).
  * A shift is accepted only when at least four blocks agree, it has at least
  * twice the votes of any other shift, and at least half of the blocks that
- * could be compared at that shift agree.  The zero shift proves the camera
+ * could be compared at that shift agree (for the zero shift, TEST150: half
+ * of those that matched at some shift; below).  The zero shift proves the camera
  * stayed; the one-tile shift opposite to the input proves the move.  Any
  * other shift stays UNKNOWN.  The scene must also allow what the pixels
  * say: the player stands on an unprotected floor in both frames, and a move
  * enters an unprotected floor (a player never walks into a wall, a door or
  * an item).  Tile kinds themselves are not compared: lighting changes them
  * between frames far more often than the camera is wrong. */
-/* The 9x9 consensus blocks: x0 40..175 and y0 20..74 in steps of 9. */
-#define CONSENSUS_BLOCKS 112
+/* The 9x9 consensus blocks: x0 40..175 and y0 20..74 in steps of 9. The
+ * count follows from the ranges that block_votes walks (16 x 7 = 112). */
+#define CONSENSUS_X0 40
+#define CONSENSUS_X1 179
+#define CONSENSUS_Y0 20
+#define CONSENSUS_Y1 79
+#define CONSENSUS_BLOCKS (((CONSENSUS_X1-CONSENSUS_X0+8)/9)*((CONSENSUS_Y1-CONSENSUS_Y0+8)/9))
 static int block_votes(const View *a,const View *b,int sx,int sy,int *valid,
                        unsigned char *valid_at,unsigned char *matched) {
     int x0,y0,votes=0,k=-1;
     *valid=0;
-    for (y0=20;y0<79;y0+=9) for (x0=40;x0<179;x0+=9) {
+    for (y0=CONSENSUS_Y0;y0<CONSENSUS_Y1;y0+=9) for (x0=CONSENSUS_X0;x0<CONSENSUS_X1;x0+=9) {
         int64_t c=0,sa=0,sb=0,qa=0,qb=0,ab=0,va,vb,cov;
         int x,y;
         ++k;
-        for (y=y0;y<y0+9 && y<79;++y) for (x=x0;x<x0+9 && x<179;++x) {
+        for (y=y0;y<y0+9 && y<CONSENSUS_Y1;++y) for (x=x0;x<x0+9 && x<CONSENSUS_X1;++x) {
             int64_t av,bv;
             if (!mask(x,y,0) || !mask(x+sx,y+sy,0)) continue;
             av=a->normalized[y*W+x];bv=b->normalized[(y+sy)*W+x+sx];
@@ -2978,19 +2984,27 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }
-    /* TEST150: a block that matches at no shift at all changes in place
-     * (the fading description at the start of a floor, flickering light:
-     * TEST149 laps 3 and 4). It shows neither a still nor a moved camera, so
-     * for no shift only the blocks matching at some shift count towards the
-     * half. A move still needs half of all textured blocks. */
+    /* TEST150: a block that matches at no shift at all shows neither a
+     * still nor a moved camera: its content changed in place (the fading
+     * description at the start of a floor, flickering light: TEST149 laps 3
+     * and 4), or the camera moved by less than one signature pixel (the
+     * first screen pixels of a tween). For no shift only the blocks matching
+     * at some shift count towards the half. A moved view can give zero many
+     * votes: a repeating wall matches at no shift and at the move alike
+     * (received 4a082f99 183->193: 17 of 35). Twice the votes of any other
+     * shift keeps that tie UNKNOWN. A move still needs half of all textured
+     * blocks. The step check reads only frames after the ACK and target+80ms
+     * (resolve_move), where no received moved step gave zero the most votes
+     * (review 1 P1-1). */
     if (!sx && !sy) for (k=0;k<CONSENSUS_BLOCKS;++k) kept+=zero_valid[k]&&matched[k];
     /* TEST149: in a dark view few blocks have detail (TEST148 0e738230: three
      * below the closed UP door). For an input into a closed door, which never
      * moves the camera, staying still is also shown by three comparable
      * blocks when all three agree on no shift and no other shift has a
-     * single vote. Toward any other cell the player may have moved, and three
-     * blocks of screen-fixed content would agree on no shift (review P2-8).
-     * A move still needs four blocks. */
+     * single vote. Toward any other cell the player may have moved, and in a
+     * moved view a few blocks of a repeating texture, whose comparison at the
+     * move falls outside the play area, agree on no shift only (received: up
+     * to four; TEST150 review 1). A move still needs four blocks. */
     if ((best_votes<4 && !(best_votes==3 && best_valid==3 && !second && !sx && !sy
                            && tile(before,ddx[direction],ddy[direction])==NG2_TILE_DOOR))
         || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;

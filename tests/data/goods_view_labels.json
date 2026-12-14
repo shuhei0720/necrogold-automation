@@ -1932,7 +1932,7 @@
    "full": false,
    "items": 3,
    "target": false,
-   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom and a bar covers the \"1\" of 150 (full size)"
   },
   {
    "test": "test149",
@@ -1943,7 +1943,7 @@
    "full": false,
    "items": 3,
    "target": false,
-   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom and a bar covers the \"0\" of 150 (full size)"
   },
   {
    "test": "test149",
@@ -1951,10 +1951,10 @@
    "capture": 157,
    "raw_sha256": "7a724644f2d1b2f9d2cb1e98b61da75f8e041df9c3d112c76a94e7fffb50423c",
    "perception_goods": 1,
-   "full": false,
+   "full": true,
    "items": 3,
    "target": false,
-   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom, but the band's bar stands between 150 and 75: all three prices read (TEST150 review 1 P2-2, full size)"
   },
   {
    "test": "test149",
@@ -1962,10 +1962,10 @@
    "capture": 158,
    "raw_sha256": "b397da94a0731a3303bc65a51d7d7ee06deeb63a72be7c45e6398d9ca14b27c1",
    "perception_goods": 1,
-   "full": false,
+   "full": true,
    "items": 3,
    "target": false,
-   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom"
+   "why": "inside below the top wall (TEST149 lap 2 stop): monocle 88, bombs 150, gold ring 75 (not the cursed ring: 250 and another shape in the received target screenshot); the row lies in the beat-marker band at the bottom, but the band's bar stands between 150 and 75: all three prices read (TEST150 review 1 P2-2, full size)"
   }
  ],
  "screenshots": [

@@ -19,6 +19,7 @@ guard: a picture mostly replaced by unrelated content has not shown a move).
 Generated Scenes only; the received images are checked with
 tools/real_corpus.py and the received traces with tools/replay_trace.py.
 """
+import random
 import unittest
 
 from tests import test_native_motion_consensus142 as consensus
@@ -77,6 +78,70 @@ class NativeStillInPlace150Tests(consensus.NativeMotionConsensus142Tests):
                         after[y * W + x] = world[y * W + x]
             got = self.motion(consensus.scene(world), consensus.scene(after), direction)
             self.assertEqual(got, (UNKNOWN, 0, 0), direction)
+
+    def test_TEST150_a_move_over_a_tile_periodic_wall_is_never_still(self):
+        """Review 1 P1-2 (a): a moved view can give zero many votes. Rows of
+        identical tiles (a brick wall) match at no shift and at the one-tile
+        move alike (received 4a082f99 command 16, captures 183->193: 17 of
+        35 blocks voted for zero after a confirmed move). Here the other rows
+        change in place. The zero result keeps "twice the votes of any other
+        shift", so the tie of zero and the move is never read as still."""
+        for direction in DIRS:
+            for seed in range(6):
+                with self.subTest(direction=direction, seed=seed):
+                    world = periodic_wall(7000 + 10 * direction + seed)
+                    moved = self.move(world, direction)
+                    after = replaced(moved, consensus.textured_world(9100 + seed),
+                                     range(40, 179), [y for y in range(20, 79) if (y // 9) % 2])
+                    got = self.motion(consensus.scene(world), consensus.scene(after), direction)
+                    self.assertNotEqual(got[0], BLOCKED)
+                    self.assertIn(got, ((UNKNOWN, 0, 0), (MOVED,) + DIRS[direction]))
+
+    def test_TEST150_zero_needs_half_of_the_blocks_that_kept_their_content(self):
+        """Review 1 P1-2 (b): four blocks agree on no shift and every other
+        shift has two votes, so zero has twice the votes of any other shift.
+        But ten blocks that kept their content agree on five other shifts:
+        the picture shows no single camera shift, and zero has fewer than
+        half of the 14 blocks that matched at some shift. UNKNOWN."""
+        for direction in DIRS:
+            with self.subTest(direction=direction):
+                world = consensus.textured_world(17000 + direction)
+                after = bytearray(consensus.textured_world(17100 + direction))
+                for x0, y0 in ZERO_BLOCKS:
+                    paste(after, world, x0, y0, 0, 0)
+                for (x0, y0), (sx, sy) in SHIFTED_BLOCKS:
+                    paste(after, world, x0, y0, sx, sy)
+                pair = consensus.scene(world), consensus.scene(after)
+                self.assertEqual(self.earlier_motion(*pair, direction), (UNKNOWN, 0, 0))
+                self.assertEqual(self.motion(*pair, direction), (UNKNOWN, 0, 0))
+
+
+def periodic_wall(seed):
+    """A textured world whose even 9-pixel rows repeat one tile across."""
+    rng = random.Random(seed)
+    tile = [rng.randrange(40, 140) for _ in range(81)]
+    world = consensus.textured_world(seed + 1)
+    for y in range(20, 79):
+        if (y // 9) % 2 == 0:
+            for x in range(W):
+                world[y * W + x] = tile[(y % 9) * 9 + x % 9]
+    return world
+
+
+def paste(after, world, x0, y0, sx, sy):
+    """The 9x9 block of ``world`` at (x0, y0) drawn at (x0 + sx, y0 + sy)."""
+    for y in range(y0, y0 + 9):
+        for x in range(x0, x0 + 9):
+            after[(y + sy) * W + x + sx] = world[y * W + x]
+
+
+# Blocks of the consensus grid (x0 40+9k, y0 20+9k) inside the play area.
+ZERO_BLOCKS = ((40, 20), (58, 20), (76, 20), (148, 20))
+SHIFTED_BLOCKS = (((40, 38), (9, 0)), ((40, 56), (9, 0)),
+                  ((67, 38), (-9, 0)), ((67, 56), (-9, 0)),
+                  ((157, 38), (0, 9)), ((166, 38), (0, 9)),
+                  ((157, 65), (0, -9)), ((166, 65), (0, -9)),
+                  ((139, 20), (18, 0)), ((139, 29), (18, 0)))
 
 
 # Only the TEST150 cases run here; the TEST142 cases run in their own module.

@@ -32,7 +32,7 @@ sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→comple
 
 [066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
 
-TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。
+TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。店の入口を開けた後の一部見えの一歩（TEST093）も同じ規則（店の箱がある画面では店の壁の項を含む）で比べ、一部見え・入口の床・取り下げの後に始まった取得を待つ前提は変えない。取り下げた後の待ち（TEST065）は、地形の違う画面ではこの分岐に届かない（観測が先にSCREEN）。
 
 FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新判断へ替える。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・origin FLOOR・全protected不変・source5field単一証明・strict BLOCKEDを要求。全230セルでUNKNOWN→FLOOR/DIRT/STONE/GOLD/DOOR、FLOOR→DIRT/STONE/GOLD/DOOR、DIRT→STONE/GOLD/DOORだけ許可。GOLD/STONE/DOOR/ITEM不変、新DOORはgold bracket必須。
 
@@ -78,7 +78,7 @@ TEST118の限定例外は[最後D3](../plans/test118-upper-last-slot.md)から[�
 
 [140](../plans/test140-device-stops.md)の追加proofは、全旧proofがUNKNOWNの金なし通路で元可視STONEが2個未満の場合だけを扱う。地形ラベルの一歩分一致95%以上（既知矛盾は5%まで）・他の0〜2セル平行移動は24セル以上重なり25%超不一致・非共線DIRT≥9、旧raw.45/差.08/全73有限・band/独立位相/world95%/axis75%/全73差を全て要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
 
-[142](../plans/test142-generalization.md)の一般proof（区画の合意）は、全旧proofの後もUNKNOWNかつdx=dy=0、前後ともFLOOR state、原点が両frameで非保護FLOORの場合だけを扱う。mask内の9×9区画ごとに有効画素≥40・分散下限を満たす区画を、平均とコントラストで正規化した整数相関（NCC≥0.6）で全73候補について数え、最多票≥4・次点の2倍以上・有効区画の半数以上の候補だけを採る（TEST149: 閉じた扉へ向かう入力の0ずれだけは3区画全員一致・次点0でも採る。下のTEST149の節。TEST150: 0ずれの半数の分母は、いずれかのずれで一致した区画だけ。どのずれでも一致しない区画はその場で変化していて証拠にならない。1マスの移動は従来どおり全有効区画の半数以上）。0ずれは既存の静止分類（BLOCKED/開扉/開通）、指示方向ちょうど1マスは行き先が非保護FLOORのときだけMOVED、他はUNKNOWNのまま。TWEEN/UNEXPECTED/旧proofの結果を上書きせず、旧proofの閾値（.45/.08/texture300/75%等）は変えない。商品・金・遠方保護はカメラの移動量ではないため本proofの条件にせず、入力・再送・回復の前提としては制御側の既存検査（safe_step/safe_floorの商品UNKNOWN、same_gold、保護一致、stationary_wait_scene、can_replan）がこれまでどおり要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
+[142](../plans/test142-generalization.md)の一般proof（区画の合意）は、全旧proofの後もUNKNOWNかつdx=dy=0、前後ともFLOOR state、原点が両frameで非保護FLOORの場合だけを扱う。mask内の9×9区画ごとに有効画素≥40・分散下限を満たす区画を、平均とコントラストで正規化した整数相関（NCC≥0.6）で全73候補について数え、最多票≥4・次点の2倍以上・有効区画の半数以上の候補だけを採る（TEST149: 閉じた扉へ向かう入力の0ずれだけは3区画全員一致・次点0でも採る。下のTEST149の節。TEST150: 0ずれの半数の分母は、いずれかのずれで一致した区画だけ。どのずれでも一致しない区画（その場の変化、1画素未満の動き）は静止にも移動にも数えない。動いた画面でも繰り返す模様の区画は0ずれに一致しうるので、0ずれは最多票4以上・次点の2倍以上を要し、送った一歩の確認はACKの後かつ目標+80ms以降の画面だけを読む。残る危険と受領での大きさは[計画](../plans/test150-floor-start-text.md)3節。1マスの移動は従来どおり全有効区画の半数以上）。0ずれは既存の静止分類（BLOCKED/開扉/開通）、指示方向ちょうど1マスは行き先が非保護FLOORのときだけMOVED、他はUNKNOWNのまま。TWEEN/UNEXPECTED/旧proofの結果を上書きせず、旧proofの閾値（.45/.08/texture300/75%等）は変えない。商品・金・遠方保護はカメラの移動量ではないため本proofの条件にせず、入力・再送・回復の前提としては制御側の既存検査（safe_step/safe_floorの商品UNKNOWN、same_gold、保護一致、stationary_wait_scene、can_replan）がこれまでどおり要求する。ACKだけの移動扱い・新入力・UNKNOWN再送は許可しない。
 
 ## 9. 元画像fallback
 
