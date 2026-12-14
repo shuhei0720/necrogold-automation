@@ -10311,13 +10311,19 @@ static int recover_unsent_continuous_scene(NG2Controller *p,uint64_t now,
         ||(!passage&&(p->before.gold_state!=NG2_GOLD_CANDIDATE||scene->gold_state!=NG2_GOLD_CANDIDATE))
         ||tile(&p->before,0,0)!=NG2_TILE_FLOOR||tile(scene,0,0)!=NG2_TILE_FLOOR
         ||memcmp(p->before.protected_cells,scene->protected_cells,NG2_TILE_COUNT))return 0;
-    if(memcmp(p->before.tiles,scene->tiles,NG2_TILE_COUNT)){
-        if(pending||passage||partial||!unsent_quiet_approach_scene(p,scene,&latest))return 0;
-    }else if(!choose_step(p,&p->before,&before)
+    /* TEST150 (FR-150-UNSENT-STILL-VIEW): the still player's frames obey
+     * the one still-view cell rule (still_view_tiles), not exact tiles; the
+     * same choice and BLOCKED zero motion remain this recovery's own
+     * premises. Differing tiles outside that rule keep the quiet approach. */
+    if(!still_view_tiles(&p->before,scene,p->command.direction)
+        ||!choose_step(p,&p->before,&before)
         ||!choose_step(p,scene,&latest)
         ||!same_choice(&before,expected)||!same_choice(&before,&latest)
         ||!ng2_motion(&p->before,scene,p->command.direction,&still)
-        ||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
+        ||still.kind!=NG2_BLOCKED||still.dx||still.dy){
+        if(!memcmp(p->before.tiles,scene->tiles,NG2_TILE_COUNT)
+            ||pending||passage||partial||!unsent_quiet_approach_scene(p,scene,&latest))return 0;
+    }
     if(!pending)not_sent(p,now,NG2_REASON_LATE);
     if(partial){
         /* The old event keeps its expired window. Only a subsequent capture
