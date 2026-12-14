@@ -250,7 +250,10 @@ typedef char ng2_shop_interior_codes[(NG2_TILE_UNKNOWN==0&&NG2_TILE_FLOOR==1&&NG
 #endif
 /* The shop's rectangle as above: box[0..3] = x0,x1,y0,y1 of the GOLD/ITEM
  * cells, box[4]/box[5] whether the top/bottom row is a wall (three or more
- * GOLD cells in it). 0 when there is no such shop on screen. */
+ * GOLD cells in it: GOLD besides the two end columns, and GOLD strictly
+ * inside the box is refused, so only a top or bottom wall row has it; an
+ * item row has only the two side walls). 0 when there is no such shop on
+ * screen. A partial goods row may also put ITEM cells in the end columns. */
 static inline int ng2_shop_box(const uint8_t *tiles,int32_t state,int32_t goods,int box[6]){
     int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,top=0,bottom=0;
     if(!tiles||state!=2||goods==0)return 0;

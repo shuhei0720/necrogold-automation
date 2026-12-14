@@ -216,15 +216,32 @@ class FullSend149Tests(framing.NativeFullFraming101Tests):
             self.h.observe_actual(self.h.scene(2, 2, far, beat=True))
         self.assertEqual((1, 0, 2), send(self, self.h, self.lib, command, frame))
 
-    def test_TEST149_a_near_change_or_structure_still_stops_the_full_observation(self):
-        for changes in ({(-1, -1): 'dirt'}, {(-2, 0): 'stone'}, {(5, -3): 'gold'}, {(5, -3): 'door'}):
+    def test_TEST149_structure_outside_the_shop_still_stops_the_full_observation(self):
+        for changes in ({(5, -3): 'gold'}, {(5, -3): 'door'}):
             with self.subTest(changes=changes):
                 self.setUp()
                 source, old, state, moves = self.admitted()
                 self.h.now += 10_000_000
                 self.h.observe_actual(self.h.scene(2, 2, self.far(source, changes), beat=True))
+                self.assertEqual(17, self.h.status().reason, 'the run stops')
                 ready, command = self.h.tick()
                 self.assertFalse(ready and command.kind == 4, 'no observation MOVE')
+
+    def test_TEST149_a_near_terrain_change_never_grants_the_observation_step(self):
+        """Terrain near the player or the destination waits for the view to
+        be still again (TEST110 cycle_full_waitable, as before TEST149); it
+        is never the same view, however many frames show it."""
+        for changes in ({(-1, -1): 'dirt'}, {(-2, 0): 'stone'}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                source, old, state, moves = self.admitted()
+                near = self.far(source, changes)
+                for _ in range(4):
+                    self.h.now += 10_000_000
+                    self.h.observe_actual(self.h.scene(2, 2, near, beat=True))
+                    ready, command = self.h.tick()
+                    self.assertFalse(ready and command.kind == 4, 'no observation MOVE')
+                self.assertEqual((moves, 0), (self.h.status().moves, self.h.status().input_state))
 
 
 for _name in [n for n in dir(framing.NativeFullFraming101Tests) if n.startswith('test_')]:

@@ -27,6 +27,7 @@ import tempfile
 import unittest
 
 from necroprobe import shop_navigation
+from tests import test_native_classification111 as deadline
 from tests import test_native_full_framing101 as framing
 from tests import test_native_goods113 as goods
 from tests import test_native_shop_interior149 as interior
@@ -111,14 +112,23 @@ class FullObservationWall149Tests(framing.NativeFullFraming101Tests):
         self.assertEqual((4, 1), (command.kind, command.direction))
         self.assertEqual(moves, self.h.status().moves)
 
-    def test_TEST149_a_wall_reading_floor_a_lost_wall_or_an_item_change_still_stops(self):
-        for changes in ({(-6, -3): 'floor'}, {(0, 1): 'floor'}, {(-6, -2): 'item'}, {(4, -3): 'door'},
-                        {(0, -1): 'dirt'}, {(-6, -3): None}, {(-3, 1): 'door'}):
+    def test_TEST149_a_lost_wall_an_item_a_near_change_or_a_door_outside_still_stops(self):
+        """Each frame ends the run with SCREEN (review round 2, P1-1: not only
+        no MOVE on that tick). A lost GOLD reading of the wall (to FLOOR,
+        UNKNOWN, ITEM or DOOR), an ITEM in a non-GOLD wall cell (0,-3), a new
+        DOOR outside the shop and a change in the player's 3x3 are changes.
+        A wall cell that newly reads FLOOR away from the player and the
+        destination is a far terrain reading (rule 2), as before TEST149."""
+        for changes in ({(-6, -3): 'floor'}, {(-6, -3): None}, {(-6, -2): 'item'}, {(-3, 1): 'door'},
+                        {(0, -3): 'item'}, {(4, -3): 'door'}, {(0, 1): 'floor'}, {(0, -1): 'dirt'}):
             with self.subTest(changes=changes):
                 self.setUp()
                 source, old, state, moves = self.frame(changes)
+                status = self.h.status()
+                self.assertEqual(17, status.reason)
                 ready, command = self.h.tick()
                 self.assertFalse(ready and command.kind == 4, 'no observation MOVE')
+                self.assertEqual(moves, self.h.status().moves)
 
 
     def full_source(self):
@@ -181,6 +191,45 @@ class RetryWall149Tests(goods.NativeGoodsDataRetry113Tests):
 for _name in [n for n in dir(goods.NativeGoodsDataRetry113Tests) if n.startswith('test_')]:
     if not _name.startswith('test_TEST149'):
         setattr(RetryWall149Tests, _name, None)
+
+
+class DeadlineRetryWall149Tests(deadline.NativeClassificationRetry111Tests):
+    """The DEADLINE retry wait (TEST111, cycle_retry_relation) on the TEST101
+    shop: while it waits without a job, a refused frame stops the run
+    (review round 2, P1-2: the same stop as TEST148 lap 2 on this path)."""
+
+    def wall_frame(self, changes):
+        state = self.initial()
+        self.timeout(state)
+        latest = deepcopy(self.source)
+        for point, kind in changes.items():
+            if kind is None: latest.tiles.pop(point, None)
+            else: latest.tiles[point] = kind
+        self.frame(latest, state.capture_start_ns + 117_360_833, 68_418_750)
+        return state, self.h.status(), self.q.cycle()
+
+    def test_TEST149_a_wall_read_as_a_door_is_retried_not_stopped(self):
+        for changes in ({(0, -3): 'door'}, {(0, -3): 'door', (0, -4): 'gold'}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                self.assertNotIn((0, -3), self.source.tiles)
+                state, status, job = self.wall_frame(changes)
+                self.assertEqual((0, 1), (status.terminal, status.reason))
+                self.assertEqual((state.job_id + 1, 1), (job.job_id, job.pending), 'a retry job of the frame')
+
+    def test_TEST149_a_lost_wall_an_item_or_a_new_door_outside_still_stops_the_retry(self):
+        for changes in ({(-6, -3): 'floor'}, {(-6, -3): None}, {(-6, -2): 'item'}, {(0, -3): 'item'},
+                        {(4, -3): 'door'}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                state, status, job = self.wall_frame(changes)
+                self.assertEqual(17, status.reason)
+                self.assertEqual(state.job_id, job.job_id)
+
+
+for _name in [n for n in dir(deadline.NativeClassificationRetry111Tests) if n.startswith('test_')]:
+    if not _name.startswith('test_TEST149'):
+        setattr(DeadlineRetryWall149Tests, _name, None)
 
 
 if __name__ == '__main__':

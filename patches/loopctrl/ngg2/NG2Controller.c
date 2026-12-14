@@ -637,8 +637,14 @@ static int still_terrain(int t){
  * the one entry door may close. A wall cell other than the player's cell
  * and the step's destination that was not read as GOLD may now read any of
  * UNKNOWN, GOLD, DOOR, DIRT and STONE, and an open (FLOOR) one may read
- * closed. A GOLD reading lost stays a change (the goods proofs veto it), a
- * wall cell never newly reads FLOOR here, and an ITEM is never a wall. */
+ * closed. A GOLD reading lost stays a change (the goods proofs veto it)
+ * and an ITEM is never a wall reading (the end columns may hold a partial
+ * row's ITEM cells; a new ITEM also needs its protected cross, so the
+ * protection check refuses it first). A wall cell newly reading FLOOR is
+ * not a wall reading: outside the player's and the destination's 3x3 it is
+ * a far terrain reading as any other cell. The player's cell and the
+ * destination are also guarded by each relation's own floor checks; the
+ * exclusion keeps the rule safe on its own. */
 static int still_wall_reading(int t){
     return t==NG2_TILE_UNKNOWN||t==NG2_TILE_GOLD||t==NG2_TILE_DOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
 }
@@ -5613,7 +5619,8 @@ static int cycle_full_static(const NG2Controller *p,const NG2Scene *scene,NG2Mot
 }
 /* An unreserved observation may wait for the same classified view to become
  * directly stationary again. This is not a replacement anchor or a motion
- * proof: only the unchanged cycle_full_static predicate can grant a ticket. */
+ * proof: only cycle_full_static_view (exact, or the TEST149 still view where
+ * a refusal would stop the run) can count a proof toward a ticket. */
 static int cycle_full_waitable(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
     const NG2Scene *a=p->cycle_full_source_valid?&p->cycle_full_source:&p->cycle_anchor;
     int i;
@@ -6288,7 +6295,10 @@ static const NG2Scene *cycle_retry_anchor(const NG2Controller *p){
 }
 static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=cycle_retry_anchor(p);
-    NG2Motion still={0};int i;
+    NG2Motion still={0};int i,box[6];
+    /* TEST149 (FR-149-SHOP-WALL): the shop's wall readings are the same view
+     * here too; a refusal while the retry waits stops the run. */
+    const int *wall=still_view_wall(a,box);
     if(a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||a->goods!=NG2_GOODS_VISIBLE||scene->goods!=NG2_GOODS_VISIBLE
         ||a->gold_state!=scene->gold_state||!actual_gold(scene)
@@ -6297,7 +6307,7 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
-        if(old==latest)continue;
+        if(old==latest||still_view_cell_in(a,scene,0,i,wall))continue;
         if(a->protected_cells[i]||(abs(x)<=1&&abs(y)<=1)
             ||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)
             ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT))return 0;
