@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "c7d553d54413a86045dec8eacd5cadea678125e2",
+ "recorded_at_commit": "4710203ef739ff44f631d6624c81d141d6897795",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -624,6 +624,8 @@
   "tests.test_native_controller": {
    "tests": 184,
    "ids": "574671dccffe",
+   "kind": "mixed",
+   "note": "5 required_test05x tests need private evidence; 10 are TEST062 (afcb339) confirmation spacing; 1 is TEST063 (d7b42b6) deadline equality",
    "not_passing": {
     "tests.test_native_controller.NativeControllerTests.test_acknowledged_unknown_waits_for_same_command_moved_observation": {
      "outcome": "fail",
@@ -632,22 +634,6 @@
     "tests.test_native_controller.NativeControllerTests.test_before_target_plus_eighty_ms_and_tween_wait_for_real_motion": {
      "outcome": "fail",
      "subtests": []
-    },
-    "tests.test_native_controller.NativeControllerTests.test_continuous_source_decision_and_each_after_pending_action_field_are_independent": {
-     "outcome": "error",
-     "subtests": [
-      "(phase='after', field=1)",
-      "(phase='after', field=2)",
-      "(phase='after', field=5)",
-      "(phase='pending', field=1)",
-      "(phase='pending', field=2)",
-      "(phase='pending', field=5)",
-      "(phase='source', field=1)",
-      "(phase='source', field=2)",
-      "(phase='source', field=3)",
-      "(phase='source', field=4)",
-      "(phase='source', field=5)"
-     ]
     },
     "tests.test_native_controller.NativeControllerTests.test_fresh_post_ack_earliest_start_three_unknown_attempts_no_old_fallback": {
      "outcome": "fail",
@@ -710,12 +696,6 @@
      "outcome": "fail",
      "subtests": []
     },
-    "tests.test_native_controller.NativeControllerTests.test_same_then_fresh_and_fresh_then_fresh_share_two_and_eight": {
-     "outcome": "fail",
-     "subtests": [
-      "(first_same=True)"
-     ]
-    },
     "tests.test_native_controller.NativeControllerTests.test_three_unknown_motion_observations_stop_without_lead_retry": {
      "outcome": "fail",
      "subtests": []
@@ -724,9 +704,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "mixed",
-   "note": "5 required_test05x tests need private evidence; 10 are TEST062 (afcb339) confirmation spacing; 1 is TEST063 (d7b42b6) deadline equality; 2 are TEST072 (8a54beb) remote quiet keeps the ticket"
+   }
   },
   "tests.test_native_corner_vantage086": {
    "tests": 6,
@@ -1480,8 +1458,8 @@
    "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
   },
   "tests.test_native_one_press151": {
-   "tests": 8,
-   "ids": "4f15bf995456"
+   "tests": 11,
+   "ids": "10c1e347c5f1"
   },
   "tests.test_native_open_edge109": {
    "tests": 7,
