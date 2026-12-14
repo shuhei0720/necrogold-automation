@@ -3560,3 +3560,7 @@ build5033（Release `test148-build5033`）で `sh run.sh` の5周。返却フォ
 - `session-20261213T193713Z.zip`：2,466,958 bytes、SHA `37d6ae8df73a24ba9f23834940af5e398240ef91be23def844db27a31b9c8a10`。
 
 店内の画像38枚に正解を付けた（164件）。止まった3回は3系統: 移動の判定（扉が開いた後に店が明るく見える）、看板の文字の照合（実画像で0.80〜0.93が普通に出る。全部見えて対象なしなのに不明の55枚のうち16枚がこの目印で落ちる）、待つ間の読み揺れ（TEST146〜148で続く系統、今回は上の店への経路の静止の検査）。
+
+### TEST149配布（2026-12-14 日本時間）
+
+build5034、Release `test149-build5034`（id 480992343、CODE `3a3c6d0d9382baaf9dee5efebfe1d5e342210d84`、実行 `49191662669`、試し運転 `49190213478`）。`LoopCtrl.ipa` 19,072,225 bytes・SHA `13b7b705197b869c1b0868429d87c2c94854402774c413a9671ff48415fc6aaf`（`CFBundleVersion` 5034）、`source.zip` 11,177,676 bytes・SHA `bbb14fa9d3e83265601ad14b09e93bd141fd0022e202124e750419608d14726b`、`SHA256SUMS.txt` SHA `de75161cb46672f531f59175a493ee7b98a14a6bff7741b96ec4342144aadb24`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`NG2Navigation.c`・`NG2ShopPriceGeometry.h`・`ngg2-manifest.json`・`shop_navigation.py`・`received.json`・`run.sh` は公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した。TEST148の実機で止まった3回を一般の規則で直した版（[計画](../plans/test149-shop-interior-and-flicker.md)・[レビュー](../reviews/test149-shop-interior-and-flicker.md)、重点レビュー3周）: 店の中に土壁は無い（FR-149-SHOP-INTERIOR）、待つ間の止まる所と送る直前の遠い地形の読み（FR-149-STILL-VIEW）、店の壁は変わらない（FR-149-SHOP-WALL）、看板の文字の補間と商品の光沢（FR-149-SIGN-INTERPOLATION）、扉へ向かう入力の暗い画面の静止（FR-149-DARK-VIEW-STILL）。受領商品画像165枚で違反0・対象のスクリーンショットは候補のまま・対象なし36→45。全受領トレースの再生で変わるのは止まった3回の停止の所だけ。揺れの規則の全経路の統一は未達（特例の整理は受領後の別作業、ユーザー判断）。iPhone上は未確認。
