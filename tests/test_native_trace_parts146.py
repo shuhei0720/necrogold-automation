@@ -366,7 +366,10 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         self.assertEqual(export, rt.export(self.lib, self.engine, 0), 'the old export is unchanged')
 
     def test_the_saved_state_keeps_its_size(self):
-        self.assertEqual(731288, self.lib.ng2_replay_image_bytes(),
+        # TEST152 premise change: the controller keeps the passage source's
+        # motion for one exact scene (passage_source_motion), one NG2Scene
+        # and one NG2Motion appended before the trace member (731288 before).
+        self.assertEqual(755176, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

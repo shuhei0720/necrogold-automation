@@ -148,11 +148,6 @@ typedef struct {
     NG2Decision choice;
     NG2Entrance entrance;
     uint16_t visits[NG2_VISIT_COUNT];
-    /* TEST152: the anchor never changes after creation, so the motion to
-     * one exact scene in one direction is kept (passage_source_motion). */
-    int memo_valid,memo_direction,memo_result;
-    NG2Motion memo_motion;
-    NG2Scene memo_scene;
 } NG2PassageSource;
 /* A definitely-unsent same-route refinement may own DATA once per level.
  * Its original input/schedule/visual bounds never become fresh authority. */
@@ -386,6 +381,13 @@ struct NG2Controller {
     uint8_t ground_last[NG2_VISIT_COUNT],ground_switches[NG2_VISIT_COUNT];
     uint64_t ground_owner;
     int32_t ground_restarts;
+    /* TEST152: the passage source anchor never changes after its creation
+     * (create_passage_source clears this), so the motion from it to one exact
+     * scene in one direction is kept (passage_source_motion). Appended last
+     * so an older saved image restores as a prefix with the memo empty. */
+    int32_t passage_memo_valid,passage_memo_direction,passage_memo_result;
+    NG2Motion passage_memo_motion;
+    NG2Scene passage_memo_scene;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1528,10 +1530,6 @@ static int can_replan(NG2Controller *p,const NG2Scene *scene){
         ||motion.dx||motion.dy)return 0;
     return 1;
 }
-static int same_choice(const NG2Decision *a,const NG2Decision *b){
-    return a->direction==b->direction&&a->reason==b->reason&&a->target_x==b->target_x
-        &&a->target_y==b->target_y&&a->obstacle==b->obstacle;
-}
 /* TEST152 (received 9a0bbc99): the passage approach (reason 10) follows a
  * remote target as the vantage rule (reason 8) does (TEST072,
  * same_continuous_action; TEST151, same_press). Enemies moved the planner's
@@ -1543,6 +1541,10 @@ static int same_choice(const NG2Decision *a,const NG2Decision *b){
 static int same_passage_press(const NG2Decision *a,const NG2Decision *b){
     return a->direction==b->direction&&a->reason==10&&b->reason==10
         &&a->obstacle==NG2_TILE_FLOOR&&b->obstacle==NG2_TILE_FLOOR;
+}
+static int same_choice(const NG2Decision *a,const NG2Decision *b){
+    return a->direction==b->direction&&a->reason==b->reason&&a->target_x==b->target_x
+        &&a->target_y==b->target_y&&a->obstacle==b->obstacle;
 }
 static int same_step(const NG2Decision *a,const NG2Decision *b){
     return same_choice(a,b)||same_passage_press(a,b);
@@ -1643,12 +1645,12 @@ static int passage_source_world(const NG2Controller *p,uint64_t now){
  * so late that its input went out after the send window. The result is kept
  * for the exact scene bytes and direction, so it equals a recomputation. */
 static int passage_source_motion(NG2Controller *p,const NG2Scene *scene,int d,NG2Motion *out){
-    NG2PassageSource *s=&p->passage_source;
-    if(!s->memo_valid||s->memo_direction!=d||memcmp(&s->memo_scene,scene,sizeof(*scene))){
-        s->memo_result=ng2_motion(&s->anchor,scene,d,&s->memo_motion);
-        s->memo_direction=d;s->memo_scene=*scene;s->memo_valid=1;
+    if(!p->passage_memo_valid||p->passage_memo_direction!=d
+        ||memcmp(&p->passage_memo_scene,scene,sizeof(*scene))){
+        p->passage_memo_result=ng2_motion(&p->passage_source.anchor,scene,d,&p->passage_memo_motion);
+        p->passage_memo_direction=d;p->passage_memo_scene=*scene;p->passage_memo_valid=1;
     }
-    *out=s->memo_motion;return s->memo_result;
+    *out=p->passage_memo_motion;return p->passage_memo_result;
 }
 static int passage_source_proof(NG2Controller *p,const NG2Scene *scene,uint64_t now){
     const NG2PassageSource *s=&p->passage_source;NG2Decision original,latest;NG2Motion zero;
@@ -1668,7 +1670,7 @@ static int passage_source_proof(NG2Controller *p,const NG2Scene *scene,uint64_t 
 }
 static void create_passage_source(NG2Controller *p){
     NG2PassageSource *s=&p->passage_source;
-    memset(s,0,sizeof(*s));
+    memset(s,0,sizeof(*s));p->passage_memo_valid=0;
     if(!p->passage_active||p->passage_wait_kind||p->stationary_wait_active
         ||!p->s.lead_confirmed||!p->s.moves||p->command.kind!=NG2_ACTION_MOVE
         ||p->command_choice.reason!=10||p->command_choice.obstacle!=NG2_TILE_FLOOR
@@ -5030,7 +5032,6 @@ static int cycle_visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index
         &&cell[0]==cx-18&&cell[1]==sy+24&&cell[2]==36&&cell[3]==67;
 }
 static int cycle_visible_numbers147(const NG2RingResult *result){
-    static const int rows[3][2]={{21,34},{9,21},{-3,9}};
     const NG2RingCoverage *w=&result->certificate;const NG2RingRow *base;const int32_t *m=w->merchant_box;
     int ax,ay,side,k,r,j,s,anchors=0,merchant;
     if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
@@ -5069,14 +5070,10 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
         ++anchors;
     }
     if(anchors+merchant!=1)return 0;
-    for(k=0;k<3;++k){
-        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;
-        int32_t footprint[4]={cx-52,base->sy+rows[k][0]-2,104,rows[k][1]-rows[k][0]+4};
-        if(cycle_zero_box(name))continue;
-        if(!cycle_seen147(footprint)||!cycle_seen147(name)
-            ||name[1]<base->sy+rows[k][0]-2||name[1]+name[3]>base->sy+rows[k][1]+3
-            ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
-    }
+    /* TEST152: item names are not shown (the user's setting since TEST148
+     * lap 4); the proof searches no name line, so its certificate holds no
+     * name box. */
+    for(k=0;k<3;++k)if(!cycle_zero_box(w->name_boxes[k]))return 0;
     for(r=0;r<result->row_count;++r){
         const NG2RingRow *alias=&result->rows[r];
         if(alias->word_slot!=-1||abs(alias->left-base->left)>2||abs(alias->sy-base->sy)>6

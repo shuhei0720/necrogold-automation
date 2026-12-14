@@ -3599,3 +3599,18 @@ build5035（Release `test150-build5035`）で `sh run.sh` の2周。返却フォ
 ### TEST151配布（2026-12-14 日本時間）
 
 build5036、Release `test151-build5036`（id 481311136、CODE `ada8ea3277216a38871eaa725ee50c995985bacc`、実行 `49243226040`、試し運転 `49241309446`、CI `49240037774`）。`LoopCtrl.ipa` 19,073,006 bytes・SHA `0a909b9cc1e72c2468758f788971b656b22cc4557e0fb5ae7c050aae0594593e`（`CFBundleVersion` 5036）、`source.zip` 11,252,840 bytes・SHA `31a4bb2de50fa8106cdcce5a1ae25049d97861840af424827d2de0911e714fb5`、`SHA256SUMS.txt` SHA `ef0a8359868daf03a6d07401f49c77a78d1beb4808205cad84d9d4d14480429b`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`NG2Navigation.c`・`NG2ShopPriceGeometry.h`・`ngg2-manifest.json`・`shop_navigation.py`・`received.json`・`run.sh`・`README.md` は公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した（同じフォルダがあれば何も変えずに止まる）。TEST150の実機で止まった2回（どちらも `screen`）を一般の規則で直した版（[計画](../plans/test151-one-press.md)・[レビュー](../reviews/test151-one-press.md)、独立した差分レビュー1回）: 経路の一歩は1回のキー入力で、静止の画面では同じ一歩のまま保つ（FR-151-ONE-PRESS）。TEST072・TEST079の特例とTEST113の遠い石の制限を置き換えた。止まった2回の左のマスは歩ける床で、上の土壁の側面が立体的に重なって見えている（利用者が確認）。全受領トレースの再生（32回）で変わるのは止まった2回の所と、旧コードが同じ向きに出し直していた14回の所だけ。画像の判定は変えていない。iPhone上は未確認。
+
+### TEST151受領（2026-12-14 日本時間）
+
+build5036（Release `test151-build5036`）で `sh run.sh` の5周。返却フォルダは `session-20261214T084745Z`（`session-20261214T084745Z.zip` 3,011,886 bytes、SHA `f1bb4a582f8622311d387de64cdde4a783de0328b6f525c331e9a488bf071f00`。原本・画像・記録はGit外、非公開の保管先 `runs/test151`・`sessions/test151`）。
+
+- **全体の記録**: 9回（各周の最後の回5回と途中で引き継いだ4回）とも完全。`replay_trace.py corpus` で9回とも作成から通しで再生し、全呼び出しがiPhoneと一致（`same 9`）。
+- 商品の確認まで到達: 9回中6回。引き継いだ `f89f9359`・`d5751dae`・`c6f044c5`（周1）・`7b5331b6`（周3）は対象なしと判定してリスタートし、区切りの上限で次の回へ。周3・周5の最後の回は商品が見えたまま止まった。
+- 止まった5回（周ごとに1回）は、4つの系統で直す（TEST152。[計画](../plans/test152-general-rules.md)）。
+- `test-126-bd314a8e538049ae989c28a8cf33ecdc.zip`：6,537,446 bytes、SHA `563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3`。1周目・RS10回・5歩・`capture`。利用者の場面: 商店に向かう途中の通路で停止。通路の一歩（命令31）の begin が観測で計算済みの移動の判定を計算し直し（iPhoneで4.5ms）、アプリが窓に間に合わず送らずに未送信の報告で停止（呼び出し3169。FR-152-SOURCE-MEMO）。
+- `test-126-ecc10bdccc234d26b955d26c3b2f16a5.zip`：7,425,702 bytes、SHA `516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa`。2周目・RS9回・0歩・`screen`。利用者の場面: 一歩も動かず停止。壁の松明のちらつきで金の読みが不定の帯に上がるたびに、最初の一歩の前の再取得が拍の当てはめを取り消し、取得251で停止（FR-152-GOLD-BAND）。
+- `test-126-668f59510cfa4ecd9d105878ef426673.zip`：7,455,981 bytes、SHA `624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420`。3周目・RS0回・6歩・`goods`。利用者の場面: 商品は見えてるけどリスタートせず停止。上の扉で巻物・片眼鏡・シャベル（対象なし）が見えたが、黄色の巻物と、シャベルの白い輪郭（商品名は表示しない設定なのに、名前の判定が名前の白とみなした）で方式24の証明が成り立たず、判定は不明のまま店の判定を保持して停止（自動購入はしない。FR-152-VISIBLE-OFFERS）。
+- `test-126-9a0bbc9938444aee97810d0e91592801.zip`：7,307,346 bytes、SHA `61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a`。4周目・RS12回・3歩・`screen`。利用者の場面: 道中で停止（敵に追われていても、いつも通り動かないとダメ）。敵が動いて経路の目標が変わり、同じ上への1回の押下のまま、予約した通路の一歩を判断の全体の不一致で止めた（取得381。FR-152-PASSAGE-PRESS）。
+- `test-126-04a9b0d3eaab4e6594eaa68559780ca1.zip`：7,849,491 bytes、SHA `81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6`。5周目・RS1回・4歩・`screen`。利用者の場面: 商品見えてるけどリスタートせず停止。右の扉の看板1つの店で短剣・太鼓・ハート（対象なし）が見えたが、太鼓のばちの先を4つ目の値段とみなして判定が不明のまま、待つ間の画面の変化で停止（FR-152-VISIBLE-OFFERS）。
+
+周3・周5の店の画像29枚に正解を付けた（`tests/data/goods_view_labels.json` 208件）。

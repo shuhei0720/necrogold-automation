@@ -16,11 +16,22 @@ bytes and direction.
 Procedural scenes only (the TEST119 refined passage route); passing this file
 is not iPhone acceptance.
 """
+import ctypes as C
 from copy import deepcopy
+from pathlib import Path
+import shutil
+import tempfile
 import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_passage_source119 as source119
+from tests import test_native_recovery as fixture_recovery
+from tests.test_native_blocked067 import Decision
+
+
+RELATION_SHIM = r'''
+int test152_same_step(const NG2Decision*a,const NG2Decision*b){return same_step(a,b);}
+'''
 
 
 class NativePassagePress152Tests(source119.NativePassageSource119Tests):
@@ -100,6 +111,50 @@ class NativePassagePress152Tests(source119.NativePassageSource119Tests):
 
 for _name in [n for n in dir(source119.NativePassageSource119Tests) if n.startswith('test_')]:
     setattr(NativePassagePress152Tests, _name, None)
+
+
+class PassagePressRelation152Tests(unittest.TestCase):
+    """same_step, the relation every re-check of an unsent passage press uses."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source_directory = tempfile.TemporaryDirectory(prefix='passage-press152-')
+        directory = Path(cls.source_directory.name)
+        for path in fixture_recovery.CORE.glob('NG2*'):
+            if path.suffix in ('.c', '.h'):
+                shutil.copyfile(path, directory / path.name)
+        with (directory / 'NG2Controller.c').open('a') as output:
+            output.write('\n' + RELATION_SHIM)
+        previous = fixture_recovery.CORE
+        try:
+            fixture_recovery.CORE = directory
+            fixture_recovery.NativeRecoveryTests.setUpClass.__func__(cls)
+        finally:
+            fixture_recovery.CORE = previous
+        cls.lib.test152_same_step.argtypes = [C.POINTER(Decision)] * 2
+
+    @classmethod
+    def tearDownClass(cls):
+        fixture_recovery.NativeRecoveryTests.tearDownClass.__func__(cls)
+        cls.source_directory.cleanup()
+
+    def same(self, a, b):
+        return self.lib.test152_same_step(C.byref(Decision(*a)), C.byref(Decision(*b)))
+
+    def test_TEST152_same_step_relation(self):
+        floor, dirt = 1, 4
+        approach = (3, 10, 0, -3, floor)
+        self.assertEqual((1, 1), (self.same(approach, (3, 10, -2, -1, floor)),
+                                  self.same((3, 10, -2, -1, floor), approach)),
+                         'a passage approach onto FLOOR may follow its moving target')
+        self.assertEqual(0, self.same(approach, (1, 10, 0, -3, floor)), 'another direction')
+        self.assertEqual(0, self.same(approach, (3, 8, 0, -3, floor)), 'another route rule')
+        self.assertEqual(0, self.same((3, 8, 0, -3, floor), (3, 8, 0, -2, floor)),
+                         'only the passage approach drops its target here')
+        self.assertEqual(0, self.same((3, 10, 0, -3, dirt), (3, 10, 0, -2, dirt)), 'not onto FLOOR')
+        self.assertEqual(0, self.same(approach, (3, 10, 0, -2, dirt)), 'another material')
+        for decision in (approach, (3, 8, 0, -3, floor), (1, 6, -2, 0, dirt), (2, 5, 1, 0, floor)):
+            self.assertEqual(1, self.same(decision, decision), 'an identical decision')
 
 
 if __name__ == '__main__':

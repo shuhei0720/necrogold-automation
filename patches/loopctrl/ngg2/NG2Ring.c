@@ -4573,66 +4573,6 @@ static int visible_cells_seen147(int left,int sy) {
     int32_t strip[4]={left-54,sy+24,180,67};
     return visible_frame147(strip);
 }
-/* The white-ink extent of the name line centred on cx in rows [y0,y1):
- * rows whose own ink is centred within 12 px of cx (a neighbouring line's
- * edge row is centred on its own item). */
-static int visible_line147(const RingObservation *o,int cx,int y0,int y1,int32_t box[4]) {
-    int x0=RING_W,x1=-1,top=RING_HH,bottom=-1,count=0,rows=0;
-    for(int y=y0;y<y1;y++) {
-        int row=0,a=RING_W,b=-1;
-        for(int x=cx-64;x<cx+64;x++) {
-            if(x<0||x>=RING_W||!((o->white[y][x/64]>>(x%64))&1))continue;
-            row++;if(x<a)a=x;if(x>b)b=x;
-        }
-        if(row<2||2*abs((a+b+1)/2-cx)>24)continue;
-        rows++;count+=row;if(a<x0)x0=a;if(b>x1)x1=b;if(y<top)top=y;if(y>bottom)bottom=y;
-    }
-    if(rows<6||count<24||x1<0)return 0;
-    box[0]=x0-2;box[1]=top-2;box[2]=x1-x0+5;box[3]=bottom-top+5;
-    return 2*abs((x0+x1+1)/2-cx)<=16&&visible_seen147(box);
-}
-/* Name line k lies in rows sy+rows[k][0]..sy+rows[k][1]-1. Where the
- * target's own name could stand on that line (84 px wide, centred within
- * 8 px of the item, plus 2 px) must be in view: a name cut by an overlay
- * after a gap between its characters would otherwise leave a whole-looking
- * shorter line (design review of the diff, 2026-12-13). */
-static const int visible_name_rows147[3][2]={{21,34},{9,21},{-3,9}};
-static void visible_name_footprint147(int cx,int sy,int k,int32_t box[4]) {
-    box[0]=cx-52;box[1]=sy+visible_name_rows147[k][0]-2;box[2]=104;
-    box[3]=visible_name_rows147[k][1]-visible_name_rows147[k][0]+4;
-}
-/* Whether a name may cover the top of goods slot k's icon, and if so the
- * box of that item's own centred name line. */
-static int visible_name147(const RingObservation *o,int left,int sy,int k,int32_t box[4]) {
-    int cx=left+36*k,text=0,x0=RING_W,x1=-1,y0=RING_HH,y1=-1;int32_t footprint[4];
-    memset(box,0,4*sizeof(*box));
-    if(sy-3<0||sy+36>RING_HH)return 0;
-    for(int y=sy+24;y<sy+36;y++)for(int x=cx-18;x<cx+18;x++)if((o->white[y][x/64]>>(x%64))&1) {
-        text++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
-    }
-    if(!text)return 1;
-    /* TEST152: only name line 0 reaches the icon windows, and every name
-     * line has white in its top rows (sy+21..sy+23 for line 0 on the received
-     * images). That band, widened to sy+18..sy+24 for the row's placement,
-     * in view across the strip and without white: no name is shown over any
-     * icon, so the white is the item's own (lap 3: the shovel's top). Line
-     * 1's foot or an item's top in the band keeps the name proof. */
-    {int32_t band[4]={left-54,sy+18,180,7};int ink=0;
-        if(visible_seen147(band)) {
-            for(int y=sy+18;y<sy+25&&!ink;y++)for(int x=left-54;x<left+126;x++)
-                if((o->white[y][x/64]>>(x%64))&1){ink=1;break;}
-            if(!ink)return 1;
-        }
-    }
-    /* TEST149: white within one 4x4 box is the item's own glint, not a
-     * name (TEST148 918eaf95: five pixels in 3x3; 3b91ed43: one pixel).
-     * Any part of a name line over the icon, at every bob height, spans
-     * more than one such box, and keeps needing the item's own line. */
-    if(x1-x0<4&&y1-y0<4)return 1;
-    visible_name_footprint147(cx,sy,k,footprint);
-    return visible_seen147(footprint)
-        &&visible_line147(o,cx,sy+visible_name_rows147[k][0],sy+visible_name_rows147[k][1],box);
-}
 /* A dim target loses its bound once its gain falls below the .37 clamp. The
  * target ring's brightest pixel is 215 in the user's screenshot (below .47 of
  * it at gain .37); every lit offer in the received images reaches 118. Rows
@@ -4770,16 +4710,19 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
         if(r>=prior.row_count||prior.rows[r].left!=row->left||prior.rows[r].sy!=row->sy)prior.coverage=NG2_RING_COVERAGE_UNKNOWN;
         work.rows[r]=*row;work.rows[r].word_slot=-1;
     }
-    /* Name lines over the icons: each covered item's own line must be shown. */
-    int32_t names[3][4];
-    for(int k=0;k<3;k++)if(!visible_name147(observation,base.left,base.sy,k,names[k]))return NG2_RING_OK;
+    /* TEST152: item names are not shown (the user's game setting since
+     * TEST148 lap 4, 2026-12-13). White over an icon is that item's own
+     * pixels, judged by the sweep and the witnesses with the rest of the
+     * icon; no name line is searched and the name boxes stay empty. This
+     * replaces the TEST147 name proof with its TEST149 glint and TEST152
+     * empty-band exceptions. */
     work.row_count=n;work.partial_count=0;work.checks=result->checks;work.finished_ns=result->finished_ns;
     w->layout_version=NG2_RING_VISIBLE_EVIDENCE_LAYOUT;w->policy_version=w->board_mode=NG2_RING_VISIBLE_EVIDENCE_POLICY;
     w->accepted_rows=1;w->row_index=selected;w->row[0]=base.left;w->row[1]=base.sy;
     w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={base.left-54,base.sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
-    for(int k=0;k<3;k++)memcpy(w->name_boxes[k],names[k],sizeof(names[k]));
+    memset(w->name_boxes,0,sizeof(w->name_boxes));
     status=visible_sweep147(rgba,observation,options,&work,&prior,aliases,n,selected,proofs);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
@@ -4846,14 +4789,7 @@ static int visible_negative147(const NG2RingResult *result) {
         anchors++;
     }
     if(anchors+merchant!=1)return 0;
-    for(int k=0;k<3;k++) {
-        const int32_t *name=w->name_boxes[k];int cx=base->left+36*k;int32_t footprint[4];
-        if(!name[0]&&!name[1]&&!name[2]&&!name[3])continue;
-        visible_name_footprint147(cx,base->sy,k,footprint);
-        if(!visible_seen147(footprint)||!visible_seen147(name)
-           ||name[1]<base->sy+visible_name_rows147[k][0]-2||name[1]+name[3]>base->sy+visible_name_rows147[k][1]+3
-           ||2*abs(name[0]+2+(name[2]-5+1)/2-cx)>16)return 0;
-    }
+    for(int k=0;k<3;k++)for(int j=0;j<4;j++)if(w->name_boxes[k][j])return 0;
     for(int r=0;r<result->row_count;r++) {
         const NG2RingRow *alias=&result->rows[r];
         if(alias->word_slot!=-1||abs(alias->left-base->left)>2||abs(alias->sy-base->sy)>6

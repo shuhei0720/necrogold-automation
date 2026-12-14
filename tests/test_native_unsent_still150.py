@@ -49,6 +49,11 @@ int test150_latest_scene(NG2Controller*p,const NG2Scene*s){
         ||e->command.id!=p->command.id||e->begin_ns||e->outcome)return 0;
     p->scene=*s;return 1;
 }
+/* TEST152: a private fixture that turns the reserved decision of the live
+ * ticket into a different press (another direction), not a production entry. */
+void test152_turn_reserved_press(NG2Controller*p){
+    p->command_choice.direction=p->command_choice.direction==3?1:3;
+}
 '''
 
 
@@ -220,10 +225,15 @@ class PassageUnsentStill150Tests(_Core150, unittest.TestCase):
                                                 s.inputs, s.moves))
 
     def test_a_reading_that_changes_the_decision_keeps_the_passage_ticket_unrecovered(self):
-        # Isolates the same-choice premise on the latest frame: (0,-3), the
-        # passage beyond its mouth (0,-2), lies outside both 3x3s, so the
-        # still-view rule allows its reading to differ; the decision on the
-        # latest frame changes, and the recovery must refuse.
+        # Isolates the same-press premise: (0,-3), the passage beyond its
+        # mouth (0,-2), lies outside both 3x3s, so the still-view rule allows
+        # its reading to differ.
+        # TEST152 premise change: that reading moves only the remote target of
+        # the same press UP onto FLOOR (reason 10), which is the same press
+        # (same_passage_press) and recovers (next test). The decision change
+        # this test refuses is now a different press: the fixture turns the
+        # ticket's reserved decision to another direction.
+        self.lib.test152_turn_reserved_press.argtypes = [C.c_void_p]
         for kind in ('dirt', 'stone', None):
             with self.subTest(kind=kind):
                 self.fresh_engine()
@@ -235,10 +245,35 @@ class PassageUnsentStill150Tests(_Core150, unittest.TestCase):
                     later.tiles[(0, -3)] = kind
                 frame = self.scene(later)
                 self.assertEqual(1, self.lib.test150_latest_scene(self.engine, C.byref(frame)))
+                self.lib.test152_turn_reserved_press(self.engine)
                 self.late(command)
                 s = self.status()
                 self.assertEqual((6, 0, 1, 1), (s.reason, self.recovery().post_move_reacquisitions,
                                                 s.inputs, s.moves))
+
+    def test_TEST152_a_reading_that_moves_only_the_target_recovers_the_passage_ticket(self):
+        # TEST151 lap 4 (9a0bbc99) on the late path: the reading of (0,-3)
+        # moves the passage target from (0,-3) to (0,-2) while the step stays
+        # one press UP onto FLOOR (reason 10). The press is the same, so the
+        # unsent ticket recovers like a far reading (still-view rule, BLOCKED
+        # zero motion and the other premises unchanged).
+        for kind in ('dirt', 'stone', None):
+            with self.subTest(kind=kind):
+                self.fresh_engine()
+                terrain, command = self.armed()
+                later = deepcopy(terrain)
+                if kind is None:
+                    del later.tiles[(0, -3)]
+                else:
+                    later.tiles[(0, -3)] = kind
+                frame = self.scene(later)
+                self.assertEqual(1, self.lib.test150_latest_scene(self.engine, C.byref(frame)))
+                self.assertEqual(1, self.late(command))
+                self.assert_retired(command, (1, 1))
+                new = self.next_recovery(later)
+                self.assertGreater(new.id, command.id)
+                self.assertEqual((command.direction, 1, 1),
+                    (new.direction, self.status().inputs, self.status().moves))
 
     def test_near_or_structure_change_keeps_the_passage_ticket_unrecovered(self):
         # An in-time far DOOR already withdraws the live ticket at that

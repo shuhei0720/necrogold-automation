@@ -14,7 +14,10 @@ in view, but the visible-evidence negative proof (policy 24) did not hold:
   face matched the reference perfectly).
 * A five-pixel white glint of the middle item lay over its icon top, where a
   name covering the icon would be, so the proof asked for that item's own
-  name line. White within one 4x4 box is the item's glint, not a name.
+  name line. White within one 4x4 box was made the item's glint, not a name.
+  TEST152 premise change: item names are not shown in the user's game (since
+  TEST148 lap 4), so no name line is searched and white of any extent over an
+  icon is the item's own; the 4x4 box is gone (test_native_visible_offers152).
 
 Procedural pixels (the TEST147 fixtures); the received images are checked with
 tools/goods_corpus.py.
@@ -85,22 +88,6 @@ def without_names(out):
             out[at:at + 3] = bytes((25 + 4 * phase, 17 + 2 * phase, 15 + 2 * phase))
 
 
-def short_line0(out):
-    """TEST152 (R2): with every name hidden the empty name band proves that
-    no name is shown, so white over an icon is the item's own. Where a case
-    needs a name that may be shown, item 0 gets a short name on line 0 (the
-    36 px torch word, white in the band, off slot 1's icon window)."""
-    from tests.test_native_ring_bank094 import bank_data
-    word = bank_data()['entries'][3]['word']
-    start = LEFT - word['width'] // 2
-    for dy, row in enumerate(word['rows_hex']):
-        bits = int(row, 16)
-        for dx in range(word['width']):
-            if bits >> dx & 1:
-                _put(out, start + dx, SY + 23 + dy, (245, 245, 245))
-    return out
-
-
 class SignGlint149Tests(visible.VisibleEvidence147Tests):
     def test_TEST149_an_interpolated_shop_sign_still_anchors_the_proof(self):
         out = visible.pixels(missing_merchant=True)
@@ -157,13 +144,14 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
 
     def test_TEST149_the_glint_box_boundary(self):
         """Review P2-9: white spanning exactly 4x4 (its corners, so the icon
-        itself stays the same item) is still a glint; white spanning five
-        columns is not (a name's part is wider at any height)."""
-        for label, size, negative in (('4x4', (4, 4), True), ('5x1', (5, 1), False)):
+        itself stays the same item) is still a glint. TEST152 premise change:
+        names are not shown, so white spanning five columns is the item's own
+        too (it asked for a name line before, the band of a shown short name
+        on line 0 included)."""
+        for label, size in (('4x4', (4, 4)), ('5x1', (5, 1))):
             with self.subTest(label=label):
                 out = visible.pixels(missing_merchant=True)
                 without_names(out)
-                short_line0(out)
                 cx = LEFT + 36
                 white = [(x, y) for y in range(SY + 24, SY + 36) for x in range(cx - 18, cx + 18)
                          if ring_white(out[4 * (y * WIDTH + x):4 * (y * WIDTH + x) + 3])]
@@ -173,19 +161,19 @@ class SignGlint149Tests(visible.VisibleEvidence147Tests):
                 for dx in (0, size[0] - 1):
                     for dy in (0, size[1] - 1):
                         _put(out, x0 + dx, y0 - dy, (245, 245, 245))
-                if negative:
-                    self.negative(out)
-                else:
-                    self.not_negative(out, label=label)
+                self.negative(out)
 
-    def test_TEST149_a_streak_wider_than_a_glint_still_needs_the_name_line(self):
+    def test_TEST149_a_streak_wider_than_a_glint_is_the_items_own(self):
+        """TEST152 premise change (was ..._still_needs_the_name_line): names
+        are not shown, so six white pixels in a row over a non-target icon are
+        that item's own (the same white over the target keeps the target:
+        test_native_visible_offers152)."""
         out = visible.pixels(missing_merchant=True)
         without_names(out)
-        short_line0(out)
         cx = LEFT + 36
         for x in range(cx - 2, cx + 4):
             _put(out, x, SY + 31, (245, 245, 245))
-        self.not_negative(out, label='six pixels in a row may be part of a name')
+        self.negative(out)
 
 
 # Only the TEST149 cases run here; the TEST147 cases run in their own module.

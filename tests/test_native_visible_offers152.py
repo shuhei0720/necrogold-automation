@@ -9,13 +9,15 @@ in for something else:
   It lies wholly in its own offer cell, which the sweep and the item witness
   already search, so it is explained by the offers and is not a foreign sign
   (R1). A yellow component anywhere else keeps the proof open.
-* Only name line 0 (item 0's name) reaches the icon windows (rows sy+24 to
-  sy+35); every name line has white in its top rows, which for line 0 are
-  sy+21 to sy+23 on the received images (the band checked is sy+18 to sy+24
-  for the row's placement). When that band is in view across the strip and
-  holds no white, no name is shown over any icon, so white over an icon is
-  the item's own (the shovel's top outline, slot 2). A band under an overlay
-  or with any white keeps asking for the item's own name line (R2).
+* Item names are not shown: the user set the game so at TEST148 lap 4
+  (2026-12-13) and repeated it on 2026-12-14 ("商品の名前はひょうじしない").
+  White over an icon is that item's own pixels (the shovel's top outline,
+  slot 2), judged with the rest of the icon by the sweep and the witnesses;
+  no name line is searched and the certificate holds no name box (R2). This
+  replaces the TEST147 name proof with its TEST149 4x4 glint and an empty
+  name band tried first for this receipt. The target's own white keeps the
+  target (pinned below); a foreign white drawn over the target is not a
+  game element with names hidden (docs/plans/test152-general-rules.md).
 * A price is a white line of at least 18 pixels (the TEST143 price-row rule).
   The drum's two white stick tips (about 13 pixels) between two price
   columns were counted as a fourth, unmatched price. A white fragment of
@@ -100,7 +102,7 @@ class VisibleOffers152Tests(visible.VisibleEvidence147Tests):
             with self.subTest(label=label):
                 self.not_negative(yellow_box(visible.pixels(missing_merchant=True), x0, y0), label=label)
 
-    # R2: no name line shown.
+    # R2: item names are not shown; no name line is searched.
     def test_TEST152_white_over_an_icon_with_no_name_shown_is_the_items_own(self):
         for slot in (1, 2):
             with self.subTest(slot=slot):
@@ -112,18 +114,21 @@ class VisibleOffers152Tests(visible.VisibleEvidence147Tests):
                                         'wider than the TEST149 glint box')
                 self.negative(out)
 
-    def test_TEST152_a_name_line_in_the_band_still_needs_the_items_own_line(self):
-        """Item 0's name is shown (it has white in the band) and reaches over
-        slot 1's icon; slot 1's own name is missing (TEST147)."""
+    def test_TEST152_white_in_the_name_band_is_not_a_name(self):
+        """Premise change (was ..._a_name_line_in_the_band_still_needs_the_items_own_line):
+        the fixture's white in the band and over slot 1's icon (drawn where a
+        shown name would stand) is the items' own; no name box is kept."""
         out = visible.pixels(missing_merchant=True, missing_name=1)
         self.assertTrue(icon_white(out, 1))
-        self.not_negative(out, label='a shown name line covers an icon whose own name is missing')
+        value, _ = self.negative(out)
+        for k in range(3):
+            self.assertEqual([0] * 4, list(value.certificate.name_boxes[k]))
 
-    def test_TEST152_a_band_under_an_overlay_is_not_evidence_of_no_name(self):
-        """The row beside the pause button (always on screen; its box is in the
-        overlay table): the band's part under the button is not in view, so
-        the empty band proves nothing there. With names hidden the row alone
-        is absence; the same white over slot 1's icon keeps it open."""
+    def test_TEST152_white_over_an_icon_beside_the_pause_button_is_the_items_own(self):
+        """Premise change (was ..._a_band_under_an_overlay_is_not_evidence_of_no_name):
+        the row beside the pause button (always on screen; its box is in the
+        overlay table). No name band is read, so the same white over slot 1's
+        icon is that item's own there too."""
         left, sy = 362, 22
         scene = two.shop_scene(left, sy)
         for streak in (False, True):
@@ -139,14 +144,36 @@ class VisibleOffers152Tests(visible.VisibleEvidence147Tests):
                 for x in range(429, 465):
                     _put(out, x, y, (60, 60, 60))
             with self.subTest(streak=streak):
-                if not streak:
-                    self.negative(out, scene)
-                    continue
-                cx = left + 36
-                for x in range(cx - 7, cx + 7):
-                    _put(out, x, sy + 33, WHITE)
-                value = self.not_negative(out, scene, label='the band is cut by the pause button')
-                self.assertNotEqual(visible.POLICY, value.certificate.policy_version)
+                if streak:
+                    cx = left + 36
+                    for x in range(cx - 7, cx + 7):
+                        _put(out, x, sy + 33, WHITE)
+                self.negative(out, scene)
+
+    def test_TEST152_the_targets_own_glint_keeps_the_target(self):
+        """White within the target's icon, a 4x4 glint at its top, at every bob
+        height: the target stays the target (no name proof guards it now)."""
+        cx = LEFT + 36
+        for lift in range(10):
+            with self.subTest(lift=lift):
+                out = visible.pixels(missing_merchant=True)
+                without_names(out)
+                visible.put_target(out, cx, SY, lift)
+                for x, y in ((cx - 2, SY + 28), (cx + 1, SY + 28), (cx - 2, SY + 31), (cx + 1, SY + 31)):
+                    _put(out, x, y, WHITE)
+                value = self.not_negative(out)
+                self.assertIn(value.outcome, (1, 2))
+
+    def test_TEST152_both_verifiers_reject_a_name_box(self):
+        """No name line is searched, so a policy-24 certificate holds no name
+        box. A box the TEST147 proof would have kept (slot 1's own line, in
+        view and centred on the item) is refused by the Ring's certificate
+        check and by the controller's witness."""
+        base, scene = self.negative()
+        value = visible.Result.from_buffer_copy(bytes(base))
+        cx = LEFT + 36
+        value.certificate.name_boxes[1][:] = (cx - 30, SY + 7, 61, 15)
+        self.rejected(value, scene)
 
     # R3: a white fragment of fewer than 18 pixels is not a price.
     def test_TEST152_a_white_fragment_below_price_ink_is_not_a_fourth_price(self):

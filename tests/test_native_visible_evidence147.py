@@ -70,9 +70,10 @@ def draw_word(out, cx, y0, rows_hex, width, outline=2):
         _put(out, x, y, (245, 245, 245))
 
 
-def names_over_target(left, sy, lift, own_name=True, pause=False, outline=2, line0=22):
+def names_over_target(left, sy, lift, own_name=True, pause=False, outline=2, line0=22, names=True):
     """The target in the middle slot, lifted under the left item's long name (design review of
-    the diff, 2026-12-13): every name redrawn with its outline on top of the icons."""
+    the diff, 2026-12-13): every name redrawn with its outline on top of the icons. ``names``
+    False is the game as the user sets it since TEST148 lap 4 (item names not shown)."""
     entries = bank_data()['entries']
     out = pixels(left=left, sy=sy, missing_merchant=True)
     cx1 = left + 36
@@ -86,11 +87,15 @@ def names_over_target(left, sy, lift, own_name=True, pause=False, outline=2, lin
             if (y >= sy + 24 and cx1 - 18 <= x < cx1 + 18) or (y < sy + 36 and min(out[at:at + 3]) > 140):
                 floor(x, y)
     put_target(out, cx1, sy, lift)
+    if not names:
+        own_name = False
     wide = entries[2]['word']
-    draw_word(out, left, sy + line0, wide['rows_hex'], wide['width'], outline)
+    if names:
+        draw_word(out, left, sy + line0, wide['rows_hex'], wide['width'], outline)
     if own_name:
         draw_word(out, cx1, sy + 10, FEATURES['word']['rows_hex'], 84, outline)
-    draw_word(out, left + 72, sy - 3, wide['rows_hex'], wide['width'], outline)
+    if names:
+        draw_word(out, left + 72, sy - 3, wide['rows_hex'], wide['width'], outline)
     if pause:
         for y in range(0, 45):
             for x in range(429, 465):
@@ -164,10 +169,12 @@ class VisibleEvidence147Tests(unittest.TestCase):
         self.assertEqual([0] * 4, list(w.board_boxes[1]))
         self.assertGreaterEqual(w.sign_iou[0], .94)
         self.assertEqual((0.0, 0.0), (w.merchant_score, w.merchant_coverage))
-        # The names are shown, so the two covered items name themselves (slot 2's line is
-        # above its icon's top rows).
-        self.assertNotEqual([0] * 4, list(w.name_boxes[0]))
-        self.assertNotEqual([0] * 4, list(w.name_boxes[1]))
+        # TEST152 premise change: item names are not shown in the user's game (since TEST148
+        # lap 4, 2026-12-13; user 2026-12-14 "商品の名前はひょうじしない"). No name line is
+        # searched, so the certificate holds no name box (it held slots 0 and 1 before); the
+        # fixture's white over the icons is judged as those items' own pixels.
+        for k in range(3):
+            self.assertEqual([0] * 4, list(w.name_boxes[k]))
         self.assertEqual((3, 3, 0), (w.observed_items, w.non_target_items, w.unmatched_boards))
 
     def test_the_merchant_is_the_other_anchor(self):
@@ -193,37 +200,41 @@ class VisibleEvidence147Tests(unittest.TestCase):
                     value = self.not_negative(out)
                     self.assertIn(value.outcome, (1, 2))
 
-    def test_a_name_over_an_icon_without_that_items_own_line_is_unknown(self):
-        # Slot 1's own name is missing while slot 0's name covers the top of slot 1's icon area.
-        self.not_negative(pixels(missing_merchant=True, missing_name=1))
-        # A name line may not stand in for the item it does not centre on.
+    def test_white_over_a_non_target_icon_is_that_items_own(self):
+        # TEST152 premise change (was test_a_name_over_an_icon_without_that_items_own_line_is_unknown,
+        # UNKNOWN under the TEST147 name proof): item names are not shown, so white over an icon
+        # is that item's own, wherever the fixture's white stands; the three items are not the
+        # target. The target under white is pinned below and in test_native_visible_offers152.
+        self.negative(pixels(missing_merchant=True, missing_name=1))
+        # A bank name line off its item is a conflict for the earlier word reading (policy 2,
+        # failure flags), before policy 24; unchanged.
         self.not_negative(pixels(missing_merchant=True, wrong_name_slot=True))
 
-    def test_a_name_over_the_target_with_its_own_name_cut_by_an_overlay_is_not_absence(self):
-        # Design review of the diff (2026-12-13): the pause button {429,0,465,45} cut the
-        # target's own name after a gap between its characters, the observed ink box ended at
-        # x=429, and the lowered icon bound (.797) let policy 24 certify. Where the target's
-        # name could stand must be in view.
+    def test_the_target_beside_the_pause_button_is_not_absence(self):
+        # Design review of the diff (2026-12-13): beside the pause button {429,0,465,45} at the
+        # lifts where a cut name once let policy 24 certify. TEST152 premise change: item names
+        # are not shown (user, since TEST148 lap 4), so the target is drawn without names; it
+        # stays the target and no visible-evidence proof is made.
         left, sy = 362, 22
         scene = two.shop_scene(left, sy)
-        for lift, outline, line0 in ((6, 2, 24), (7, 2, 23), (8, 1, 22), (8, 2, 22), (9, 1, 22)):
-            with self.subTest(lift=lift, outline=outline, line0=line0):
-                value = self.not_negative(names_over_target(left, sy, lift, pause=True, outline=outline,
-                                                            line0=line0), scene)
+        for lift in (6, 7, 8, 9):
+            with self.subTest(lift=lift):
+                value = self.not_negative(names_over_target(left, sy, lift, pause=True, names=False), scene)
+                self.assertIn(value.outcome, (1, 2))
                 self.assertNotEqual(POLICY, value.certificate.policy_version)
 
-    def test_a_name_over_the_target_at_every_bob_height_never_proves_absence(self):
-        # Away from every overlay the covered target's own line is in view, so the proof's word
-        # veto (or the target judgement before it) keeps the target; without its own line the
-        # proof is refused. Beside the pause button no name proof is possible.
+    def test_the_target_at_every_bob_height_stays_the_target(self):
+        # TEST152 premise change (was test_a_name_over_the_target_at_every_bob_height_never_proves_absence,
+        # with names drawn over the target): item names are not shown, so at every bob height,
+        # in both rows and beside the pause button, the lifted target is the target.
         for left, sy in ((LEFT, SY), (362, 22)):
             scene = two.shop_scene(left, sy)
-            for lift in (0, 2, 4, 6, 8):
-                for own_name in (True, False):
-                    with self.subTest(row=(left, sy), lift=lift, own_name=own_name):
-                        value = self.not_negative(names_over_target(left, sy, lift, own_name=own_name), scene)
-                        if own_name and (left, sy) == (LEFT, SY):
-                            self.assertIn(value.outcome, (1, 2), 'the shown target name keeps the target')
+            for lift in range(10):
+                for pause in (False, True):
+                    with self.subTest(row=(left, sy), lift=lift, pause=pause):
+                        value = self.not_negative(names_over_target(left, sy, lift, pause=pause, names=False),
+                                                  scene)
+                        self.assertIn(value.outcome, (1, 2), 'the target keeps the target')
 
     def test_a_fourth_item_beside_the_row_is_not_absence(self):
         for cx in (LEFT - 36, LEFT + 108):
