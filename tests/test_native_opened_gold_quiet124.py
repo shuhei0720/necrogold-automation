@@ -34,6 +34,12 @@ int ng2_opened124_old_quiet(const NG2Controller*p,const NG2Scene*scene){
 
 
 class NativeOpenedGoldQuiet124Tests(unittest.TestCase):
+    # TEST151: its walks reach run eight and the chain budget through SAME
+    # reissues made by far changes, which the product's one-press rule keeps
+    # instead; the suite runs on the controller without that rule
+    # (tests/native_layers.py).
+    WITHOUT_ONE_PRESS = True
+
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='opened-gold124-')

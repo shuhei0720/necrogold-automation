@@ -19,8 +19,12 @@ adjacent pair is BLOCKED.  TEST150's in-place rule (for no shift only the
 blocks that match at some shift count towards the half) reads the TEST113 and
 TEST114 anchors (contrast 20..240) blended with 80% of narrower noise
 (20..100) as the same picture, so those two use noise of the anchors' own
-contrast.  Procedural frames only; passing this file is not iPhone
-acceptance.
+contrast.  "Product core" means the product navigation here: the TEST081
+suite also makes reissues with a far change, which the TEST151 one-press
+rule keeps instead, so its class (inherited here) runs on the controller
+without that rule (tests/native_layers.py; its product-core differences are
+listed in tests/data/earlier_rules_on_product142.json).  Procedural frames
+only; passing this file is not iPhone acceptance.
 """
 from copy import deepcopy
 import os

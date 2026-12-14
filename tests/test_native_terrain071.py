@@ -27,6 +27,12 @@ class Motion(C.Structure):
 
 
 class NativeTerrain071Tests(unittest.TestCase):
+    # TEST151: before any input the product keeps the same press through a
+    # DIRT->FLOOR reading of the destination (one-press rule).  This suite
+    # tests the earlier withdrawal and independent FLOOR proof, so it runs on
+    # the controller without that rule (tests/native_layers.py).
+    WITHOUT_ONE_PRESS = True
+
     @classmethod
     def setUpClass(cls):
         previous = mechanics.CORE

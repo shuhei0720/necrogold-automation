@@ -9,6 +9,12 @@ decides from the whole picture, or a controller test whose fixture needs a
 pair the earlier rules leave UNKNOWN; see
 ``docs/plans/test142-generalization.md`` section 5.1.
 
+Since TEST151 the list also names the controller suites and test methods
+that run without the one-press rule (``without_one_press_core``): they make a
+SAME or FRESH reissue with a far change, which the product keeps instead, so
+they stop at that premise on the product core; see
+``docs/plans/test151-one-press.md`` section 4.
+
 Every other case of these modules must still pass on the product core.  A
 case that newly differs, or a listed case that now passes, fails this test so
 that someone looks at it before the list is changed.  A test method stops at
@@ -94,20 +100,23 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
             self.assertGreater(len(reason.strip()), 20, case)
 
     def test_the_switch_is_honoured_only_when_set_exactly(self):
-        from tests.native_layers import earlier_rules_core
+        from tests.native_layers import earlier_rules_core, without_one_press_core
         core = ROOT / 'patches/loopctrl/ngg2'
+        layers = ((earlier_rules_core, 'NG2Navigation.c', '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'),
+                  (without_one_press_core, 'NG2Controller.c', '#define NG2_TEST_WITHOUT_ONE_PRESS 1\n'))
         prior = os.environ.pop(ON_PRODUCT, None)
         try:
-            for value in (None, '0', 'yes', ''):
-                if value is not None:
-                    os.environ[ON_PRODUCT] = value
-                copy = earlier_rules_core(core)
-                self.assertNotEqual(core.resolve(), copy, value)
-                self.assertTrue((copy / 'NG2Navigation.c').read_text(encoding='utf-8').startswith(
-                    '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'), value)
+            for layer, name, define in layers:
+                for value in (None, '0', 'yes', ''):
+                    if value is not None:
+                        os.environ[ON_PRODUCT] = value
+                    copy = layer(core)
+                    self.assertNotEqual(core.resolve(), copy, value)
+                    self.assertTrue((copy / name).read_text(encoding='utf-8').startswith(define), value)
+                    os.environ.pop(ON_PRODUCT, None)
+                os.environ[ON_PRODUCT] = '1'
+                self.assertEqual(core.resolve(), layer(core))
                 os.environ.pop(ON_PRODUCT, None)
-            os.environ[ON_PRODUCT] = '1'
-            self.assertEqual(core.resolve(), earlier_rules_core(core))
         finally:
             os.environ.pop(ON_PRODUCT, None)
             if prior is not None:

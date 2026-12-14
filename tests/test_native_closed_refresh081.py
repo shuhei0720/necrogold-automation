@@ -29,6 +29,11 @@ class NativeClosedRefresh081Tests(unittest.TestCase):
     # (tests/native_layers.py); classes that reuse setUpClass keep the product
     # core, and tests/test_native_nontransitive142.py runs this class there.
     EARLIER_RULES_ONLY = True
+    # Its walk is reissued (SAME, chain 2) through far DIRT readings beside
+    # it, which the TEST151 one-press rule keeps instead; the class (and the
+    # product-navigation copy in tests/test_native_nontransitive142.py) runs
+    # on the controller without that rule (tests/native_layers.py).
+    WITHOUT_ONE_PRESS = True
 
     @classmethod
     def setUpClass(cls):

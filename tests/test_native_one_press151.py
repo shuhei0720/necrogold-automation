@@ -45,7 +45,23 @@ from tests import test_native_observation072 as observation
 BASELINE = 'NECRO_TEST151_BASELINE_CONTROLLER'
 SHIM = r'''
 int test151_same_press(const NG2Decision*a,const NG2Decision*b){return same_press(a,b);}
+void test151_shift_command_target(NG2Controller*p,int32_t dx){p->command_choice.target_x+=dx;}
 '''
+
+
+def gate_corridor(second_gate=None):
+    """The continuous_walk corridor (its gate 8 cells LEFT), with a second
+    gate below the corridor or a gate to the RIGHT behind a STONE."""
+    tiles = {**{(x, 0): 'floor' for x in range(-7, 1)}, (-8, 0): 'door', (-8, -1): 'gold', (-8, 1): 'gold',
+             (-4, -2): 'stone', (5, 1): 'stone'}
+    if second_gate == 'below':
+        tiles.pop((-4, -2))
+        tiles.update({(-5, 1): 'floor', (-5, 2): 'floor', (-5, 3): 'door', (-6, 3): 'gold', (-4, 3): 'gold'})
+    elif second_gate == 'right':
+        tiles.pop((-4, -2)); tiles.pop((5, 1))
+        tiles.update({(1, 0): 'floor', (2, 0): 'floor', (3, 0): 'floor', (4, 0): 'stone',
+                      (5, 0): 'door', (5, -1): 'gold', (5, 1): 'gold'})
+    return fixture.textured(tiles)
 
 
 class _Core151:
@@ -78,6 +94,7 @@ class _Core151:
             C.c_int32, C.POINTER(observation.Motion)]
         if not cls.baseline:
             cls.lib.test151_same_press.argtypes = [C.POINTER(observation.Decision)] * 2
+            cls.lib.test151_shift_command_target.argtypes = [C.c_void_p, C.c_int32]
 
     @classmethod
     def tearDownClass(cls):
@@ -238,6 +255,68 @@ class OnePress151Tests(_Core151, unittest.TestCase):
                     self.assertNotEqual((2, 0, 0), self.motion(terrain, changed, 3))
                     self.now += 2; self.observe_actual(self.scene(2, 2, changed, beat=True))
                     self.refused(command)
+
+    def test_a_still_frame_that_changes_the_press_is_not_kept(self):
+        # Review P1-2: the gate compares the chooser's press on both frames
+        # (same_press), not only the cells.  Each far STONE reading below is
+        # a still frame with a blocked, unshifted camera, yet the chooser
+        # then picks another gate target, another route rule, or another
+        # direction: the ticket is not kept and is never sent.
+        cases = (('target', 'below', 2, (-4, 0), (1, 7, -5, 0, 1), (1, 7, -3, 2, 1)),
+                 ('route_rule', None, 2, (-4, 0), (1, 7, -5, 0, 1), (1, 8, -3, 0, 1)),
+                 ('direction', 'right', 1, (-6, 0), (1, 7, -6, 0, 1), (2, 8, 4, 0, 1)))
+        for name, gate, moves, cell, before, after in cases:
+            with self.subTest(name=name):
+                self.fresh_engine()
+                terrain, command = fixture.NativeControllerTests.continuous_walk(
+                    self, moves=moves, terrain=gate_corridor(gate))
+                changed = deepcopy(terrain); changed.tiles[cell] = 'stone'
+                self.assertEqual(before, self.choice(terrain))
+                self.assertEqual(after, self.choice(changed))
+                self.assertEqual((2, 0, 0), self.motion(terrain, changed, command.direction))
+                self.now += 2; self.observe_actual(self.scene(2, 2, changed, beat=True))
+                self.refused(command)
+
+    def test_the_press_is_compared_with_the_ticket_too(self):
+        # Review P1-2: the gate compares the press re-chosen from the source
+        # frame with the ticket's own decision (command_choice) as well as
+        # with the latest frame's.  A ticket whose stored gate target differs
+        # from the source frame's choice (a fixed state, as in the TEST150
+        # isolation tests) is not kept through a far reading; unchanged, the
+        # same frame keeps it.
+        if self.baseline:
+            self.skipTest('the shim is new in TEST151 (baseline controller)')
+        for direction in (1, 2, 3, 4):
+            for shifted in (False, True):
+                with self.subTest(direction=direction, shifted=shifted):
+                    self.fresh_engine()
+                    terrain, command = self.armed(direction, target_kind='floor')
+                    changed = self.drift(terrain)
+                    if not shifted:
+                        self.preserve(terrain, changed, command)
+                        continue
+                    self.lib.test151_shift_command_target(self.engine, 1)
+                    self.now += 2; self.observe_actual(self.scene(2, 2, changed, beat=True))
+                    self.refused(command)
+
+    def test_a_near_reading_still_reissues_the_same_press(self):
+        # The keep is for still frames only.  A reading next to the player is
+        # not still (TEST149), so that frame goes to the revalidation, which
+        # reissues the same press (SAME) as before TEST151.
+        for cell, kind in (((1, 1), 'stone'), ((1, -1), 'stone'), ((-1, 1), 'stone'), ((0, 1), 'stone'),
+                           ((1, 1), 'dirt')):
+            with self.subTest(cell=cell, kind=kind):
+                self.fresh_engine()
+                terrain, command = fixture.NativeControllerTests.continuous_walk(self)
+                changed = deepcopy(terrain); changed.tiles[cell] = kind
+                self.assertEqual(self.choice(terrain), self.choice(changed))
+                self.assertEqual((2, 0, 0), self.motion(terrain, changed, command.direction))
+                self.now += 2; self.observe_actual(self.scene(2, 2, changed, beat=True))
+                self.assertFalse(self.kept(command))
+                ready, new = self.tick()
+                self.assertEqual((1, 4, command.direction), (ready, new.kind, new.direction))
+                self.assertNotEqual(command.id, new.id)
+                self.assertEqual([2], [row.validation for row in self.scene_details()])
 
     def test_same_press_relation(self):
         if self.baseline:

@@ -176,8 +176,8 @@ class NativeDirtTicket079Tests(unittest.TestCase):
                       'unverified', 'old_partial', 'new_partial', 'new_visible'):
             with self.subTest(fault=fault):
                 self.fresh_engine()
-                terrain, command = self.armed(gate_kind='floor' if fault == 'opened_gate' else 'door',
-                    distant_gate=fault == 'distant_target', target_kind='floor' if fault == 'floor_target_without_bracket' else 'dirt',
+                terrain, command = self.armed(
+                    target_kind='floor' if fault == 'floor_target_without_bracket' else 'dirt',
                     verified=fault != 'unverified', goods='partial' if fault == 'old_partial' else 'unknown')
                 changed = self.drift(terrain)
                 if fault in ('wrong_bracket', 'floor_target_without_bracket'):

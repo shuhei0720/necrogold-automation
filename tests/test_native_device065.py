@@ -16,6 +16,10 @@ SECOND = fixture.SECOND
 
 
 class NativeDevice065Tests(unittest.TestCase):
+    # TEST151: as tests/test_native_unsent_continuous.py (a pending SAME or
+    # FRESH reissue through a far change); without the one-press rule.
+    WITHOUT_ONE_PRESS = True
+
     @classmethod
     def setUpClass(cls):
         previous = unsent.CORE

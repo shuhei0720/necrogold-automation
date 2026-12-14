@@ -15,6 +15,7 @@ import unittest
 from PIL import Image
 from necroprobe import shop_navigation as nav
 from tests.test_native_beat import NativeModel
+from tests.native_layers import without_one_press_core
 
 ROOT=Path(__file__).resolve().parents[1]
 CORE=ROOT/'patches/loopctrl/ngg2'
@@ -86,41 +87,116 @@ def translated(scene,direction,amount=9):
     return nav.Scene(tiles,{p for p,k in tiles.items() if k=='gold'},scene.goods,
                      {(x-dx,y-dy) for x,y in scene.protected},out.tobytes())
 
+def controller_library(core,directory):
+    """Compile the controller of ``core`` into ``directory`` and load it."""
+    directory.mkdir(parents=True,exist_ok=True)
+    library=directory/'controller.so'
+    objects=[]
+    for name in ('NG2Controller.c','NG2Perception.c','NG2Navigation.c','NG2Beat.c'):
+        source=core/name
+        obj=directory/(source.stem+'.o')
+        profile=(['-O2','-fno-fast-math','-ffp-contract=off']
+                 if source.stem in ('NG2Perception','NG2Navigation') else ['-O0'])
+        subprocess.run(['cc','-std=c99',*profile,'-Wall','-Wextra','-Werror','-pedantic','-fPIC',
+                        '-c',str(source),'-o',str(obj)],check=True)
+        objects.append(str(obj))
+    subprocess.run(['cc','-shared',*objects,'-lm','-o',str(library)],check=True)
+    l=C.CDLL(str(library))
+    l.ng2_controller_create.argtypes=[C.c_uint64];l.ng2_controller_create.restype=C.c_void_p
+    l.ng2_controller_destroy.argtypes=[C.c_void_p]
+    l.ng2_controller_observe.argtypes=[C.c_void_p,C.POINTER(Scene),C.c_uint64,C.c_uint64,C.c_uint64,C.c_uint64,C.c_int32]
+    l.ng2_controller_tick.argtypes=[C.c_void_p,C.c_uint64,C.c_int32,C.c_int32,C.c_int32,C.POINTER(Command)]
+    l.ng2_controller_begin.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32,C.c_int32,C.c_int32]
+    l.ng2_controller_complete.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32]
+    l.ng2_controller_cancel.argtypes=[C.c_void_p,C.c_uint64,C.c_int32]
+    l.ng2_controller_status.argtypes=[C.c_void_p,C.POINTER(Status)]
+    l.ng2_controller_preparation_epoch.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64]
+    l.ng2_controller_preparation_epoch.restype=C.c_uint64
+    l.ng2_controller_events.argtypes=[C.c_void_p,C.POINTER(Event),C.c_size_t]
+    l.ng2_controller_events.restype=C.c_size_t
+    l.ng2_controller_motion_wait.argtypes=[C.c_void_p,C.POINTER(MotionWait)]
+    l.ng2_reason_name.argtypes=[C.c_int32];l.ng2_reason_name.restype=C.c_char_p
+    return l
+
 class NativeControllerTests(unittest.TestCase):
+    # TEST151: these tests make a SAME or FRESH reissue of a route step with
+    # a far change (the STONE at (-10,4) or another far STONE, a vantage
+    # target drift, also on the upward corridor before a closed door that
+    # the TEST113 closed-floor veto used to refresh) and then test the
+    # reissue itself: its budgets, deadlines, motion reference and
+    # preparation identity.  The product keeps the unsent press through such
+    # a still frame (one-press rule), so they run on the controller without
+    # that rule (tests/native_layers.py), fixtures and assertions unchanged;
+    # the reissue code is the product's.  A near change still reissues on
+    # the product (tests/test_native_one_press151.py).
+    WITHOUT_ONE_PRESS_TESTS=frozenset((
+        'test_continuous_candidate_live_clock_confirmation_keeps_issued_same_window',
+        'test_continuous_chain_limit_two_then_stops_without_next_beat',
+        'test_continuous_expiry_after_revalidation_never_searches_later_beat',
+        'test_continuous_guard_or_cancel_after_revalidation_rejects_new_and_old_ids',
+        'test_continuous_original_deadline_equality_and_expiry',
+        'test_continuous_pending_change_stops_instead_of_accumulating_refreshes',
+        'test_continuous_phase_revocation_and_stale_horizons_never_resend',
+        'test_continuous_reason8_drift_keeps_deadline_motion_and_ownership_guards',
+        'test_continuous_reason8_target_x_drift_keeps_original_action_and_beat',
+        'test_continuous_refresh_preserves_original_period_and_visual_horizon_after_hud_update',
+        'test_continuous_revalidation_all_four_directions',
+        'test_continuous_run_limit_eight_and_first_latest_diagnostics',
+        'test_continuous_two_reason8_drifts_save_each_new_source_decision',
+        'test_continuous_unsent_scene_change_after_two_moves_keeps_original_beat',
+        'test_fresh_and_same_share_run_eight_and_chain_two_budgets',
+        'test_fresh_then_same_keeps_latest_direction_and_sticky_reference',
+        'test_fresh_then_same_keeps_new_direction_and_sticky_reference_until_budget',
+        'test_motion_reference_diagnostics_preserve_unassessed_and_previous_assessment_on_goods',
+        'test_motion_reference_real_controller_full_decision_guard_mutations_are_detected',
+        'test_motion_reference_unit_each_full_decision_field_is_required_without_revoking_authority',
+        'test_motion_reference_unit_known_primary_results_never_call_fallback',
+        'test_motion_reference_unit_mask_zero_disqualification_is_sticky',
+        'test_motion_reference_unit_nonmatching_fallback_never_credits_or_spends_an_extra_attempt',
+        'test_motion_reference_unit_pending_signature_change_is_checked_before_reserve',
+        'test_motion_reference_unit_prefix_time_and_control_guards_do_not_assess_or_retry',
+        'test_motion_reference_unit_reason8_drift_keeps_authority_without_optional_reference',
+        'test_motion_reference_unit_same_goods_frame_keeps_reference_until_move_credit',
+        'test_motion_reference_unit_second_reissue_checks_original_directly_and_preserves_legacy',
+        'test_motion_reference_unit_unknown_uses_only_matching_unit_fallback_all_directions',
+        'test_next_unreserved_child_reservation_and_reissue_freeze_all_original_fields',
+        'test_preparation_epoch_fresh_then_same_preserves_identity_despite_direction_and_reference_change',
+        'test_preparation_epoch_same_chain_is_read_only_and_new_logical_move_changes_identity',
+        'test_preparation_epoch_third_same_update_budget_rejection_cannot_resurrect_identity',
+        # Already superseded by the TEST072 keep before TEST151.
+        'test_same_then_fresh_and_fresh_then_fresh_share_two_and_eight',
+        'test_continuous_source_decision_and_each_after_pending_action_field_are_independent'))
     @classmethod
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory()
-        library=Path(cls.temp.name)/'controller.so'
         cls.sources=[CORE/name for name in ('NG2Controller.c','NG2Perception.c','NG2Navigation.c','NG2Beat.c')]
-        objects=[]
-        for source in cls.sources:
-            obj=Path(cls.temp.name)/(source.stem+'.o')
-            profile=(['-O2','-fno-fast-math','-ffp-contract=off']
-                     if source.stem in ('NG2Perception','NG2Navigation') else ['-O0'])
-            subprocess.run(['cc','-std=c99',*profile,'-Wall','-Wextra','-Werror','-pedantic','-fPIC',
-                            '-c',str(source),'-o',str(obj)],check=True)
-            objects.append(str(obj))
-        subprocess.run(['cc','-shared',*objects,'-lm','-o',str(library)],check=True)
-        cls.lib=C.CDLL(str(library));l=cls.lib
-        l.ng2_controller_create.argtypes=[C.c_uint64];l.ng2_controller_create.restype=C.c_void_p
-        l.ng2_controller_destroy.argtypes=[C.c_void_p]
-        l.ng2_controller_observe.argtypes=[C.c_void_p,C.POINTER(Scene),C.c_uint64,C.c_uint64,C.c_uint64,C.c_uint64,C.c_int32]
-        l.ng2_controller_tick.argtypes=[C.c_void_p,C.c_uint64,C.c_int32,C.c_int32,C.c_int32,C.POINTER(Command)]
-        l.ng2_controller_begin.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32,C.c_int32,C.c_int32]
-        l.ng2_controller_complete.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32]
-        l.ng2_controller_cancel.argtypes=[C.c_void_p,C.c_uint64,C.c_int32]
-        l.ng2_controller_status.argtypes=[C.c_void_p,C.POINTER(Status)]
-        l.ng2_controller_preparation_epoch.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64]
-        l.ng2_controller_preparation_epoch.restype=C.c_uint64
-        l.ng2_controller_events.argtypes=[C.c_void_p,C.POINTER(Event),C.c_size_t]
-        l.ng2_controller_events.restype=C.c_size_t
-        l.ng2_controller_motion_wait.argtypes=[C.c_void_p,C.POINTER(MotionWait)]
-        l.ng2_reason_name.argtypes=[C.c_int32];l.ng2_reason_name.restype=C.c_char_p
+        cls.lib=controller_library(CORE,Path(cls.temp.name))
+        # The listed tests' controller is built on first use: many suites
+        # share this set-up and run none of them.
+        cls.layered_core=without_one_press_core(CORE) if getattr(cls,'WITHOUT_ONE_PRESS_TESTS',()) else None
+        cls.lib_without_one_press=None
     @classmethod
     def tearDownClass(cls):cls.temp.cleanup()
     def setUp(self):
+        # The test libraries below (motion selection, private context, probes)
+        # are built from self.core, so a listed test runs on one layer only.
+        self.core=CORE
+        if self._testMethodName in getattr(type(self),'WITHOUT_ONE_PRESS_TESTS',()):
+            cls=type(self)
+            if cls.lib_without_one_press is None:
+                cls.lib_without_one_press=controller_library(cls.layered_core,Path(cls.temp.name)/'without151')
+                configure=getattr(cls,'configure_library',None)
+                if configure:configure(cls.lib_without_one_press)
+            self.lib=cls.lib_without_one_press;self.core=cls.layered_core
         self.now=SECOND+100_000_000;self.number=0;self.prefix=0;self.engine=self.lib.ng2_controller_create(SECOND)
         self.assertTrue(self.engine);self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
+    def layer_name(self,name):
+        """The class attribute caching test library ``name`` for self.core."""
+        return name if self.core==CORE else name+'_without151'
+    def layer_directory(self):
+        """Where the test libraries of self.core are built (one directory per layer)."""
+        directory=Path(type(self).temp.name)/('' if self.core==CORE else 'without151')
+        directory.mkdir(parents=True,exist_ok=True);return directory
     def scene(self,state=1,gold=0,terrain=None,beat=False):
         s=Scene(abi_version=1,struct_size=C.sizeof(Scene),state=state,gold_state=gold,restart_label=1)
         s.tiles[5*23+11]=1
@@ -285,9 +361,9 @@ class NativeControllerTests(unittest.TestCase):
         Every unarmed call uses the unchanged actual C motion matcher. Only
         explicitly armed assessment calls or one numbered guard call differ.
         """
-        cls=type(self)
-        if not hasattr(cls,'motion_selection_lib'):
-            directory=Path(cls.temp.name);source=directory/'selection-wrapper.c'
+        cls=type(self);core=self.core;attribute=self.layer_name('motion_selection_lib')
+        if not hasattr(cls,attribute):
+            directory=self.layer_directory();source=directory/'selection-wrapper.c'
             source.write_text(r'''
 #include "NG2Core.h"
 static int mode,calls,at,values[8];
@@ -325,13 +401,13 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *v,size_t n,
 }
 ''')
             navigation=directory/'selection-navigation.c'
-            navigation.write_text('#define ng2_motion ng2_real_motion\n#define ng2_choose ng2_real_choose\n#include "'+str(CORE/'NG2Navigation.c')+'"\n')
+            navigation.write_text('#define ng2_motion ng2_real_motion\n#define ng2_choose ng2_real_choose\n#include "'+str(core/'NG2Navigation.c')+'"\n')
             library=directory/'selection-controller.so'
             subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror','-pedantic','-ffp-contract=off','-fPIC','-shared',
-                            '-I',str(CORE),str(source),str(navigation),str(CORE/'NG2Controller.c'),
-                            str(CORE/'NG2Perception.c'),str(CORE/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
-            cls.motion_selection_lib=C.CDLL(str(library))
-        original=self.lib;self.lib=cls.motion_selection_lib;self.addCleanup(setattr,self,'lib',original)
+                            '-I',str(core),str(source),str(navigation),str(core/'NG2Controller.c'),
+                            str(core/'NG2Perception.c'),str(core/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
+            setattr(cls,attribute,C.CDLL(str(library)))
+        original=self.lib;self.lib=getattr(cls,attribute);self.addCleanup(setattr,self,'lib',original)
         for name in ('create','destroy','observe','tick','begin','complete','cancel','status','events','motion_wait'):
             name='ng2_controller_'+name;old=getattr(original,name);new=getattr(self.lib,name)
             new.argtypes=old.argtypes;new.restype=old.restype
@@ -922,10 +998,10 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *v,size_t n,
         return after,parent,wait
     def use_next_slot_probe(self):
         """Inspect private candidates and boundary arithmetic, without input mocks."""
-        cls=type(self)
-        if not hasattr(cls,'_test059_probe'):
-            directory=Path(cls.temp.name);source=directory/'next-slot-probe.c'
-            source.write_text('#include "'+str(CORE/'NG2Controller.c')+'"\n'+r'''
+        cls=type(self);core=self.core;attribute=self.layer_name('_test059_probe')
+        if not hasattr(cls,attribute):
+            directory=self.layer_directory();source=directory/'next-slot-probe.c'
+            source.write_text('#include "'+str(core/'NG2Controller.c')+'"\n'+r'''
 uint64_t test059_value(const NG2Controller *p,int field){
     switch(field){case 0:return p->next_nominal;case 1:return p->next_period;
         case 2:return p->next_deadline;case 3:return (uint64_t)p->beat_failed;
@@ -949,7 +1025,7 @@ int test059_update(NG2Controller *p){return update_next_slot_candidate(p);}
             library=directory/'next-slot-probe.so'
             subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror','-pedantic',
                             '-ffp-contract=off','-fPIC','-shared',str(source),
-                            *map(str,(CORE/name for name in ('NG2Perception.c','NG2Navigation.c','NG2Beat.c'))),
+                            *map(str,(core/name for name in ('NG2Perception.c','NG2Navigation.c','NG2Beat.c'))),
                             '-lm','-o',str(library)],check=True)
             probe=C.CDLL(str(library))
             for name in dir(self.lib):
@@ -959,8 +1035,8 @@ int test059_update(NG2Controller *p){return update_next_slot_candidate(p);}
             probe.test059_value.argtypes=[C.c_void_p,C.c_int];probe.test059_value.restype=C.c_uint64
             probe.test059_set.argtypes=[C.c_void_p,C.c_int,C.c_uint64]
             probe.test059_update.argtypes=[C.c_void_p];probe.test059_update.restype=C.c_int
-            cls._test059_probe=probe
-        original=self.lib;self.lib=cls._test059_probe;self.addCleanup(setattr,self,'lib',original)
+            setattr(cls,attribute,probe)
+        original=self.lib;self.lib=getattr(cls,attribute);self.addCleanup(setattr,self,'lib',original)
         self.fresh_engine()
     def next_slot_pair(self):
         return self.status().next_target_ns,self.lib.test059_value(self.engine,2)
@@ -1291,11 +1367,11 @@ int test059_update(NG2Controller *p){return update_next_slot_candidate(p);}
         The valid model is explicitly constructed because its device samples
         were not retained. All planner/motion/Controller operations stay real C.
         """
-        cls=type(self)
-        if not hasattr(cls,'fresh_private_lib'):
-            directory=Path(cls.temp.name);source=directory/'fresh-private.c'
+        cls=type(self);core=self.core;attribute=self.layer_name('fresh_private_lib')
+        if not hasattr(cls,attribute):
+            directory=self.layer_directory();source=directory/'fresh-private.c'
             source.write_text('static int test055_choose_at,test055_choose_field,test055_choose_calls;\n'
-                              '#define ng2_choose test055_choose\n#include "'+str(CORE/'NG2Controller.c')+'"\n'+r'''
+                              '#define ng2_choose test055_choose\n#include "'+str(core/'NG2Controller.c')+'"\n'+r'''
 #undef ng2_choose
 int ng2_choose(const NG2Scene *,int32_t,int32_t,const uint16_t *,size_t,const NG2Entrance *,NG2Decision *);
 int test055_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *v,size_t n,const NG2Entrance *e,NG2Decision *out){
@@ -1356,10 +1432,10 @@ void test055_mutate(NG2Controller *p,int which,uint64_t value){
 ''')
             library=directory/'fresh-private.so'
             subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror','-pedantic','-ffp-contract=off','-fPIC','-shared',
-                            '-I',str(CORE),str(source),str(CORE/'NG2Perception.c'),str(CORE/'NG2Navigation.c'),
-                            str(CORE/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
-            cls.fresh_private_lib=C.CDLL(str(library))
-        original=self.lib;self.lib=cls.fresh_private_lib;self.addCleanup(setattr,self,'lib',original)
+                            '-I',str(core),str(source),str(core/'NG2Perception.c'),str(core/'NG2Navigation.c'),
+                            str(core/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
+            setattr(cls,attribute,C.CDLL(str(library)))
+        original=self.lib;self.lib=getattr(cls,attribute);self.addCleanup(setattr,self,'lib',original)
         for name in ('create','destroy','observe','tick','begin','complete','cancel','status','events','motion_wait'):
             name='ng2_controller_'+name;old=getattr(original,name);new=getattr(self.lib,name)
             new.argtypes=old.argtypes;new.restype=old.restype
@@ -1982,11 +2058,11 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         with tempfile.TemporaryDirectory(prefix='ngg2-controller-choice-fault-') as directory:
             directory=Path(directory);source=directory/'choice-fault.c';source.write_text(wrapper)
             navigation=directory/'navigation.c'
-            navigation.write_text('#define ng2_choose ng2_real_choose\n#include "'+str(CORE/'NG2Navigation.c')+'"\n')
+            navigation.write_text('#define ng2_choose ng2_real_choose\n#include "'+str(self.core/'NG2Navigation.c')+'"\n')
             library=directory/'controller.so'
             subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror','-pedantic','-ffp-contract=off','-fPIC','-shared',
-                            '-I',str(CORE),str(source),str(navigation),str(CORE/'NG2Controller.c'),
-                            str(CORE/'NG2Perception.c'),str(CORE/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
+                            '-I',str(self.core),str(source),str(navigation),str(self.core/'NG2Controller.c'),
+                            str(self.core/'NG2Perception.c'),str(self.core/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
             original=self.lib;self.lib=C.CDLL(str(library));self.addCleanup(setattr,self,'lib',original)
             for name in ('create','destroy','observe','tick','begin','complete','cancel','status','events','motion_wait'):
                 name='ng2_controller_'+name;old=getattr(original,name);new=getattr(self.lib,name)
@@ -2425,8 +2501,8 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
             for call in (1,2):
                 with self.subTest(field=field,original_or_latest=call):self.assert_reference_choice_guard(field,call)
     def test_motion_reference_real_controller_full_decision_guard_mutations_are_detected(self):
-        self.motion_selection_wrapper();production=self.lib;directory=Path(type(self).temp.name)
-        controller=(CORE/'NG2Controller.c').read_text()
+        self.motion_selection_wrapper();production=self.lib;directory=self.layer_directory();core=self.core
+        controller=(core/'NG2Controller.c').read_text()
         start=controller.index('static int same_choice(');end=controller.index('static int same_continuous_action(',start)
         predicates=('a->direction==b->direction','a->reason==b->reason','a->target_x==b->target_x',
                     'a->target_y==b->target_y','a->obstacle==b->obstacle')
@@ -2437,8 +2513,8 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
                 source=directory/('reference-field-'+str(field)+'.c');source.write_text(mutated)
                 library=directory/('reference-field-'+str(field)+'.so')
                 subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror','-pedantic','-ffp-contract=off','-fPIC','-shared',
-                                '-I',str(CORE),str(directory/'selection-wrapper.c'),str(directory/'selection-navigation.c'),str(source),
-                                str(CORE/'NG2Perception.c'),str(CORE/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
+                                '-I',str(core),str(directory/'selection-wrapper.c'),str(directory/'selection-navigation.c'),str(source),
+                                str(core/'NG2Perception.c'),str(core/'NG2Beat.c'),'-lm','-o',str(library)],check=True)
                 self.lib=C.CDLL(str(library))
                 for name in ('create','destroy','observe','tick','begin','complete','cancel','status','events','motion_wait'):
                     name='ng2_controller_'+name;old=getattr(production,name);new=getattr(self.lib,name)

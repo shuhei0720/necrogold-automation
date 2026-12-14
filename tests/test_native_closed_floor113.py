@@ -11,6 +11,11 @@ from tests import test_native_closed_refresh081 as closed
 
 
 class NativeClosedFloor113Tests(unittest.TestCase):
+    # TEST151: a far STONE no longer sends this closed-floor step to its
+    # separate refresh; the product keeps the press (one-press rule).  This
+    # suite tests that refresh, so it runs without the rule
+    # (tests/native_layers.py) on the product navigation.
+    WITHOUT_ONE_PRESS = True
     setUpClass = classmethod(closed.NativeClosedRefresh081Tests.setUpClass.__func__)
     tearDownClass = classmethod(closed.NativeClosedRefresh081Tests.tearDownClass.__func__)
 

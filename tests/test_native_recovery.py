@@ -12,6 +12,7 @@ import unittest
 
 from tests import test_native_controller as fixture
 from tests.test_native_beat import NativeModel, NativeSample
+from tests.native_layers import without_one_press_core
 
 CORE=fixture.CORE
 SECOND=fixture.SECOND
@@ -39,18 +40,44 @@ class RecoveryStatus(C.Structure):
         ('mode',C.c_int32),('records',RecoveryTrace*2)]
 
 
+def bind_recovery(l):
+    """Bind the recovery API of controller library ``l``."""
+    # The semantic Red tests above intentionally use only the old API.
+    # New API tests bind when the implementation provides its symbols.
+    if hasattr(l,'ng2_controller_recovery_status'):
+        l.ng2_controller_recovery_status.argtypes=[C.c_void_p,C.POINTER(RecoveryStatus)]
+        l.ng2_controller_recovery_samples.argtypes=[C.c_void_p,C.c_size_t,C.POINTER(NativeSample),C.c_size_t]
+        l.ng2_controller_recovery_samples.restype=C.c_size_t
+        l.ng2_controller_observe_at.argtypes=[*l.ng2_controller_observe.argtypes,C.c_uint64]
+
+
 class NativeRecoveryTests(unittest.TestCase):
+    # TEST151: this test makes a SAME or FRESH reissue of a recovery ticket
+    # through a far STONE at (-10,4) and then tests that the reissue keeps
+    # the original episode budget.  The product keeps the unsent press
+    # through such a still frame (one-press rule), so the test runs on the
+    # controller without that rule (tests/native_layers.py), fixture and
+    # assertions unchanged.  The borrowed setUp builds that library lazily.
+    WITHOUT_ONE_PRESS_TESTS=('test_post_recovery_same_and_fresh_reissues_keep_original_episode_budget',)
+
+    @classmethod
+    def configure_library(cls,lib):
+        bind_recovery(lib)
+
     @classmethod
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory()
         directory=Path(cls.temp.name)
         common=['cc','-std=c99','-Wall','-Wextra','-Werror','-pedantic',
                 '-fPIC','-fno-fast-math','-ffp-contract=off']
+        # A class whose fixtures reissue a route step through a far reading
+        # flicker sets WITHOUT_ONE_PRESS (tests/native_layers.py, TEST151).
+        core=without_one_press_core(CORE) if getattr(cls,'WITHOUT_ONE_PRESS',False) else CORE
         objects=[]
         for name in ('NG2Controller','NG2Beat','NG2Navigation','NG2Perception'):
             obj=directory/(name+'.o')
             profile='-O0' if name in ('NG2Controller','NG2Beat') else '-O2'
-            subprocess.run([*common,profile,'-c',str(CORE/(name+'.c')),'-o',str(obj)],check=True)
+            subprocess.run([*common,profile,'-c',str(core/(name+'.c')),'-o',str(obj)],check=True)
             objects.append(str(obj))
         library=directory/'recovery.so'
         subprocess.run(['cc','-shared',*objects,'-lm','-o',str(library)],check=True)
@@ -66,13 +93,9 @@ class NativeRecoveryTests(unittest.TestCase):
         l.ng2_controller_events.argtypes=[C.c_void_p,C.POINTER(Event),C.c_size_t]
         l.ng2_controller_events.restype=C.c_size_t
         l.ng2_controller_motion_wait.argtypes=[C.c_void_p,C.POINTER(MotionWait)]
-        # The semantic Red tests above intentionally use only the old API.
-        # New API tests bind when the implementation provides its symbols.
-        if hasattr(l,'ng2_controller_recovery_status'):
-            l.ng2_controller_recovery_status.argtypes=[C.c_void_p,C.POINTER(RecoveryStatus)]
-            l.ng2_controller_recovery_samples.argtypes=[C.c_void_p,C.c_size_t,C.POINTER(NativeSample),C.c_size_t]
-            l.ng2_controller_recovery_samples.restype=C.c_size_t
-            l.ng2_controller_observe_at.argtypes=[*l.ng2_controller_observe.argtypes,C.c_uint64]
+        bind_recovery(l)
+        cls.layered_core=without_one_press_core(CORE) if getattr(cls,'WITHOUT_ONE_PRESS_TESTS',()) else None
+        cls.lib_without_one_press=None
 
     @classmethod
     def tearDownClass(cls):

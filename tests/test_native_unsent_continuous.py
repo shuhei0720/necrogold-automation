@@ -19,6 +19,11 @@ SECOND = fixture_recovery.SECOND
 
 
 class NativeUnsentContinuousTests(unittest.TestCase):
+    # TEST151: its armed walk is reissued (SAME/FRESH) through a far STONE,
+    # which the product's one-press rule keeps instead; the suite runs on the
+    # controller without that rule (tests/native_layers.py).
+    WITHOUT_ONE_PRESS = True
+
     @classmethod
     def setUpClass(cls):
         previous = fixture_recovery.CORE

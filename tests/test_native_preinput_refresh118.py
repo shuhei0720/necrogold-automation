@@ -20,6 +20,13 @@ CORE = Path(os.environ.get('NECRO118_PREINPUT_CORE', native.CORE))
 
 
 class NativePreinputRefresh118Tests(unittest.TestCase):
+    # TEST151: these two start from an ordinary SAME reissue made by a far
+    # STONE, which the product's one-press rule keeps instead; they run on the
+    # controller without that rule (tests/native_layers.py).
+    WITHOUT_ONE_PRESS_TESTS = frozenset((
+        'test_chain_and_run_budget_exhaustion_are_optional_noops',
+        'test_spacing_origin_stays_at_frozen_logical_source_after_ordinary_reissue'))
+
     @classmethod
     def setUpClass(cls):
         previous = native.CORE
@@ -28,9 +35,14 @@ class NativePreinputRefresh118Tests(unittest.TestCase):
             native.NativeControllerTests.setUpClass.__func__(cls)
         finally:
             native.CORE = previous
-        cls.lib.ng2_controller_observe_at.argtypes = [C.c_void_p, C.POINTER(native.Scene),
+        cls.configure_library(cls.lib)
+
+    @classmethod
+    def configure_library(cls, lib):
+        """Also called on the listed tests' controller when it is built."""
+        lib.ng2_controller_observe_at.argtypes = [C.c_void_p, C.POINTER(native.Scene),
             C.c_uint64, C.c_uint64, C.c_uint64, C.c_uint64, C.c_int32, C.c_uint64]
-        cls.lib.ng2_motion.argtypes = [C.POINTER(native.Scene), C.POINTER(native.Scene),
+        lib.ng2_motion.argtypes = [C.POINTER(native.Scene), C.POINTER(native.Scene),
             C.c_int32, C.POINTER(Motion)]
 
     tearDownClass = classmethod(native.NativeControllerTests.tearDownClass.__func__)

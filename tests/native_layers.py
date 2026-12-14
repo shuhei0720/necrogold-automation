@@ -23,6 +23,21 @@ too.  The product never defines the macro; the general rules
 are tested by tests/test_native_motion_consensus142.py and
 tests/test_native_passage_rule142.py, by every other native test, and by
 tools/real_corpus.py on the received images.
+
+TEST151 added the one-press rule to the controller: a route step outside an
+entrance keeps its unsent press through a frame that differs only in far
+readings (quiet_gate_scene).  Many controller fixtures make a SAME or FRESH
+reissue with exactly such a far change (a far STONE, DIRT cells beside the
+walk) and then test the reissue: its budgets, deadlines, ownership, the
+recovery after it.  Those tests compile a copy whose NG2Controller.c defines
+WITHOUT_ONE_PRESS (without_one_press_core), with their fixtures and
+assertions unchanged.  A class whose tests all start from such a reissue
+runs on the copy as a whole; NativeControllerTests and the classes that
+reuse its setUp move single tests (WITHOUT_ONE_PRESS_TESTS).  The two
+switches are independent: a suite may need either or both.  The product
+never defines either macro; tests/test_native_one_press151.py tests the
+one-press rule, and tests/test_native_earlier_rules_on_product142.py runs
+every separated test on the product core too.
 """
 import atexit
 import os
@@ -31,6 +46,7 @@ import shutil
 import tempfile
 
 MACRO = 'NG2_TEST_EARLIER_RULES_ONLY'
+WITHOUT_ONE_PRESS = 'NG2_TEST_WITHOUT_ONE_PRESS'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -60,3 +76,35 @@ def earlier_rules_core(core):
         # given to a Red check), so it already has the earlier rules only.
         _copies[core] = target
     return _copies[core]
+
+
+def _switched_copy(core, source_name, macro):
+    """A temporary copy of ``core`` whose ``source_name`` defines ``macro``."""
+    core = Path(core).resolve()
+    if os.environ.get(ON_PRODUCT) == '1':
+        return core
+    key = (core, source_name, macro)
+    if key not in _copies:
+        temp = tempfile.mkdtemp(prefix='ng2-layer-')
+        atexit.register(shutil.rmtree, temp, True)
+        target = Path(temp) / core.name
+        shutil.copytree(core, target)
+        source = target / source_name
+        text = source.read_text(encoding='utf-8')
+        switches = text.count('#ifdef %s\n' % macro)
+        if switches > 1 or (not switches and macro in text):
+            raise RuntimeError('%s must have at most one %s switch' % (source_name, macro))
+        if switches:
+            source.write_text('#define %s 1\n%s' % (macro, text), encoding='utf-8')
+        # A core without the switch predates the rule (an older controller
+        # given to a Red check), so it already has the earlier rules only.
+        _copies[key] = target
+    return _copies[key]
+
+
+def without_one_press_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines WITHOUT_ONE_PRESS.
+
+    ``core`` may itself be a copy from earlier_rules_core: the two switches
+    compose."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_ONE_PRESS)

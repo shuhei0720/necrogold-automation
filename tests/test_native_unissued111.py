@@ -122,13 +122,15 @@ class NativeRemoteLate111Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # Compile the actual public controller; compose mechanics without
-        # inheriting the historical test collection.
-        unsent.NativeUnsentContinuousTests.setUpClass()
-        cls.lib = unsent.NativeUnsentContinuousTests.lib
+        # inheriting the historical test collection.  Set up on this class:
+        # NativeUnsentContinuousTests itself runs on the controller without
+        # the TEST151 one-press rule (tests/native_layers.py), and this late
+        # recovery is tested on the product's.
+        unsent.NativeUnsentContinuousTests.setUpClass.__func__(cls)
 
     @classmethod
     def tearDownClass(cls):
-        unsent.NativeUnsentContinuousTests.tearDownClass()
+        unsent.NativeUnsentContinuousTests.tearDownClass.__func__(cls)
 
     def fixture(self):
         h = unsent.NativeUnsentContinuousTests(methodName='runTest')

@@ -12,6 +12,15 @@ int ng2_clear_singleton_stationary_zero(const NG2Scene *a,const NG2Scene *b,int3
 int ng2_clear_singleton_phase_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction);
 int ng2_clear_plural_palette_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction);
 int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction,NG2Motion *out,int32_t *zero);
+/* The TEST151 one-press rule (quiet_gate_scene) is on in every product
+ * build.  Host tests whose fixtures reissue a route step through a far
+ * reading flicker compile a copy that defines NG2_TEST_WITHOUT_ONE_PRESS,
+ * so they keep testing the reissue rules alone (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_ONE_PRESS
+#define TEST151_RULES 0
+#else
+#define TEST151_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
@@ -2577,7 +2586,7 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
      * any input a DIRT->FLOOR destination is such a reading, not a dig, so the
      * camera only has to stay. This replaces the TEST072 vantage walk onto
      * FLOOR and the TEST079 dig right before a closed gold door. */
-    int route_step=d>=1&&d<=4&&!p->entrance.valid&&p->before.goods==NG2_GOODS_UNKNOWN
+    int route_step=TEST151_RULES&&d>=1&&d<=4&&!p->entrance.valid&&p->before.goods==NG2_GOODS_UNKNOWN
         &&scene->goods==NG2_GOODS_UNKNOWN&&route_press(&p->command_choice);
     int box[6];const int *wall=still_view_wall(&p->before,box);
     int closed_floor_step=!p->passage_active&&!p->entrance.valid
@@ -2615,8 +2624,11 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
             &&tile(scene,x-dx[d],y-dy[d])==NG2_TILE_GOLD
             &&!protected_at(&p->before,x,y)&&!protected_at(scene,x,y);
         if(a==b)continue;
-        /* Closed-FLOOR STONE keeps its separate independent refresh. */
-        if(closed_floor_step&&((a!=NG2_TILE_UNKNOWN&&a!=NG2_TILE_FLOOR&&a!=NG2_TILE_DIRT)
+        /* Before TEST151 a closed-FLOOR step sent a STONE reading to its own
+         * independent refresh. Such a step is a route step (reason 7, FLOOR,
+         * outside an entrance), so the one-press rule now decides that frame
+         * like any other; the veto is left only for the separated suites. */
+        if(!route_step&&closed_floor_step&&((a!=NG2_TILE_UNKNOWN&&a!=NG2_TILE_FLOOR&&a!=NG2_TILE_DIRT)
             ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT)))return 0;
         if(clipped_entry&&i/23==0&&p->before.protected_cells[i])continue;
         if(route_step){
@@ -2705,14 +2717,22 @@ static int opened_unknown_remote_gold124(const NG2Controller *p,const NG2Scene *
  * proof after its input window expires. Its caller retires the old ticket;
  * this predicate grants neither an expired send nor a new timing budget. */
 static int unsent_quiet_approach_scene(const NG2Controller *p,const NG2Scene *scene,NG2Decision *out){
-    int i;
+    NG2Decision before,latest;int i,d=p->command.direction;
     if(p->passage_active||p->entrance.valid||p->replan_pending||p->continuous_pending
         ||p->command_choice.reason!=8||p->command_choice.obstacle!=NG2_TILE_FLOOR
-        ||p->before.goods!=NG2_GOODS_UNKNOWN||scene->goods!=NG2_GOODS_UNKNOWN)return 0;
+        ||p->before.goods!=NG2_GOODS_UNKNOWN||scene->goods!=NG2_GOODS_UNKNOWN
+        ||d<1||d>4)return 0;
     for(i=0;i<NG2_TILE_COUNT;++i)
         if(p->before.tiles[i]!=scene->tiles[i]
             &&(p->before.protected_cells[i]||scene->protected_cells[i]))return 0;
-    return quiet_gate_scene(p,scene,out);
+    /* TEST151: the live press may keep a moved vantage target or a FLOOR/DIRT
+     * destination reading (same_press); this late recovery keeps its own
+     * premises, the same full choice (TEST111) and a FLOOR destination. */
+    if(tile(&p->before,dx[d],dy[d])!=NG2_TILE_FLOOR||tile(scene,dx[d],dy[d])!=NG2_TILE_FLOOR
+        ||!quiet_gate_scene(p,scene,&latest)||!choose_step(p,&p->before,&before)
+        ||!same_choice(&before,&p->command_choice)||!same_choice(&before,&latest))return 0;
+    if(out)*out=latest;
+    return 1;
 }
 static int continuous_allowed(int validation){
     return validation==NG2_REVALIDATE_CONTINUOUS_ALLOWED||validation==NG2_REVALIDATE_FRESH_ALLOWED;
