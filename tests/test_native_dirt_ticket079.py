@@ -168,7 +168,11 @@ class NativeDirtTicket079Tests(unittest.TestCase):
                     self.assertEqual((direction, 5, dx, dy, 5), self.choice(walked))
 
     def test_closed_gate_unit_target_unknown_goods_and_verified_lead_are_required(self):
-        for fault in ('opened_gate', 'wrong_bracket', 'distant_target', 'floor_target_without_bracket',
+        # TEST151 (one press): a dig toward a gate further away and toward an
+        # opened gate keep their press through the same far reading; those two
+        # cases moved to tests/test_native_one_press151.py as positives.  The
+        # bracket faults below also change GOLD, which stays a change.
+        for fault in ('wrong_bracket', 'floor_target_without_bracket',
                       'unverified', 'old_partial', 'new_partial', 'new_visible'):
             with self.subTest(fault=fault):
                 self.fresh_engine()

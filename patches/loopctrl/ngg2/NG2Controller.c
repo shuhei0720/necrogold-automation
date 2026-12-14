@@ -2543,6 +2543,22 @@ static int closed_door_blocking_corner121(const NG2Controller *p,const NG2Scene 
     }
     return near_count>=1;
 }
+/* TEST151 (FR-151-ONE-PRESS): a route step is one key press. Walking onto a
+ * FLOOR and digging a DIRT toward the same target are the same press of the
+ * same key; the displacement after the ACK tells which happened (a move, or
+ * the opening TEST079 counts). The entrance rule's reasons 6 and 7 differ
+ * only in that material, and the vantage rule's (reason 8) remote target may
+ * move (TEST072, as same_continuous_action). Entrance steps (reason 5) and
+ * every other material keep their own relations. */
+static int press_tile(int t){return t==NG2_TILE_FLOOR||t==NG2_TILE_DIRT;}
+static int route_press(const NG2Decision *c){
+    return (c->reason==6||c->reason==7||c->reason==8)&&press_tile(c->obstacle);
+}
+static int same_press(const NG2Decision *a,const NG2Decision *b){
+    if(a->direction!=b->direction||!route_press(a)||!route_press(b)
+        ||(a->reason==8)!=(b->reason==8))return 0;
+    return a->reason==8||(a->target_x==b->target_x&&a->target_y==b->target_y);
+}
 /* Keep an entrance or the same observed-floor vantage through irrelevant
  * remote flicker. Ticket/before and all bounds stay fixed;
  * do not grant safe-floor calibration, reissue or reference eligibility. */
@@ -2554,13 +2570,16 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
         &&(obstacle==NG2_TILE_FLOOR||obstacle==NG2_TILE_DOOR);
     int interior_step=p->entrance.valid==1&&p->before.goods==NG2_GOODS_PARTIAL
         &&scene->goods==NG2_GOODS_PARTIAL&&p->command_choice.reason==8&&obstacle==NG2_TILE_FLOOR;
-    int approach_step=p->entrance.valid==0&&p->before.goods==NG2_GOODS_UNKNOWN
-        &&scene->goods==NG2_GOODS_UNKNOWN&&p->command_choice.reason==8&&obstacle==NG2_TILE_FLOOR;
-    int dirt_step=d>=1&&d<=4&&!p->entrance.valid&&p->before.goods==NG2_GOODS_UNKNOWN
-        &&scene->goods==NG2_GOODS_UNKNOWN&&p->command_choice.reason==6&&obstacle==NG2_TILE_DIRT
-        &&p->command_choice.target_x==dx[d]&&p->command_choice.target_y==dy[d]
-        &&p->s.current_command_id==p->command.id&&e&&e->command.id==p->command.id&&!e->begin_ns&&!e->outcome
-        &&closed_door_two_ahead(&p->before,d)&&closed_door_two_ahead(scene,d);
+    /* A route step outside an entrance (TEST151) keeps its press through a
+     * frame the one still-view cell rule calls still (TEST149), its
+     * destination read FLOOR or DIRT in either frame: the level's confirmed
+     * floor (TEST144) and a dark object on a floor read DIRT at times. Before
+     * any input a DIRT->FLOOR destination is such a reading, not a dig, so the
+     * camera only has to stay. This replaces the TEST072 vantage walk onto
+     * FLOOR and the TEST079 dig right before a closed gold door. */
+    int route_step=d>=1&&d<=4&&!p->entrance.valid&&p->before.goods==NG2_GOODS_UNKNOWN
+        &&scene->goods==NG2_GOODS_UNKNOWN&&route_press(&p->command_choice);
+    int box[6];const int *wall=still_view_wall(&p->before,box);
     int closed_floor_step=!p->passage_active&&!p->entrance.valid
         &&p->s.current_command_id==p->command.id&&e&&e->command.id==p->command.id&&!e->begin_ns&&!e->outcome
         &&closed_floor_one_ahead(&p->before,scene,&p->command_choice);
@@ -2574,7 +2593,7 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
     if(p->s.input_state!=1||p->command.kind!=NG2_ACTION_MOVE||p->finish_requested||p->s.goods
         ||p->replan_pending||p->continuous_pending||!p->s.lead_confirmed||!p->s.moves
         ||p->s.phase!=NG2_PHASE_WALK||!p->continuous_ticket_valid||d<1||d>4
-        ||(!entrance_step&&!interior_step&&!approach_step&&!dirt_step&&!closed_floor_step)
+        ||(!entrance_step&&!interior_step&&!route_step&&!closed_floor_step)
         ||(entrance_step&&(p->command_choice.target_x!=dx[d]||p->command_choice.target_y!=dy[d]))
         ||p->before.state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||p->before.goods!=scene->goods||scene->goods<NG2_GOODS_UNKNOWN||scene->goods>NG2_GOODS_PARTIAL
@@ -2582,7 +2601,8 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
         ||(gold_changed&&!growth&&!clipped_entry)
         ||(!clipped_entry&&memcmp(p->before.protected_cells,scene->protected_cells,NG2_TILE_COUNT))
         ||tile(&p->before,0,0)!=NG2_TILE_FLOOR||tile(scene,0,0)!=NG2_TILE_FLOOR
-        ||tile(&p->before,dx[d],dy[d])!=obstacle||tile(scene,dx[d],dy[d])!=obstacle
+        ||(route_step?!press_tile(tile(&p->before,dx[d],dy[d]))||!press_tile(tile(scene,dx[d],dy[d]))
+            :tile(&p->before,dx[d],dy[d])!=obstacle||tile(scene,dx[d],dy[d])!=obstacle)
         ||(entrance_step&&(!gate_at(&p->before,dx[d],dy[d])||!gate_at(scene,dx[d],dy[d]))))return 0;
     for(i=0;i<5;++i)
         if(protected_route_cell(&p->before,scene,dx[i],dy[i])
@@ -2599,7 +2619,11 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
         if(closed_floor_step&&((a!=NG2_TILE_UNKNOWN&&a!=NG2_TILE_FLOOR&&a!=NG2_TILE_DIRT)
             ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT)))return 0;
         if(clipped_entry&&i/23==0&&p->before.protected_cells[i])continue;
-        if(dirt_step&&(p->before.protected_cells[i]||scene->protected_cells[i]))return 0;
+        if(route_step){
+            if(still_view_cell_in(&p->before,scene,d,i,wall)
+                ||(x==dx[d]&&y==dy[d]&&press_tile(a)&&press_tile(b)&&!p->before.protected_cells[i]))continue;
+            return 0;
+        }
         if(growth&&b==NG2_TILE_GOLD)continue;
         if(!shielded&&((abs(x)<=1&&abs(y)<=1)||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1))){
             if(corner_palette<0)corner_palette=closed_door_blocking_corner121(p,scene);
@@ -2609,8 +2633,10 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
             ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT&&b!=NG2_TILE_STONE))return 0;
     }
     if(!choose_step(p,&p->before,&before)||!choose_step(p,scene,&latest)
-        ||!same_choice(&before,&p->command_choice)||!same_choice(&before,&latest)
-        ||!ng2_motion(&p->before,scene,d,&motion)||motion.kind!=NG2_BLOCKED||motion.dx||motion.dy)return 0;
+        ||(route_step?!same_press(&before,&p->command_choice)||!same_press(&before,&latest)
+            :!same_choice(&before,&p->command_choice)||!same_choice(&before,&latest))
+        ||!ng2_motion(&p->before,scene,d,&motion)||motion.dx||motion.dy
+        ||(motion.kind!=NG2_BLOCKED&&!(route_step&&motion.kind==NG2_TERRAIN_OPENED)))return 0;
     if(out)*out=latest;
     return 1;
 }

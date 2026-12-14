@@ -34,6 +34,8 @@ sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→comple
 
 TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。店の入口を開けた後の一部見えの一歩（TEST093）も同じ規則（店の箱がある画面では店の壁の項を含む）で比べ、一部見え・入口の床・取り下げの後に始まった取得を待つ前提は変えない。取り下げた後の待ち（TEST065）は、地形の違う画面ではこの分岐に届かない（観測が先にSCREEN）。
 
+TEST151（[計画](../plans/test151-one-press.md)3節）: 送る前の同ID保持（`quiet_gate_scene`）に、入口の外の経路の一歩（reason6/7/8、行き先FLOORかDIRT）を加え、TEST072のreason8/FLOOR保持とTEST079のreason6/DIRT保持を置き換えた。条件: 確実未送信のstate1、TEST149の1つのマスの規則で同じ見え方、行き先は両Sceneで床か土（保護でない）、画像の移動0（行き先の土→床のTERRAIN_OPENEDもずれ0なら可）、両Sceneから選び直した一歩が同じ押し方（同じ向き・同じ目標。reason6/7は材質の違いだけ、reason8は目標座標の移動を許す）。保つのは元のID/target/notBefore/deadline/予算で、SAME/FRESH・送る直前の確認（`safe_step`の生の床）・ACKと実変位・UNKNOWN無再送は変えない。
+
 FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新判断へ替える。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・origin FLOOR・全protected不変・source5field単一証明・strict BLOCKEDを要求。全230セルでUNKNOWN→FLOOR/DIRT/STONE/GOLD/DOOR、FLOOR→DIRT/STONE/GOLD/DOOR、DIRT→STONE/GOLD/DOORだけ許可。GOLD/STONE/DOOR/ITEM不変、新DOORはgold bracket必須。
 
 通常1MOVEを別ID/latest sourceへ予約。pending全5field/最新direction・x・yを検査。FRESH→SAMEで元方向へ戻さず、SAMEとchain2/run8・同拍/ordinal/全凍結期限を共有。未予約FRESHの重複/元source・phase horizon延長は禁止。

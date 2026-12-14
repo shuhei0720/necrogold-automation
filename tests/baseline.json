@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "37bc64df991a502ed85faa86c9cfa29938298b0d",
+ "recorded_at_commit": "c7d553d54413a86045dec8eacd5cadea678125e2",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -1478,6 +1478,10 @@
    },
    "kind": "superseded",
    "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+  },
+  "tests.test_native_one_press151": {
+   "tests": 8,
+   "ids": "4f15bf995456"
   },
   "tests.test_native_open_edge109": {
    "tests": 7,

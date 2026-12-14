@@ -3582,3 +3582,16 @@ build5034（Release `test149-build5034`）で `sh run.sh` の4周。返却フォ
 ### TEST150配布（2026-12-14 日本時間）
 
 build5035、Release `test150-build5035`（id 481103909、CODE `285cee236248f992c1a2382373251d7d561c1212`、実行 `49210451739`、試し運転 `49208965553`、CI `49208337886`）。`LoopCtrl.ipa` 19,072,805 bytes・SHA `f18d5818c80755637cc6d9456068bd885a3d239ecf2fc3332c3d6e751f3546f7`（`CFBundleVersion` 5035）、`source.zip` 11,218,520 bytes・SHA `a33747f339e84cc9b4e92f9e0eb9e36a53649abc968b29a4558328010fd6419a`、`SHA256SUMS.txt` SHA `b26b0fdd21c4651bbeb0a0ab0f6ec3db72415616a9cd3e89312f2a051b5f53b9`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`NG2Navigation.c`・`NG2ShopPriceGeometry.h`・`ngg2-manifest.json`・`shop_navigation.py`・`received.json`・`run.sh`・`README.md` は公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した（同じフォルダがあれば何も変えずに止まる）。TEST149の実機で止まった4回を一般の規則で直した版（[計画](../plans/test150-floor-start-text.md)・[レビュー](../reviews/test150-floor-start-text.md)、独立した差分レビュー2回）: 階の始めの説明文の間の静止（FR-150-STILL-IN-PLACE、周2〜4）、送れなかった一歩の回復の地形の比べ方（FR-150-UNSENT-STILL-VIEW、周1。通路の一歩・店の入口を開けた後の一歩も同じ）。拍の表示は棒だけ（心臓は非表示、2026-12-14の利用者の設定）を前提にする。全受領画像の移動のコーパス766件で違反0・逆転0、商品のコーパス179枚で違反0・変化0、全受領トレースの再生で変わるのはTEST149の止まった4回の所だけ。周2の止まり方（取り直しの判定が不明で止める）は未解決として記録（FR-150-UPPER-RETRY-UNKNOWN）。iPhone上は未確認。
+
+### TEST150受領（2026-12-14 日本時間）
+
+build5035（Release `test150-build5035`）で `sh run.sh` の2周。返却フォルダは `session-20261214T053007Z`（`session-20261214T053007Z.zip` 4,099,125 bytes、SHA `b35e9944eed8e2605b430b5d7e347d603255eca2b171735893f24141f018e3d6`。原本・画像・記録はGit外、非公開の保管先 `runs/test150`・`sessions/test150`）。
+
+- **全体の記録**: 7回（各周の最後の2回と途中で引き継いだ5回）とも完全。`replay_trace.py corpus` で7回とも作成から通しで再生し、全呼び出しがiPhoneと一致（`same 7`）。
+- 商品の確認まで到達: 7回中5回（引き継いだ `7d13d1e5`・`f86f899e`・`ebc95f00`・`9fcdbbb9`・`fd4b5c4a`。どれも対象なしと判定してリスタートし、区切りの上限で次の回へ）。TEST149で止まった場面（階の始めの説明文の間の静止・送れなかった一歩の回復）は出ていない。
+- 止まった2回は、どちらも階の始めに3歩進んだ後、左のマス（床の上の暗い物。読みが床と土の間で揺れる）への一歩を拍の前に予約したまま `screen`（TEST151で直す。[計画](../plans/test151-one-press.md)・FR-151-ONE-PRESS）。
+- `test-126-e515eca8cc7e4f63af792a114f598839.zip`：6,636,573 bytes、SHA `c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea`。1周目・RS7回・3歩・`screen`。利用者の場面: 道中で急に停止。地面の記憶で床とみなした左のマス（生の読みは土）への見に行く一歩を、遠い3マスの読みの揺れの画面で保てずに止まった（呼び出し2397、取得252）。
+- `test-126-c557279e4fae49b990783f516efba51f.zip`：6,653,807 bytes、SHA `69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857`。2周目・RS5回・3歩・`screen`。利用者の場面: これも道中で停止。左のマスへの掘る一歩（行き先は土）を予約した次の画面で行き先が床と読め、保てずに止まった（呼び出し2051、取得210）。
+- 再生で、TEST148周4（9347146f、`screen`、当時は未解析）も同じ系統と分かった（扉へ向かう床の一歩が遠い揺れのたびに出し直され、予算を使い切って停止）。
+
+新しい店の画像は無い（商品まで届いた5回は引き継いだ回で、記録だけの返却）。商品の判定のコーパス（179枚）は違反0・ラベル無し0。
