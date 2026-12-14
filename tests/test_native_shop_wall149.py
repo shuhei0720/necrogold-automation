@@ -27,10 +27,15 @@ import tempfile
 import unittest
 
 from necroprobe import shop_navigation
+from tests import test_native_controller as native
+from tests import test_native_cycle094 as cycle
+from tests import test_native_offer_coverage104 as offer
+from tests import test_native_ring117 as ring117
 from tests import test_native_classification111 as deadline
 from tests import test_native_full_framing101 as framing
 from tests import test_native_goods113 as goods
 from tests import test_native_shop_interior149 as interior
+from tests import test_native_shop117 as shop117
 
 ROOT = Path(__file__).resolve().parents[1]
 NGG2 = ROOT / 'patches/loopctrl/ngg2'
@@ -230,6 +235,110 @@ class DeadlineRetryWall149Tests(deadline.NativeClassificationRetry111Tests):
 for _name in [n for n in dir(deadline.NativeClassificationRetry111Tests) if n.startswith('test_')]:
     if not _name.startswith('test_TEST149'):
         setattr(DeadlineRetryWall149Tests, _name, None)
+
+
+class CurrentDataWall149Tests(shop117.NativeFullCurrentData117Tests):
+    """TEST117's price shop (walls x=-7 and x=-1) while a classification
+    runs (review round 3, P1-1/P1-2). A later frame whose only difference is
+    the shop's wall (-7,-1) newly read as GOLD is the same view: the frame is
+    retried later instead of classified at once (TEST117, kept in
+    test_native_shop117 with a GOLD outside the shop), and a NEGATIVE already
+    proved on the earlier frame stands. Before TEST149 the wall reading made
+    the latest frame classified again."""
+
+    OUTSIDE = (3 + 5) * 23 + 5 + 11  # (5,3), the outside GOLD shop117 adds
+
+    def wall_only(self):
+        self.b.tiles[self.OUTSIDE] = self.a.tiles[self.OUTSIDE]
+        self.assertEqual([(-7 + 11) + (-1 + 5) * 23],
+                         [i for i in range(230) if self.a.tiles[i] != self.b.tiles[i]])
+
+    def resubmitted_old_result_is_refused(self):
+        self.assertEqual(0, self.lib.ng2_controller_cycle_assess(self.h.engine,
+            self.root.job_id, self.root.capture_id, self.root.prefix, self.h.now, C.byref(self.old_result)))
+
+    def test_TEST149_an_unknown_result_of_a_wall_only_frame_is_retried_on_a_later_frame(self):
+        self.source('price')
+        self.wall_only()
+        self.frame(self.b)
+        self.commit_result(self.old_result)
+        fresh = self.assert_current()
+        self.commit_result(deepcopy(self.old_result))
+        self.assertEqual((0, 3, 0), (self.q.cycle().outcome, self.q.cycle().state, self.q.cycle().pending),
+                         'the wall reading is no reason to hold')
+        for _ in range(3):
+            self.frame(self.b)
+            ready, command = self.h.tick()
+            self.assertFalse(ready and command.kind in (3, 4))
+            self.assertEqual(0, self.q.cycle().outcome, 'an unknown result is never absence')
+        self.assertEqual((fresh.job_id + 1, 1), (self.q.cycle().job_id, self.q.cycle().pending))
+        self.assertLessEqual(self.q.cycle().continuation_deadline_ns, self.root.continuation_deadline_ns)
+        self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+    def test_TEST149_a_wall_only_frame_retires_the_prepared_pause_and_retries_later(self):
+        self.source('price', prepared=True)
+        self.wall_only()
+        old_pause = self.pause
+        self.frame(self.b)
+        self.commit_result(self.old_result)
+        retired = next(e for e in self.h.events() if e.command.id == old_pause.id)
+        self.assertEqual((0, 3), (retired.begin_ns, retired.outcome))
+        self.assertEqual(0, self.lib.ng2_controller_begin(self.h.engine,
+            old_pause.id, max(self.h.now, old_pause.not_before_ns), 1, 0, 1))
+        self.assertEqual(self.root.job_id, self.q.cycle().job_id, 'not classified again at once')
+        self.frame(self.b)
+        fresh = self.q.cycle()
+        self.assertEqual((self.root.job_id + 1, self.h.number, 1), (fresh.job_id, fresh.capture_id, fresh.pending))
+        self.assertLessEqual(fresh.continuation_deadline_ns, self.root.continuation_deadline_ns)
+        self.resubmitted_old_result_is_refused()
+        self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+    def negative_source(self):
+        """The same price shop proved NEGATIVE (its left wall lit), the
+        classification still running."""
+        self.h, _, old, _ = self.p.armed(direction=1)
+        self.q = cycle.NativeCycle094Tests(methodName='runTest')
+        self.q.lib, self.q.h = self.lib, self.h
+        self.h.ack(old)
+        self.h.now = max(self.h.now + 2, old.target_ns + 100_000_000)
+        self.a = native.Scene.from_buffer_copy(bytes(ring117.separate_price_scene()))
+        self.a.signature[:] = goods.NativeGoodsUpView113Tests.source().signature
+        offer.set_tile(self.a, 0, 0, 1)
+        self.pixels = ring117.separate_chest_price_pixels()
+        status, self.old_result = offer.normal_assess(self.ring, self.pixels, self.a)
+        self.assertEqual((0, 3), (status, self.old_result.outcome))
+        self.assertEqual(1, self.h.observe_actual(self.a))
+        self.root = self.q.cycle()
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(self.h.engine,
+            self.root.job_id, self.root.capture_id, self.root.prefix, self.h.now))
+        self.counts = self.h.status().inputs, self.h.status().moves
+
+    def test_TEST149_a_proved_negative_stands_on_a_shop_wall_reading(self):
+        for point in ((-1, -2), (-1, 2)):
+            with self.subTest(point=point):
+                self.setUp()
+                self.negative_source()
+                b = native.Scene.from_buffer_copy(bytes(self.a))
+                offer.set_tile(b, point[0], point[1], 2)  # The right wall newly lit.
+                self.frame(b)
+                self.commit_result(self.old_result)
+                self.assertEqual((self.root.job_id, 0, 4, 3), (self.q.cycle().job_id, self.q.cycle().pending,
+                                 self.q.cycle().state, self.q.cycle().outcome))
+                self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+    def test_TEST149_a_new_gold_outside_the_shop_still_classifies_the_latest_frame(self):
+        self.negative_source()
+        b = native.Scene.from_buffer_copy(bytes(self.a))
+        offer.set_tile(b, 5, 3, 2)
+        self.frame(b)
+        self.commit_result(self.old_result)
+        self.assertEqual((self.root.job_id + 1, 1), (self.q.cycle().job_id, self.q.cycle().pending))
+        self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
+
+
+for _name in [n for n in dir(shop117.NativeFullCurrentData117Tests) if n.startswith('test_')]:
+    if not _name.startswith('test_TEST149'):
+        setattr(CurrentDataWall149Tests, _name, None)
 
 
 if __name__ == '__main__':

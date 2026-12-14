@@ -294,7 +294,12 @@ class NativeFullCurrentData117Tests(goods.Goods113Base):
             ready,self.pause = self.h.tick()
             self.assertEqual((1,2),(ready,self.pause.kind))
         self.b = native.Scene.from_buffer_copy(bytes(self.a))
-        if variant=='price': offer.set_tile(self.b,-7,-1,2)
+        if variant=='price':
+            offer.set_tile(self.b,-7,-1,2)
+            # TEST149 (FR-149-SHOP-WALL): (-7,-1) is a cell of the shop's
+            # wall, whose readings are the same view. A newly lit GOLD outside
+            # the shop keeps b a changed view, the TEST117 boundary here.
+            offer.set_tile(self.b,5,3,2)
         else:
             offer.set_tile(self.b,7,4,4)
             self.b.signature[:] = bytes((i*17+23)%220+20 for i in range(23296))
@@ -355,18 +360,13 @@ class NativeFullCurrentData117Tests(goods.Goods113Base):
         # An ordinary incomplete classification is not changed into absence.
         unknown=deepcopy(self.old_result)
         self.commit_result(unknown)
-        # TEST149 (FR-149-SHOP-WALL): the newly lit left wall (-7,-1) is the
-        # shop's wall, the same view, so the unknown result waits for a
-        # later frame to classify again (it was held as a changed view).
-        self.assertEqual((0,3,0),(self.q.cycle().outcome,self.q.cycle().state,self.q.cycle().pending))
+        self.assertEqual((0,7,0),(self.q.cycle().outcome,self.q.cycle().state,self.q.cycle().pending))
         for _ in range(3):
             self.frame(self.b)
             ready,command=self.h.tick()
             self.assertFalse(ready and command.kind in (3,4))
-            self.assertEqual(0,self.q.cycle().outcome)
         self.assertEqual(self.counts,(self.h.status().inputs,self.h.status().moves))
-        self.assertEqual((fresh.job_id+1,1),(self.q.cycle().job_id,self.q.cycle().pending),
-                         'one retry job of a later frame; no absence, no input')
+        self.assertEqual(fresh.job_id,self.q.cycle().job_id)
 
     def test_changed_goods_masks_player_neighborhood_walls_and_old_candidates_veto_data(self):
         for fault in ('cap','below','old_gold','new_near_gold','door','extra_item','mask','candidate','target'):
@@ -391,17 +391,11 @@ class NativeFullCurrentData117Tests(goods.Goods113Base):
     def test_prepared_pause_is_retired_only_while_definitely_unbegun(self):
         self.source('price',prepared=True)
         old_pause=self.pause
-        self.frame(self.b);self.commit_result(self.old_result)
+        self.frame(self.b);self.commit_result(self.old_result);self.assert_current()
         retired=next(e for e in self.h.events() if e.command.id==old_pause.id)
         self.assertEqual((0,3),(retired.begin_ns,retired.outcome))
         self.assertEqual(0,self.lib.ng2_controller_begin(self.h.engine,
             old_pause.id,max(self.h.now,old_pause.not_before_ns),1,0,1))
-        self.assertEqual(self.counts,(self.h.status().inputs,self.h.status().moves))
-        # TEST149 (FR-149-SHOP-WALL): the newly lit wall (-7,-1) is the same
-        # view, so the next frame (not b at once) is classified again.
-        self.frame(self.b)
-        fresh=self.q.cycle()
-        self.assertEqual((self.root.job_id+1,self.h.number,1),(fresh.job_id,fresh.capture_id,fresh.pending))
         self.assertEqual(self.counts,(self.h.status().inputs,self.h.status().moves))
 
     def test_new_current_epoch_invalidates_negative_but_keeps_bound_positive_priority(self):

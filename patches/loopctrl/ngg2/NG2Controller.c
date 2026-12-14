@@ -6297,7 +6297,12 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=cycle_retry_anchor(p);
     NG2Motion still={0};int i,box[6];
     /* TEST149 (FR-149-SHOP-WALL): the shop's wall readings are the same view
-     * here too; a refusal while the retry waits stops the run. */
+     * here too. A refusal sets the sticky bit that ends the run once the
+     * retry waits without a job, and that also makes a NEGATIVE classified
+     * again (TEST148): so a NEGATIVE proved on the earlier frame stands on a
+     * wall reading (this relation needs identical goods and protection and
+     * zero image motion), while a new GOLD or DOOR outside the shop still
+     * makes the latest frame classified again (review round 3). */
     const int *wall=still_view_wall(a,box);
     if(a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||a->goods!=NG2_GOODS_VISIBLE||scene->goods!=NG2_GOODS_VISIBLE
@@ -6315,7 +6320,8 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
     return ng2_motion(a,scene,NG2_LEFT,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
 /* The near-neighborhood material refresh is DATA only. Neither this helper
- * nor its original anchor can grant MOVE or loosen pure-DEADLINE recovery. */
+ * nor its original anchor can grant MOVE or loosen pure-DEADLINE recovery.
+ * TEST149: the shop's wall readings are the same view, as above. */
 static int cycle_retry_data_relation(const NG2Controller *p,const NG2Scene *scene){
     const NG2Scene *a=&p->cycle_retry_source;NG2Motion still={0};int i,box[6];
     const int *wall=still_view_wall(a,box);
@@ -8592,8 +8598,9 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
     }
     /* TEST148 (review P1-1): bit 4 keeps watching. Once a terrain-only frame
      * of the same goods set it, the block below no longer admits frames, yet a
-     * later frame that may have moved or shows other walls must still make a
-     * NEGATIVE classified again, as bit 1 does. Only the bit changes here; the
+     * later frame that may have moved or shows other walls (outside the
+     * shop's wall: TEST149 rule 5) must still make a NEGATIVE classified
+     * again, as bit 1 does. Only the bit changes here; the
      * flow stays that of a blocked retry. */
     if((p->cycle_retry_blocked&4)&&!(p->cycle_retry_blocked&1)&&p->cycle.pending
         &&cycle_retry_basis_ignoring(p,commit,6)&&id>p->cycle.capture_id&&start>p->cycle.capture_start_ns){
