@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-14（日本時間）のTEST152。配布中はbuild5036（固定Release `test151-build5036`、[実機手順](../README.md)）。TEST151の実機（5周・9回、商品まで6回）で止まった5回を4つの一般の規則で直した: 不定の金の画面は道中の証拠にしない・通路へ近づく一歩も1回の押下・同じ入力の移動の判定は1回・商品の行の証拠（商品名は見ない）（[計画](plans/test152-general-rules.md)）。配布の確認は[実機台帳](device-tests/README.md)。iPhone上は未確認。
+2026-12-14（日本時間）のTEST152。build5037（固定Release `test152-build5037`）が、次に実機試験を依頼する版（[実機手順](../README.md)）。TEST151の実機（5周・9回、商品まで6回）で止まった5回を4つの一般の規則で直した: 不定の金の画面は道中の証拠にしない・通路へ近づく一歩も1回の押下・同じ入力の移動の判定は1回・商品の行の証拠（[計画](plans/test152-general-rules.md)）。配布の確認は[実機台帳](device-tests/README.md)。iPhone上は未確認。
 
 - TEST151: 経路の一歩は1回のキー入力。[計画](plans/test151-one-press.md)。TEST150: 階の始めの静止・送れなかった一歩の回復・拍は棒だけ。[計画](plans/test150-floor-start-text.md)
 - TEST149: 店内の土壁・待つ間の読み・店の壁・看板の文字。[計画](plans/test149-shop-interior-and-flicker.md)
