@@ -9832,8 +9832,13 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
             begin_passage_wait(p,scene,id,start,end,commit,PASSAGE_WAIT_GOLD);mask=0;
         }else finish(p,end,NG2_REASON_NO_PATH);
     }
+    /* TEST153 (FR-153-PASSAGE-REISSUE-UNSENT): the source proof of a
+     * refreshed step is a send-time proof and cannot hold past the deadline,
+     * when nothing is sent. Past it, the late recovery decides on every
+     * entry, as for a first issue; its failure still stops below. */
     if(p->passage_source.refreshed&&!p->finish_requested
         &&(p->s.input_state==1||p->continuous_pending)
+        &&commit<=p->command.deadline_ns
         &&!passage_source_proof(p,scene,commit)){
         if(begin_refined_passage_route_wait(p,scene,id,start,end,prefix,commit)
             ||begin_refined_passage_data124(p,scene,id,start,end,prefix,commit)){
@@ -10342,12 +10347,13 @@ static int recover_unsent_continuous_scene(NG2Controller *p,uint64_t now,
         finish(p,now,NG2_REASON_BEAT);return 1;
     }
     if(p->passage_active){
-        /* TEST153 (FR-153-PASSAGE-REISSUE-UNSENT): a live reissued passage
-         * step is as certainly unsent as its first issue (the presend refresh
-         * of TEST115/119 reissues passage steps). The chain and run budgets
-         * still bound reissues; pending SAME/FRESH waits keep the tick's
-         * reissue path. */
-        if(pending||p->passage_wait_kind||p->continuous_pending
+        /* TEST153 (FR-153-PASSAGE-REISSUE-UNSENT): a reissued passage step,
+         * live or still pending its reissue (SAME/FRESH), is as certainly
+         * unsent as its first issue (the presend refresh of TEST115/119
+         * reissues passage steps), as outside passages (FR-065-PENDING). The
+         * chain and run budgets still bound reissues; only the passage
+         * premises below are this branch's own. */
+        if(p->passage_wait_kind
             ||expected->reason!=10||expected->obstacle!=NG2_TILE_FLOOR
             ||!passage_floor(&p->before)||!passage_floor(scene)
             ||!safe_step(p,&p->before,p->command.direction)||!safe_step(p,scene,p->command.direction))return 0;
@@ -11170,6 +11176,7 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
             reason=NG2_REASON_SCREEN;
     }
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->passage_source.refreshed
+        &&now<=p->command.deadline_ns /* TEST153: past it the late recovery or LATE decides */
         &&!passage_source_proof(p,&p->scene,now))reason=NG2_REASON_SCREEN;
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->refined_data124.stage
         &&!refined_data_ready124(p,now,1))reason=NG2_REASON_SCREEN;

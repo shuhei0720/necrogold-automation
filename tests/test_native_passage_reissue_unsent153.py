@@ -13,9 +13,17 @@ reissue count does not change whether the step was sent. Its own budgets
 (chain <= 2, run <= 8) keep limiting reissues; the recovery keeps the 12 second
 sync budget and the original episode.
 
+Past its deadline an unbegun passage step is the late recovery's to decide on
+every entry (complete, tick, observe, begin), whichever reissue made it (SAME:
+an identical still frame before the window, the device path; FRESH: the
+TEST115 refinable source) and also while its reissue is still pending (the
+review of TEST153, P1-1 and P2-2). The source proof of a refreshed step is a
+send-time proof: it cannot hold after the deadline, when nothing is sent.
+
 The maps, frames and clocks are procedural public-C fixtures (the TEST115
 presend refresh), not the phone frames.
 """
+from copy import deepcopy
 import os
 from pathlib import Path
 import unittest
@@ -69,6 +77,34 @@ class Reissued(source115.Passage115Base):
              self.status().current_command_id))
         return changed, old, new
 
+    def same_reissued(self):
+        """A passage step reissued as SAME by an identical still frame just
+        before its window (TEST119 preinput_same_source, the a11211e4 path)."""
+        terrain, old = self.armed('passage')
+        self.now = max(self.now + 2, old.not_before_ns - 8_000_000)
+        self.assertEqual(1, self.observe(deepcopy(terrain)))
+        ready, new = self.tick()
+        self.assertEqual((1, 4), (ready, new.kind))
+        self.assertGreater(new.id, old.id)
+        self.assertEqual((old.target_ns, old.not_before_ns, old.deadline_ns, old.direction),
+            (new.target_ns, new.not_before_ns, new.deadline_ns, new.direction))
+        self.assertEqual((1, new.id), (self.status().input_state, self.status().current_command_id))
+        return terrain, old, new
+
+    def late_entry(self, entry, new, terrain):
+        """Reach the expired, unbegun step through one controller entry."""
+        self.now = new.deadline_ns + 1
+        if entry == 'complete':
+            self.assertEqual(1, self.lib.ng2_controller_complete(self.engine, new.id, self.now, 0))
+        elif entry == 'tick':
+            ready, candidate = self.tick()
+            self.assertEqual((0, 0), (ready, candidate.kind))
+        elif entry == 'observe':
+            self.assertEqual(1, self.observe(terrain))
+        else:
+            self.assertEqual(0, self.lib.ng2_controller_begin(self.engine, new.id, self.now, 1, 0, 1),
+                'an expired step is never begun')
+
     def assert_recovered(self, new, inputs):
         state = self.status()
         self.assertEqual((0, 0, 4, 0, 0),
@@ -93,16 +129,11 @@ class Reissued(source115.Passage115Base):
 
 class NativePassageReissueUnsent153Tests(Reissued):
     def test_TEST153_late_complete_of_a_reissued_passage_step_is_re_chosen(self):
-        for entry in ('complete', 'tick'):
-            with self.subTest(entry=entry):
+        for entry in ('complete', 'tick', 'observe', 'begin'):
+            with self.subTest(reissue='FRESH', entry=entry):
                 self.fresh_engine()
                 changed, old, new = self.reissued()
-                self.now = new.deadline_ns + 1
-                if entry == 'complete':
-                    self.assertEqual(1, self.lib.ng2_controller_complete(self.engine, new.id, self.now, 0))
-                else:
-                    ready, candidate = self.tick()
-                    self.assertEqual((0, 0), (ready, candidate.kind))
+                self.late_entry(entry, new, changed)
                 self.assert_recovered(new, (1, 1))
                 self.assertEqual(0, self.lib.ng2_controller_begin(self.engine, new.id, self.now, 1, 0, 1),
                     'the retired step can never begin')
@@ -112,6 +143,45 @@ class NativePassageReissueUnsent153Tests(Reissued):
                 self.assertGreater(step.id, new.id)
                 self.assertGreater(step.not_before_ns, new.deadline_ns, 'the new step is on a new beat')
                 self.assertEqual(new.direction, step.direction, 'the still view keeps the same choice')
+
+    def test_TEST153_late_same_reissue_is_re_chosen_on_every_entry(self):
+        """The device path (a11211e4): an identical still frame reissued the
+        step as SAME, and the app then missed its window."""
+        for entry in ('complete', 'tick', 'observe', 'begin'):
+            with self.subTest(reissue='SAME', entry=entry):
+                self.fresh_engine()
+                terrain, old, new = self.same_reissued()
+                self.late_entry(entry, new, deepcopy(terrain))
+                self.assert_recovered(new, (1, 1))
+                self.assertEqual(0, self.lib.ng2_controller_begin(self.engine, new.id, self.now, 1, 0, 1))
+                step = self.next_step(deepcopy(terrain))
+                self.assertGreater(step.not_before_ns, new.deadline_ns, 'the new step is on a new beat')
+                self.assertEqual(new.direction, step.direction)
+
+    def test_TEST153_a_pending_passage_reissue_past_its_deadline_is_re_chosen(self):
+        """A retired passage step waiting for its reissue (state 0, pending
+        FRESH) whose deadline passes before the tick is re-chosen, as outside
+        passages (FR-065-PENDING), instead of stopping LATE."""
+        self.fresh_engine()
+        _, changed, old = self.pending_refresh()
+        self.now += 2
+        self.assertEqual(1, self.observe(changed))
+        state = self.status()
+        self.assertEqual((0, 0, 0), (state.input_state, state.current_command_id, state.reason))
+        retired = self.events()[-1]
+        self.assertEqual((old.id, 3, 0), (retired.command.id, retired.outcome, retired.begin_ns))
+        self.now = old.deadline_ns + 1
+        ready, candidate = self.tick()
+        self.assertEqual((0, 0), (ready, candidate.kind))
+        state = self.status()
+        self.assertEqual((0, 0, 4, 0, 0),
+            (state.reason, state.terminal, state.phase, state.input_state, state.current_command_id),
+            'a pending passage reissue past its deadline must be re-chosen, not stop LATE')
+        self.assertEqual(retired.reason, next(e for e in self.events() if e.command.id == old.id).reason,
+            'the pending step keeps its retirement; nothing new is retired')
+        step = self.next_step(changed)
+        self.assertGreater(step.id, old.id)
+        self.assertGreater(step.not_before_ns, old.deadline_ns, 'the new step is on a new beat')
 
     def test_TEST153_a_reissued_step_that_began_or_ended_unknown_is_not_re_chosen(self):
         """Only a certainly-unsent step is re-chosen (UNKNOWN is never resent)."""
