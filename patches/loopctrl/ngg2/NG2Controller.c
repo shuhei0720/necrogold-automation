@@ -10342,7 +10342,12 @@ static int recover_unsent_continuous_scene(NG2Controller *p,uint64_t now,
         finish(p,now,NG2_REASON_BEAT);return 1;
     }
     if(p->passage_active){
-        if(pending||p->passage_wait_kind||p->continuous_pending||p->continuous_chain_count
+        /* TEST153 (FR-153-PASSAGE-REISSUE-UNSENT): a live reissued passage
+         * step is as certainly unsent as its first issue (the presend refresh
+         * of TEST115/119 reissues passage steps). The chain and run budgets
+         * still bound reissues; pending SAME/FRESH waits keep the tick's
+         * reissue path. */
+        if(pending||p->passage_wait_kind||p->continuous_pending
             ||expected->reason!=10||expected->obstacle!=NG2_TILE_FLOOR
             ||!passage_floor(&p->before)||!passage_floor(scene)
             ||!safe_step(p,&p->before,p->command.direction)||!safe_step(p,scene,p->command.direction))return 0;

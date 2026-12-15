@@ -6,6 +6,7 @@ invocation recovers that UUID and cannot automatically start a replacement.
 """
 import copy
 import hashlib
+import os
 from pathlib import Path
 import re
 import time
@@ -43,6 +44,35 @@ CHILD_KEYS = frozenset(('index','run_id','predecessor_id','state','escrow_sealed
 STOP_REASONS = frozenset(('none','target','candidate','unknown','cancelled','owner','locked',
     'storage','escrow_quota','run_limit','native_limit','session'))
 UNUSED_QUALIFIED_STOPS = frozenset(('cancelled','owner','locked','session','native_limit'))
+# TEST153: ``sh run.sh`` (field_session) starts the next lap by itself after a
+# boundary stop, once collection and verification are complete. It tells its
+# child with this variable; the stop notice then says so before collection.
+CONTINUES_ENV = 'NECROPROBE_CONTINUES_AT_BOUNDARY'
+STOP_NOTICE = '自動周回が停止しました。ここから全周の画像・記録を回収します。'
+BOUNDARY_WORDS = {
+    'escrow_quota': '記録の保存の区切り（1周16回まで、またはiPhoneの空き容量）',
+    'run_limit': '記録の数の区切り（128回）',
+    'native_limit': 'リスタートの回数の区切り',
+    'session': '1周の時間の区切り（48分）',
+}
+
+
+def continues_at_boundary(environment=None):
+    """True only when field_session set the variable to exactly '1'."""
+    environment = os.environ if environment is None else environment
+    return environment.get(CONTINUES_ENV) == '1'
+
+
+def stop_notice(native, continues):
+    """The notice when gameplay has stopped and collection begins."""
+    reason = native.get('stop_reason') if type(native) is dict else None
+    if not continues or reason not in BOUNDARY_WORDS:
+        return STOP_NOTICE
+    children = native.get('children')
+    count = len(children) if type(children) is list else 0
+    return ('周回は%sで一度止めました（不具合ではありません）。ここから%d回分の画像・記録を回収します（1回あたり1〜2分）。'
+            '回収と照合が済めば自動で次の周を始めます。そのまま触らずにお待ちください。'
+            % (BOUNDARY_WORDS[reason], count))
 PROVENANCE_KEYS = frozenset(('schema','root_id','index','predecessor_id','root_started_ns','root_deadline_ns'))
 SEAL_KEYS = frozenset(('schema','root_id','run_id','index','predecessor_id','next_run_id',
     'terminal_sha256','frames_sha256','controller','clock_id','session_sha256'))
@@ -786,7 +816,7 @@ def run(client, destination, *, spool, until_target=True, recovery_only=False, t
                     break
                 cycle.require(clock()<deadline,'host_deadline')
                 sleep(.25)
-            notice('自動周回が停止しました。ここから全周の画像・記録を回収します。')
+            notice(stop_notice(native, continues_at_boundary()))
             return _finish_collect(client,base,destination,ledger,notice=notice,clock=clock,sleep=sleep)
         except (ProbeError,OSError) as error:
             if getattr(error,'rpc_code',None)==-32097 and getattr(error,'error_shape_valid',False):

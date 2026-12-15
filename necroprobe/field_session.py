@@ -163,7 +163,9 @@ def run_child(command, console, relay, *, cwd):
             log = open(str(console), 'ab')
         except OSError:
             log = None  # 写せなくても画面へは流す
-        environment = dict(os.environ, PYTHONUNBUFFERED='1')
+        # TEST153: this layer continues after a boundary stop (boundary()); the
+        # child says so in its stop notice (campaign116.CONTINUES_ENV).
+        environment = dict(os.environ, PYTHONUNBUFFERED='1', NECROPROBE_CONTINUES_AT_BOUNDARY='1')
         child = subprocess.Popen(command, cwd=str(cwd), env=environment,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         descriptor = child.stdout.fileno()
