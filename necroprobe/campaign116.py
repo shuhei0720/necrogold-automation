@@ -45,15 +45,18 @@ STOP_REASONS = frozenset(('none','target','candidate','unknown','cancelled','own
     'storage','escrow_quota','run_limit','native_limit','session'))
 UNUSED_QUALIFIED_STOPS = frozenset(('cancelled','owner','locked','session','native_limit'))
 # TEST153: ``sh run.sh`` (field_session) starts the next lap by itself after a
-# boundary stop, once collection and verification are complete. It tells its
-# child with this variable; the stop notice then says so before collection.
+# boundary stop when its checks after collection hold (``field_session.boundary``).
+# It tells its child with this variable; the stop notice then names the boundary
+# before collection and says on which condition the next lap starts.
 CONTINUES_ENV = 'NECROPROBE_CONTINUES_AT_BOUNDARY'
 STOP_NOTICE = '自動周回が停止しました。ここから全周の画像・記録を回収します。'
+# Each boundary code covers several native limits (NG2Runtime continuousStopReason
+# and the continuation reservation); the words name the whole range.
 BOUNDARY_WORDS = {
-    'escrow_quota': '記録の保存の区切り（1周16回まで、またはiPhoneの空き容量）',
-    'run_limit': '記録の数の区切り（128回）',
-    'native_limit': 'リスタートの回数の区切り',
-    'session': '1周の時間の区切り（48分）',
+    'escrow_quota': '記録の保存の区切り（1周16回まで、iPhoneの空き容量など）',
+    'run_limit': '記録の数の区切り（LoopCtrlの1回の起動で128回まで、または1周の時間）',
+    'native_limit': '1回の上限（リスタート12回・入力16回・歩き45秒など）',
+    'session': '時間の上限（1周48分、または1回3分）',
 }
 
 
@@ -64,14 +67,24 @@ def continues_at_boundary(environment=None):
 
 
 def stop_notice(native, continues):
-    """The notice when gameplay has stopped and collection begins."""
-    reason = native.get('stop_reason') if type(native) is dict else None
-    if not continues or reason not in BOUNDARY_WORDS:
+    """The notice when gameplay has stopped and collection begins.
+
+    ``continues`` is true only when field_session runs this execution and the
+    execution itself started the lap (no cancel was sent: not a recovery, not
+    cancelled). The boundary text is then shown only while the next lap can
+    still start: a boundary code, the phone's input settled (state 0) and the
+    screen not frozen. The rest of field_session.boundary() is known only after
+    collection, so the text says what happens either way."""
+    if not continues or type(native) is not dict:
+        return STOP_NOTICE
+    reason = native.get('stop_reason')
+    if reason not in BOUNDARY_WORDS or native.get('input_state') != 0 or native.get('ui_frozen') is not False:
         return STOP_NOTICE
     children = native.get('children')
     count = len(children) if type(children) is list else 0
-    return ('周回は%sで一度止めました（不具合ではありません）。ここから%d回分の画像・記録を回収します（1回あたり1〜2分）。'
-            '回収と照合が済めば自動で次の周を始めます。そのまま触らずにお待ちください。'
+    return ('周回は%sで止まりました。ここから%d回分の画像・記録を回収します（1回あたり1〜2分）。'
+            '回収と照合で全部の回を確かめられれば、質問せずに自動で次の周を始めます'
+            '（確かめられないときは、回収の後に止まった場面をお聞きします）。それまで触らずにお待ちください。'
             % (BOUNDARY_WORDS[reason], count))
 PROVENANCE_KEYS = frozenset(('schema','root_id','index','predecessor_id','root_started_ns','root_deadline_ns'))
 SEAL_KEYS = frozenset(('schema','root_id','run_id','index','predecessor_id','next_run_id',
@@ -816,7 +829,7 @@ def run(client, destination, *, spool, until_target=True, recovery_only=False, t
                     break
                 cycle.require(clock()<deadline,'host_deadline')
                 sleep(.25)
-            notice(stop_notice(native, continues_at_boundary()))
+            notice(stop_notice(native, continues_at_boundary() and not cancelled_sent))
             return _finish_collect(client,base,destination,ledger,notice=notice,clock=clock,sleep=sleep)
         except (ProbeError,OSError) as error:
             if getattr(error,'rpc_code',None)==-32097 and getattr(error,'error_shape_valid',False):
