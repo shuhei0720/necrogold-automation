@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST139-151 received run ZIPs (private store runs/*); images are not in this repository",
+ "source": "TEST139-152 received run ZIPs (private store runs/*); images are not in this repository",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -2285,6 +2285,39 @@
    "items": 3,
    "target": false,
    "why": "one-sign shop through the right door (TEST151 lap 5 stop): dagger 100, drum 13, heart 63; the drum's white stick tips lie between two price columns"
+  },
+  {
+   "test": "test152",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "capture": 152,
+   "raw_sha256": "8466502ad02dd7c53e6b8247dba3af858ebbc243a95ff52ecd7269f378b642d3",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "right-door shop at the TEST152 lap 2 escrow_quota stop (judged negative, then the slot reservation was refused): helmet 100, drum 13, torch 38"
+  },
+  {
+   "test": "test152",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "capture": 153,
+   "raw_sha256": "c34c7b58aac27c1551b17303b33f846a819f8c566acc3410d9b1387ec954af16",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "right-door shop at the TEST152 lap 2 escrow_quota stop (judged negative, then the slot reservation was refused): helmet 100, drum 13, torch 38"
+  },
+  {
+   "test": "test152",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "capture": 154,
+   "raw_sha256": "ff8618d1b7214fec6264dbb783817cec296b82edcb40c03754506ccbb8152520",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "right-door shop at the TEST152 lap 2 escrow_quota stop (judged negative, then the slot reservation was refused): helmet 100, drum 13, torch 38"
   }
  ],
  "screenshots": [

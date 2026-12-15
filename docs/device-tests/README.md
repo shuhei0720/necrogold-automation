@@ -3618,3 +3618,14 @@ build5036（Release `test151-build5036`）で `sh run.sh` の5周。返却フォ
 ### TEST152配布（2026-12-14 日本時間）
 
 build5037、Release `test152-build5037`（id 481661437、CODE `6ec8530df39781a05d743bdeedd972e4310a5102`、実行 `49291256902`、試し運転 `49288893834`、CI `49287448728`・`49291256867`）。`LoopCtrl.ipa` 19,072,796 bytes・SHA `df95efa840e8a07fff752b31018970a4e15c648a6fec6e65da6bd014b652bf68`（`CFBundleVersion` 5037）、`source.zip` 11,290,768 bytes・SHA `414bb5c1fae124c2835c1a5f3ea0458ef852d7371abe372b52e8df3fee8079b7`、`SHA256SUMS.txt` SHA `cb1f3b3a214ef3a5c6145b392c33ecfb4ee393345ccd329ad88a5ecc62e42475`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの `NG2Controller.c`・`NG2Ring.c`・`NG2Perception.c`・`NG2Navigation.c`・`NG2ShopPriceGeometry.h`・`ngg2-manifest.json`・`shop_navigation.py`・`received.json`・`run.sh`・`README.md` は公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した（同じフォルダがあれば何も変えずに止まる）。TEST151の実機で止まった5回（周ごとに1回）を一般の規則で直した版（[計画](../plans/test152-general-rules.md)・[レビュー](../reviews/test152-general-rules.md)、独立した差分レビュー1回、P0なし・P1 3件とP2の採否を記録）: 不定の金の画面は静止の見え方が同じなら採らない（FR-152-GOLD-BAND、TEST113の特例を置き換え）・通路へ近づく一歩も1回の押下・同じ画面と向きの移動の判定は1回・商品の行の証拠（FR-152-VISIBLE-OFFERS、対象が覆われているかもしれない画面は対象なしにしない）。全受領トレースの再生で変わるのは止まった回（2周目・4周目）の所と、ほかの5回の所だけ（`--grown` で再生できるようになったTEST143/144の6回はbuild5036と同じ）。商品の判定のコーパス（208枚）は違反0・ラベル無し0、対象なしは45→60枚。iPhone上は未確認。
+
+### TEST152受領（2026-12-15 日本時間）
+
+build5037（Release `test152-build5037`）で `sh run.sh` の3周。返却フォルダは `session-20261214T131438Z`（`session-20261214T131438Z.zip` 2,335,907 bytes、SHA `26194d7db5b81abee50450fa5263f1ddda6ae0e6c467471c737a979e377c100d`。原本・画像・記録はGit外、非公開の保管先 `runs/test152`・`sessions/test152`）。
+
+- **全体の記録**: 6回（周1の1回、周2の4回、周3の1回）とも完全（返却3本と、周2の途中の3回の記録 `records`）。
+- 商品の確認まで到達: 6回中4回（周2の4回、全部対象なしと判定してリスタート）。
+- 止まった周1は送れなかった一歩の回復の一般の規則で直し、周2の区切りの表示を直す（TEST153。[計画](../plans/test153-unsent-reissue.md)）。周3は利用者の判断で対象外。
+- `test-126-a11211e46290419c8172f540a90eaa8c.zip`：6,380,817 bytes、SHA `2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834`。1周目・RS2回・2歩・`capture`。利用者の場面: 2歩歩いて停止。通路の3歩目（上）の一歩を、送る前の更新で同じ時刻に出し直した（命令7→8）。窓の直前に始まった観測の後ろでアプリが送れず、期限後の確実未送信の回復の通路の分岐が出し直した一歩を除いていたので止まった（FR-153-PASSAGE-REISSUE-UNSENT）。
+- `test-126-49032ccc8d2b4c818aa5e3b96c43c223.zip`：7,027,482 bytes、SHA `a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4`。2周目（`630116a9`・`8a392c67`・`8abb38a2`・`49032ccc` の4回、歩数7・6・5・5、RS4・4・2・2回）・`escrow_quota`。利用者の場面: 商品見えてるけどリスタートせず停止。4回とも商品を確認して対象なしでリスタートした。5回目の保存場所の予約（244MiB）を断られて店のポーズで止まり、回収の後に自動で周3を始めた（FR-142の規則が `escrow_quota` で初めて実機で動いた）。iPhoneの空きは約1.28GBで、空き容量の区切りと判断した。iSHの停止の表示が区切りと分からなかった（FR-153-BOUNDARY-NOTICE）。
+- `test-126-d0355e1a38c64930939d928348b5a3be.zip`：8,118,283 bytes、SHA `78bf1f1d23238f6b3f23f61ec030a013dd3b85944a645d4b544a2edf13bd52fa`。3周目・RS2回・1歩・`movement`。利用者の判断で対象外（「3周目多分ミスったから無視して」）。記録では下を送った後の画面が静止で、移動の確認の失敗（理由10）。

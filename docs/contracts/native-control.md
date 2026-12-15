@@ -40,6 +40,8 @@ TEST151（[計画](../plans/test151-one-press.md)3節）: 送る前の同ID保�
 
 TEST152（[計画](../plans/test152-general-rules.md)規則B）: 通路への一歩（reason10、行き先FLOOR）の2つの判断は、同じ向きで両方reason10・両方FLOORなら、目標座標が動いても同じ押し方とする（`same_step`＝完全5field一致か`same_passage_press`）。TEST072のreason8/FLOORの遠方target（`same_continuous_action`）と同じ扱いで、敵などで計画の目標だけが動いた通路の一歩（TEST151周4 9a0bbc99）を変わった画面として止めない。使う所: 送る前の通路の静かな観測（`quiet_passage_observation`）、通路の元の画面の証明（`passage_source_proof`）、期限後の確実未送信の回復（`recover_unsent_continuous_scene`。通路の券は`safe_step`が両Sceneで同じ向き・reason10・FLOORを既に求める）、FRESHの予約の照合、送る直前の通路の確認、`same_continuous_action`。各所のそれ以外の前提（`safe_step`・保護・金・商品・静止の見え方・strict BLOCKED・期限・予算・UNKNOWN無再送）は変えない。reason10以外の判断は完全5field一致のまま。
 
+TEST153（[計画](../plans/test153-unsent-reissue.md)規則A）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）の通路の分岐は、送る前の更新（TEST115/119の`preinput_same_source`・`passage_source_refinable`）で出し直した一歩（`continuous_chain_count`>0）も、最初の一歩と同じ条件で選び直す（TEST076の出し直しの除外を外し、通路の外の分岐と同じにした）。出し直しの予算（chain≤2・run≤8）・保留中のSAME/FRESH（tickの出し直しの経路）・通路の前提・静止の見え方・同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算・UNKNOWN無再送は変えない。state2（beginの後）のcomplete0は従来どおり対象外。
+
 FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新判断へ替える。両FLOOR/GOODS_UNKNOWN/GOLD_CANDIDATE・origin FLOOR・全protected不変・source5field単一証明・strict BLOCKEDを要求。全230セルでUNKNOWN→FLOOR/DIRT/STONE/GOLD/DOOR、FLOOR→DIRT/STONE/GOLD/DOOR、DIRT→STONE/GOLD/DOORだけ許可。GOLD/STONE/DOOR/ITEM不変、新DOORはgold bracket必須。
 
 通常1MOVEを別ID/latest sourceへ予約。pending全5field（TEST152からreason10/FLOORは同じ押し方）/最新direction・x・yを検査。FRESH→SAMEで元方向へ戻さず、SAMEとchain2/run8・同拍/ordinal/全凍結期限を共有。未予約FRESHの重複/元source・phase horizon延長は禁止。
