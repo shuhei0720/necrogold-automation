@@ -1,8 +1,8 @@
 # 最新状態
 
-2026-12-15（日本時間）のTEST153。build5038（固定Release `test153-build5038`）を実機試験に依頼した（[実機手順](../README.md)）。TEST152の実機（3周・6回、商品まで4回）の停止を直した: 出し直した通路の一歩も送れなければ選び直す・区切りで止まったら自動で続くと表示（[計画](plans/test153-unsent-reissue.md)）。配布の確認は[実機台帳](device-tests/README.md)。iPhone上は未確認。
+2026-12-17（日本時間）のTEST154。build5039（固定Release `test154-build5039`）を実機試験に依頼した（[実機手順](../README.md)）。TEST153の実機（6周、全部停止）を直した: 暗い画面の移動はマスの地図でも合わせる・開けた扉に入る・一部の商品の画面も静止の規則・金の待ちは2回一致で基準を更新（[計画](plans/test154-dark-view-and-doorway.md)）。配布の確認は[実機台帳](device-tests/README.md)。iPhone上は未確認。
 
-- TEST152: 不定の金の画面・通路の一歩の押下・移動の判定は1回・商品の行の証拠。[計画](plans/test152-general-rules.md)。TEST151: 経路の一歩は1回のキー入力。[計画](plans/test151-one-press.md)。TEST150: [計画](plans/test150-floor-start-text.md)
+- TEST153: 出し直した通路の一歩も選び直す・区切りで自動で続くと表示。[計画](plans/test153-unsent-reissue.md)。TEST152: [計画](plans/test152-general-rules.md)。TEST151: [計画](plans/test151-one-press.md)
 - TEST144（ユーザー指示2件）: 商品列の端が見えなければ店内へ1歩入る。区切りの周は次の周を自動で始める。[計画](plans/test144-entry-observation.md)
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、記録と読む道具、入口 `sh run.sh` と返却フォルダ。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 未解決: [FR-143-RESIDUAL-REFERENCE](fix-records.md)（合成の世界だけ。[監査](validation/test143-baseline-audit.md)）、FR-150-UPPER-RETRY-UNKNOWN（上の経路の取り直しが不明で止める作り）、TEST153計画5節（保存の予約の見積り・端末に残る記録）。
