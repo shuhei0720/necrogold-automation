@@ -101,6 +101,11 @@ class NativeSingleGold117Tests(unittest.TestCase):
 
     def test_old_landmarks_near_floor_and_all_protection_requirements_are_conjunctive(self):
         cases=[]
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # not shown (the user's setting), so the box it was drawn in is no HUD
+        # any more; a cell whose sample area touched only that box is ordinary
+        # view and counts like any other.
+        # So a gold and a DIRT seen there in both captures are no faults.
         for fault in ('clear','pause','partial','old_stone','second_gold','gold_shift','gold_hud',
                       'origin','target','near','protected','door','item','lost_wall','hidden_dirt','eight_dirt'):
             pair=gold_dirt_pair()
@@ -130,7 +135,8 @@ class NativeSingleGold117Tests(unittest.TestCase):
         for profile,lib in self.libraries.items():
             for fault,pair in cases:
                 with self.subTest(profile=profile,fault=fault):
-                    self.assertEqual(0,self.compare(lib,pair)[1])
+                    self.assertEqual(1 if fault in ('gold_hud','hidden_dirt') else 0,
+                                     self.compare(lib,pair)[1])
 
     def test_independent_old_dirt_footprint_rejects_a_second_translation_even_with_unique_gold(self):
         for profile,lib in self.libraries.items():

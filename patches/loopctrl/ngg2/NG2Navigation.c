@@ -1101,7 +1101,10 @@ static int unique_corner_translation(const NG2Scene *a,const NG2Scene *b,int sx,
 }
 
 /* This mask observes world pixels, including the starting room's lettering.
- * Fixed HUD and player remain excluded. Legacy masks are unchanged. */
+ * Fixed HUD, the player and the bottom-centre box remain excluded. The box
+ * is where earlier builds drew the beat heart; the heart is no longer shown
+ * (TEST155), and the motion masks keep ignoring the box: ignoring pixels
+ * assumes nothing about them. Legacy masks are unchanged. */
 static int world_mask(int x,int y) {
     return x>=40 && x<179 && y>=20 && y<85 &&
         !(x>=103 && x<122 && y>=43 && y<61) && !(x>=101 && x<123 && y>=80);

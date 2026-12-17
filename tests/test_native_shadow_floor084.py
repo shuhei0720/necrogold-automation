@@ -155,7 +155,10 @@ class NativeShadowFloor084Tests(unittest.TestCase):
         image.paste((200, 190, 10), (190, 90, 211, 111))
         scene = self.analyze(image)
         self.assertEqual((1, ITEM, 1), (scene.goods, scene.tiles[offset(item)], scene.protected_cells[offset(item)]))
-        self.assertEqual(UNKNOWN, self.tile(shadow(), (0, 3)), 'the original HUD exclusion covers all625 pixels')
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # not shown (the user's setting), so its box is no longer excluded and
+        # the cell below the player reads by the same floor rule as any other.
+        self.assertEqual(FLOOR, self.tile(shadow(), (0, 3)))
         raw = bytearray(paint(synthetic_floor(), (-2, 0), shadow()).convert('RGBA').tobytes())
         raw[3] = 0
         scene = NativeScene()

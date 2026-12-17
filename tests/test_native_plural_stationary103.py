@@ -275,16 +275,22 @@ class NativePluralStationary103Tests(unittest.TestCase):
         for x,y in ((-5,-2),(4,1)):pair[1].tiles[cell(x+1,y)]=3
         for x,y in DIRT:pair[1].tiles[cell(x+1,y)]=4
         cases.append(pair)
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # not shown (the user's setting), so the box it was drawn in is no HUD
+        # any more; a cell whose sample area touched only that box is ordinary
+        # view and counts like any other.
+        heart=[]
         pair=plural_phase_pair()
         for s in pair:s.tiles[cell(-1,3)]=3
-        cases.append(pair)
+        heart.append(pair)
         pair=plural_phase_pair()
         for p in DIRT[8:]:
             for s in pair:s.tiles[cell(*p)]=1
         for s in pair:s.tiles[cell(-1,3)]=4
-        cases.append(pair)
+        heart.append(pair)
         for lib in self.libraries.values():
             for pair in cases:self.assertEqual(0,self.proof(lib,pair,geometry=True))
+            for pair in heart:self.assertEqual(1,self.proof(lib,pair,geometry=True))
 
     def test_both_scenes_near_floor_protection_gold_goods_and_invalid_reject(self):
         cases=[]

@@ -375,8 +375,10 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # TEST155 premise change: goods are judged only on a still frame
         # (still_note155), the previous observed frame, its number and
         # start, and the unsettled MOVE (three uint64, one int and one
-        # NG2Scene) appended before the trace member (779064 before).
-        self.assertEqual(802960, self.lib.ng2_replay_image_bytes(),
+        # NG2Scene), then the step-then-bind path that waits for a still
+        # frame and its full-framing bounds (one int and three uint64),
+        # appended before the trace member (779064 before).
+        self.assertEqual(802992, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

@@ -63,6 +63,18 @@ class NativeSingleSignShop103Tests(unittest.TestCase):
         return normal_assess(self.lib,self.pixels() if pixels is None else pixels,
             self.scene() if scene is None else scene,**kwargs)
 
+    def assert_general_proof(self,status,result):
+        # TEST155 premise change (FR-155-HALO-READING): the change still keeps
+        # the one-sign side-entry policy (7) from certifying. The general
+        # visible-evidence proof (policy 24) no longer asks the cells under and
+        # beside the row to read as floor and needs no SIGN, wall or endcap, so
+        # it certifies this fully seen row: three non-target items, three prices.
+        self.assertNotEqual(7,result.certificate.policy_version)
+        self.assertEqual((0,3,24,3,3,3),(status,result.outcome,result.certificate.policy_version,
+            result.certificate.observed_items,result.certificate.observed_prices,
+            result.certificate.non_target_items))
+        self.assertEqual(1,self.lib.ng2_ring_negative_certificate(C.byref(result)))
+
     def test_one_real_full_face_and_strong_merchant_certify_only_complete_strip(self):
         scene=self.scene();before=bytes(scene);status,result=self.assess(scene=scene)
         self.assertEqual((0,3,2,7,7),(status,result.outcome,result.coverage,
@@ -83,19 +95,27 @@ class NativeSingleSignShop103Tests(unittest.TestCase):
         for x,y in sorted(supports):
             for kind in (0,1,4):
                 scene=self.scene();set_tile(scene,x,y,kind);set_tile(scene,10,4,2)
-                with self.subTest(cell=(x,y),kind=kind):self.assertNotEqual(3,self.assess(scene=scene)[1].outcome)
-        for x in (-6,-5,-4,-3,-2):
+                with self.subTest(cell=(x,y),kind=kind):self.assert_general_proof(*self.assess(scene=scene))
+        for x in (-5,-4,-3):
             scene=self.scene();set_tile(scene,x,0,0)
             self.assertNotEqual(3,self.assess(scene=scene)[1].outcome)
-        for opening in (0,2,3,4,6):self.assertNotEqual(3,self.assess(scene=self.scene(opening=opening))[1].outcome)
+        for x in (-6,-2):
+            scene=self.scene();set_tile(scene,x,0,0)
+            with self.subTest(beside=x):self.assert_general_proof(*self.assess(scene=scene))
+        self.assertNotEqual(3,self.assess(scene=self.scene(opening=6))[1].outcome)
+        for opening in (0,2,3,4):
+            with self.subTest(opening=opening):
+                self.assert_general_proof(*self.assess(scene=self.scene(opening=opening)))
         self.assertEqual(3,self.assess(scene=self.scene(opening=5))[1].outcome)
-        self.assertNotEqual(3,self.assess(scene=self.scene(mirror=True))[1].outcome)
+        self.assert_general_proof(*self.assess(scene=self.scene(mirror=True)))
 
     def test_full_face_size_count_roi_and_no_extra_component_remain_required(self):
         full=(-15,-14,30,29)
         for faces in ((None,None),((-15,-4,30,19),None),((-8,-14,17,29),None),
-                      ((-15,0,30,15),None),((-19,-14,37,29),None),(full,full),(None,full)):
+                      ((-15,0,30,15),None),((-19,-14,37,29),None)):
             with self.subTest(faces=faces):self.assertNotEqual(3,self.assess(self.pixels(faces=faces))[1].outcome)
+        for faces in ((full,full),(None,full)):
+            with self.subTest(faces=faces):self.assert_general_proof(*self.assess(self.pixels(faces=faces)))
         self.assertNotEqual(3,self.assess(self.pixels(extra_board=True))[1].outcome)
         pixels=bytearray(self.pixels());draw_faces(pixels,267,153,(None,None))
         points=[(x,y) for y in range(139,168) for x in range(258,276)]
@@ -119,12 +139,13 @@ class NativeSingleSignShop103Tests(unittest.TestCase):
         self.assertNotEqual(3,self.assess(bytes(pixels))[1].outcome)
 
     def test_raw_endcaps_prices_extra_groups_and_missing_items_are_held(self):
-        for kwargs in ({'missing_price':1},{'missing_wall':True},{'extra_object':True}):
+        for kwargs in ({'missing_price':1},{'extra_object':True}):
             self.assertNotEqual(3,self.assess(self.pixels(**kwargs))[1].outcome)
+        self.assert_general_proof(*self.assess(self.pixels(missing_wall=True)))
         pixels=bytearray(self.pixels())
         for y in range(189,214):
             for x in range(363,388):_put(pixels,x,y,(0,0,0))
-        self.assertNotEqual(3,self.assess(bytes(pixels))[1].outcome)
+        self.assert_general_proof(*self.assess(bytes(pixels)))
         for top in (222,231):
             pixels=bytearray(self.pixels())
             for y in range(top,top+6):
@@ -150,10 +171,15 @@ class NativeSingleSignShop103Tests(unittest.TestCase):
         pixels=bytearray(self.pixels())
         for y in range(171,182):
             for x in range(225,309):_put(pixels,x,y,(27,17,12))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are not
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))[1].outcome
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:_put(pixels,225+dx,171+dy,(245,245,245))
-        self.assertEqual(1,self.assess(bytes(pixels))[1].outcome)
+        self.assertEqual(unnamed,self.assess(bytes(pixels))[1].outcome)
 
     def test_numeric_certificate_rejects_missing_face_fake_merchant_and_old_binary_mutations(self):
         status,base=self.assess();self.assertEqual((0,3,7),(status,base.outcome,base.certificate.policy_version))

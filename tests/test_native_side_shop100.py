@@ -171,12 +171,17 @@ class NativeSideShop100Tests(unittest.TestCase):
         for y in range(100,111):
             for x in range(295,379):
                 at=4*(y*WIDTH+x);pixels[at:at+4]=bytes((27,17,12,255))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are not
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:
                     self.white(pixels,295+dx,100+dy)
         status,result=self.assess(bytes(pixels))
-        self.assertEqual((0,1),(status,result.outcome))
+        self.assertEqual((unnamed[0],unnamed[1].outcome),(status,result.outcome))
 
     def test_full_sweep_holds_each_target_template_between_nominal_price_centres(self):
         for sprite in FEATURES['icons']:

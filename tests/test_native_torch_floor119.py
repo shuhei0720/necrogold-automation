@@ -155,7 +155,10 @@ class NativeTorchFloor119Tests(unittest.TestCase):
                 self.assertEqual(expected, self.tile(torch_floor_frame(fault)))
 
     def test_hud_alpha_and_merchandise_priority_are_unchanged(self):
-        self.assertEqual(UNKNOWN, self.tile(torch_floor_frame(cell=(0, 3)), (0, 3)))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # not shown (the user's setting), so its box is no longer excluded and
+        # the cell below the player reads by the same floor rule as any other.
+        self.assertEqual(FLOOR, self.tile(torch_floor_frame(cell=(0, 3)), (0, 3)))
         image = torch_floor_frame(cell=(-7, -2))
         image.paste((200, 190, 10), (190, 90, 211, 111))
         scene = self.analyze(image)

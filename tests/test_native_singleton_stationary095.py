@@ -195,6 +195,10 @@ class NativeSingletonStationary095Tests(unittest.TestCase):
             self.assertEqual(1,self.proof(lib,pair,geometry=True),'new DIRT is not substituted for the lost source location')
 
     def test_full_source_and_projected_hud_sample_rois_are_excluded(self):
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # not shown (the user's setting), so the box it was drawn in is no HUD
+        # any more; a cell whose sample area touched only that box is ordinary
+        # view and counts like any other.
         cases=[]
         pair=singleton_pair()
         for scene in pair:scene.tiles[cell(-5,-2)]=1;scene.tiles[cell(-1,3)]=3
@@ -205,22 +209,22 @@ class NativeSingletonStationary095Tests(unittest.TestCase):
         for scene in pair:scene.tiles[cell(*DIRT[0])]=1;scene.tiles[cell(-1,3)]=4
         cases.append(pair)
         for lib in self.libraries.values():
-            for pair in cases:self.assertEqual(0,self.proof(lib,pair,geometry=True),'center-outside/ROI-overlap is still HUD')
-            # Shifted placements must apply the same full-ROI exclusion to
-            # projected anchors and DIRTs, even with nine exact matches.
+            for pair in cases:self.assertEqual(1,self.proof(lib,pair,geometry=True),'the old heart box is ordinary view')
+            # Shifted placements apply the same rule to projected anchors and
+            # DIRTs: where the heart was drawn is ordinary view.
             points=DIRT[:6]+((-5,2),(2,2),(-1,2))
             pair=[Scene(abi_version=1,struct_size=C.sizeof(Scene),state=2,gold_state=1) for _ in range(2)]
             for scene in pair:scene.tiles[:]=[1]*230
             pair[0].tiles[cell(-5,-2)]=3;pair[1].tiles[cell(-5,-1)]=3
             for x,y in points:pair[0].tiles[cell(x,y)]=4;pair[1].tiles[cell(x,y+1)]=4
             args=(C.byref(pair[0]),C.byref(pair[1]),0,1)
-            self.assertEqual(0,lib.test095_singleton_translation(*args),'projected DIRT ROI touching the heart cannot be the ninth anchor')
+            self.assertEqual(1,lib.test095_singleton_translation(*args),'a projected DIRT where the heart was drawn is the ninth anchor')
             pair[0].tiles[cell(-1,2)]=1;pair[1].tiles[cell(-1,3)]=1
             pair[0].tiles[cell(3,2)]=4;pair[1].tiles[cell(3,3)]=4
             self.assertEqual(1,lib.test095_singleton_translation(*args),'nine visible projected matching DIRTs remain valid')
             pair[0].tiles[cell(-5,-2)]=1;pair[1].tiles[cell(-5,-1)]=1
             pair[0].tiles[cell(-1,2)]=3;pair[1].tiles[cell(-1,3)]=3
-            self.assertEqual(0,lib.test095_singleton_translation(*args),'projected STONE full ROI touching the heart is unavailable')
+            self.assertEqual(1,lib.test095_singleton_translation(*args),'a projected STONE where the heart was drawn is available')
 
     def test_near_floor_all_protection_gold_goods_invalid_scenes_and_direction_reject(self):
         cases=[]

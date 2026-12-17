@@ -1,4 +1,16 @@
-"""Complete stock at an open upper shop entrance, on procedural images."""
+"""Complete stock at an open upper shop entrance, on procedural images.
+
+TEST155 (FR-155-NO-HEART-NO-NAMES, FR-155-HALO-READING): policy 23 (TEST137),
+which needed the displayed offer names, both SHOP signs and every wall and halo
+cell read, is deleted; the game is played with item names off.  The complete
+upper row is now judged by the general visible-evidence proof (policy 24,
+tests/test_native_visible_evidence147.py, tests/test_native_visible_halo155.py).
+The tests of policy 23's own fields went with it: the wall and halo cells, the
+SIGN authentication, the strip scope, far floor and sign coverage, the names.
+So did the test of a half-covered icon: on 2026-12-17 the user said no enemy
+stands over the goods in a shop, the player does not stand where it hides them,
+and a dark view is left by moving (plan section 6).
+"""
 import ctypes as C
 from pathlib import Path
 import tempfile
@@ -99,32 +111,13 @@ class CompleteUpperStockTests(unittest.TestCase):
     def test_complete_row_with_partial_outside_floor(self):
         scene, _ = geometry()
         value = self.verdict(scene)
-        self.assertEqual((0, 3, 2, 23, 6), (value.status, value.outcome,
+        self.assertEqual((0, 3, 2, 24, 7), (value.status, value.outcome,
             value.coverage, value.certificate.policy_version, value.certificate.layout_version))
         self.assertEqual(1, self.lib.ng2_ring_negative_certificate(C.byref(value)))
         self.assertEqual(1, self.consumer.goods123_consumer(C.byref(scene), C.byref(value)))
-        self.assertEqual((3, 3, 0), (value.certificate.observed_prices,
-            value.certificate.non_target_items, value.certificate.ignored_containers))
-        self.assertEqual([1, 2, 4], [x.non_target_id for x in value.rows[0].slots])
-
-    def test_each_wall_and_three_item_halos_must_be_observed_by_both_owners(self):
-        scene, supports = geometry()
-        value = self.verdict(scene)
-        self.assertEqual(3, value.outcome)
-        for x, y in sorted(supports | {(0, 0), (-5, 3), (-4, 4), (-3, 4),
-                                      (-4, 3), (-3, 3), (-2, 3)}):
-            with self.subTest(cell=(x, y)):
-                wrong = type(scene).from_buffer_copy(bytes(scene))
-                offer.set_tile(wrong, x, y, 0)
-                if (x, y) in supports:
-                    offer.set_tile(wrong, 9, -5, 2)
-                self.assertNotEqual(3, self.verdict(wrong).outcome)
-                self.assertEqual(0, self.consumer.goods123_consumer(C.byref(wrong), C.byref(value)))
-        for i in (0, 8*23+7):
-            wrong = type(scene).from_buffer_copy(bytes(scene))
-            wrong.protected_cells[i] ^= 1
-            self.assertNotEqual(3, self.verdict(wrong).outcome)
-            self.assertEqual(0, self.consumer.goods123_consumer(C.byref(wrong), C.byref(value)))
+        self.assertEqual((3, 3, 3, 0), (value.certificate.observed_items,
+            value.certificate.observed_prices, value.certificate.non_target_items,
+            value.certificate.ignored_containers))
 
     def test_mirrored_upper_gate_uses_the_observed_side(self):
         left = LEFT-36
@@ -137,32 +130,12 @@ class CompleteUpperStockTests(unittest.TestCase):
                 self.assertEqual((0, 1), tuple(x.floor_full for x in accepted.certificate.endcaps))
                 self.assertEqual(1, self.consumer.goods123_consumer(C.byref(scene), C.byref(accepted)))
 
-    def test_missing_authentication_and_additional_sign_hold(self):
-        scene, _ = geometry()
-        for cx, y0, y1 in ((LEFT, SY-6, SY+5), (LEFT+72, SY-6, SY+5),
-                          (LEFT+36, SY-39, SY-20)):
-            pixels = bytearray(self.pixels)
-            for y in range(y0, y1):
-                for x in range(cx-15, cx+15):
-                    _put(pixels, x, y, (210, 205, 6) if y0 == SY-6 else (0, 0, 0))
-            with self.subTest(center=cx):
-                self.assertNotEqual(3, self.verdict(scene, pixels).outcome)
-        shifted = bytearray(self.pixels)
-        for dy in range(-15, 15):
-            for dx in range(-15, 15):
-                s = ((SY+dy)*WIDTH+LEFT+dx)*4
-                _put(shifted, 580+dx, 150+dy, self.pixels[s:s+3])
-        self.assertNotEqual(3, self.verdict(scene, shifted).outcome)
-
     def test_both_numeric_validators_reject_incomplete_or_misassociated_certificates(self):
         scene, _ = geometry()
         original = self.verdict(scene)
         self.assertEqual(3, original.outcome)
         mutations = {
-            'scope': lambda r: r.certificate.strip_box.__setitem__(2, 180),
             'missing_check': lambda r: setattr(r, 'partial_count', 1),
-            'far_floor': lambda r: setattr(r.certificate.endcaps[1], 'floor_lower', 1),
-            'sign': lambda r: r.certificate.sign_coverage.__setitem__(1, .99),
             'price': lambda r: r.certificate.price_boxes[0].__setitem__(2, 0),
             'body': lambda r: r.certificate.item_boxes[1].__setitem__(3, 7),
             'outer_target': lambda r: setattr(r.partial[1], 'icon_upper_bound', .80),
@@ -190,39 +163,6 @@ class CompleteUpperStockTests(unittest.TestCase):
             pixels = bytearray(self.pixels)
             two_sign.put_target(pixels, cx, SY)
             with self.subTest(target_x=cx):
-                self.assertNotEqual(3, self.verdict(scene, pixels).outcome)
-
-    def test_occluded_ring_and_stock_with_price_are_held(self):
-        scene, _ = geometry()
-        for k in range(3):
-            cx = LEFT+36*k
-            for ring in (False, True):
-                for fill in ((0, 0, 0), (123, 62, 29)):
-                    pixels = bytearray(self.pixels)
-                    if ring:
-                        two_sign.put_target(pixels, cx, SY)
-                    # The full displayed name and the price underneath it
-                    # survive. The two sides of the icon are independent.
-                    for y in range(SY+35, SY+70):
-                        for x in range(cx-18, cx):
-                            _put(pixels, x, y, fill)
-                    with self.subTest(slot=k, ring=ring, fill=fill):
-                        self.assertNotEqual(3, self.verdict(scene, pixels).outcome)
-
-    def test_unknown_or_conflicting_offer_name_cannot_authorize_restart(self):
-        scene, _ = geometry()
-        for shifted in (False, True):
-            pixels = bytearray(self.pixels)
-            for y in range(SY+19, SY+31):
-                for x in range(LEFT-32, LEFT+28):
-                    _put(pixels, x, y, (27, 17, 12))
-            if shifted:
-                word = bank.bank_data()['entries'][1]['word']
-                for dy, row in enumerate(word['rows_hex']):
-                    for dx in range(word['width']):
-                        if int(row, 16) & (1 << dx):
-                            _put(pixels, LEFT-word['width']//2+dx, SY+19+dy, (245, 245, 245))
-            with self.subTest(wrong_name=shifted):
                 self.assertNotEqual(3, self.verdict(scene, pixels).outcome)
 
     def test_durability_and_restart_use_the_adopted_capture_and_prefix(self):

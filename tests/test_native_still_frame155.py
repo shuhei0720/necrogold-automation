@@ -10,8 +10,10 @@ motion: ng2_motion BLOCKED at 0,0).  While the camera moves, the goods hold
 waits for the next frame; the first frame that has not moved is the source.
 Synthetic clocks and Scenes, not iPhone acceptance.
 """
+import copy
 import ctypes as C
 from pathlib import Path
+import random
 import subprocess
 import tempfile
 import unittest
@@ -23,6 +25,13 @@ from tests import test_native_entry_episode102 as entry
 from tests import test_native_full_framing101 as framing
 from tests import test_native_lower_observation104 as lower
 from tests import test_native_upper118 as upper
+from tests import test_native_early_full116 as early_full
+from tests import test_native_entered112 as entered
+from tests import test_native_open_full108 as open_full
+from tests import test_native_upper_cadence141 as cadence
+from tests import test_native_upper_postunit_material125 as material
+from tests import test_native_upper_postunit118 as postunit
+from tests import test_native_upper_snapshot118 as snapshot
 
 
 class StillFrame155Tests(unittest.TestCase):
@@ -359,6 +368,298 @@ class FullFramingStillFrame155Tests(unittest.TestCase):
         job = q.cycle()
         self.assertEqual((state.job_id + 1, 1, h.number), (job.job_id, job.pending, job.capture_id))
         self.assertLessEqual(job.continuation_deadline_ns, state.continuation_deadline_ns)
+
+
+def reuse(base):
+    """base's set-up and helpers, without its tests (they run in their own module)."""
+    return type(base.__name__, (base,), {n: None for n in dir(base) if n.startswith("test")})
+
+
+def still_after_ack(h, owner=None):
+    """Follow the first frame after each ACK with one still frame.
+
+    The same Scene 40 ms later, so the frame that resolves the step is not the
+    frame the goods are bound on (TEST155).  The ACK helper is h.ack, or
+    owner.ack for the suites that ACK through their own helper.  Returns the
+    single-frame original.
+    """
+    owner = h if owner is None else owner
+    ack, single, acked = owner.ack, h.observe_actual, []
+
+    def acked_ack(command, *args, **options):
+        result = ack(command, *args, **options)
+        acked.append(command.id)
+        return result
+
+    def still(scene, **options):
+        result = single(scene, **options)
+        if acked:
+            acked.clear()
+            h.now += 40_000_000
+            single(scene, **{k: v for k, v in options.items() if k == "prefix"})
+        return result
+    owner.ack, h.observe_actual = acked_ack, still
+    return single
+
+
+# The bind identity (TEST155, user approved 2026-12-17): a check that ties a
+# step to the frame its goods were bound on takes the still frame after the
+# step's own frame (step_frame155 in NG2Controller.c).  One witness per check;
+# each fails when that check alone keeps the step's own frame.
+
+
+class EarlyFullStillFrame155Tests(reuse(early_full.NativeEarlyFull116Tests)):
+    """cycle_cache_up_history (kind 1) and cycle_early_full_up_refresh.
+
+    The TEST116 set-up (tests/test_native_early_full116.py): an UP step closed
+    UNKNOWN by its early FULL frame, with one still frame after it.
+    """
+    def setUp(self):
+        super().setUp()
+        armed = self.p.armed
+
+        def still_armed(*args, **options):
+            value = armed(*args, **options)
+            still_after_ack(value[0])
+            return value
+        self.p.armed = still_armed
+
+    def test_a_late_unit_after_the_still_bound_early_full_is_credited(self):
+        self.pending()
+        event = next(e for e in self.h.events() if e.command.id == self.old.id)
+        self.assertLess(event.observed_capture_id, self.root.capture_id,
+                        "the goods were bound on the still frame after the step's own frame")
+        self.assertEqual(1, self.observe(self.late))
+        job = self.q.cycle()
+        self.assertEqual((self.root.job_id + 1, self.h.number, self.root.prefix, 1),
+                         (job.job_id, job.capture_id, job.prefix, job.pending),
+                         "the late unit of the UP step needs a new DATA source")
+        self.assertEqual((self.counts[0], self.counts[1] + 1),
+                         (self.h.status().inputs, self.h.status().moves))
+
+
+class EnteredStillFrame155Tests(reuse(entered.NativeEntered112Tests)):
+    """cycle_full_entered_refresh (and cycle_full_history before it).
+
+    The TEST112 set-up (tests/test_native_entered112.py): a side-door step
+    closed UNKNOWN by its FULL frame, with one still frame after it.  The
+    set-up's FULL frame has no texture (bytes 80), and two such frames never
+    show that the view has not moved; here it has its own texture, unrelated
+    to the frames before and after it, as a real frame would.
+    """
+    def pending(self):
+        h, _, _, _ = self.f.p.armed(reserve=False)
+        self.h = self.f.h = self.f.q.h = h
+        self.q = self.f.q
+        late = framing.NativeFullFraming101Tests.full_source()
+        late.tiles[(-1, -2)] = "floor"
+        late.tiles[(1, 0)] = "floor"
+        before = native.translated(late, 2)
+        for point in list(before.tiles):
+            if before.tiles[point] == "item":
+                del before.tiles[point]
+        before.tiles[(0, 0)] = "floor"
+        before = native.textured(before.tiles)
+        before.goods = "unknown"
+        h.now += 10_000_000
+        self.assertEqual(1, h.observe_actual(h.scene(2, 2, before, beat=True)))
+        old = h.next_move(before)
+        self.assertEqual(1, old.direction)
+        late.signature = native.translated(before, 1).signature
+        early = copy.deepcopy(late)
+        early.tiles.pop((-1, -2))
+        rng = random.Random(155112)
+        early.signature = bytes(rng.randrange(20, 240) for _ in range(23296))
+        self.assertEqual(((0, 0, 0), (2, 0, 0), (0, 0, 0), (1, -1, 0)),
+                         (h.motion(before, early, 1), h.motion(early, early, 1),
+                          h.motion(early, late, 1), h.motion(before, late, 1)))
+        still = still_after_ack(h)
+        h.ack(old)
+        h.now = max(h.now + 2, old.target_ns + 100_000_000)
+        self.assertEqual(1, h.observe_actual(h.scene(2, 2, early, beat=True)))
+        h.observe_actual = still
+        self.assertEqual(0, h.status().input_state)
+        self.old, self.late = old, late
+        self.moves, self.inputs = h.status().moves, h.status().inputs
+        self.q.assess(0, 1, framing.NativeFullFraming101Tests.result)
+        return self.q.cycle()
+
+    def test_a_late_unit_refreshes_the_still_bound_full_source(self):
+        old = self.pending()
+        self.assertEqual(3, old.state, "the framing is admitted on the still frame")
+        event = next(e for e in self.h.events() if e.command.id == self.old.id)
+        self.assertEqual((2, 0), (event.outcome, event.motion))
+        self.assertLess(event.observed_capture_id, old.capture_id)
+        self.assertEqual(1, self.observe())
+        new = self.q.cycle()
+        self.assertEqual((old.job_id + 1, self.h.number, 1, 1),
+                         (new.job_id, new.capture_id, new.pending, new.state),
+                         "the later MOVED frame of the step admits fresh FULL data")
+        self.assertEqual((self.moves + 1, self.inputs, 0),
+                         (self.h.status().moves, self.h.status().inputs, self.h.status().input_state))
+
+
+class OpenFullStillFrame155Tests(reuse(open_full.NativeOpenFull108Tests)):
+    """cycle_full_opening_history.
+
+    The TEST108 set-up (tests/test_native_open_full108.py): the door opening's
+    own frame shows the goods, with one still frame after it.
+    """
+    def setUp(self):
+        super().setUp()
+        harness = self.p.harness
+
+        def still_harness(*args, **options):
+            h = harness(*args, **options)
+            still_results(h)
+            return h
+        self.p.harness = still_harness
+
+    def test_the_opening_admits_the_entry_step_on_its_still_frame(self):
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.setUp()
+                source, opening, state, moves, command = self.ticket(direction=direction)
+                event = next(e for e in self.h.events() if e.command.id == opening.id)
+                self.assertLess(event.observed_capture_id, state.capture_id)
+
+
+class UpperCadenceStillFrame155Tests(reuse(cadence.NativeUpperCadence141Tests)):
+    """The whole upper route on still frames (not a single check's witness).
+
+    The TEST141 phone cadence route (tests/test_native_upper_cadence141.py):
+    after each step the phone's next frame (46.6 ms later) is the still frame,
+    and the route still reaches all five moves.
+    """
+    def test_the_route_reaches_all_five_moves_on_still_frames(self):
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.setUp()
+                h = self.h
+                single = still_after_ack(h, self.u)
+                source, base = self.u.pending(direction)
+                h.observe_actual = single
+                command = self.u.ticket(source)
+                for index, wanted in enumerate((direction, direction, 4, 4, 4)):
+                    if index:
+                        command = self.phone_ticket(source, target)
+                    self.assertEqual(wanted, command.direction)
+                    target = command.target_ns
+                    self.phone_ack(command, source)
+                    latest = native.translated(source, wanted)
+                    if index < 4:
+                        latest.tiles[native.DIRS[(direction, 4, 4, 4)[index]]] = "floor"
+                    latest.protected = self.u.cross(
+                        {p for p, kind in latest.tiles.items() if kind == "item"})
+                    h.now = command.target_ns + cadence.MOVED_COMMIT_AFTER_TARGET
+                    before = self.q.cycle()
+                    self.phone_frame(latest)
+                    self.assertEqual((command.id, 2, 1), (h.events()[-1].command.id,
+                                     h.events()[-1].outcome, h.events()[-1].motion))
+                    self.assertEqual(before.job_id, self.q.cycle().job_id,
+                                     "the step's own frame is not the source")
+                    h.now += cadence.FRAME_INTERVAL
+                    self.phone_frame(latest)
+                    self.assertEqual((before.job_id + 1, h.number), (self.q.cycle().job_id,
+                                     self.q.cycle().capture_id))
+                    source = latest
+                    self.u.assess(source)
+                self.assertEqual((7, 6), (h.status().inputs, h.status().moves))
+
+
+class UpperMaterialStillFrame155Tests(reuse(material.NativeUpperPostunitMaterial125Tests)):
+    """upper_postunit_material125.
+
+    The TEST125 set-up (tests/test_native_upper_postunit_material125.py): the
+    actual H1 step with one still frame after its own frame, then a known
+    remote palette change.
+    """
+    def test_a_known_far_palette_keeps_the_still_bound_H1_job(self):
+        t, h = self.t, self.h
+        self.direction = 1
+        single = still_after_ack(h, t)
+        source, _base = t.pending(1)
+        h.observe_actual = single
+        command = t.ticket(source)
+        self.assertEqual(1, command.direction)
+        t.ack(command, source)
+        d = native.DIRS[1][0]
+        latest = native.translated(source, 1)
+        latest.tiles[(d, 0)] = "floor"
+        latest.tiles[(d, 4)] = latest.tiles[(0, 4)] = "item"
+        latest.protected = t.cross({p for p, kind in latest.tiles.items() if kind == "item"})
+        h.observe_actual(h.scene(2, 2, latest, beat=True))
+        h.now += 40_000_000
+        h.observe_actual(h.scene(2, 2, latest, beat=True))
+        state = t.q.cycle()
+        self.assertEqual((1, 1, command.id, h.number),
+                         (state.pending, state.partial, state.prefix, state.capture_id))
+        self.assertLess(h.events()[-1].observed_capture_id, state.capture_id)
+        self.p.safe_current(latest)
+        state = t.q.cycle()
+        self.assertEqual((3, 0, 1, 0), (state.state, state.pending, state.partial, state.candidate_latched))
+        t.frame(self.known_palette(latest))
+        current = t.q.cycle()
+        self.assertEqual((state.job_id, state.capture_id, state.prefix, 0),
+                         (current.job_id, current.capture_id, current.prefix, current.pending),
+                         "a known remote palette keeps the still-bound H1 job")
+
+
+class UpperPostunitStillFrame155Tests(reuse(postunit.NativeUpperPostunit118Tests)):
+    """upper_postunit_slot.
+
+    The TEST118 post-unit set-up (tests/test_native_upper_postunit118.py,
+    one prior move, the CI260 clocks): the unit's own frame, then a still
+    frame that ends 20 ms later and moves the later clocks by 20 ms.  The
+    unissued next physical beat is still kept.
+    """
+    def test_the_next_beat_is_kept_after_the_still_bound_unit(self):
+        shift = 20_000_000
+        fixture = snapshot.NativeUpperSnapshot118Tests(methodName="runTest")
+        fixture.lib = self.lib
+        fixture.setup_case()
+        self.addCleanup(fixture.doCleanups)
+        self.t, self.h = t, h = fixture.t, fixture.h
+        single = still_after_ack(h, t)
+        source, _ = t.pending(1)
+        h.observe_actual = single
+        parent = t.q.cycle().continuation_deadline_ns
+        command = t.ticket(source)
+        self.assertEqual(1, command.direction)
+        while h.now < command.not_before_ns:
+            t.frame(source, min(20_000_000, command.not_before_ns - h.now))
+        h.now = command.not_before_ns + 1_481_500
+        self.assertEqual(1, self.lib.ng2_controller_begin(h.engine, command.id, h.now, 1, 0, 1))
+        h.now += 351_364_917
+        self.assertEqual(1, self.lib.ng2_controller_complete(h.engine, command.id, h.now, 1))
+        h.prefix = command.id
+        source = native.translated(source, 1)
+        source.tiles[native.DIRS[1]] = "floor"
+        source.protected = t.cross({p for p, k in source.tiles.items() if k == "item"})
+        ack = h.events()[-1].end_ns
+        before = t.q.cycle()
+        self.observe(source, ack + 14_255_417, ack + 47_304_750, ack + 63_880_292)
+        self.assertEqual((before.job_id, 1), (t.q.cycle().job_id, h.events()[-1].motion),
+                         "the unit's own frame is not the source")
+        self.observe(source, ack + 47_304_751, ack + 47_304_750 + shift, ack + 63_880_292 + shift)
+        state = t.q.cycle()
+        self.assertEqual((before.job_id + 1, 1, h.number), (state.job_id, state.pending, state.capture_id))
+        self.assertLess(h.events()[-1].observed_capture_id, state.capture_id)
+        self.unit_end = ack + 47_304_750
+        self.assess(source, ack + 66_703_667 + shift, ack + 79_506_208 + shift)
+        self.observe(copy.deepcopy(source), ack + 83_432_292 + shift, ack + 100_480_708 + shift,
+                     ack + 117_839_333 + shift)
+        h.now = ack + 121_304_292 + shift
+        nominal = command.target_ns + native.PERIOD - h.status().lead_ns
+        self.assertGreater(nominal, h.now)
+        self.assertLess(nominal - h.now, 50_000_000)
+        counts = h.status().inputs, h.status().moves
+        ready, latest = h.tick()
+        self.assertEqual((1, 4, 1), (ready, latest.kind, latest.direction),
+                         "a proved post-unit next physical beat is still unissued and future")
+        self.assertLessEqual(abs(latest.target_ns - (command.target_ns + native.PERIOD)), native.PERIOD * .08)
+        self.assertEqual(counts, (h.status().inputs, h.status().moves))
+        self.assertEqual(parent, t.q.cycle().continuation_deadline_ns)
 
 
 if __name__ == "__main__":

@@ -5306,6 +5306,17 @@ static int cycle_current_partial_local(const NG2Controller *p,const NG2Scene *sc
     return 1;
 }
 static int cycle_current_partial_top_relation(const NG2Controller *p,const NG2Scene *scene);
+/* TEST155: the frame the goods are bound on stands for the frame that
+ * resolved the step before it. The bind waits for a frame that has not moved
+ * since the one before, so it can be a later frame than the step's own. The
+ * step is still the bound prefix (no input since), so the player stands
+ * where the step's frame showed. One rule for every check that ties a step
+ * to the bound frame. Without the still-frame rule (host tests of earlier
+ * rules) the bound frame is the step's own frame. */
+static int step_frame155(const NG2ControllerEvent *e,uint64_t prefix,uint64_t bound){
+    return e->observed_capture_id&&e->command.id==prefix
+        &&(TEST155_STILL_FRAME?e->observed_capture_id<=bound:e->observed_capture_id==bound);
+}
 /* The entry step through a side door, in the two forms the upper door
  * already takes (cycle_cache_up_history kinds 2 and 1).
  * Credited: the ACKed step is confirmed as one real cell in its direction.
@@ -5322,7 +5333,7 @@ static int cycle_full_history(const NG2Controller *p,int *direction){
     if(latest->command.id!=p->s.last_completed_id||latest->outcome!=2||!latest->begin_ns||!latest->end_ns
         ||!latest->observed_capture_id||latest->command.kind!=NG2_ACTION_MOVE
         ||(d!=NG2_LEFT&&d!=NG2_RIGHT)
-        ||latest->end_ns>p->cycle.capture_start_ns||latest->observed_capture_id!=p->cycle.capture_id)return 0;
+        ||latest->end_ns>p->cycle.capture_start_ns||!step_frame155(latest,p->cycle.prefix,p->cycle.capture_id))return 0;
     if(latest->motion==NG2_MOVED&&latest->dx==dx[d]&&!latest->dy){*direction=d;return 1;}
     if(latest->motion!=NG2_MOTION_UNKNOWN||latest->dx||latest->dy)return 0;
     for(i=p->event_count-2;i>=0&&p->events[i].outcome==3&&!p->events[i].begin_ns;--i){}
@@ -5347,7 +5358,7 @@ static int cycle_full_opening_history(const NG2Controller *p,int *direction){
         ||opened->dx||opened->dy||opened->command.kind!=NG2_ACTION_MOVE
         ||(opened->command.direction!=NG2_LEFT&&opened->command.direction!=NG2_RIGHT)
         ||opened->end_ns>p->cycle.capture_start_ns
-        ||!opened->observed_capture_id||opened->observed_capture_id!=p->cycle.capture_id)return 0;
+        ||!step_frame155(opened,p->cycle.prefix,p->cycle.capture_id))return 0;
     *direction=opened->command.direction;return 1;
 }
 /* Perception's ITEM projection is self plus the four cardinal cells. Full
@@ -5398,7 +5409,7 @@ static void cycle_cache_up_history(NG2Controller *p,const NG2Scene *scene,uint64
     if(latest->motion==NG2_MOVED&&!latest->dx&&latest->dy== -1
         &&proof.kind==NG2_MOVED&&!proof.dx&&proof.dy== -1)kind=2;
     if(latest->motion==NG2_MOTION_UNKNOWN&&!latest->dx&&!latest->dy
-        &&latest->observed_capture_id==id&&proof.kind==NG2_MOTION_UNKNOWN&&!proof.dx&&!proof.dy
+        &&step_frame155(latest,prefix,id)&&proof.kind==NG2_MOTION_UNKNOWN&&!proof.dx&&!proof.dy
         &&p->event_count>=2){
         opened=&p->events[p->event_count-2];
         if(opened->command.id<latest->command.id&&opened->command.kind==NG2_ACTION_MOVE
@@ -6197,7 +6208,7 @@ static int cycle_full_entered_refresh(NG2Controller *p,const NG2Scene *scene,uin
         ||p->motion_wait.attempts>=MOTION_ASSESSMENTS
         ||!e||memcmp(&e->command,&p->command,sizeof(p->command))||e->outcome!=2
         ||!e->begin_ns||!e->end_ns||e->end_ns!=p->ack_ns
-        ||e->motion!=NG2_MOTION_UNKNOWN||e->dx||e->dy||e->observed_capture_id!=p->cycle_full_source_id
+        ||e->motion!=NG2_MOTION_UNKNOWN||e->dx||e->dy||!step_frame155(e,prefix,p->cycle_full_source_id)
         ||id<=p->cycle_full_source_id||start<p->cycle.release_after_ns||end<start||now<end
         ||start<maximum(p->ack_ns,p->command.target_ns+80000000)
         ||now>p->cycle_full_parent||now>p->cycle.continuation_deadline_ns
@@ -7912,7 +7923,7 @@ static int upper_projection_unit124(const NG2Controller *p){
         const NG2ControllerEvent *e=&p->events[i];
         if(e->command.id==q->unit.id)return !memcmp(&e->command,&q->unit,sizeof(q->unit))
             &&e->begin_ns&&e->end_ns>=e->begin_ns&&e->outcome==2&&e->motion==NG2_MOVED
-            &&e->dx==dx[q->unit.direction]&&!e->dy&&e->observed_capture_id==q->capture;
+            &&e->dx==dx[q->unit.direction]&&!e->dy&&step_frame155(e,q->prefix,q->capture);
     }
     return 0;
 }
@@ -8062,7 +8073,7 @@ static void upper_projection_arm124(NG2Controller *p,const NG2Scene *scene,uint6
         ||(d!=NG2_LEFT&&d!=NG2_RIGHT)||upper_side_variant(&p->upper.world,d)!=2
         ||!e||e->command.id!=p->upper.issued||e->command.id!=prefix||e->outcome!=2
         ||e->command.kind!=NG2_ACTION_MOVE||e->command.direction!=d||!e->begin_ns||!e->end_ns
-        ||e->motion!=NG2_MOVED||e->dx!=dx[d]||e->dy||e->observed_capture_id!=id
+        ||e->motion!=NG2_MOVED||e->dx!=dx[d]||e->dy||!step_frame155(e,prefix,id)
         ||prefix!=p->s.last_completed_id||prefix!=p->last_observed_prefix
         ||id!=p->s.last_capture_id||id!=p->seen_id||start!=p->s.last_capture_start_ns
         ||start!=p->seen_start||end!=p->s.last_capture_end_ns||end!=p->seen_end
@@ -8320,7 +8331,7 @@ static int upper_postunit_material125(const NG2Controller *p,const NG2Scene *sce
         ||unit->command.id<=p->upper.opening||unit->outcome!=2||!unit->begin_ns
         ||unit->end_ns<unit->begin_ns||unit->end_ns>p->cycle.capture_start_ns
         ||unit->motion!=NG2_MOVED||unit->dx!=dx[previous]||unit->dy!=dy[previous]
-        ||unit->observed_capture_id!=p->cycle.capture_id)return 0;
+        ||!step_frame155(unit,p->cycle.prefix,p->cycle.capture_id))return 0;
     latest=p->event_count?&p->events[p->event_count-1]:NULL;
     if(!p->s.input_state){
         if(latest!=unit||p->s.current_command_id||memcmp(&unit->command,&p->command,sizeof(p->command)))return 0;
@@ -8550,7 +8561,7 @@ static int cycle_early_full_up_refresh(NG2Controller *p,const NG2Scene *scene,ui
     }
     if(!e||memcmp(&e->command,old,sizeof(*old))||e->outcome!=2||!e->begin_ns||!e->end_ns
         ||e->end_ns!=p->ack_ns||e->motion!=NG2_MOTION_UNKNOWN||e->dx||e->dy
-        ||e->observed_capture_id!=p->cycle.capture_id
+        ||!step_frame155(e,prefix,p->cycle.capture_id)
         ||start<maximum(e->end_ns,old->target_ns+80000000))return 0;
     for(i=0;i<NG2_TILE_COUNT;++i)
         if(((a->tiles[i]==NG2_TILE_ITEM)!=(scene->tiles[i]==NG2_TILE_ITEM))
@@ -10580,7 +10591,7 @@ static int upper_postunit_slot(NG2Controller *p,uint64_t now,NG2UpperPostunitSlo
         ||e->command.id!=p->upper.issued||e->command.id!=p->s.last_completed_id
         ||e->command.id!=p->cycle.prefix||e->command.id!=p->upper.prefix
         ||e->command.ordinal!=p->s.last_ordinal||e->command.ordinal!=p->upper.ordinal
-        ||e->observed_capture_id!=p->cycle.capture_id||e->observed_capture_id!=p->upper.capture
+        ||!step_frame155(e,p->cycle.prefix,p->cycle.capture_id)||p->upper.capture!=p->cycle.capture_id
         ||memcmp(&e->command,&p->command,sizeof(p->command))||!p->command_period
         ||e->command.target_ns>=NS_LIMIT-p->command_period)return 0;
     if(upper_budget(p,now,p->recovery_slot_target)){

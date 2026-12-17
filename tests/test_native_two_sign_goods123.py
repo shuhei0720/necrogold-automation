@@ -263,11 +263,16 @@ class NativeTwoSignGoods123Tests(unittest.TestCase):
             slot.outcome = 1
             with self.subTest(candidate=where): self.rejected(value)
         pixels = bytearray(shop_pixels('fragment'))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are not
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed = normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome
         for y, bits in enumerate(FEATURES['word']['rows_hex']):
             for x in range(84):
                 if int(bits, 16) >> x & 1:
                     _put(pixels, 205+x, 100+y, (245, 245, 245))
-        self.assertIn(normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome, (1, 2))
+        self.assertEqual(unnamed, normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome)
 
     def test_numeric_expected_rows_and_full_outer_prefix_reject_deletion_or_reorder(self):
         base = self.negative('fragment')
