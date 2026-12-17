@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "2f5ef47ef6af1b5f087ccea93a7129aea8b8f10f",
+ "recorded_at_commit": "404b6556fd2b8761fa3f14c1ec85439edcc5f2e8",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -786,6 +786,10 @@
    "tests": 7,
    "ids": "16907beb6b1b"
   },
+  "tests.test_native_doorway_step154": {
+   "tests": 5,
+   "ids": "9c7e20453e56"
+  },
   "tests.test_native_earlier_rules_on_product142": {
    "tests": 3,
    "ids": "854335de4bc8"
@@ -1053,6 +1057,10 @@
    "tests": 7,
    "ids": "db802d933485"
   },
+  "tests.test_native_gold_growth154": {
+   "tests": 5,
+   "ids": "f8179d4b5fc8"
+  },
   "tests.test_native_gold_stationary092": {
    "tests": 4,
    "ids": "5d5a95edc191"
@@ -1090,8 +1098,8 @@
    "ids": "8969d2bff928"
   },
   "tests.test_native_hold_flicker148": {
-   "tests": 6,
-   "ids": "fdce4263e6c0"
+   "tests": 7,
+   "ids": "261eb1df52d0"
   },
   "tests.test_native_hud_unit090": {
    "tests": 5,
@@ -1586,8 +1594,8 @@
    "ids": "27a232db0099"
   },
   "tests.test_native_partial_entry097": {
-   "tests": 7,
-   "ids": "dde43519dfd6"
+   "tests": 8,
+   "ids": "ad5287d6403d"
   },
   "tests.test_native_partial_framing097": {
    "tests": 9,
@@ -1638,6 +1646,10 @@
   "tests.test_native_partial_roles107": {
    "tests": 7,
    "ids": "8d0d338ebad0"
+  },
+  "tests.test_native_partial_still_view154": {
+   "tests": 5,
+   "ids": "b678c53c216c"
   },
   "tests.test_native_partial_top_wall123": {
    "tests": 11,
@@ -2232,6 +2244,10 @@
   "tests.test_native_thin_gate090": {
    "tests": 3,
    "ids": "09cdbf34905c"
+  },
+  "tests.test_native_tile_registration154": {
+   "tests": 8,
+   "ids": "cb9ba810fe8b"
   },
   "tests.test_native_top_projection106": {
    "tests": 4,
