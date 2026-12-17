@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "995a17b9d62adb54229ba45cdd6b4cd17bb19733",
+ "recorded_at_commit": "10085a27a9d1861c9c46066ed27d884689fd180f",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -26,6 +26,8 @@
   "test_check_ngg2": {
    "tests": 40,
    "ids": "962d161de9fd",
+   "kind": "frozen",
+   "note": "TEST061 public selection: counts of a string in the Runtime source",
    "not_passing": {
     "test_check_ngg2.Test061PublicSelectionTests.test_actual_Runtime_response_requires_api16_and_rejects_same_source_api15": {
      "outcome": "fail",
@@ -37,9 +39,7 @@
       "(label='recovery-actual-commit')"
      ]
     }
-   },
-   "kind": "frozen",
-   "note": "TEST061 public selection: counts of a string in the Runtime source"
+   }
   },
   "test_check_ngg2_rpc": {
    "tests": 5,
@@ -144,13 +144,13 @@
   "tests.test_checkpoint_encoding": {
    "tests": 10,
    "ids": "319f2aa45e12",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_checkpoint_encoding.CheckpointEncodingTests.test_actual_test038_report_preserves_values_and_validates_with_current_identity": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_client100": {
    "tests": 4,
@@ -223,6 +223,7 @@
   "tests.test_corridor_motion": {
    "tests": 7,
    "ids": "afff63351f96",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_corridor_motion.CorridorTests.test_actual_last_step_then_one_gate_probe_through_driver": {
      "outcome": "skip",
@@ -248,8 +249,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_cycle_http098": {
    "tests": 4,
@@ -266,6 +266,7 @@
   "tests.test_device_recording": {
    "tests": 25,
    "ids": "f9703f2fbe51",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_device_recording.DeviceRecordingTests.test_required_test054_recorded_failure_is_not_game_success": {
      "outcome": "fail",
@@ -283,8 +284,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_device_report_tool": {
    "tests": 12,
@@ -297,13 +297,13 @@
   "tests.test_direct_walk": {
    "tests": 12,
    "ids": "f3bb6116396c",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_direct_walk.DirectWalkTests.test_actual_goods_candidate_with_beat_failure_is_directly_held": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_dispatch_window": {
    "tests": 6,
@@ -344,6 +344,7 @@
   "tests.test_footer_state": {
    "tests": 7,
    "ids": "08d808c1821f",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_footer_state.FooterStateTests.test_actual_state_scene_movement_and_next_door_input": {
      "outcome": "skip",
@@ -357,8 +358,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_foreground_refresh": {
    "tests": 4,
@@ -367,13 +367,13 @@
   "tests.test_foreground_window": {
    "tests": 5,
    "ids": "7fdd0bcca47b",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_foreground_window.ForegroundWindowTests.test_actual_test036_two_up_steps_keep_floor_and_next_up_route": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_forensic_orphan116": {
    "tests": 11,
@@ -382,32 +382,32 @@
   "tests.test_gate_sequence": {
    "tests": 9,
    "ids": "5cf12aa9626e",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_gate_sequence.GateSequenceTests.test_actual_three_goods_pause_and_closed_gate_plan": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_gold_scan": {
    "tests": 5,
    "ids": "f86e6fa110a3",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_gold_scan.GoldScanTests.test_05_test022_device_gold_behind_pause_icon": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_goods_corpus147": {
    "tests": 6,
    "ids": "3f9faeac1571"
   },
   "tests.test_goods_row_evidence147": {
-   "tests": 8,
-   "ids": "76a296a6f4a8"
+   "tests": 7,
+   "ids": "18c0becbe38f"
   },
   "tests.test_http_and_cli": {
    "tests": 6,
@@ -436,6 +436,7 @@
   "tests.test_motion_budget": {
    "tests": 9,
    "ids": "f154ba161e4a",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_motion_budget.MotionBudgetTests.test_actual_test035_routes_bursts_and_gate_pair_net_one_are_unchanged": {
      "outcome": "skip",
@@ -469,30 +470,29 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_motion_luts": {
    "tests": 9,
    "ids": "189942186d77",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_motion_luts.MotionLutTests.test_test035_all_73_scores_match_original_pillow_on_real_pairs": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_motion_stats": {
    "tests": 5,
    "ids": "7881016bb45a",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_motion_stats.MotionStatsTests.test_05_optional_real_frames_and_legacy_fixture_pairs": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_native_beat": {
    "tests": 12,
@@ -525,6 +525,8 @@
   "tests.test_native_clear_stationary095": {
    "tests": 6,
    "ids": "d8800f4d345e",
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): the send-time check is the stored stationary qualification, not a new motion evaluation",
    "not_passing": {
     "tests.test_native_clear_stationary095.NativeClearStationary095Tests.test_known_motion_or_failed_decode_cannot_fall_back_at_observation_or_begin": {
      "outcome": "fail",
@@ -535,13 +537,13 @@
       "(stage='begin', result=1, kind=4)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST117 (bf6aaed): the send-time check is the stored stationary qualification, not a new motion evaluation"
+   }
   },
   "tests.test_native_clipped_entry081": {
    "tests": 6,
    "ids": "b469301a876e",
+   "kind": "superseded",
+   "note": "TEST093 (7e6b9ba): opened-entry PARTIAL joins the finite recovery",
    "not_passing": {
     "tests.test_native_clipped_entry081.NativeClippedEntry081Tests.test_original_deadline_actual_commit_prefix_and_total_budgets_remain_fixed": {
      "outcome": "fail",
@@ -549,9 +551,7 @@
       "(fault='deadline_late')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST093 (7e6b9ba): opened-entry PARTIAL joins the finite recovery"
+   }
   },
   "tests.test_native_closed_door_palette121": {
    "tests": 7,
@@ -580,14 +580,14 @@
   "tests.test_native_closed_price_controller106": {
    "tests": 5,
    "ids": "e844a0dd4e27",
+   "kind": "superseded",
+   "note": "TEST111 (7974482): a strong unnamed image with its own price is TARGET (2), still held, never restarts; the sibling closed_price106 was corrected in TEST117",
    "not_passing": {
     "tests.test_native_closed_price_controller106.NativeClosedPriceController106Tests.test_target_candidate_and_forged_closed_price_never_restart": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST111 (7974482): a strong unnamed image with its own price is TARGET (2), still held, never restarts; the sibling closed_price106 was corrected in TEST117"
+   }
   },
   "tests.test_native_closed_refresh081": {
    "tests": 6,
@@ -616,14 +616,14 @@
   "tests.test_native_continuous_shop116": {
    "tests": 8,
    "ids": "56ec74a917a5",
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices",
    "not_passing": {
     "tests.test_native_continuous_shop116.NativeContinuousEarlyFull116Tests.test_late_unit_new_normal_data_two_zeros_one_observation_then_real_negative_restart": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices"
+   }
   },
   "tests.test_native_controller": {
    "tests": 184,
@@ -797,14 +797,14 @@
   "tests.test_native_early_full116": {
    "tests": 4,
    "ids": "46cc467d180b",
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices",
    "not_passing": {
     "tests.test_native_early_full116.NativeEarlyFull116Tests.test_late_unit_new_normal_data_two_zeros_one_observation_then_real_negative_restart": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST117 (bf6aaed): policy 17 proves NEGATIVE one observation earlier from one full sign, 3 observed items and 3 prices"
+   }
   },
   "tests.test_native_edge068": {
    "tests": 6,
@@ -861,6 +861,8 @@
   "tests.test_native_full_footprint102": {
    "tests": 4,
    "ids": "db7af016fdb2",
+   "kind": "superseded",
+   "note": "TEST113 (a565681) and TEST108 (e8c4bb8): an UNKNOWN FULL is observed again instead of held",
    "not_passing": {
     "tests.test_native_full_footprint102.NativeFullFootprint102Tests.test_exact_dilation_cannot_be_bypassed_by_removing_all_old_buffer_conflicts": {
      "outcome": "fail",
@@ -874,9 +876,7 @@
       "(fault='unknown')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST113 (a565681) and TEST108 (e8c4bb8): an UNKNOWN FULL is observed again instead of held"
+   }
   },
   "tests.test_native_full_framing101": {
    "tests": 9,
@@ -897,6 +897,8 @@
   "tests.test_native_gate064": {
    "tests": 6,
    "ids": "d1c5c208070d",
+   "kind": "superseded",
+   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket",
    "not_passing": {
     "tests.test_native_gate064.NativeGate064Tests.test_gate_local_gold_protected_and_blocker_changes_are_not_coalesced": {
      "outcome": "fail",
@@ -904,9 +906,7 @@
       "(fault='far_gold')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket"
+   }
   },
   "tests.test_native_gate069": {
    "tests": 8,
@@ -915,6 +915,8 @@
   "tests.test_native_goal_world": {
    "tests": 3,
    "ids": "0a1f93aa4d8d",
+   "kind": "superseded",
+   "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause",
    "not_passing": {
     "tests.test_native_goal_world.NativeGoalWorldTests.test_160_fixed_goal_executions_reach_goods_on_six_consecutive_world_beats": {
      "outcome": "fail",
@@ -1049,9 +1051,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause"
+   }
   },
   "tests.test_native_gold_band152": {
    "tests": 7,
@@ -1068,6 +1068,8 @@
   "tests.test_native_goods111": {
    "tests": 10,
    "ids": "aaafe8b21d8c",
+   "kind": "superseded",
+   "note": "TEST119 (02d811e): the same shop is proven by policy 4; only the policy number and coverage value differ",
    "not_passing": {
     "tests.test_native_goods111.NativeGoods111Tests.test_first_incomplete_proof_is_kept_when_no_independent_proof_completes": {
      "outcome": "fail",
@@ -1077,9 +1079,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST119 (02d811e): the same shop is proven by policy 4; only the policy number and coverage value differ"
+   }
   },
   "tests.test_native_goods113": {
    "tests": 18,
@@ -1100,10 +1100,6 @@
   "tests.test_native_hold_flicker148": {
    "tests": 7,
    "ids": "261eb1df52d0"
-  },
-  "tests.test_native_hud_unit090": {
-   "tests": 5,
-   "ids": "e80f8d631e89"
   },
   "tests.test_native_icon066": {
    "tests": 6,
@@ -1192,6 +1188,7 @@
   "tests.test_native_navigation": {
    "tests": 30,
    "ids": "af87ddb661e1",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_native_navigation.NativeNavigationTests.test_actual037_single_partial_gold_step_retains_stone_evidence": {
      "outcome": "fail",
@@ -1274,8 +1271,7 @@
       "(profile='unchanged_o0')"
      ]
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_native_navigation116": {
    "tests": 6,
@@ -1304,6 +1300,8 @@
   "tests.test_native_observation072": {
    "tests": 8,
    "ids": "c1ff3f1f22ab",
+   "kind": "superseded",
+   "note": "TEST113 (a565681): the fixture is exactly the closed-door approach that now keeps its ticket; the five tests stop in the fixture (see the remaining items of the audit)",
    "not_passing": {
     "tests.test_native_observation072.NativeObservation072Tests.test_current_floor_refresh_rejects_changed_action_protection_and_old_input_authority": {
      "outcome": "fail",
@@ -1388,9 +1386,7 @@
       "(stage='observing', fault='wrong_prefix')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST113 (a565681): the fixture is exactly the closed-door approach that now keeps its ticket; the five tests stop in the fixture (see the remaining items of the audit)"
+   }
   },
   "tests.test_native_observed_mouth104": {
    "tests": 7,
@@ -1399,6 +1395,8 @@
   "tests.test_native_observed_shop_controller104": {
    "tests": 6,
    "ids": "57a3b9a774ab",
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices",
    "not_passing": {
     "tests.test_native_observed_shop_controller104.NativeObservedShopController104Tests.test_normal_target_and_incomplete_results_never_acquire_restart_authority": {
      "outcome": "fail",
@@ -1406,9 +1404,7 @@
       "(target=False, unknown=True)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+   }
   },
   "tests.test_native_occluded_corner097": {
    "tests": 8,
@@ -1417,6 +1413,8 @@
   "tests.test_native_offer_controller105": {
    "tests": 5,
    "ids": "c6f4494623e4",
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices",
    "not_passing": {
     "tests.test_native_offer_controller105.NativeOfferController105Tests.test_normal_target_candidate_and_unobserved_price_never_restart": {
      "outcome": "fail",
@@ -1424,21 +1422,19 @@
       "(target=False, name=True, price=1)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+   }
   },
   "tests.test_native_offer_coverage104": {
    "tests": 8,
    "ids": "f432c44796f6",
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices",
    "not_passing": {
     "tests.test_native_offer_coverage104.NativeOfferCoverage104Tests.test_raw_caps_prices_extra_groups_and_lower_container_price_remain_observed": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+   }
   },
   "tests.test_native_offer_geometry105": {
    "tests": 3,
@@ -1447,6 +1443,8 @@
   "tests.test_native_offer_witness109": {
    "tests": 12,
    "ids": "b34694eb1106",
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices",
    "not_passing": {
     "tests.test_native_offer_witness109.NativeOfferWitness109Tests.test_half_hue_gain_texture_visibility_and_bright_bounds_are_independent": {
      "outcome": "fail",
@@ -1469,9 +1467,7 @@
       "(kwargs={'missing_price': 1})"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+   }
   },
   "tests.test_native_one_press151": {
    "tests": 11,
@@ -1480,6 +1476,8 @@
   "tests.test_native_open_edge109": {
    "tests": 7,
    "ids": "6eeaa5e7c11f",
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held",
    "not_passing": {
     "tests.test_native_open_edge109.NativeOpenEdge109Tests.test_icon_core_and_every_visible_search_pixel_must_remain_central": {
      "outcome": "fail",
@@ -1503,9 +1501,7 @@
       "(fault='safe_partial')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
+   }
   },
   "tests.test_native_open_entry077": {
    "tests": 6,
@@ -1514,6 +1510,8 @@
   "tests.test_native_open_full108": {
    "tests": 7,
    "ids": "df2cc152185b",
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held",
    "not_passing": {
     "tests.test_native_open_full108.NativeOpenFull108Tests.test_old_unknown_entry_history_does_not_borrow_the_direct_opening_geometry": {
      "outcome": "fail",
@@ -1525,9 +1523,7 @@
       "(fault='hud')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
+   }
   },
   "tests.test_native_opened_entry093": {
    "tests": 6,
@@ -1572,6 +1568,8 @@
   "tests.test_native_partial_continuation095": {
    "tests": 5,
    "ids": "b79c914ef8ff",
+   "kind": "superseded",
+   "note": "TEST104 (47e695e): a remote material change withdraws the ticket and re-judges the latest image instead of holding",
    "not_passing": {
     "tests.test_native_partial_continuation095.NativePartialContinuation095Tests.test_only_remote_unprotected_dirt_to_floor_or_unknown_is_admitted": {
      "outcome": "fail",
@@ -1585,9 +1583,7 @@
       "(point=(8, 1), old='unknown', new='floor', protected=False)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST104 (47e695e): a remote material change withdraws the ticket and re-judges the latest image instead of holding"
+   }
   },
   "tests.test_native_partial_continuation125": {
    "tests": 10,
@@ -1612,6 +1608,8 @@
   "tests.test_native_partial_reacquire098": {
    "tests": 9,
    "ids": "0a66502c79fd",
+   "kind": "superseded",
+   "note": "TEST104 (47e695e): withdraw and re-judge instead of holding; the new_floor case changed again in TEST125 (c18db30), which admits a remote unprotected UNKNOWN to FLOOR cell",
    "not_passing": {
     "tests.test_native_partial_reacquire098.NativePartialReacquire098Tests.test_floor_loss_does_not_expand_unopened_wrong_direction_near_or_protected_authority": {
      "outcome": "fail",
@@ -1627,9 +1625,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST104 (47e695e): withdraw and re-judge instead of holding; the new_floor case changed again in TEST125 (c18db30), which admits a remote unprotected UNKNOWN to FLOOR cell"
+   }
   },
   "tests.test_native_partial_rebind100": {
    "tests": 6,
@@ -1710,6 +1706,7 @@
   "tests.test_native_perception": {
    "tests": 20,
    "ids": "9e1b6c3639af",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_native_perception.NativePerceptionTests.test_known_floor_public_entry": {
      "outcome": "fail",
@@ -1845,8 +1842,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_native_plural_stationary103": {
    "tests": 8,
@@ -1891,14 +1887,14 @@
   "tests.test_native_proof_scheduling085": {
    "tests": 1,
    "ids": "76eaa6e10d66",
+   "kind": "frozen",
+   "note": "pins the TEST084 file hashes in setUpClass, so no test of the class runs",
    "not_passing": {
     "setUpClass (tests.test_native_proof_scheduling085.NativeProofScheduling085Tests)": {
      "outcome": "error",
      "subtests": []
     }
-   },
-   "kind": "frozen",
-   "note": "pins the TEST084 file hashes in setUpClass, so no test of the class runs"
+   }
   },
   "tests.test_native_publication069": {
    "tests": 14,
@@ -1911,14 +1907,14 @@
   "tests.test_native_recovery": {
    "tests": 29,
    "ids": "2fc9be85e6e3",
+   "kind": "superseded",
+   "note": "TEST062 (afcb339): later confirmation images are spaced by the command period",
    "not_passing": {
     "tests.test_native_recovery.NativeRecoveryTests.test_three_unknown_results_keep_one_command_and_fixed_visual_budget": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST062 (afcb339): later confirmation images are spaced by the command period"
+   }
   },
   "tests.test_native_recovery_results": {
    "tests": 15,
@@ -1955,14 +1951,14 @@
   "tests.test_native_results": {
    "tests": 33,
    "ids": "1ab705c2738a",
+   "kind": "superseded",
+   "note": "TEST070 (f9bcc3b): only a fresh start moves to the v15 capability",
    "not_passing": {
     "tests.test_native_results.NativeResultsTests.test_fresh_native_v13_capability_starts_exactly_once": {
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST070 (f9bcc3b): only a fresh start moves to the v15 capability"
+   }
   },
   "tests.test_native_revealed_ack113": {
    "tests": 2,
@@ -1995,6 +1991,8 @@
   "tests.test_native_ring114": {
    "tests": 15,
    "ids": "7d6c092c72a8",
+   "kind": "superseded",
+   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices",
    "not_passing": {
     "tests.test_native_ring114.NativePhysicalPair114Tests.test_unobserved_third_sku_price_or_outer_cap_never_becomes_absence": {
      "outcome": "fail",
@@ -2002,9 +2000,7 @@
       "(upper=False, fault='third_price')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST123 (578a9ef): policy 22 proves NEGATIVE from two full signs and 3 observed items without the prices"
+   }
   },
   "tests.test_native_ring117": {
    "tests": 8,
@@ -2041,6 +2037,8 @@
   "tests.test_native_shop066": {
    "tests": 4,
    "ids": "2f90361e1d4a",
+   "kind": "superseded",
+   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket",
    "not_passing": {
     "tests.test_native_shop066.NativeShop066Tests.test_partial_interior_changed_authority_or_motion_is_not_coalesced": {
      "outcome": "fail",
@@ -2048,9 +2046,7 @@
       "(fault='gold')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST077 (f1ddc78): more remote gold becoming visible keeps the same ticket"
+   }
   },
   "tests.test_native_shop071": {
    "tests": 5,
@@ -2067,6 +2063,8 @@
   "tests.test_native_shop_controller102": {
    "tests": 5,
    "ids": "7bf5bc4ee311",
+   "kind": "superseded",
+   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held",
    "not_passing": {
     "tests.test_native_shop_controller102.NativeShopController102Tests.test_normal_classifier_target_and_incomplete_result_hold_without_restart": {
      "outcome": "fail",
@@ -2074,9 +2072,7 @@
       "(target=False, unknown=True)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST113 (a565681): an UNKNOWN FULL is observed again instead of held"
+   }
   },
   "tests.test_native_shop_coverage102": {
    "tests": 12,
@@ -2193,6 +2189,8 @@
   "tests.test_native_stationary_wait076": {
    "tests": 8,
    "ids": "9b3f79f4b441",
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again",
    "not_passing": {
     "tests.test_native_stationary_wait076.NativeStationaryWait076Tests.test_ready_or_issued_unknown_does_not_reopen_the_same_wait": {
      "outcome": "fail",
@@ -2201,9 +2199,11 @@
       "(issued=True)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
+   }
+  },
+  "tests.test_native_still_frame155": {
+   "tests": 18,
+   "ids": "2378e3344419"
   },
   "tests.test_native_still_in_place150": {
    "tests": 5,
@@ -2230,8 +2230,8 @@
    "ids": "6176dd6c41de"
   },
   "tests.test_native_target_only095": {
-   "tests": 13,
-   "ids": "109ca660e055"
+   "tests": 12,
+   "ids": "3e53ac7cfaf0"
   },
   "tests.test_native_terrain071": {
    "tests": 6,
@@ -2280,6 +2280,8 @@
   "tests.test_native_unissued111": {
    "tests": 10,
    "ids": "18f8f2924076",
+   "kind": "superseded",
+   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged",
    "not_passing": {
     "tests.test_native_unissued111.NativeRemoteLate111Tests.test_remote_palette_late_zero_retires_old_window_and_obtains_new_prepared_id": {
      "outcome": "fail",
@@ -2296,9 +2298,7 @@
       "(variant='unknown')"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged"
+   }
   },
   "tests.test_native_unknown_wait103": {
    "tests": 7,
@@ -2307,6 +2307,8 @@
   "tests.test_native_unlocalized_passage092": {
    "tests": 7,
    "ids": "c38f357a1102",
+   "kind": "superseded",
+   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged",
    "not_passing": {
     "tests.test_native_unlocalized_passage092.NativeUnlocalizedPassage092Tests.test_gold_stationary_proof_keeps_unsent_ticket_timing_and_credit": {
      "outcome": "fail",
@@ -2314,9 +2316,7 @@
       "(preparation=44000000)"
      ]
     }
-   },
-   "kind": "superseded",
-   "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged"
+   }
   },
   "tests.test_native_unsent_continuous": {
    "tests": 12,
@@ -2347,8 +2347,8 @@
    "ids": "12db673c4bc3"
   },
   "tests.test_native_upper_goods137": {
-   "tests": 9,
-   "ids": "76890f34c257"
+   "tests": 5,
+   "ids": "c870173d7ce2"
   },
   "tests.test_native_upper_last_slot118": {
    "tests": 3,
@@ -2402,6 +2402,10 @@
    "tests": 14,
    "ids": "7caa080de2d8"
   },
+  "tests.test_native_visible_halo155": {
+   "tests": 3,
+   "ids": "ec5739169551"
+  },
   "tests.test_native_visible_offers152": {
    "tests": 11,
    "ids": "f4c3db9774c1"
@@ -2409,6 +2413,8 @@
   "tests.test_native_wait_diagnostics082": {
    "tests": 3,
    "ids": "678bb408fde0",
+   "kind": "superseded",
+   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again",
    "not_passing": {
     "tests.test_native_wait_diagnostics082.NativeWaitDiagnostics082Tests.test_mask_zero_metadata_issued_clock_and_goods_do_not_create_false_trace": {
      "outcome": "fail",
@@ -2421,9 +2427,7 @@
      "outcome": "fail",
      "subtests": []
     }
-   },
-   "kind": "superseded",
-   "note": "TEST117 (bf6aaed): a lapse after CLEAR READY withdraws the unsent qualification and observes again"
+   }
   },
   "tests.test_native_wait_entry087": {
    "tests": 3,
@@ -2436,28 +2440,28 @@
   "tests.test_navigation_colours": {
    "tests": 5,
    "ids": "165f1f294d87",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_navigation_colours.ColourTests.test_actual_frames_parity": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_navigation_stats": {
    "tests": 4,
    "ids": "eb664f85c905",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_navigation_stats.NavigationStatsTests.test_03_optional_real_frames_and_full_navigation_parity": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_overlay_table147": {
-   "tests": 4,
-   "ids": "81bbff7cf55c"
+   "tests": 5,
+   "ids": "be80709a5384"
   },
   "tests.test_owned_worker": {
    "tests": 3,
@@ -2466,6 +2470,7 @@
   "tests.test_partial_gold_motion": {
    "tests": 17,
    "ids": "bb179d5150ae",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_partial_gold_motion.ActualNativeParityTests.test_test037_all_scores_and_public_decision_match_pillow": {
      "outcome": "skip",
@@ -2475,8 +2480,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_precise_dispatch": {
    "tests": 8,
@@ -2565,6 +2569,7 @@
   "tests.test_route_sequence": {
    "tests": 19,
    "ids": "13a954edf3e1",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_route_sequence.MixedMotionTests.test_actual040_replay_has_unique_signed_diagonal_with_native_axis_parity": {
      "outcome": "skip",
@@ -2578,8 +2583,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_rpc_diagnostics": {
    "tests": 28,
@@ -2596,6 +2600,7 @@
   "tests.test_shop_labels": {
    "tests": 7,
    "ids": "155c7999452c",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_shop_labels.ShopLabelTests.test_actual_open_screen_allows_one_final_pause_without_resend": {
      "outcome": "skip",
@@ -2605,12 +2610,12 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_shop_navigation": {
    "tests": 22,
    "ids": "fbb5d4e084a5",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_shop_navigation.ShopNavigationBurstTests.test_10_optional_test024_turn_and_straight_route": {
      "outcome": "skip",
@@ -2628,8 +2633,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_shop_walk": {
    "tests": 63,
@@ -2662,6 +2666,7 @@
   "tests.test_state_only": {
    "tests": 16,
    "ids": "49063c1a7d75",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_state_only.ActualStateOnlyTests.test_actual_035": {
      "outcome": "skip",
@@ -2687,8 +2692,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_stop_integration": {
    "tests": 6,
@@ -2725,28 +2729,29 @@
   "tests.test_timing_selection": {
    "tests": 8,
    "ids": "3774b226f53a",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_timing_selection.TimingSelectionTests.test_actual_static_scene_initial_single": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_trial_refresh": {
    "tests": 15,
    "ids": "7f08673c90ce",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_trial_refresh.TrialRefreshTests.test_test034_stationary_pair_and_floor_scope_are_preserved": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_walk_approach": {
    "tests": 6,
    "ids": "9789b7aba334",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_walk_approach.ApproachTests.test_actual_first_route_aligns_with_observed_corridor": {
      "outcome": "skip",
@@ -2756,8 +2761,7 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_walk_burst": {
    "tests": 12,
@@ -2766,6 +2770,7 @@
   "tests.test_walk_doorway": {
    "tests": 11,
    "ids": "9e8e29496c76",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_walk_doorway.DoorwayTests.test_actual_fallback_needs_matching_gold_and_closed_gate": {
      "outcome": "skip",
@@ -2783,19 +2788,18 @@
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_walk_obstacles": {
    "tests": 8,
    "ids": "3891b58007fc",
+   "kind": "private_evidence",
    "not_passing": {
     "tests.test_walk_obstacles.ObstacleTests.test_actual_test026_door_points_up_not_away": {
      "outcome": "skip",
      "subtests": []
     }
-   },
-   "kind": "private_evidence"
+   }
   },
   "tests.test_walk_sequence": {
    "tests": 9,
