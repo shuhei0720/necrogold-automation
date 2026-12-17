@@ -407,26 +407,33 @@ class NativeLowerObservation104Tests(unittest.TestCase):
                         rgba[4 * ((y + dy) * 896):4 * ((y + dy) * 896 + 896 + dx)] = \
                             source[4 * (y * 896 - dx):4 * (y * 896 + 896)]
                     scene = native.Scene.from_buffer_copy(bytes(self.h._last_fixture_scene))
-                    # TEST147: this whole row is in view (only its search strip touches the heart's
-                    # cell box), so the visible-evidence proof (policy 24) now certifies it. Below,
-                    # the right end cell shows item pixels, so the authenticated row stays unproven
-                    # and the local DOWN is still needed (TEST148: an unlit end cell alone no longer
-                    # keeps it open; three offers proven by three prices are the whole stock).
+                    # TEST147: this whole row is in view (only its search strip touched the heart's
+                    # cell box), so the visible-evidence proof (policy 24) certified it. TEST155: the
+                    # beat heart is never drawn (the user's setting), so its box is gone and the
+                    # strip touches no overlay; the primary coverage (policy 2) now certifies the
+                    # same row first, and policy 24 only runs when every other method leaves it
+                    # unknown. Below, the right end cell shows item pixels, so the authenticated row
+                    # stays unproven and the local DOWN is still needed (TEST148: an unlit end cell
+                    # alone no longer keeps it open; three offers proven by three prices are the
+                    # whole stock).
                     status, visible = pixels.normal_assess(ring, bytes(rgba), scene, mode=2)
-                    self.assertEqual((0, 3, 2, 24), (status, visible.outcome, visible.coverage,
-                                                     visible.certificate.policy_version))
+                    self.assertEqual((0, 3, 2, 2), (status, visible.outcome, visible.coverage,
+                                                    visible.certificate.policy_version))
                     from tests.test_native_visible_evidence147 import NativeScene, consumer_library
                     witness = consumer_library(Path(temporary.name))
                     own = NativeScene.from_buffer_copy(bytes(scene))
                     self.assertEqual(1, witness.goods147_consumer(C.byref(own), C.byref(visible)),
-                                     "the controller's own re-check accepts the policy-24 certificate")
+                                     "the controller's own re-check accepts the certificate")
                     for y in range(231 + 44, 231 + 50):
                         for x in range(339 + 108 - 3, 339 + 108 + 3):
                             rgba[4 * (y * 896 + x):4 * (y * 896 + x) + 3] = bytes((230, 200, 120))
                     status, produced = pixels.normal_assess(ring, bytes(rgba), scene, mode=2)
                     self.assertEqual((0, 0, 0, 1), (status, produced.status, produced.outcome, produced.coverage))
-                    self.assertTrue(produced.certificate.failure_flags & 512,
-                                    'existing BOUNDS guard must keep authenticated row2 coverage UNKNOWN')
+                    # TEST155: the BOUNDS flag came from the strip touching the heart's box, which is
+                    # gone. The row stays UNKNOWN for the reason the comment above gives: the right
+                    # end cell shows item pixels (ITEM 128 + ENDCAP 16), and the bounds are valid.
+                    self.assertEqual(128 | 16, produced.certificate.failure_flags & (128 | 16 | 512),
+                                     'item pixels in the end cell keep authenticated row2 coverage UNKNOWN')
                     self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(self.h.engine,
                         job.job_id, job.capture_id, job.prefix, self.h.now))
                     value = cycle.Result.from_buffer_copy(bytes(produced))
