@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 from PIL import Image
 from necroprobe import beat_sync, gold_scan, navigation_stats, native_scan, shop_navigation
+import old_twins155
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "patches/loopctrl/ngg2"
@@ -128,7 +129,11 @@ class NativePerceptionTests(unittest.TestCase):
     def assert_reference(self, image, padding=0):
         out = self.analyze(image, padding)
         # Force independent Pillow paths rather than the old native artifacts.
-        with patch.object(native_scan, "_native", None), patch.object(navigation_stats, "_native", None):
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart
+        # is never shown (the user's setting); the old Python reading is
+        # compared with the same tables, the heart box left out.
+        with patch.object(native_scan, "_native", None), patch.object(navigation_stats, "_native", None), \
+                old_twins155.without_heart():
             basic = gold_scan.analyze_image(image)
             self.assertEqual(out.state, {"unknown": 0, "pause": 1, "floor": 2}[basic["state"]])
             self.assertEqual(out.restart_label, basic["restart_label"])

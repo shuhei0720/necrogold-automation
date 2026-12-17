@@ -117,13 +117,20 @@ class NativeImagePrice111Tests(unittest.TestCase):
         self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(result)))
 
     def test_old_name_positive_survives_missing_price(self):
-        pixels = complete_shop(self.entries, auth=auth_data(), target=True,
-                               target_name=True, missing_price=1)
-        result = self.assess(pixels)
-        self.assertEqual(2, result.outcome)
-        selected = (result.rows[result.selected_row].slots[1] if result.selected_row >= 0
-                    else result.partial[result.selected_partial])
-        self.assertGreaterEqual(selected.word_iou, .82)
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown and not searched.  The target image whose own price is missing
+        # is held as a candidate, with the drawn name or without it; the name
+        # adds nothing (it once raised this to a positive).
+        for named in (True, False):
+            with self.subTest(named=named):
+                pixels = complete_shop(self.entries, auth=auth_data(), target=True,
+                                       target_name=named, missing_price=1)
+                result = self.assess(pixels)
+                self.assertEqual(1, result.outcome)
+                self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(result)))
+                selected = (result.rows[result.selected_row].slots[1] if result.selected_row >= 0
+                            else result.partial[result.selected_partial])
+                self.assertEqual(0, selected.word_iou)
 
     def test_canonical_mode0_still_requires_the_target_name(self):
         self.assertEqual(1, self.assess(self.shop(), mode=0).outcome)

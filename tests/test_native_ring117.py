@@ -234,6 +234,18 @@ class NativeRing117Tests(unittest.TestCase):
             with self.subTest(evidence=name):
                 status, value = offer.normal_assess(self.lib, bytes(pixels), lower_entry_scene())
                 self.assertEqual(0, status)
+                if name == 'word':
+                    # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+                    # shown (the user's setting) and the ring check does not search them, so a
+                    # drawn target name is no evidence either way: the result is the one
+                    # of the same pixels without it.
+                    plain = bytearray(single_face_pixels())
+                    for y in range(77, 98):
+                        for x in range(294, 313):
+                            closed.single._put(plain, x, y, (10, 170, 165))
+                    self.assertEqual(offer.normal_assess(self.lib, bytes(plain),
+                                                         lower_entry_scene())[1].outcome, value.outcome)
+                    continue
                 self.assertIn(value.outcome, (1, 2),
                     'the pre-coverage303/43 positive window lies partly outside the selected321..501 strip')
                 self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(value)))

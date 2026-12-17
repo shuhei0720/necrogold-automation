@@ -231,11 +231,6 @@ static int candidate_probe(const unsigned char *rgba,int cx,int sy,const NG2Ring
     }
     return checkpoint(options,result);
 }
-#if NG2_HAS_RING_BANK
-static int image_price_witness(const RingObservation *observation,const NG2RingSlot *slot,int32_t box[4]);
-static int binary_slot_word(const RingObservation *observation,int cx,int sy,
-                            const NG2RingOptions *options,NG2RingResult *result,NG2RingSlot *slot);
-#endif
 static int score_slot(const unsigned char *rgba,const RingObservation *observation,
                       int cx,int sy,int index,const NG2RingOptions *options,
                       NG2RingResult *result,NG2RingSlot *slot) {
@@ -254,13 +249,10 @@ static int score_slot(const unsigned char *rgba,const RingObservation *observati
     slot->cx=cx;slot->sy=sy;slot->slot=index;slot->icon_score=score;
     slot->icon_score_exact=(uint32_t)potential;slot->icon_upper_bound=upper;
     for(int k=0;k<4;k++)slot->icon_box[k]=box[k];
-#if NG2_HAS_RING_BANK
-    if(options&&options->mode==NG2_RING_MODE_TARGET_ONLY) {
-        int32_t price[4];
-        if(image_price_witness(observation,slot,price))return checkpoint(options,result);
-        return binary_slot_word(observation,cx,sy,options,result,slot);
-    }
-#endif
+    /* TEST155 (FR-155-NO-HEART-NO-NAMES, the user 2026-12-17): item names
+     * are not shown in the game as the user sets it, so the product mode
+     * (TARGET_ONLY) searches no name; the target is its icon. */
+    if(options&&options->mode==NG2_RING_MODE_TARGET_ONLY)return checkpoint(options,result);
     /* Raw word work is intentionally unconditional, even below .80 icon.
      * A geometrically empty name window remains an explicit null. */
     status=ring_word(observation,cx,sy,index,&word);
@@ -924,17 +916,7 @@ static void price_witness(const RingObservation *observation,const NG2RingRow *r
             else {
                 int32_t box[4]={start,y0,last-start+1,y1-y0+1};
                 memcpy(out->price_boxes[matched],box,sizeof(box));
-                if(out->policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY) {
-                    /* A positively identified body's bottom bounds its price.
-                     * Require the entire price and both blank row margins; the
-                     * chest price may sit lower than its two neighbours. */
-                    int bottom=out->item_boxes[matched][1]+out->item_boxes[matched][3];
-                    int cx=left+36*matched,perimeter=0;
-                    for(int xx=cx-12;xx<=cx+12;xx++)
-                        perimeter|=price_white(observation,out,xx,y0-1)|price_white(observation,out,xx,y1+1);
-                    if(y0<bottom||y0<sy+69||y1>=sy+90||y1-y0>=9||perimeter)
-                        out->unmatched_prices++;
-                } else if(row->slots[matched].kind==R94_BANK_IGNORED_CONTAINER) {
+                if(row->slots[matched].kind==R94_BANK_IGNORED_CONTAINER) {
                     int count=0,perimeter=0,cx=left+36*matched;
                     for(int y=sy+82;y<=sy+90;y++)for(int xx=cx-11;xx<cx+12;xx++) {
                         int value=price_white(observation,out,xx,y);
@@ -1229,76 +1211,6 @@ static int binary_primary121(const unsigned char *rgba,const NG2RingOptions *opt
     result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
     return checkpoint(options,result);
 }
-static int binary_word_window(const RingObservation *observation,int x0,int x1,int y0,int y1,
-                              const NG2RingOptions *options,NG2RingResult *result,NG2RingSlot *slot) {
-    unsigned best_intersection=0,best_union=1;int32_t best_box[4]={0};int status,found=0,best_qualifies=0;
-    /* IoU denominators are at most 84*11=924. Distinct fractions therefore
-     * differ by at least 1/(924*924), exceeding the round9 quantum. Coverage
-     * increments by 1/239. Exact integer ranking/thresholds select the same
-     * placement; only the selected scores need binary64 round9 conversion. */
-    for(int y=y0;y<=y1;y++) {
-        if((status=checkpoint(options,result)))return status;
-        for(int x=x0;x<=x1;x++) {
-            int32_t box[4]={x,y,84,11};if(!box_valid(box))continue;
-            unsigned intersection=0,total_union=0;
-            for(int dy=0;dy<11;dy++) {
-                uint64_t observed[2];bank_window(observation->white[y+dy],x,84,observed);
-                for(int k=0;k<2;k++) {
-                    intersection+=bank_pop(word_reference[dy][k]&observed[k]);
-                    total_union+=bank_pop(word_reference[dy][k]|observed[k]);
-                }
-            }
-            int qualifies=100*intersection>=82*total_union&&10*intersection>=9*239;
-            unsigned cross=intersection*best_union,old_cross=best_intersection*total_union;
-            if(!found||((qualifies!=best_qualifies)?qualifies:
-                (cross>old_cross||(cross==old_cross&&intersection>best_intersection)))) {
-                found=1;best_intersection=intersection;best_union=total_union;
-                best_qualifies=qualifies;memcpy(best_box,box,sizeof(box));
-            }
-        }
-    }
-    if(found) {
-        slot->word_present=1;
-        slot->word_iou=ng2_ring_round9(bank_div(best_intersection,best_union));
-        slot->word_coverage=ng2_ring_round9(bank_div(best_intersection,239));
-        memcpy(slot->word_box,best_box,sizeof(best_box));
-    }
-    return checkpoint(options,result);
-}
-static int binary_slot_word(const RingObservation *observation,int cx,int sy,
-                            const NG2RingOptions *options,NG2RingResult *result,NG2RingSlot *slot) {
-    return binary_word_window(observation,cx-60,cx-24,sy-20,sy+35,options,result,slot);
-}
-static int binary_word_veto(const RingObservation *observation,const NG2RingOptions *options,
-                            NG2RingResult *result,NG2RingRow *row) {
-    NG2RingSlot word={0};
-    int status=binary_word_window(observation,row->left-112,row->left+100,row->sy-20,row->sy+41,
-                                  options,result,&word);
-    if(status)return status;
-    if(word.word_present&&word.word_iou>=.82&&word.word_coverage>=.90) {
-        NG2RingSlot *slot=&row->slots[0];slot->word_present=1;slot->word_iou=word.word_iou;slot->word_coverage=word.word_coverage;
-        memcpy(slot->word_box,word.word_box,sizeof(word.word_box));slot->outcome=NG2_RING_CANDIDATE;
-        result->outcome=NG2_RING_CANDIDATE;result->reason=NG2_RING_ICON_ONLY;
-    }
-    return checkpoint(options,result);
-}
-static void binary_preserve_observed_words(NG2RingResult *result) {
-    if(result->outcome!=NG2_RING_UNKNOWN)return;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++) {
-        NG2RingSlot *slot=&result->rows[r].slots[s];
-        if(slot->word_present&&slot->word_iou>=.82&&slot->word_coverage>=.90&&box_valid(slot->word_box)) {
-            slot->outcome=NG2_RING_CANDIDATE;result->outcome=NG2_RING_CANDIDATE;
-            result->reason=NG2_RING_ICON_ONLY;result->selected_row=r;result->selected_partial=-1;return;
-        }
-    }
-    for(int s=0;s<result->partial_count;s++) {
-        NG2RingSlot *slot=&result->partial[s];
-        if(slot->word_present&&slot->word_iou>=.82&&slot->word_coverage>=.90&&box_valid(slot->word_box)) {
-            slot->outcome=NG2_RING_CANDIDATE;result->outcome=NG2_RING_CANDIDATE;
-            result->reason=NG2_RING_ICON_ONLY;result->selected_row=-1;result->selected_partial=s;return;
-        }
-    }
-}
 static int binary_coverage(const unsigned char *rgba,const RingObservation *observation,
                            const NG2RingOptions *options,NG2RingResult *result,int selected) {
     NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
@@ -1306,7 +1218,6 @@ static int binary_coverage(const unsigned char *rgba,const RingObservation *obse
     out->policy_version=2;
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -1413,7 +1324,6 @@ static int structural_coverage(const unsigned char *rgba,const RingObservation *
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -1741,7 +1651,6 @@ static int side_coverage(const unsigned char *rgba,const RingObservation *observ
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -1830,7 +1739,6 @@ static int lower_side_coverage(const unsigned char *rgba,const RingObservation *
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -1933,7 +1841,6 @@ static int bottom_door_coverage(const unsigned char *rgba,const RingObservation 
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -2010,7 +1917,6 @@ static int single_sign_coverage(const unsigned char *rgba,const RingObservation 
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -2081,7 +1987,6 @@ static int bottom_entry_coverage(const unsigned char *rgba,const RingObservation
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
@@ -2422,7 +2327,7 @@ typedef struct {
     NG2RingRow row;
     NG2RingSlot partial[2];
 } OfferSweepProof;
-static int offer_alias_sweep(const unsigned char *rgba,const RingObservation *observation,
+static int offer_alias_sweep(const unsigned char *rgba,
                              const NG2RingOptions *options,NG2RingResult *result,
                              const NG2RingResult *prior,const int aliases[4],int count,int selected,
                              OfferSweepProof proofs[4]) {
@@ -2442,8 +2347,6 @@ static int offer_alias_sweep(const unsigned char *rgba,const RingObservation *ob
             status=checkpoint(options,&work);
         } else {
             status=binary_primary(rgba,options,&work,&work.rows[r]);
-            if(!status&&work.outcome==NG2_RING_UNKNOWN)
-                status=binary_word_veto(observation,options,&work,&work.rows[r]);
         }
         if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
         /* This cache belongs to this one immutable coverage invocation.
@@ -2460,7 +2363,7 @@ static int offer_alias_sweep(const unsigned char *rgba,const RingObservation *ob
     result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
     return NG2_RING_OK;
 }
-static int alias_sweep_cached121(const unsigned char *rgba,const RingObservation *observation,
+static int alias_sweep_cached121(const unsigned char *rgba,
                              const NG2RingOptions *options,NG2RingResult *result,
                              const NG2RingResult *prior,const int aliases[4],int count,int selected,
                              OfferSweepProof proofs[4],NG2BoundCache121 *cache) {
@@ -2480,8 +2383,6 @@ static int alias_sweep_cached121(const unsigned char *rgba,const RingObservation
             status=checkpoint(options,&work);
         } else {
             status=binary_primary121(rgba,options,&work,&work.rows[r],cache);
-            if(!status&&work.outcome==NG2_RING_UNKNOWN)
-                status=binary_word_veto(observation,options,&work,&work.rows[r]);
         }
         if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
         /* This cache belongs to this one immutable coverage invocation.
@@ -2498,7 +2399,7 @@ static int alias_sweep_cached121(const unsigned char *rgba,const RingObservation
     result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
     return NG2_RING_OK;
 }
-static int alias_sweep121(const unsigned char *rgba,const RingObservation *observation,
+static int alias_sweep121(const unsigned char *rgba,
                           const NG2RingOptions *options,NG2RingResult *result,
                           const NG2RingResult *prior,const int aliases[4],int count,int selected,
                           OfferSweepProof proofs[4]) {
@@ -2521,7 +2422,7 @@ static int alias_sweep121(const unsigned char *rgba,const RingObservation *obser
     size_t total=cache.area*sprite_count;
     cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
     if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached121(rgba,observation,options,result,prior,aliases,count,selected,proofs,&cache);
+    int status=alias_sweep_cached121(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
     free(cache.values);free(cache.valid);return status;
 }
 static int binary_primary123(const unsigned char *rgba,const NG2RingOptions *options,
@@ -2593,7 +2494,7 @@ static int binary_primary123(const unsigned char *rgba,const NG2RingOptions *opt
     result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
     return checkpoint(options,result);
 }
-static int alias_sweep_cached123(const unsigned char *rgba,const RingObservation *observation,
+static int alias_sweep_cached123(const unsigned char *rgba,
                              const NG2RingOptions *options,NG2RingResult *result,
                              const NG2RingResult *prior,const int aliases[4],int count,int selected,
                              OfferSweepProof proofs[4],NG2BoundCache121 *cache) {
@@ -2613,8 +2514,6 @@ static int alias_sweep_cached123(const unsigned char *rgba,const RingObservation
             status=checkpoint(options,&work);
         } else {
             status=binary_primary123(rgba,options,&work,&work.rows[r],cache);
-            if(!status&&work.outcome==NG2_RING_UNKNOWN)
-                status=binary_word_veto(observation,options,&work,&work.rows[r]);
         }
         if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
         /* This cache belongs to this one immutable coverage invocation.
@@ -2631,7 +2530,7 @@ static int alias_sweep_cached123(const unsigned char *rgba,const RingObservation
     result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
     return NG2_RING_OK;
 }
-static int alias_sweep123(const unsigned char *rgba,const RingObservation *observation,
+static int alias_sweep123(const unsigned char *rgba,
                           const NG2RingOptions *options,NG2RingResult *result,
                           const NG2RingResult *prior,const int aliases[4],int count,int selected,
                           OfferSweepProof proofs[4]) {
@@ -2654,7 +2553,7 @@ static int alias_sweep123(const unsigned char *rgba,const RingObservation *obser
     size_t total=cache.area*sprite_count;
     cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
     if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached123(rgba,observation,options,result,prior,aliases,count,selected,proofs,&cache);
+    int status=alias_sweep_cached123(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
     free(cache.values);free(cache.valid);return status;
 }
 static int offer_footprint_coverage_mode(const unsigned char *rgba,const RingObservation *observation,
@@ -2726,12 +2625,11 @@ static int offer_footprint_coverage_mode(const unsigned char *rgba,const RingObs
     }
     int status=NG2_RING_OK;
     if(!closed&&!single&&alias_count>1) {
-        status=offer_alias_sweep(rgba,observation,options,result,&prior,aliases,alias_count,selected,proofs);
+        status=offer_alias_sweep(rgba,options,result,&prior,aliases,alias_count,selected,proofs);
         if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     } else if(!reuse) {
         status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-        status=binary_word_veto(observation,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    }
+        }
     int complete=(closed||upper)?endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0])
         :((lower_entry||high_upper)?offer_moment_endcap_witness:offer_endcap_witness)(rgba,observation,
             options->scene,row->left-36,row->sy,&out->endcaps[0]);
@@ -2894,7 +2792,7 @@ static int coverage121(const unsigned char *rgba,const RingObservation *observat
         memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
     }
     if(!group){out->sign_iou[0]=iou;out->sign_coverage[0]=cov;memcpy(out->sign_boxes[0],glyph_box,sizeof(glyph_box));}
-    int status=alias_sweep121(rgba,observation,options,&work,&prior,aliases,original->row_count,selected,proofs);
+    int status=alias_sweep121(rgba,options,&work,&prior,aliases,original->row_count,selected,proofs);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
     int alternates=0,complete=1;
@@ -2982,7 +2880,7 @@ static int price_independent_coverage122(const unsigned char *rgba,const RingObs
     out->merchant_score=merchant;out->merchant_coverage=coverage;memcpy(out->merchant_box,merchant_box,sizeof(merchant_box));
     const NG2RingSign *face=&signs[0];int32_t board[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
     memcpy(out->board_boxes[0],board,sizeof(board));out->board_counts[0]=face->count;
-    int status=alias_sweep121(rgba,observation,options,&work,&prior,aliases,work.row_count,selected,proofs);
+    int status=alias_sweep121(rgba,options,&work,&prior,aliases,work.row_count,selected,proofs);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
@@ -3099,7 +2997,7 @@ static int two_sign_coverage123(const unsigned char *rgba,const RingObservation 
     w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={expected[0].left-54,expected[0].sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
-    int aliases[4]={0,1,2,3};int status=alias_sweep123(rgba,observation,options,&work,&prior,aliases,n,0,proofs);
+    int aliases[4]={0,1,2,3};int status=alias_sweep123(rgba,options,&work,&prior,aliases,n,0,proofs);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
@@ -3979,528 +3877,6 @@ static int two_sign_negative_certificate123(const NG2RingResult *result) {
     return 1;
 }
 
-/* A normal upper entrance can expose all three real goods while the remote
- * flank and its support below are still dark. Those cells remain UNKNOWN.
- * Bind the offers to the physical enclosure and to independently observed
- * features of the same row: two full SHOP faces, merchant, bodies and prices. */
-static int upper_visible_scene137(const NG2Scene *s,int left,int sy,int *near_side,int *gold) {
-    int ax,ay;
-    if(!s||s->abi_version!=NG2_ABI_VERSION||s->struct_size!=sizeof(*s)||s->state!=NG2_FLOOR
-       ||s->goods!=NG2_GOODS_VISIBLE||(s->gold_state!=NG2_GOLD_CANDIDATE&&s->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||left<197||left>537||sy<21||sy>RING_HH-91||!structural_cell(left,448,&ax)
-       ||!structural_cell(sy+48,207,&ay)||ax-2< -11||ax+4>11||ay-5< -5||ay+1>4)return 0;
-    *gold=0;
-    for(int i=0;i<NG2_TILE_COUNT;i++) {
-        int x=i%23-11,y=i/23-5;
-        int item=y==ay&&x>=ax&&x<=ax+2;
-        int halo=(y==ay&&x>=ax-1&&x<=ax+3)||((y==ay-1||y==ay+1)&&x>=ax&&x<=ax+2);
-        if((s->tiles[i]==NG2_TILE_ITEM)!=item||s->protected_cells[i]!=halo)return 0;
-        *gold+=s->tiles[i]==NG2_TILE_GOLD;
-    }
-    if(*gold<14)return 0;
-    for(int near=0;near<2;near++) {
-        int dir=near?-1:1,wall=near?ax+4:ax-2,gate=wall+6*dir;
-        int opening=structural_tile(s,gate,ay-3);
-        int ok=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        for(int y=ay-5;y<=ay+1;y++)ok&=structural_tile(s,wall,y)==NG2_TILE_GOLD;
-        for(int k=1;k<=5;k++)ok&=structural_tile(s,wall+dir*k,ay-5)==NG2_TILE_GOLD;
-        ok&=structural_tile(s,gate,ay-4)==NG2_TILE_GOLD&&structural_tile(s,gate,ay-2)==NG2_TILE_GOLD;
-        ok&=structural_tile(s,wall+dir,ay)==NG2_TILE_FLOOR&&structural_tile(s,gate-dir,ay)==NG2_TILE_UNKNOWN;
-        for(int k=2;k<=4;k++)ok&=structural_tile(s,wall+dir*k,ay+1)==(k==4?NG2_TILE_UNKNOWN:NG2_TILE_FLOOR);
-        if(ok){*near_side=near;return 1;}
-    }
-    return 0;
-}
-/* The four immutable SHOP rasters encode different antialias phases.
- * Every one of their 95 invariant ink pixels AND every one of their 103
- * invariant background pixels must match at one fixed alignment. No pixel
- * from the incident is part of a template and both physical signs must pass. */
-static int upper_visible_font137(const unsigned char *rgba,int cx,int sy) {
-    int32_t box[4]={cx-12,sy-6,24,11};
-    if(!box_valid(box)||R94_SHOP_GLYPH_COUNT!=4)return 0;
-    int ink=0,paper=0;
-    for(int y=0;y<11;y++)for(int x=0;x<24;x++) {
-        int dark=0;
-        for(int k=0;k<R94_SHOP_GLYPH_COUNT;k++) {
-            const R94CoverageGlyph *g=&r94_shop_glyphs[k];
-            if(g->width!=24||g->height!=11)return 0;
-            dark+=(int)((g->rows[y][0]>>x)&1);
-        }
-        const unsigned char *p=rgba+4*((size_t)(box[1]+y)*RING_W+box[0]+x);
-        int observed=p[0]<60&&p[1]<60&&p[2]<60;
-        if(dark==R94_SHOP_GLYPH_COUNT){if(!observed)return 0;ink++;}
-        if(!dark){if(observed)return 0;paper++;}
-    }
-    return ink==95&&paper==103;
-}
-/* A separate item body window excludes the floating labels and the prices.
- * The offer boxes describe actual bright pixel support, not a filled slot. */
-static int upper_visible_body137(const unsigned char *rgba,int cx,int sy,int32_t box[4]) {
-    int x0=cx+18,y0=sy+69,x1=-1,y1=-1,count=0;
-    for(int y=sy+35;y<sy+69;y++)for(int x=cx-18;x<cx+18;x++) {
-        const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-        if(((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)<=55)continue;
-        if(x<x0)x0=x;
-        if(x>x1)x1=x;
-        if(y<y0)y0=y;
-        if(y>y1)y1=y;
-        count++;
-    }
-    if(count){box[0]=x0;box[1]=y0;box[2]=x1-x0+1;box[3]=y1-y0+1;}
-    return count;
-}
-static int upper_visible_body_box137(const int32_t body[4],int cx,int sy) {
-    return box_valid(body)&&body[2]>=8&&body[3]>=8
-        &&body[0]>=cx-18&&body[0]+body[2]<=cx+18&&body[1]>=sy+35&&body[1]+body[3]<=sy+69
-        &&body[0]<=cx+8&&body[0]+body[2]>cx-8;
-}
-static int upper_visible_cap137(const NG2RingEndcap *e,int cx,int sy,int full) {
-    int height=full?25:12;
-    return box_valid(e->box)&&e->box[0]==cx-12&&e->box[1]==sy+36&&e->box[2]==25&&e->box[3]==height
-        &&e->count==25*height&&e->black_count>=0&&e->black_count<=e->count/10
-        &&e->bright_count>=0&&e->bright_count<=(24*e->count-1)/625&&e->price_ink_count>=0&&e->price_ink_count<(full?18:1)
-        &&e->r>=0&&e->r<=255&&e->g>=0&&e->g<=255&&e->b>=0&&e->b<=255
-        &&e->spread==1&&material_floor(*e)&&e->floor_full==full&&e->floor_upper==1&&e->floor_lower==full;
-}
-/* Titanium shovel and Bag, calibrated from TEST126 capture 188 (RGBA SHA256
- * 84229ee182424b9589b8c3ecde9ad066c99d58ec3e330998458920113d0a641b).
- * Names at (297,283,83,11) and (359,271,32,12) use the bank white-ink mask.
- * Icons at (321,295,36,36) and (357,295,36,36) use 6x6 patch counts of
- * neutral light, cool metal, gold, warm body and adjacent dark outline.
- * The matcher registers each template against observed stock coordinates. */
-static const uint8_t upper_shovel_colors137[36][5]={
-    {9,9,0,0,9},{7,16,0,0,6},{6,3,0,0,9},{0,0,0,0,1},{0,0,0,0,0},{0,0,0,0,0},
-    {11,17,0,0,8},{6,30,0,0,0},{5,26,0,0,4},{0,0,0,0,4},{0,0,0,0,0},{0,0,0,0,0},
-    {7,5,0,0,9},{6,26,0,0,4},{20,7,0,0,5},{2,0,0,0,6},{0,0,0,0,0},{0,0,0,0,0},
-    {0,0,0,0,2},{3,0,0,0,5},{6,0,0,0,5},{26,0,0,0,5},{2,0,0,0,6},{0,0,0,0,0},
-    {0,0,0,0,0},{0,0,0,0,0},{0,0,0,0,0},{6,0,0,0,5},{26,0,0,0,5},{2,0,0,0,6},
-    {0,0,0,0,0},{0,0,0,0,0},{0,0,0,0,0},{0,0,0,0,0},{6,0,0,0,5},{19,0,0,0,11},
-};
-static const uint8_t upper_bag_colors137[36][5]={
-    {0,0,0,0,0},{0,0,0,0,0},{0,0,0,1,3},{0,0,0,5,7},{0,0,0,2,6},{0,0,0,4,8},
-    {0,0,8,2,7},{0,0,25,3,2},{0,0,18,6,5},{0,0,7,3,9},{0,0,1,5,7},{0,0,0,0,4},
-    {0,0,3,20,3},{0,0,11,25,0},{0,0,23,10,1},{0,0,2,5,14},{0,0,1,10,8},{0,0,0,1,1},
-    {0,0,0,9,4},{0,0,14,22,0},{0,0,5,26,1},{0,0,0,23,3},{0,0,1,25,2},{0,0,0,0,2},
-    {0,0,0,0,4},{0,0,9,17,3},{0,0,16,20,0},{0,0,0,21,0},{0,0,0,36,0},{0,0,0,10,5},
-    {0,0,0,0,0},{0,0,7,3,4},{0,0,2,6,4},{0,0,0,0,0},{0,0,0,16,3},{0,0,0,0,3},
-};
-static const uint64_t upper_shovel_name137[11][2]={
-    {UINT64_C(0x10f1001fc07c),UINT64_C(0x2024)},
-    {UINT64_C(0x10f1001fc07c),UINT64_C(0x2024)},
-    {UINT64_C(0x800010011f104020),UINT64_C(0x2401)},
-    {UINT64_C(0x400810f10010b1ff),UINT64_C(0x2402)},
-    {UINT64_C(0x401810f1001191ff),UINT64_C(0x2402)},
-    {UINT64_C(0x31fc100100120020),UINT64_C(0x240c)},
-    {UINT64_C(0x1980400c00c0020),UINT64_C(0x22410)},
-    {UINT64_C(0x118040040040020),UINT64_C(0x62410)},
-    {UINT64_C(0xd8020020020018),UINT64_C(0x62460)},
-    {UINT64_C(0x1800f00f00c004),UINT64_C(0x1e300)},
-    {UINT64_C(0x800f00f00c004),UINT64_C(0x1e100)},
-};
-static const uint64_t upper_bag_name137[12][2]={
-    {UINT64_C(0x10),UINT64_C(0x0)},
-    {UINT64_C(0x80000010),UINT64_C(0x0)},
-    {UINT64_C(0x830001bf),UINT64_C(0x0)},
-    {UINT64_C(0x80002310),UINT64_C(0x0)},
-    {UINT64_C(0x80002010),UINT64_C(0x0)},
-    {UINT64_C(0x80000210),UINT64_C(0x0)},
-    {UINT64_C(0x201200),UINT64_C(0x0)},
-    {UINT64_C(0x40201200),UINT64_C(0x0)},
-    {UINT64_C(0x30200206),UINT64_C(0x0)},
-    {UINT64_C(0xf0000c1),UINT64_C(0x0)},
-    {UINT64_C(0xf0000c1),UINT64_C(0x0)},
-    {UINT64_C(0x48),UINT64_C(0x0)},
-};
-/* Each bin records the number of pixels of an independently observable
- * material in a six-by-six patch. Only dark outlines adjacent to actual
- * foreground count. The background, floating text and price do not identify
- * the object. Dissimilarity in a single patch vetoes a local occlusion. */
-static unsigned upper_stock_color137(const unsigned char *p) {
-    int r=p[0],g=p[1],b=p[2],hi=bank_max(r,bank_max(g,b)),lo=bank_min(r,bank_min(g,b));
-    if(hi>85&&hi-lo<35)return 0;
-    if(hi>85&&100*b>=110*r&&100*b>=101*g)return 1;
-    if(r>85&&g>45&&2*b<g&&100*g>=50*r&&100*g<=110*r)return 2;
-    if(r>65&&100*g<65*r&&100*b<40*r)return 3;
-    return 5;
-}
-static void upper_stock_bins137(const unsigned char *rgba,int x,int y,int height,uint8_t bins[36][5]) {
-    unsigned char cells[38][38]={{0}};
-    for(int dy=0;dy<height;dy++)for(int dx=0;dx<36;dx++) {
-        const unsigned char *pixel=rgba+4*((size_t)(y+dy)*RING_W+x+dx);
-        unsigned color=upper_stock_color137(pixel);
-        cells[dy+1][dx+1]=(unsigned char)(color<4);
-        if(color<4)bins[dy/6*6+dx/6][color]++;
-    }
-    for(int dy=0;dy<height;dy++)for(int dx=0;dx<36;dx++) {
-        const unsigned char *p=rgba+4*((size_t)(y+dy)*RING_W+x+dx);
-        if(p[0]>=40||p[1]>=40||p[2]>=40)continue;
-        int near=0;
-        for(int yy=0;yy<=2;yy++)for(int xx=0;xx<=2;xx++)near|=cells[dy+yy][dx+xx];
-        if(near)bins[dy/6*6+dx/6][4]++;
-    }
-}
-static int upper_stock_scores137(const uint8_t observed[36][5],const uint8_t reference[36][5],double score[5]) {
-    unsigned joint[5]={0},unions[5]={0},ref[5]={0};
-    for(int i=0;i<36;i++) {
-        unsigned mismatch=0;
-        for(int h=0;h<5;h++) {
-            int o=observed[i][h],r=reference[i][h];
-            joint[h]+=(unsigned)bank_min(o,r);unions[h]+=(unsigned)bank_max(o,r);ref[h]+=(unsigned)r;
-            mismatch+=(unsigned)abs(o-r);
-        }
-        if(mismatch>6)return 0; /* at most one row of pixel support per bin */
-    }
-    unsigned all=0,combined=0;
-    for(int h=0;h<5;h++){all+=joint[h];combined+=unions[h];}
-    if(!combined||100*all<94*combined)return 0;
-    score[0]=ng2_ring_round9(bank_div(all,combined));
-    for(int i=0;i<2;i++) {
-        int h=i?4:2;
-        score[1+2*i]=unions[h]?ng2_ring_round9(bank_div(joint[h],unions[h])):0.0;
-        score[2+2*i]=ref[h]?ng2_ring_round9(bank_div(joint[h],ref[h])):0.0;
-    }
-    return 1;
-}
-/* A solid missing patch through the ordinary body/upper background invalidates
- * its physical visibility even if enough of a known object still matches. */
-static int upper_stock_visible137(const unsigned char *rgba,int cx,int sy) {
-    for(int dy=0;dy<42;dy+=6)for(int dx=0;dx<36;dx+=6) {
-        int visible=0;
-        for(int y=0;y<6;y++)for(int x=0;x<6;x++) {
-            const unsigned char *p=rgba+4*((size_t)(sy+32+dy+y)*RING_W+cx-18+dx+x);
-            visible+=(p[0]>=6&&p[1]>=3);
-        }
-        if(!visible)return 0;
-    }
-    return 1;
-}
-/* Require the older independently calibrated black chest in all four quadrants.
- * Allow one pixel of raster phase at each original gold/dark support; both
- * directions are required. Original quantized RGB support is a separate check. */
-static int upper_registered_chest137(const unsigned char *rgba,int cx,int sy,const NG2RingOptions *opts,
-                                    NG2RingResult *result,NG2RingSlot *found) {
-    const R94BankEntry *e=registered_closed(9);const R94BankIcon *sp=&e->icons[0];
-    const R94ContainerShape *shape=e->container_shape;int status;
-    double old,fg;int32_t pose[4]={0};
-    status=bank_icon(rgba,cx,sy,sp,opts,result,&old,&fg,pose,0);
-    if(status||old<.90||fg<.90||!box_valid(pose)||pose[2]!=36||pose[3]!=33)return status;
-    uint64_t observed[2][35]={{0}},ref[2][35]={{0}};int x0=pose[0],y0=pose[1];
-    for(int y=0;y<33;y++) {
-        ref[0][y+1]=shape->gold_rows[y][0];ref[1][y+1]=shape->dark_rows[y][0];
-        for(int x=0;x<36;x++) {
-            const unsigned char *p=rgba+4*((size_t)(y0+y)*RING_W+x0+x);int r=p[0],g=p[1],b=p[2];
-            if(r>85&&g>45&&2*b<g&&100*g>=50*r&&100*g<=110*r)observed[0][y+1]|=UINT64_C(1)<<x;
-            if(r<40&&g<40&&b<40)observed[1][y+1]|=UINT64_C(1)<<x;
-        }
-    }
-    double shape_score[4];
-    for(int k=0;k<2;k++)for(int reverse=0;reverse<2;reverse++) {
-        const uint64_t *base=reverse?observed[k]:ref[k],*other=reverse?ref[k]:observed[k];
-        int hit[4]={0},all[4]={0},total=0,matches=0;
-        for(int y=1;y<=33;y++) {
-            uint64_t neighbors=other[y-1]|other[y]|other[y+1];
-            neighbors|=neighbors<<1|neighbors>>1;
-            for(int side=0;side<2;side++) {
-                int q=side+2*(y>16);uint64_t half=base[y]&(UINT64_C(0x3ffff)<<(18*side));
-                all[q]+=(int)bank_pop(half);hit[q]+=(int)bank_pop(half&neighbors);
-            }
-        }
-        for(int q=0;q<4;q++) {
-            if(!all[q]||100*hit[q]<98*all[q])return NG2_RING_OK;
-            total+=all[q];matches+=hit[q];
-        }
-        if(100*matches<99*total)return NG2_RING_OK;
-        shape_score[2*k+reverse]=ng2_ring_round9(bank_div(matches,total));
-    }
-    int64_t dot=0;
-    for(int k=0;k<sp->count;k++) {
-        const R94BankBright *bl=&sp->bright[k];const unsigned char *p=rgba+4*((size_t)(y0+bl->dy)*RING_W+x0+bl->dx);
-        dot+=bl->r*p[0]+bl->g*p[1]+bl->b*p[2];
-    }
-    double gain=bank_div((double)dot,sp->energy);if(gain<.37)gain=.37;if(gain>1.3)gain=1.3;
-    int qs[4]={0},qh[4]={0},total_hit=0;
-    for(int k=0;k<sp->count;k++) {
-        const R94BankBright *bl=&sp->bright[k];int hit=0,q=2*(bl->dy>=16)+(bl->dx>=18);
-        for(int dy=-1;dy<=1&&!hit;dy++)for(int dx=-1;dx<=1&&!hit;dx++) {
-            int x=bl->dx+dx,y=bl->dy+dy;
-            if(x<0||x>=36||y<0||y>=33)continue;
-            const unsigned char *p=rgba+4*((size_t)(y0+y)*RING_W+x0+x);
-            hit=fabs(p[0]-gain*bl->r)+fabs(p[1]-gain*bl->g)+fabs(p[2]-gain*bl->b)<3.0*(13.0+15.0*gain);
-        }
-        qs[q]++;qh[q]+=hit;total_hit+=hit;
-    }
-    for(int q=0;q<4;q++)if(!qs[q]||10*qh[q]<9*qs[q])return NG2_RING_OK;
-    if(100*total_hit<95*sp->count)return NG2_RING_OK;
-    found->kind=R94_BANK_IGNORED_CONTAINER;found->ignored_container_id=9;
-    found->ignored_icon_score=ng2_ring_round9(bank_div(total_hit,sp->count));
-    found->ignored_gold_coverage=shape_score[0];found->ignored_gold_iou=shape_score[1];
-    found->ignored_dark_coverage=shape_score[2];found->ignored_dark_iou=shape_score[3];
-    memcpy(found->ignored_icon_box,pose,sizeof(pose));return NG2_RING_OK;
-}
-
-static int upper_stock_identity137(const unsigned char *rgba,const RingObservation *obs,
-                    const NG2RingOptions *options,NG2RingResult *result,NG2RingSlot *slot) {
-    int cx=slot->cx,sy=slot->sy;
-    if(!upper_stock_visible137(rgba,cx,sy))return NG2_RING_OK;
-    static const struct {
-        uint32_t id;
-        int width, height, ink;
-        const uint64_t (*name)[2];
-        const uint8_t (*colors)[5];
-    } stock[] = {
-        {12,83,11,200,upper_shovel_name137,upper_shovel_colors137},
-        {13,32,12,54,upper_bag_name137,upper_bag_colors137}
-    };
-    NG2RingSlot found={0};int status=upper_registered_chest137(rgba,cx,sy,options,result,&found);
-    if(status)return status;
-    int matches=found.kind!=0;
-    for(size_t id=0;id<sizeof(stock)/sizeof(stock[0]);id++) {
-        int height=36;
-        int32_t name[4]={0},pose[4]={0};double iou=0.0,coverage=0.0,best[5]={0};
-        status=bank_word(obs,cx,sy,stock[id].width,stock[id].height,stock[id].ink,
-            stock[id].name,1,options,result,&iou,&coverage,name);
-        if(status)return status;
-        if(iou<.94||coverage<.95||abs(name[0]*2+name[2]-2*cx)>8)continue;
-        /* Restrict the complete icon to the independently observed tile;
-         * the paired price and the full label stay outside the ROI. */
-        for(int y=sy+24;y<=sy+57;y++) {
-            if((status=checkpoint(options,result)))return status;
-            int x=cx-18;int32_t box[4]={x,y,36,height};
-            if(!box_valid(box))continue;
-            if(name[1]+name[3]>y)continue;
-            uint8_t observed[36][5]={{0}};double scores[5]={0};
-            upper_stock_bins137(rgba,x,y,height,observed);
-            if(!upper_stock_scores137(observed,stock[id].colors,scores)||scores[0]<=best[0])continue;
-            memcpy(best,scores,sizeof(best));memcpy(pose,box,sizeof(pose));
-        }
-        if(!best[0])continue;
-        matches++;
-        {
-            found.non_target_id=stock[id].id;found.kind=R94_BANK_NONTARGET;
-            found.non_target_icon_score=best[0];found.non_target_name_iou=iou;found.non_target_name_coverage=coverage;
-            memcpy(found.non_target_icon_box,pose,sizeof(pose));memcpy(found.non_target_name_box,name,sizeof(name));
-        }
-    }
-    if(matches>1)return NG2_RING_OK;
-    if(!matches) {
-        /* Reuse already authenticated ordinary named stock without changing
-         * mode1 or accepting a low-score icon by itself. Container recognition
-         * on this path uses the separately typed complete closed-body phase. */
-        found.cx=cx;found.sy=sy;
-        for(size_t n=0;n<R94_BANK_COUNT;n++) {
-            const R94BankEntry *entry=&r94_bank_entries[n];
-            if(entry->kind!=R94_BANK_NONTARGET)continue;
-            int32_t name[4]={0};double iou,coverage;
-            status=bank_word(obs,cx,sy,entry->word_width,entry->word_height,entry->word_ink,
-                entry->word_rows,1,options,result,&iou,&coverage,name);
-            if(status)return status;
-            if(iou<.94||coverage<.95)continue;
-            for(unsigned i=0;i<entry->icon_count;i++) {
-                int32_t pose[4]={0};double score,fg;
-                status=bank_icon(rgba,cx,sy,&entry->icons[i],options,result,&score,&fg,pose,0);
-                if(status)return status;
-                if(score<.94||fg<.95||!box_valid(pose)||name[1]+name[3]>pose[1])continue;
-                if(found.non_target_id&&entry->id!=found.non_target_id)return NG2_RING_OK;
-                if(score<=found.non_target_icon_score)continue;
-                found.kind=R94_BANK_NONTARGET;found.non_target_id=entry->id;found.non_target_icon_score=score;
-                found.non_target_name_iou=iou;found.non_target_name_coverage=coverage;
-                memcpy(found.non_target_icon_box,pose,sizeof(pose));memcpy(found.non_target_name_box,name,sizeof(name));
-            }
-        }
-    }
-    if(!found.kind)return NG2_RING_OK;
-    found.cx=slot->cx;found.sy=slot->sy;found.slot=slot->slot;
-    found.outcome=found.kind==R94_BANK_IGNORED_CONTAINER?NG2_RING_IGNORED_CONTAINER:NG2_RING_NON_TARGET;
-    found.icon_score=slot->icon_score;found.icon_upper_bound=slot->icon_upper_bound;found.icon_score_exact=slot->icon_score_exact;
-    found.word_present=slot->word_present;found.word_iou=slot->word_iou;found.word_coverage=slot->word_coverage;
-    memcpy(found.word_box,slot->word_box,sizeof(found.word_box));
-    memcpy(found.icon_box,slot->icon_box,sizeof(found.icon_box));*slot=found;
-    return NG2_RING_OK;
-}
-
-static int upper_stock_numbers137(const NG2RingSlot *slot,const NG2RingCoverage *w,
-                                  int k,int cx,int sy,const int32_t sweep[4]) {
-    int closed=slot->kind==R94_BANK_IGNORED_CONTAINER;
-    if((!closed&&slot->kind!=R94_BANK_NONTARGET)||slot->non_target_conflict)return 0;
-    const int32_t *body=closed?slot->ignored_icon_box:slot->non_target_icon_box;
-    const int32_t *price=w->price_boxes[k];
-    if(!box_valid(body)||memcmp(w->item_boxes[k],body,sizeof(w->item_boxes[k]))
-       ||body[2]>36||body[3]>36||body[0]<cx-body[2]/2-8||body[0]>cx-body[2]/2+8
-       ||body[1]<sy+24||body[1]>sy+57||!box_valid(price)||price[0]<cx-11
-       ||price[0]+price[2]>cx+12||price[1]<sy+69||price[3]>9||price[1]+price[3]>sy+(closed?90:89)
-       ||price[2]*price[3]<18||body[1]+body[3]>price[1])return 0;
-    /* Validate the unmodified exhaustive-search scores and placement against
-     * its five-cell scan. The identity evidence is independently checked here. */
-    NG2RingSlot sweep_slot=*slot;sweep_slot.kind=NG2_RING_GENERIC_NON_TARGET;sweep_slot.outcome=NG2_RING_NON_TARGET;
-    if(closed) {
-        if(slot->outcome!=NG2_RING_IGNORED_CONTAINER||slot->ignored_container_id!=9||slot->non_target_id
-           ||body[2]!=36||body[3]!=33||!proof_score(slot->ignored_icon_score,.95)||slot->ignored_icon_score>1
-           ||!proof_score(slot->ignored_gold_iou,.99)||!proof_score(slot->ignored_gold_coverage,.99)
-           ||!proof_score(slot->ignored_dark_iou,.99)||!proof_score(slot->ignored_dark_coverage,.99)
-           ||slot->ignored_gold_iou>1||slot->ignored_gold_coverage>1||slot->ignored_dark_iou>1||slot->ignored_dark_coverage>1
-           ||slot->non_target_icon_score||slot->non_target_name_iou||slot->non_target_name_coverage)return 0;
-        for(int j=0;j<4;j++)if(w->name_boxes[k][j]||slot->non_target_name_box[j]||slot->non_target_icon_box[j])return 0;
-        sweep_slot.ignored_container_id=0;sweep_slot.ignored_icon_score=0;
-        sweep_slot.ignored_gold_iou=sweep_slot.ignored_gold_coverage=sweep_slot.ignored_dark_iou=sweep_slot.ignored_dark_coverage=0;
-        memset(sweep_slot.ignored_icon_box,0,sizeof(sweep_slot.ignored_icon_box));
-    } else {
-        unsigned id=slot->non_target_id;
-        if(!((id>=1&&id<=8)||id==12||id==13)||slot->ignored_container_id||slot->outcome!=NG2_RING_NON_TARGET
-           ||!proof_score(slot->non_target_icon_score,.94)||!proof_score(slot->non_target_name_iou,.94)
-           ||!proof_score(slot->non_target_name_coverage,.95)||slot->non_target_icon_score>1
-           ||slot->non_target_name_iou>1||slot->non_target_name_coverage>1)return 0;
-        const int32_t *name=slot->non_target_name_box;
-        if(!box_valid(name)||memcmp(w->name_boxes[k],name,sizeof(w->name_boxes[k]))
-           ||name[0]<cx-name[2]/2-18||name[0]>cx-name[2]/2+18||name[1]<sy-20||name[1]>sy+35
-           ||name[1]+name[3]>body[1])return 0;
-        if(id>=12) {
-            if(body[0]!=cx-18||body[2]!=36||body[3]!=36||abs(2*name[0]+name[2]-2*cx)>8
-               ||name[2]!=(id==12?83:32)||name[3]!=(id==12?11:12))return 0;
-        } else {
-            const R94BankEntry *entry=&r94_bank_entries[id-1];int known=0;
-            if(entry->id!=id||name[2]!=entry->word_width||name[3]!=entry->word_height)return 0;
-            for(unsigned i=0;i<entry->icon_count;i++)known|=body[2]==entry->icons[i].width&&body[3]==entry->icons[i].height;
-            if(!known)return 0;
-        }
-        sweep_slot.non_target_id=0;sweep_slot.non_target_icon_score=0;
-        sweep_slot.non_target_name_iou=sweep_slot.non_target_name_coverage=0;
-        memset(sweep_slot.non_target_name_box,0,sizeof(sweep_slot.non_target_name_box));
-    }
-    int32_t cell[4]={cx-18,sy+24,36,67};memcpy(sweep_slot.non_target_icon_box,cell,sizeof(cell));
-    return binary_cell_certificate(&sweep_slot,cx,sy,k,sweep)&&word_metadata121(slot);
-}
-
-static int upper_visible_negative137(const NG2RingResult *result) {
-    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count!=1||result->selected_row!=0
-       ||result->selected_partial!=-1||result->partial_safe_no_positive
-       ||result->partial_count<2||result->partial_count>3)return 0;
-    const NG2RingRow *row=&result->rows[0];const NG2RingCoverage *w=&result->certificate;
-    int left=row->left,sy=row->sy,ax,ay;
-    if(left<197||left>537||sy<21||sy>RING_HH-91||!structural_cell(left,448,&ax)||!structural_cell(sy+48,207,&ay)
-       ||ax-2< -11||ax+4>11||ay-5< -5||ay+1>4||w->layout_version!=NG2_RING_UPPER_VISIBLE_OFFERS_LAYOUT
-       ||w->policy_version!=NG2_RING_UPPER_VISIBLE_OFFERS_POLICY||w->board_mode!=w->policy_version||w->row_index
-       ||w->failure_flags||w->accepted_rows!=1||w->observed_items!=3||w->observed_prices!=3
-       ||w->non_target_items<2||w->non_target_items>3||w->ignored_containers!=3-w->non_target_items||w->unmatched_items||w->unmatched_prices||w->unmatched_boards||w->scene_state!=NG2_FLOOR
-       ||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<14||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->row[0]!=left||w->row[1]!=sy||row->word_slot!=-1)return 0;
-    int32_t strip[4]={left-18,sy+24,108,67},sweep[4]={left-54,sy+24,180,67};
-    if(!box_valid(strip)||memcmp(strip,w->strip_box,sizeof(strip))
-       ||!box_valid(w->merchant_box)||w->merchant_box[2]!=36||w->merchant_box[3]!=36
-       ||abs(w->merchant_box[0]-left-18)>3||w->merchant_box[1]<sy-39||w->merchant_box[1]>sy-33
-       ||!proof_score(w->merchant_score,.94)||!proof_score(w->merchant_coverage,.95)
-       ||w->merchant_score>1.0||w->merchant_coverage>1.0)return 0;
-    int near=w->endcaps[0].floor_full==1?0:1;
-    for(int side=0;side<2;side++) {
-        int cx=left+72*side;
-        int32_t board[4]={cx-15,sy-15,30,30},font[4]={cx-12,sy-6,24,11};
-        if(!box_valid(board)||memcmp(w->board_boxes[side],board,sizeof(board))||memcmp(w->sign_boxes[side],font,sizeof(font))
-           ||w->board_counts[side]<150||w->board_counts[side]>900||w->board_exterior_count[side]
-           ||w->sign_iou[side]!=1.0||w->sign_coverage[side]!=1.0
-           ||!upper_visible_cap137(&w->endcaps[side],left+(side?108:-36),sy,side==near))return 0;
-        for(int j=0;j<4;j++)if(w->board_corner_counts[side][j]||w->board_edge_counts[side][j])return 0;
-        const NG2RingSlot *outer=&result->partial[side];
-        if(!binary_cell_certificate(outer,left+(side?108:-36),sy,0,sweep)||!word_metadata121(outer))return 0;
-    }
-    int named=0;
-    for(int k=0;k<3;k++) {
-        if(!upper_stock_numbers137(&row->slots[k],w,k,left+36*k,sy,sweep))return 0;
-        named+=row->slots[k].kind==R94_BANK_NONTARGET;
-    }
-    if(named!=w->non_target_items)return 0;
-    if(result->partial_count==3) {
-        const NG2RingSlot *tail=&result->partial[2];
-        if(tail->cx!=left+(near?144:-72)||tail->sy!=sy||!partial_tail121(tail,row,1))return 0;
-    }
-    return 1;
-}
-
-static int upper_visible_coverage137(const unsigned char *rgba,const RingObservation *obs,
-                       const NG2RingSign signs[12],int count,const NG2RingOptions *options,
-                       NG2RingResult *result,const NG2RingResult *original) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||count!=2||original->row_count!=1
-       ||original->outcome!=NG2_RING_UNKNOWN||original->partial_count>1)return NG2_RING_OK;
-    int near,gold;
-    NG2RingResult work=*original;NG2RingCoverage *w=&work.certificate;NG2RingRow *row=&work.rows[0];
-    int left=row->left,sy=row->sy;
-    if(!upper_visible_scene137(options->scene,left,sy,&near,&gold))return NG2_RING_OK;
-    int32_t strip[4]={left-18,sy+24,108,67};
-    if(!box_valid(strip)||row->word_slot!=-1)return NG2_RING_OK;
-    if(original->partial_count) {
-        const NG2RingSlot *t=&original->partial[0];
-        if(t->cx!=left+(near?144:-72)||t->sy!=sy||!partial_tail121(t,row,1))return NG2_RING_OK;
-    }
-    memset(w,0,sizeof(*w));
-    for(int side=0;side<2;side++) {
-        int cx=left+72*side;const NG2RingSign *f=&signs[signs[0].cx<signs[1].cx?side:1-side];
-        int32_t board[4]={cx-15,sy-15,30,30},font[4]={cx-12,sy-6,24,11};
-        if(f->count<150||f->count>900||f->cx!=cx||f->sy!=sy||f->x0!=board[0]||f->y0!=board[1]
-           ||f->x1!=board[0]+30||f->y1!=board[1]+30||!box_valid(board)||!upper_visible_font137(rgba,cx,sy))return NG2_RING_OK;
-        memcpy(w->board_boxes[side],board,sizeof(board));memcpy(w->sign_boxes[side],font,sizeof(font));
-        w->board_counts[side]=f->count;w->sign_iou[side]=w->sign_coverage[side]=1.0;
-    }
-    work.checks=result->checks;work.finished_ns=result->finished_ns;
-    int status;
-    for(int p=0;p<R94_MERCHANT_COUNT;p++) {
-        double score,cov;int32_t pose[4];
-        status=bank_icon(rgba,left+36,sy,&r94_merchants[p],options,&work,&score,&cov,pose,1);
-        if(status){*result=work;return status;}
-        if(score>=.94&&cov>=.95&&score>w->merchant_score) {
-            w->merchant_score=score;w->merchant_coverage=cov;memcpy(w->merchant_box,pose,sizeof(pose));
-        }
-    }
-    result->checks=work.checks;result->finished_ns=work.finished_ns;
-    if(!w->merchant_score)return NG2_RING_OK;
-    /* The original five-bin exhaustive primary and word searches are retained
-     * even outside the three priced cells. Pixels in a dark flank or HUD can
-     * veto this path, and never provide a floor or stock-visibility witness. */
-    status=binary_primary(rgba,options,&work,row);
-    if(!status&&work.outcome==NG2_RING_UNKNOWN)status=binary_word_veto(obs,options,&work,row);
-    if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-    result->checks=work.checks;result->finished_ns=work.finished_ns;
-    if(original->partial_count)work.partial[work.partial_count++]=original->partial[0];
-    w->layout_version=NG2_RING_UPPER_VISIBLE_OFFERS_LAYOUT;
-    w->policy_version=w->board_mode=NG2_RING_UPPER_VISIBLE_OFFERS_POLICY;
-    w->accepted_rows=1;w->row[0]=left;w->row[1]=sy;memcpy(w->strip_box,strip,sizeof(strip));
-    w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;w->actual_gold_cells=gold;
-    for(int k=-1;k<=3;k++) {
-        int cx=left+36*k;int32_t bright_box[4]={0};
-        int bright=upper_visible_body137(rgba,cx,sy,bright_box);
-        if(k<0||k>2) {if(bright>=24)return NG2_RING_OK;continue;}
-        if(bright<24||!upper_visible_body_box137(bright_box,cx,sy))return NG2_RING_OK;
-        NG2RingSlot *slot=&row->slots[k];
-        status=upper_stock_identity137(rgba,obs,options,&work,slot);
-        if(status){*result=work;return status;}
-        result->checks=work.checks;result->finished_ns=work.finished_ns;
-        if(slot->kind==R94_BANK_NONTARGET) {
-            memcpy(w->item_boxes[k],slot->non_target_icon_box,sizeof(w->item_boxes[k]));
-            memcpy(w->name_boxes[k],slot->non_target_name_box,sizeof(w->name_boxes[k]));w->non_target_items++;
-        } else if(slot->kind==R94_BANK_IGNORED_CONTAINER) {
-            memcpy(w->item_boxes[k],slot->ignored_icon_box,sizeof(w->item_boxes[k]));w->ignored_containers++;
-        } else return NG2_RING_OK;
-        w->observed_items++;
-    }
-    /* Count only the three independently visible prices. Closed-body neutral
-     * trim inside a positively identified icon cannot extend its price. */
-    price_witness(obs,row,w);
-    if(w->observed_prices!=3||w->unmatched_prices)return NG2_RING_OK;
-    for(int side=0;side<2;side++) {
-        int cx=left+(side?108:-36);NG2RingEndcap *cap=&w->endcaps[side];
-        if(side==near) {if(!endcap_witness(rgba,obs,cx,sy,cap))return NG2_RING_OK;}
-        else {
-            int32_t half[4]={cx-12,sy+36,25,12};if(!box_valid(half))return NG2_RING_OK;
-            *cap=material_sample(rgba,half[0],half[1],25,12);cap->floor_upper=material_floor(*cap);
-        }
-        if(!upper_visible_cap137(cap,cx,sy,side==near))return NG2_RING_OK;
-    }
-    work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=0;work.selected_partial=-1;
-    /* An otherwise valid maximum can straddle an excluded HUD. Its numerical
-     * validator then holds the original incomplete result rather than fail. */
-    if(!upper_visible_negative137(&work))return NG2_RING_OK;
-    status=checkpoint(options,&work);*result=work;return status;
-}
-
 /* TEST147 (policy 24): absence of the target from visible evidence only.
  * It runs once every scene-specific proof has left the result UNKNOWN. The
  * physical row is the kernel's row (and its aliases within 2 px across and
@@ -4508,12 +3884,11 @@ static int upper_visible_coverage137(const unsigned char *rgba,const RingObserva
  * sign place, ties it to the normal 1-1 shop, and every listed sign
  * component lies in one of the row's two sign places or wholly in one offer
  * cell. The scene holds
- * exactly the row's three ITEM cells with their exact halo; the cells under
- * them and beside them are FLOOR, or UNKNOWN only where the image judgement
- * cannot read the cell (its 25x25 box touches a cell overlay box).
+ * exactly the row's three ITEM cells with their exact protected halo; what
+ * the cells under and beside them read is no evidence (TEST155).
  *
- * Pixels an overlay may hide (ng2_overlay_unseen_hit: the drawn fixed
- * overlays and the beat marker band) are never evidence: the item area of
+ * Pixels an overlay may hide (ng2_overlay_unseen_hit: the fixed overlays
+ * and the beat marker band) are never evidence: the item area of
  * every searched cell (the three goods and the two cells beyond them) must
  * be clear of them, so a target drawn in any of those cells is fully seen.
  * The 180x67 strip is only the search area of the exact policy2 sweep; a
@@ -4535,14 +3910,6 @@ static int visible_frame147(const int32_t b[4]) {
 static int visible_seen147(const int32_t b[4]) {
     return visible_frame147(b)&&!ng2_overlay_unseen_hit(b[0],b[1],b[0]+b[2],b[1]+b[3]);
 }
-static int visible_masked_cell147(int x,int y) {
-    int cx=448+36*x,cy=207+36*y;
-    return ng2_overlay_hit(cx-12,cy-12,cx+13,cy+13);
-}
-static int visible_tile147(const NG2Scene *s,int x,int y,int want) {
-    int tile=structural_tile(s,x,y);
-    return tile==want||(tile==NG2_TILE_UNKNOWN&&x>=-11&&x<=11&&y>=-5&&y<=4&&visible_masked_cell147(x,y));
-}
 static int visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay) {
     int gold=0;
     if(!s||s->abi_version!=NG2_ABI_VERSION||s->struct_size!=sizeof(*s)||s->state!=NG2_FLOOR
@@ -4556,9 +3923,11 @@ static int visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay) {
         if((s->tiles[i]==NG2_TILE_ITEM)!=item||s->protected_cells[i]!=halo)return 0;
         gold+=s->tiles[i]==NG2_TILE_GOLD;
     }
-    if(!gold)return 0;
-    for(int x=*ax;x<=*ax+2;x++)if(!visible_tile147(s,x,*ay+1,NG2_TILE_FLOOR))return 0;
-    return visible_tile147(s,*ax-1,*ay,NG2_TILE_FLOOR)&&visible_tile147(s,*ax+3,*ay,NG2_TILE_FLOOR);
+    /* TEST155 (FR-155-HALO-READING, the user 2026-12-17): the cells under
+     * the offers and at the ends of the row may read as anything but an
+     * item (dark, covered, or settling: TEST154 8e515475 350, 9c97445d 248,
+     * 22ca7858 122). The proof stands on the pixels of the row. */
+    return gold>0;
 }
 /* The item areas of the five searched cells (two beyond the row). An offer
  * bobs about 6 px, so its area reaches the price rows (sy+68); a cell beyond
@@ -4638,7 +4007,7 @@ static int visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index) {
     for(int k=0;k<4;k++)if(slot->non_target_name_box[k]||slot->ignored_icon_box[k])return 0;
     return 1;
 }
-static int visible_sweep147(const unsigned char *rgba,const RingObservation *observation,
+static int visible_sweep147(const unsigned char *rgba,
                             const NG2RingOptions *options,NG2RingResult *result,
                             const NG2RingResult *prior,const int aliases[4],int count,int selected,
                             OfferSweepProof proofs[4]) {
@@ -4661,7 +4030,7 @@ static int visible_sweep147(const unsigned char *rgba,const RingObservation *obs
     size_t total=cache.area*sprite_count;
     cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
     if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached123(rgba,observation,options,result,prior,aliases,count,selected,proofs,&cache);
+    int status=alias_sweep_cached123(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
     free(cache.values);free(cache.valid);return status;
 }
 /* TEST152 review (P1-1), the fill rule: white or sign-yellow over an offer
@@ -4840,7 +4209,7 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={base.left-54,base.sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
     memset(w->name_boxes,0,sizeof(w->name_boxes));
-    status=visible_sweep147(rgba,observation,options,&work,&prior,aliases,n,selected,proofs);
+    status=visible_sweep147(rgba,options,&work,&prior,aliases,n,selected,proofs);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
@@ -4941,7 +4310,6 @@ static int visible_negative147(const NG2RingResult *result) {
 
 int ng2_ring_negative_certificate(const NG2RingResult *result) {
     if(result&&result->certificate.policy_version==NG2_RING_VISIBLE_EVIDENCE_POLICY)return visible_negative147(result);
-    if(result&&result->certificate.policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY)return upper_visible_negative137(result);
     if(result&&result->certificate.policy_version==NG2_RING_TWO_SIGN_POLICY)return two_sign_negative_certificate123(result);
     if(result&&result->certificate.policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)
         return price_independent_negative_certificate122(result);
@@ -5052,7 +4420,7 @@ int ng2_ring_negative_certificate(const NG2RingResult *result) {
 /* A clipped top shop can have no usable SIGN seed while its ITEM icon is
  * already clear below pause HUD. This finite fallback adds positives only;
  * its shifted kernel probe never supplies a board, price or negative row. */
-static int partial_positive124(const unsigned char *rgba,const RingObservation *observation,
+static int partial_positive124(const unsigned char *rgba,
                              const NG2RingOptions *options,NG2RingResult *result,int signs) {
     if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||!options->scene
        ||options->scene->abi_version!=NG2_ABI_VERSION||options->scene->struct_size!=sizeof(NG2Scene)
@@ -5106,11 +4474,8 @@ static int partial_positive124(const unsigned char *rgba,const RingObservation *
         result->reason=NG2_RING_ICON_ONLY;result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
         result->partial_safe_no_positive=0;
     }
-    if((status=checkpoint(options,result)))return status;
-    if(result->outcome!=NG2_RING_CANDIDATE)return NG2_RING_OK;
-    /* The observed base cell, not the safe probe, owns word association.
-     * No shifted price/name promotion can turn this fallback into TARGET. */
-    return binary_slot_word(observation,cx,base_sy,options,result,&result->partial[0]);
+    /* No name is searched (TEST155): the candidate stays a candidate. */
+    return checkpoint(options,result);
 }
 #endif
 #if !NG2_HAS_RING_BANK
@@ -5160,7 +4525,6 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
     status=ng2_ring_aggregate(result);
 #if NG2_HAS_RING_BANK
     if(!status)status=image_price_promotion(&observation,options,result);
-    if(!status&&options&&options->mode==NG2_RING_MODE_TARGET_ONLY)binary_preserve_observed_words(result);
     NG2ContainerMasks containers;
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY))status=container_masks(rgba,options,result,&containers);
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY))for(int r=0;r<result->row_count;r++) {
@@ -5180,8 +4544,6 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
         status=two_sign_coverage123(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
-        status=upper_visible_coverage137(rgba,&observation,observed_signs,sign_count,options,result,&original);
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
         status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
 #endif
     if(!status)status=checkpoint(options,result);
@@ -5193,7 +4555,7 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
             &&(result->partial_count>0||result->row_count>0);
     }
 #if NG2_HAS_RING_BANK
-    if(!status)status=partial_positive124(rgba,&observation,options,result,sign_count);
+    if(!status)status=partial_positive124(rgba,options,result,sign_count);
 #endif
     if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE&&!ng2_ring_negative_certificate(result)) {
         /* TEST143: a producer claim that its own policy certificate rejects

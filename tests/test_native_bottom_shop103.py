@@ -104,10 +104,15 @@ class NativeBottomShop103Tests(unittest.TestCase):
         pixels=bytearray(self.pixels())
         for y in range(68,79):
             for x in range(405,489):_put(pixels,x,y,(27,17,12))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))[1].outcome
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:_put(pixels,405+dx,68+dy,(245,245,245))
-        self.assertEqual(1,self.assess(bytes(pixels))[1].outcome)
+        self.assertEqual(unnamed,self.assess(bytes(pixels))[1].outcome)
 
     def test_numeric_certificate_rejects_forgery_with_same_old_binary_guards(self):
         status,base=self.assess();self.assertEqual((0,3,8),(status,base.outcome,base.certificate.policy_version))

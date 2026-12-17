@@ -113,9 +113,27 @@ class NativeClosedPrice106Tests(unittest.TestCase):
         for missing in range(3):
             self.assertNotEqual(3,self.assess(shop_pixels(missing_price=missing,price_height=8))[1].outcome)
         for damage in ('lid','recolor','band_shift'):
-            self.assertNotEqual(3,self.assess(shop_pixels(damage=damage,price_height=8))[1].outcome)
+            # TEST155 premise change (FR-155-HALO-READING): the damaged closed
+            # identity still keeps the closed-offer policy (7) from certifying.
+            # The general visible-evidence proof (policy 24) no longer asks the
+            # cells under and beside the row to read as floor, and certifies
+            # this fully seen row: three non-target items with three prices.
+            status,result=self.assess(shop_pixels(damage=damage,price_height=8))
+            with self.subTest(damage=damage):
+                self.assertNotEqual(7,result.certificate.policy_version)
+                self.assertEqual((0,3,24,3,3,3),(status,result.outcome,result.certificate.policy_version,
+                    result.certificate.observed_items,result.certificate.observed_prices,
+                    result.certificate.non_target_items))
+                self.assertEqual(1,self.lib.ng2_ring_negative_certificate(C.byref(result)))
+        # TEST155 premise change (FR-155-HALO-READING): a taller price glyph
+        # still keeps the closed-offer policy (7) from certifying; the general
+        # visible-evidence proof (policy 24) does not read glyph height and
+        # certifies the fully seen row of three non-target items and prices.
         status,value=self.assess(shop_pixels(price_height=10))
-        self.assertEqual((0,0,1),(status,value.outcome,value.coverage))
+        self.assertNotEqual(7,value.certificate.policy_version)
+        self.assertEqual((0,3,24,3,3,3),(status,value.outcome,value.certificate.policy_version,
+            value.certificate.observed_items,value.certificate.observed_prices,
+            value.certificate.non_target_items))
         def late_prices(slots):
             pixels=bytearray(shop_pixels(price_height=8))
             for cx in slots:

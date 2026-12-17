@@ -32,6 +32,17 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST154_RULES 1
 #endif
+/* The TEST155 still-frame rule (goods are judged only on a frame that has
+ * not moved since the previous one, after a step) is on in every product
+ * build.  Host tests of earlier rules whose fixtures judge the goods on the
+ * first frame after a step compile a copy that defines
+ * NG2_TEST_WITHOUT_STILL_FRAME, so they keep testing those rules alone
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_STILL_FRAME
+#define TEST155_STILL_FRAME 0
+#else
+#define TEST155_STILL_FRAME 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
@@ -404,6 +415,17 @@ struct NG2Controller {
      * image restores as a prefix with no grown view kept. */
     uint64_t passage_grown_id,passage_grown_start,passage_grown_end;
     NG2Scene passage_grown;
+    /* TEST155 (FR-155-STILL-FRAME): the previous observed frame (any
+     * stability) and the MOVE begun since the last still frame (0: none).
+     * Appended after the TEST154 members for the same reason. */
+    uint64_t still_last_id155,still_last_start155,step_unsettled155;
+    int still_last_valid155;
+    NG2Scene still_last155;
+    /* A step-then-bind path whose MOVE resolved before a still frame
+     * (1 entry, 2 lower, 3 upper, 4 full framing), and the full framing
+     * bounds saved at that resolution. */
+    int still_wait155;
+    uint64_t still_hold155,still_sync155,still_horizon155;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1360,6 +1382,8 @@ static void reset_level(NG2Controller *p,uint64_t end){
     memset(&p->entry,0,sizeof(p->entry));
     memset(&p->lower,0,sizeof(p->lower));
     memset(&p->upper,0,sizeof(p->upper));
+    /* TEST155 review P2: a new level has no step of the old level to settle. */
+    p->step_unsettled155=0;p->still_wait155=0;
     p->last_level_restart_id=p->last_level_restart_capture=p->last_level_restart_prefix=0;
     p->last_level_restart_count=0;
     if(!p->first_stop.valid){
@@ -4904,161 +4928,6 @@ static int cycle_two_sign_numbers123(const NG2RingResult *result) {
     return 1;
 }
 
-/* The scene is owned by the controller at the captured action prefix.
- * Both orientations require the roof, solid side, open gate, three
- * projected items and their complete protection mask. No unseen endcap
- * or floor beyond the far offer contributes to the proof. */
-static int cycle_upper_goods_scene137(const NG2Scene *scene,const NG2RingRow *row,int mirror){
-    int ax,ay;
-    if(scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!cycle_structural_cell(row->left,448,&ax)||!cycle_structural_cell(row->sy+48,207,&ay)
-       ||ax-2 < -11||ax+4>11||ay-5 < -5||ay+1>4)return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++){
-        int x=i%23-11,y=i/23-5;
-        int item=y==ay&&x>=ax&&x<=ax+2;
-        int protected=(y==ay&&x>=ax-1&&x<=ax+3)
-            ||((y==ay-1||y==ay+1)&&x>=ax&&x<=ax+2);
-        if((scene->tiles[i]==NG2_TILE_ITEM)!=item||scene->protected_cells[i]!=protected)return 0;
-    }
-    {
-        int dir=mirror?-1:1,solid=ax+(mirror?4:-2),gate=solid+dir*6;
-        int wall=1;
-        for(int y=ay-5;y<=ay+1;y++)wall&=tile(scene,solid,y)==NG2_TILE_GOLD;
-        for(int x=1;x<=5;x++)wall&=tile(scene,solid+dir*x,ay-5)==NG2_TILE_GOLD;
-        if(wall&&tile(scene,gate,ay-4)==NG2_TILE_GOLD&&tile(scene,gate,ay-2)==NG2_TILE_GOLD
-           &&(tile(scene,gate,ay-3)==NG2_TILE_FLOOR||tile(scene,gate,ay-3)==NG2_TILE_DOOR)
-           &&tile(scene,solid+dir,ay)==NG2_TILE_FLOOR
-           &&tile(scene,solid+dir*2,ay+1)==NG2_TILE_FLOOR&&tile(scene,ax+1,ay+1)==NG2_TILE_FLOOR
-           &&tile(scene,gate-dir,ay)==NG2_TILE_UNKNOWN&&tile(scene,gate-2*dir,ay+1)==NG2_TILE_UNKNOWN)return 1;
-    }
-    return 0;
-}
-
-/* Identity evidence complements the independent dense target kernel. Rebuild
- * its known cell coordinates only after validating the complete stock
- * witness and preserving the measured target pose, score and word. */
-static int cycle_upper_stock_cell137(const NG2RingSlot *slot,const NG2RingCoverage *w,
-                                      int i,int cx,int sy,const int32_t search[4]){
-    static const uint8_t known_dimensions[][4]={
-        {34,34,48,12},{36,34,36,12},{36,36,84,12},{32,34,36,11},
-        {34,34,84,11},{34,34,84,12},{34,34,72,11},{36,36,48,12}
-    };
-    int32_t domain[4]={cx-18,sy+24,36,67};
-    NG2RingSlot generic=*slot;
-    const int32_t *pose=w->item_boxes[i];
-    if(slot->non_target_conflict||!cycle_box(pose)||!cycle_contains(w->strip_box,pose)
-       ||pose[1]<sy+24||pose[1]>sy+57)return 0;
-    if(slot->kind==1){
-        unsigned id=slot->non_target_id;
-        int iw,ih,nw,nh;
-        if(id>=1&&id<=sizeof(known_dimensions)/sizeof(known_dimensions[0])){
-            const uint8_t *d=known_dimensions[id-1];
-            iw=d[0];ih=d[1];nw=d[2];nh=d[3];
-        }else if(id==12||id==13){
-            iw=ih=36;nw=id==12?83:32;nh=id==12?11:12;
-        }else return 0;
-        const int32_t *name=w->name_boxes[i];
-        if(slot->outcome!=NG2_RING_NON_TARGET||slot->ignored_container_id
-           ||slot->non_target_icon_score>1.0||slot->non_target_name_iou>1.0||slot->non_target_name_coverage>1.0
-           ||!cycle_score(slot->non_target_icon_score,.94)||!cycle_score(slot->non_target_name_iou,.94)
-           ||!cycle_score(slot->non_target_name_coverage,.95)||pose[2]!=iw||pose[3]!=ih
-           ||(id>=12?pose[0]!=cx-18:abs(pose[0]+iw/2-cx)>8)
-           ||memcmp(pose,slot->non_target_icon_box,sizeof(domain))||!cycle_box(name)
-           ||memcmp(name,slot->non_target_name_box,sizeof(domain))||name[2]!=nw||name[3]!=nh
-           ||name[1]<sy-20||name[1]>sy+35||name[1]+nh>pose[1]
-           ||(id>=12?abs(name[0]*2+nw-2*cx)>8:abs(name[0]+nw/2-cx)>18))return 0;
-        generic.non_target_id=0;
-        generic.non_target_icon_score=generic.non_target_name_iou=generic.non_target_name_coverage=0.0;
-        memset(generic.non_target_name_box,0,sizeof(domain));
-    }else if(slot->kind==2&&slot->outcome==NG2_RING_IGNORED_CONTAINER){
-        if(slot->ignored_container_id!=9||slot->non_target_id||!cycle_zero_box(w->name_boxes[i])
-           ||pose[2]!=36||pose[3]!=33||abs(pose[0]+18-cx)>8
-           ||memcmp(pose,slot->ignored_icon_box,sizeof(domain))
-           ||!cycle_zero_box(slot->non_target_icon_box)||slot->ignored_icon_score>1.0
-           ||slot->ignored_gold_iou>1.0||slot->ignored_gold_coverage>1.0
-           ||slot->ignored_dark_iou>1.0||slot->ignored_dark_coverage>1.0
-           ||!cycle_score(slot->ignored_icon_score,.95)||!cycle_score(slot->ignored_gold_iou,.99)
-           ||!cycle_score(slot->ignored_gold_coverage,.99)||!cycle_score(slot->ignored_dark_iou,.99)
-           ||!cycle_score(slot->ignored_dark_coverage,.99))return 0;
-        generic.ignored_container_id=0;
-        generic.ignored_icon_score=generic.ignored_gold_iou=generic.ignored_gold_coverage=0.0;
-        generic.ignored_dark_iou=generic.ignored_dark_coverage=0.0;
-        memset(generic.ignored_icon_box,0,sizeof(domain));
-    }else return 0;
-    generic.kind=NG2_RING_GENERIC_NON_TARGET;
-    generic.outcome=NG2_RING_NON_TARGET;
-    memcpy(generic.non_target_icon_box,domain,sizeof(domain));
-    return cycle_binary_cell(&generic,cx,sy,i,search)&&cycle_price_independent_word122(slot);
-}
-/* The three stock domains are fully outside the HUD. Two adjacent veto
- * domains can intersect it, but their reported worst poses still may not. */
-static int cycle_upper_goods_witness137(const NG2Controller *p,const NG2RingResult *result){
-    const NG2RingCoverage *w=&result->certificate;
-    const NG2RingRow *row=&result->rows[0];
-    if(p->cycle.partial||p->cycle.candidate_latched||!p->cycle.full_seen
-       ||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||result->outcome!=NG2_RING_NEGATIVE||result->coverage!=NG2_RING_COVERAGE_COMPLETE
-       ||result->row_count!=1||result->selected_row!=0||result->selected_partial!=-1
-       ||result->partial_safe_no_positive||result->partial_count<2||result->partial_count>3
-       ||w->policy_version!=NG2_RING_UPPER_VISIBLE_OFFERS_POLICY||w->board_mode!=w->policy_version
-       ||w->layout_version!=NG2_RING_UPPER_VISIBLE_OFFERS_LAYOUT||w->failure_flags||w->accepted_rows!=1
-       ||w->row_index||w->observed_items!=3||w->non_target_items<0||w->non_target_items>3
-       ||w->ignored_containers!=3-w->non_target_items
-       ||w->observed_prices!=3||w->unmatched_items||w->unmatched_prices||w->unmatched_boards
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||row->word_slot!=-1
-       ||row->left<197||row->left>537||row->sy<21||row->sy>323
-       ||w->row[0]!=row->left||w->row[1]!=row->sy||!cycle_single_sign_merchant(w,row)
-       ||w->merchant_score>1.0||w->merchant_coverage>1.0)return 0;
-    int32_t search[4]={row->left-54,row->sy+24,180,67};
-    int32_t goods[4]={row->left-18,row->sy+24,108,67};
-    if(memcmp(w->strip_box,goods,sizeof(goods))||!cycle_box(goods))return 0;
-    int solid=w->endcaps[0].count==625?0:1,gold=0;
-    if(!cycle_upper_goods_scene137(&p->cycle_anchor,row,solid))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=p->cycle_anchor.tiles[i]==NG2_TILE_GOLD;
-    if(gold<14||w->actual_gold_cells!=gold)return 0;
-    for(int side=0;side<2;side++){
-        int cx=row->left+72*side;
-        int32_t face[4]={cx-15,row->sy-15,30,30},name[4]={cx-12,row->sy-6,24,11};
-        if(memcmp(face,w->board_boxes[side],sizeof(face))||memcmp(name,w->sign_boxes[side],sizeof(name))
-           ||!cycle_box(face)||w->board_counts[side]<150||w->board_counts[side]>900
-           ||w->sign_iou[side]!=1.0||w->sign_coverage[side]!=1.0||w->board_exterior_count[side])return 0;
-        for(int k=0;k<4;k++)if(w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-        const NG2RingEndcap *cap=&w->endcaps[side];
-        const int full=side==solid,height=full?25:12,count=25*height;
-        int32_t bounds[4]={row->left+(side?96:-48),row->sy+36,25,height};
-        if(memcmp(cap->box,bounds,sizeof(bounds))||!cycle_box(bounds)||cap->count!=count
-           ||cap->floor_full!=full||cap->floor_upper!=1||cap->floor_lower!=full
-           ||cap->spread!=1||cap->black_count<0||cap->black_count>count/10
-           ||cap->bright_count<0||cap->bright_count>(24*count-1)/625||cap->price_ink_count<0
-           ||(full?cap->price_ink_count>=18:cap->price_ink_count!=0)||!cycle_endcap_floor(cap))return 0;
-        int adjacent=row->left+(side?108:-36);
-        if(!cycle_binary_cell_domain(&result->partial[side],adjacent,row->sy,0,search,0)
-           ||!cycle_price_independent_word122(&result->partial[side]))return 0;
-    }
-    if(result->partial_count==3){
-        const NG2RingSlot *tail=&result->partial[2];
-        if(tail->cx!=row->left+(solid?144:-72)||tail->sy!=row->sy
-           ||!cycle_partial_tail121(tail,row,1)||!cycle_price_independent_word122(tail))return 0;
-    }
-    int named=0;
-    for(int s=0;s<3;s++){
-        int cx=row->left+36*s;
-        int closed=row->slots[s].kind==2;
-        int32_t base[4]={cx-11,row->sy+69,23,closed?21:20};
-        const int32_t *price=w->price_boxes[s];
-        if(!cycle_upper_stock_cell137(&row->slots[s],w,s,cx,row->sy,search)
-           ||!cycle_box(price)||!cycle_contains(base,price)||price[2]*price[3]<18||price[3]>9
-           ||w->item_boxes[s][1]+w->item_boxes[s][3]>price[1])return 0;
-        named+=row->slots[s].kind==1;
-        for(int j=0;j<s;j++)if(cycle_overlap(w->item_boxes[j],w->item_boxes[s])
-            ||(row->slots[s].kind==1&&row->slots[j].kind==1
-               &&!memcmp(w->name_boxes[j],w->name_boxes[s],sizeof(w->name_boxes[s]))))return 0;
-    }
-    return w->non_target_items==named;
-}
-
 static int cycle_two_sign_witness123(const NG2Controller *p,const NG2RingResult *result){
     if(p->cycle.partial||p->cycle.candidate_latched||!p->cycle.full_seen
        ||result->outcome!=NG2_RING_NEGATIVE||!cycle_two_sign_numbers123(result)
@@ -5073,21 +4942,18 @@ static int cycle_two_sign_witness123(const NG2Controller *p,const NG2RingResult 
  * proof. It recomputes every claim it can from numbers and from its own
  * Scene: the row and its aliases, the anchor's place (one authenticated SHOP
  * face or the merchant), the evidence boxes against the pixels an overlay may
- * hide, the cells and words of the exact sweep, the end floor boxes, the name
- * line boxes, and the exact three-ITEM scene with its halo. */
+ * hide, the cells and words of the exact sweep, the end floor boxes, the
+ * empty name boxes (no name is searched: names are not shown), and the exact
+ * three-ITEM scene with its protected halo (TEST155: not the halo's
+ * readings). */
 static int cycle_frame147(const int32_t b[4]){
     return b[2]>0&&b[3]>0&&b[0]>=0&&b[1]>=0&&b[0]<=896-b[2]&&b[1]<=414-b[3];
 }
 static int cycle_seen147(const int32_t b[4]){
     return cycle_frame147(b)&&!ng2_overlay_unseen_hit(b[0],b[1],b[0]+b[2],b[1]+b[3]);
 }
-static int cycle_visible_tile147(const NG2Scene *s,int x,int y,int want){
-    int t=tile(s,x,y),cx=448+36*x,cy=207+36*y;
-    return t==want||(t==NG2_TILE_UNKNOWN&&x>=-11&&x<=11&&y>=-5&&y<=4
-        &&ng2_overlay_hit(cx-12,cy-12,cx+13,cy+13));
-}
 static int cycle_visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int *ay){
-    int i,x,gold=0;
+    int i,gold=0;
     if(s->abi_version!=NG2_ABI_VERSION||s->struct_size!=sizeof(*s)||s->state!=NG2_FLOOR
         ||s->goods!=NG2_GOODS_VISIBLE||(s->gold_state!=NG2_GOLD_CANDIDATE&&s->gold_state!=NG2_GOLD_EDGE_DOWN)
         ||!cycle_structural_cell(left,448,ax)||!cycle_structural_cell(sy+48,207,ay)
@@ -5098,9 +4964,9 @@ static int cycle_visible_scene147(const NG2Scene *s,int left,int sy,int *ax,int 
         if((s->tiles[i]==NG2_TILE_ITEM)!=item||s->protected_cells[i]!=halo)return 0;
         gold+=s->tiles[i]==NG2_TILE_GOLD;
     }
-    if(!gold)return 0;
-    for(x=*ax;x<=*ax+2;++x)if(!cycle_visible_tile147(s,x,*ay+1,NG2_TILE_FLOOR))return 0;
-    return cycle_visible_tile147(s,*ax-1,*ay,NG2_TILE_FLOOR)&&cycle_visible_tile147(s,*ax+3,*ay,NG2_TILE_FLOOR);
+    /* TEST155 (FR-155-HALO-READING): the halo cells may read as anything
+     * but an item, as in the Ring. */
+    return gold>0;
 }
 static int cycle_visible_cells147(int left,int sy){
     int cell;int32_t strip[4]={left-54,sy+24,180,67};
@@ -5214,7 +5080,6 @@ static int cycle_visible_witness147(const NG2Controller *p,const NG2RingResult *
 static int cycle_negative_witness(const NG2Controller *p,const NG2RingResult *result){
     const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row;int i,j,gold=0,named=0,ignored=0;
     if(w->policy_version==NG2_RING_VISIBLE_EVIDENCE_POLICY)return cycle_visible_witness147(p,result);
-    if(w->policy_version==NG2_RING_UPPER_VISIBLE_OFFERS_POLICY)return cycle_upper_goods_witness137(p,result);
     if(w->policy_version==NG2_RING_TWO_SIGN_POLICY)return cycle_two_sign_witness123(p,result);
     if(w->policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)return cycle_price_independent_witness122(p,result);
     if(w->policy_version==NG2_RING_RELATIVE_SIGN_POLICY||w->policy_version==NG2_RING_GROUPED_SIGN_POLICY)return cycle_coverage121_witness(p,result);
@@ -7684,6 +7549,11 @@ static int cycle_current_observe(NG2Controller *p,const NG2Scene *scene,uint64_t
     }
     add_sample(p,scene,id,start,end);return 1;
 }
+/* TEST155 (FR-155-STILL-FRAME): after the last MOVE this frame may be a
+ * goods source: that step resolved and a still frame has been seen. */
+static int still_ready155(const NG2Controller *p,const NG2Scene *scene){
+    return !p->step_unsettled155&&!p->finish_requested&&p->s.input_state==0&&scene->state==NG2_FLOOR;
+}
 static void entry_unknown_hold(NG2Controller *p){
     p->entry.stage=6;p->entry.valid=0;p->cycle.state=NG2_CYCLE_HELD;
     p->cycle_queued_valid=0;
@@ -7759,9 +7629,13 @@ static int entry_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
             NG2ControllerEvent *e=event(p);resolve_move(p,scene,id,start,end);
             if(!p->finish_requested&&p->s.input_state==0&&e&&e->motion==NG2_MOVED&&!e->dx&&e->dy== -1){
                 ++p->entry.moves;p->entry.last_move=p->command.id;p->entry.moved_capture=id;p->entry.reference=*scene;
-                if(scene->goods==NG2_GOODS_UNKNOWN)cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);
-                else entry_bind(p,scene,id,start,prefix,now,0);
+                p->still_wait155=1;
             }
+        }
+        if(p->still_wait155==1&&still_ready155(p,scene)){
+            p->still_wait155=0;
+            if(scene->goods==NG2_GOODS_UNKNOWN)cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);
+            else entry_bind(p,scene,id,start,prefix,now,0);
         }
         return 1;
     }
@@ -7944,10 +7818,13 @@ static int lower_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
             }
             resolve_move(p,scene,id,start,end);
             if(!p->finish_requested&&p->s.input_state==0&&e&&e->motion==NG2_MOVED&&!e->dx&&e->dy==1){
-                ++p->lower.moves;
-                if(scene->goods==NG2_GOODS_UNKNOWN)lower_hold(p);
-                else lower_bind(p,scene,id,start,prefix,now,0);
+                ++p->lower.moves;p->still_wait155=2;
             }
+        }
+        if(p->still_wait155==2&&still_ready155(p,scene)){
+            p->still_wait155=0;
+            if(scene->goods==NG2_GOODS_UNKNOWN)lower_hold(p);
+            else lower_bind(p,scene,id,start,prefix,now,0);
         }
         return 1;
     }
@@ -8583,11 +8460,14 @@ static int upper_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
                 &&e->dx==dx[d]&&e->dy==dy[d]){
                 if(d==p->upper.direction)++p->upper.horizontal;else if(d==NG2_DOWN)++p->upper.down;
                 else {cycle_failure(p,now,NG2_RING_INVALID,NG2_REASON_GEOMETRY);return 1;}
-                p->upper.rebound=0;
-                if(scene->goods==NG2_GOODS_UNKNOWN)upper_hold(p);
-                else {upper_projection_arm124(p,scene,id,start,end,prefix,now);
-                    upper_bind(p,scene,id,start,prefix,now,0);}
+                p->upper.rebound=0;p->still_wait155=3;
             }
+        }
+        if(p->still_wait155==3&&still_ready155(p,scene)){
+            p->still_wait155=0;
+            if(scene->goods==NG2_GOODS_UNKNOWN)upper_hold(p);
+            else {upper_projection_arm124(p,scene,id,start,end,prefix,now);
+                upper_bind(p,scene,id,start,prefix,now,0);}
         }
         return 1;
     }
@@ -8696,6 +8576,46 @@ static int cycle_early_full_up_refresh(NG2Controller *p,const NG2Scene *scene,ui
     p->cycle_up_history=2;p->cycle_retry_blocked|=1;
     cycle_current_bind(p,scene,id,start,end,prefix,now,0);
     return 1;
+}
+/* The full framing MOVE's goods source after its confirmed motion: a still
+ * frame (TEST155), with the bounds the hold had when the MOVE resolved. */
+static void cycle_full_moved_bind155(NG2Controller *p,const NG2Scene *source,uint64_t id,uint64_t start,
+    uint64_t prefix,uint64_t commit,uint64_t hold,uint64_t sync,uint64_t horizon){
+    p->cycle_full_framing=0;p->cycle_full_source_valid=p->cycle_full_data_active=0;
+    cycle_latch(p,source,commit);cycle_bind(p,source,id,start,prefix);
+    p->cycle.hold_started_ns=hold;p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,sync);
+    p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
+    p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,p->cycle.continuation_deadline_ns);
+}
+/* TEST155 (FR-155-STILL-FRAME, the user 2026-12-17): the goods are judged
+ * only on a still frame. A step scrolls the camera for several frames
+ * (TEST154 22ca7858: frames 122 and 123 were both taken while the view
+ * moved; the goods job took 123, whose shifted view read as partial goods,
+ * and the run stopped undecided). A frame is still when its image has not
+ * moved since the previous observed frame (ng2_motion BLOCKED at 0,0), and
+ * the step had already resolved its motion when this frame came: the
+ * previous frame then shows the view after the step (122 resolved MOVED),
+ * not the view before a scroll that has yet to start. From a MOVE's BEGIN
+ * until such a frame no goods source is bound after that step: the generic
+ * first bind and its queued FULL wait, the step-then-bind paths (entry,
+ * lower, upper and full framing stage 4) keep the resolution and bind the
+ * first still frame (still_wait155), and the unbound hold reserves no PAUSE
+ * (review P0-1); each wait keeps its own bound (TRANSITION, the parent or
+ * the cycle deadline). The bridge binds keep their own still proof against
+ * the anchor (BLOCKED at 0,0), and the full framing's queued source binds
+ * only with a zero relation to the resolving frame: both are still frames. */
+static void still_note155(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start){
+    NG2Motion m;
+    int d=p->command.direction>=1&&p->command.direction<=4?p->command.direction:NG2_LEFT;
+    /* The comparison (several ms) runs only where a goods source could be
+     * taken: goods in view, or a resolved step waiting for its still frame. */
+    if(p->step_unsettled155&&(scene->goods!=NG2_GOODS_UNKNOWN||p->still_wait155)
+        &&p->s.last_completed_id>=p->step_unsettled155
+        &&p->s.input_state==0&&p->ack_ns
+        &&p->still_last_valid155&&p->still_last_id155<id&&p->still_last_start155>=p->ack_ns
+        &&ng2_motion(&p->still_last155,scene,d,&m)&&m.kind==NG2_BLOCKED&&!m.dx&&!m.dy)
+        p->step_unsettled155=0;
+    p->still_last155=*scene;p->still_last_id155=id;p->still_last_start155=start;p->still_last_valid155=1;
 }
 static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
@@ -8813,26 +8733,36 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
     }
     if(p->cycle_full_framing){
         if(p->cycle_full_framing==4){
+            if(p->still_wait155==4){
+                if(still_ready155(p,scene)){
+                    p->still_wait155=0;
+                    cycle_full_moved_bind155(p,scene,id,start,prefix,commit,
+                        p->still_hold155,p->still_sync155,p->still_horizon155);
+                }
+                return 1;
+            }
             if(p->s.input_state==3&&p->command.kind==NG2_ACTION_MOVE){
                 NG2ControllerEvent *e=event(p);uint64_t horizon=p->cycle.continuation_deadline_ns;
                 uint64_t hold=p->cycle.hold_started_ns,sync=p->cycle_sync_deadline;
                 resolve_move(p,scene,id,start,end);
                 if(!p->finish_requested&&p->s.input_state==0&&e&&e->motion==NG2_MOVED
                     &&e->dx==dx[p->cycle_full_choice.direction]&&e->dy==dy[p->cycle_full_choice.direction]){
-                    NG2Scene source=*scene;uint64_t source_id=id,source_start=start;
                     if(p->cycle_queued_valid&&p->cycle.queued_capture_id>p->command.source_capture_id
                         &&p->cycle.queued_capture_id<id&&p->cycle.queued_prefix==prefix
                         &&p->cycle.queued_capture_start_ns>=p->ack_ns&&start>p->cycle_move_data_end
                         &&commit<=p->cycle.queued_capture_start_ns+CYCLE_CAPTURE_BUDGET&&commit<=horizon
                         &&cycle_moved_data_relation(&p->cycle_queued_scene,scene,p->cycle_full_choice.direction)){
-                        source=p->cycle_queued_scene;source_id=p->cycle.queued_capture_id;
-                        source_start=p->cycle.queued_capture_start_ns;
+                        /* The zero relation to this frame makes the queued
+                         * frame a still frame (TEST155). */
+                        NG2Scene source=p->cycle_queued_scene;
+                        cycle_full_moved_bind155(p,&source,p->cycle.queued_capture_id,
+                            p->cycle.queued_capture_start_ns,prefix,commit,hold,sync,horizon);
+                    }else{
+                        p->still_wait155=4;p->still_hold155=hold;p->still_sync155=sync;p->still_horizon155=horizon;
+                        if(still_ready155(p,scene)){
+                            p->still_wait155=0;cycle_full_moved_bind155(p,scene,id,start,prefix,commit,hold,sync,horizon);
+                        }
                     }
-                    p->cycle_full_framing=0;p->cycle_full_source_valid=p->cycle_full_data_active=0;
-                    cycle_latch(p,&source,commit);cycle_bind(p,&source,source_id,source_start,prefix);
-                    p->cycle.hold_started_ns=hold;p->cycle_sync_deadline=minimum(p->cycle_sync_deadline,sync);
-                    p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,horizon);
-                    p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,p->cycle.continuation_deadline_ns);
                 }else if(!p->finish_requested&&p->s.input_state==3){
                     /* Latest-only until confirmation; no immutable worker has
                      * started. Publish the existing queued ID as its pixel lease. */
@@ -8951,13 +8881,13 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
     if(scene->goods==NG2_GOODS_VISIBLE){
         p->cycle.full_seen=1;p->s.goods=1;
         if(p->cycle.capture_id&&p->cycle.partial&&!p->cycle_queued_valid
-            &&scene->state==NG2_FLOOR&&p->s.input_state==0){
+            &&scene->state==NG2_FLOOR&&p->s.input_state==0&&!p->step_unsettled155){
             p->cycle_queued_scene=*scene;p->cycle_queued_valid=1;
             p->cycle.queued_capture_id=id;p->cycle.queued_capture_start_ns=start;p->cycle.queued_prefix=prefix;
         }
     }
     if(p->cycle.pending&&!p->cycle.capture_id&&p->s.input_state==0&&scene->state==NG2_FLOOR
-        &&scene->goods!=NG2_GOODS_UNKNOWN){
+        &&scene->goods!=NG2_GOODS_UNKNOWN&&!p->step_unsettled155){
         if(!p->s.walk_started_ns&&actual_gold(scene)){p->s.walk_started_ns=end;p->sync_ns=end;}
         cycle_bind(p,scene,id,start,prefix);
     }
@@ -9807,6 +9737,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         ++p->s.discarded_frames;terminal(p,end,NG2_REASON_GEOMETRY);return 0;
     }
     p->last_now=commit;
+    still_note155(p,scene,id,start);
     if(campaign_expired(p,commit)){ng2_controller_cancel(p,commit,NG2_REASON_SESSION);return 0;}
     /* TEST144: the ground read on frames of this level (route choice only). */
     if(stable==1)ground_note(p,scene);
@@ -10884,7 +10815,10 @@ static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(p->cycle.next_floor_capture_id&&p->cycle.state==NG2_CYCLE_NEGATIVE_RESTART)return 0;
     if(p->cycle_full_data_active&&p->cycle.pending)return 0;
     if(p->cycle.state==NG2_CYCLE_OBSERVE_MORE||(p->cycle.partial&&!p->cycle.full_seen&&p->cycle.pending))return 0;
-    if(!p->cycle_pause_attempted&&!p->need_fresh_cleanup&&fresh(p,now)&&p->scene.state==NG2_FLOOR
+    /* TEST155 review P0-1: an unbound hold waits for the still frame; a
+     * PAUSE now would leave only PAUSE frames, which bind nothing. */
+    if(!(p->cycle.pending&&!p->cycle.capture_id&&p->step_unsettled155)
+        &&!p->cycle_pause_attempted&&!p->need_fresh_cleanup&&fresh(p,now)&&p->scene.state==NG2_FLOOR
         &&p->last_observed_prefix==p->s.last_completed_id&&pause_ui_ready(p,now)){
         int result;
         p->cycle_pause_attempted=1;result=reserve(p,now,NG2_ACTION_PAUSE,0,0,out);
@@ -11383,6 +11317,8 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     p->observation_refresh_active=0;
     p->passage_source.active=p->passage_source.refreshed=0;
     p->last_now=maximum(p->last_now,now);p->s.input_state=2;e=event(p);e->begin_ns=now;e->outcome=1;
+    if(TEST155_STILL_FRAME&&p->command.kind==NG2_ACTION_MOVE)p->step_unsettled155=id;
+    p->still_wait155=0;
     return 1;
 }
 static int impl_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outcome){

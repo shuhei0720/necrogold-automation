@@ -163,11 +163,16 @@ class NativeStructuralShop096Tests(unittest.TestCase):
         for y in range(100,111):
             for x in range(295,379):
                 at=4*(y*WIDTH+x);pixels[at:at+4]=bytes((27,17,12,255))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        status,result=self.assess(bytes(pixels));unnamed=(status,result.outcome)
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:
                     at=4*((100+dy)*WIDTH+295+dx);pixels[at:at+4]=bytes((245,245,245,255))
-        status,result=self.assess(bytes(pixels));self.assertEqual((0,1),(status,result.outcome))
+        status,result=self.assess(bytes(pixels));self.assertEqual(unnamed,(status,result.outcome))
 
     def test_unmatched_items_is_preserved_diagnostic_only_under_policy3(self):
         pixels=bytearray(self.pixels())

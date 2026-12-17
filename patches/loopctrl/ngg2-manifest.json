@@ -67,7 +67,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "cad167376ba9e9489d876488d95ce77dc1d1b4dea9e6ffe540ebd77121c39e38"
+      "sha256": "c881eb95c79184a4b4ca34a5ff8f76cb2f779412bdc3be16af289dac2095f26c"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -91,11 +91,11 @@
     },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "8fd1bb6950af9958228daa4d420e398b71bec02342577d4437487954678b5d4d"
+      "sha256": "662f7f9396c90e30a40fe28b7a953c5680ff323cfe1199e4e56b5835d97e216a"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
-      "sha256": "81e6a6707165eeea0c143c89f1f72c3ae50b3167da99fdabafa48f9cb4934371"
+      "sha256": "7410cc1aecbd3d0d88acc4272feba1f350f2cba0369d30a17ac3970e9a2a9fb0"
     },
     "Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift": {
       "source": "NG2RPCContractsTests.swift",
@@ -107,7 +107,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "07c08d2f79d3fe5d9541ea9c918b1f296ac65f07cec4c4478bf0ce3bacf937c8"
+      "sha256": "7e9e8d27b2b2099cfe74694bb6715201ba4d3e6da20ad0d6ea69512c8c540432"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
@@ -127,7 +127,7 @@
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
-      "sha256": "bff572572b51eb52111acc04d63dd0adc0bdf28e0220f236ac96162604e02a26"
+      "sha256": "6b193c5b9a1a55fd1959c1a97e6734128c371c55887ecb6b1fe693569a88389f"
     },
     "LoopCtrlUITests/NG2Templates.h": {
       "source": "NG2Templates.h",
@@ -155,7 +155,7 @@
     "LoopCtrlUITests/NG2RingKernel/observe.c": {
       "source": "observe.c",
       "source_root": "ring_native",
-      "sha256": "136b538236844567a3603239eab4c496c9bc339771f9a414386f19d330c5443a"
+      "sha256": "3fc9b95ab5747401ecad10e8bc27100b033af64dd87e7ce25f226e380e84ed79"
     },
     "LoopCtrlUITests/NG2RingKernel/ring.h": {
       "source": "ring.h",

@@ -69,7 +69,7 @@ void test091_previous(const NG2Scene*a,const NG2Scene*b,int d,int out[51]){
     first_gold_terrain_blur_motion(a,b,d,v,c,&m);SAVE091();
     stationary_terrain_motion(a,b,d,v,c,&m);SAVE091();
     singleton_gold_terrain_blur_motion(a,b,d,v,c,&m);SAVE091();
-    hud_occluded_terrain_blur_motion(a,b,d,v,c,&m);SAVE091();
+    SAVE091(); /* TEST155: the heart-occluded rule (TEST090) is gone; its slot keeps the order */
     #undef SAVE091
 }
 void test091_stats(const NG2Scene*a,const NG2Scene*b,int d,double scores[2],int out[14]){

@@ -66,6 +66,7 @@ import tempfile
 MACRO = 'NG2_TEST_EARLIER_RULES_ONLY'
 WITHOUT_ONE_PRESS = 'NG2_TEST_WITHOUT_ONE_PRESS'
 WITHOUT_TEST154_PARTIAL = 'NG2_TEST_WITHOUT_TEST154_PARTIAL'
+WITHOUT_STILL_FRAME = 'NG2_TEST_WITHOUT_STILL_FRAME'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -133,6 +134,12 @@ def without_test154_partial_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_TEST154_PARTIAL.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_TEST154_PARTIAL)
+
+
+def without_still_frame_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_STILL_FRAME.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_STILL_FRAME)
 
 
 @contextmanager

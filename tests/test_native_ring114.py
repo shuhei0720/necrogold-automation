@@ -154,12 +154,17 @@ class NativePhysicalPair114Tests(unittest.TestCase):
         # A full reference name at that edge must veto the otherwise complete row.
         pixels = bytearray(paired_pixels())
         left, top = 339 - 70, 42 - 20
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed = self.assess(bytes(pixels))[1].outcome
         for dy, row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row, 16) >> dx & 1:
                     _put(pixels, left + dx, top + dy, (245, 245, 245))
-        self.assertEqual(1, self.assess(bytes(pixels))[1].outcome,
-            'the wider name union of every retained alias is a positive veto')
+        self.assertEqual(unnamed, self.assess(bytes(pixels))[1].outcome,
+            'a name at the alias edge is no evidence (names are not searched)')
 
     def test_target_at_other_alias_full_strip_edge_cannot_be_lost(self):
         pixels = bytearray(paired_pixels())
@@ -233,12 +238,17 @@ class NativePhysicalPair114Tests(unittest.TestCase):
         status, result = self.assess(pixels, paired_scene(True), upper=True)
         self.assertEqual((0, [(301, 229), (301, 231)]),
             (status, [(row.left, row.sy) for row in result.rows[:result.row_count]]))
-        # Row229's B ends before the fixed y321 HUD. Its measured alias231
-        # extends into that HUD, despite projecting to the very same ITEM row.
-        self.assertEqual(0, result.outcome,
-            'each original alias strip must retain the existing bounds/HUD qualification')
-        self.assertNotEqual(2, result.coverage)
-        self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(result)))
+        # Row229's B ends before y321, where the beat heart was drawn. Its
+        # measured alias231 extends below y321.  TEST155 premise change
+        # (FR-155-NO-HEART-NO-NAMES): the heart is never shown (the user's
+        # setting), so that strip is in view and the selected row's own
+        # policy proves the row; the overlays that remain are pinned by
+        # test_overlay_table147 and the evidence checks of policy 24.
+        self.assertEqual((3, 2, 15, [301, 229]),
+            (result.outcome, result.coverage, result.certificate.policy_version,
+             list(result.certificate.row)),
+            'an alias strip below y321 is in view once the heart is not shown')
+        self.assertEqual(1, self.lib.ng2_ring_negative_certificate(C.byref(result)))
 
     def test_policy_filtered_physical_alias_keeps_its_complete_positive_name_union(self):
         left, sy = 301, 225
@@ -259,9 +269,13 @@ class NativePhysicalPair114Tests(unittest.TestCase):
                         _put(pixels, 280 + dx, top + dy, (245, 245, 245))
             with self.subTest(word_top=top):
                 status, result = self.assess(bytes(pixels), paired_scene(True), upper=True)
-                self.assertEqual((0, 1), (status, result.outcome),
-                    'a physical alias filtered only by the selected policy still owns its positive name union')
-                self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(result)))
+                # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+                # shown (the user's setting) and the ring check does not search them, so a
+                # drawn target name is no evidence either way: the result is the one
+                # of the same pixels without it.
+                self.assertEqual((0, control.outcome, control.certificate.policy_version),
+                    (status, result.outcome, result.certificate.policy_version),
+                    'a name over a filtered alias is no evidence (names are not searched)')
 
     def test_policy_filtered_physical_alias_keeps_its_complete_primary_strip(self):
         left, sy = 301, 225

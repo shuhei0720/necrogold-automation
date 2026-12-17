@@ -260,7 +260,9 @@ class NativeGoodsCoverage121Tests(unittest.TestCase):
                 scene.protected_cells[1] = 1
             with self.subTest(scene=name):
                 result = normal_assess(self.lib, relative_single_pixels(), scene)[1]
-                if name == 'rail':
+                if name in ('rail', 'support_floor'):
+                    # TEST155 (FR-155-HALO-READING): the support floor under the row is
+                    # policy 19's own scene condition too; policy 24 no longer reads it.
                     # TEST147: the enclosure rail is policy 19's own scene condition and still
                     # keeps policy 19 from certifying. The general visible-evidence proof
                     # (policy 24) uses no wall cells and certifies this fully seen row.
@@ -354,14 +356,19 @@ class NativeGoodsCoverage121Tests(unittest.TestCase):
                 for y in range(sy-18, sy-5):
                     for x in range(left-100, left-16):
                         _put(pixels, x, y, (27, 17, 12))
+                # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+                # shown (the user's setting) and the ring check does not search them, so a
+                # drawn target name is no evidence either way: the result is the one
+                # of the same pixels without it.
+                unnamed = normal_assess(self.lib, bytes(pixels), scene)[1].outcome
                 for y, bits in enumerate(FEATURES['word']['rows_hex']):
                     for x in range(84):
                         if int(bits, 16) >> x & 1:
                             _put(pixels, left-100+x, sy-18+y, (245, 245, 245))
                 with self.subTest(policy=policy, alias=(left, sy), wider_word=True):
                     value = normal_assess(self.lib, bytes(pixels), scene)[1]
-                    self.assertIn(value.outcome, (1, 2),
-                        'the wider name union must veto absence outside merchandise image boxes')
+                    self.assertEqual(unnamed, value.outcome,
+                        'a name outside the merchandise boxes is no evidence (names are not searched)')
             for tail in base.partial[2:base.partial_count]:
                 pixels = bytearray(source)
                 top, sx = tail.sy+35, tail.cx-sprite['width']//2

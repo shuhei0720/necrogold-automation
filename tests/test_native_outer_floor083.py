@@ -113,8 +113,10 @@ class NativeOuterFloor083Tests(unittest.TestCase):
     def test_fixed_same_tile_bands_hud_and_invalid_alpha_are_not_bypassed(self):
         self.assertEqual(DIRT, self.tile(frame(lower_box=(-12, 18, 13, 23))),
                          'floor in the next tile does not replace the fixed y13..17 observation')
-        self.assertEqual(UNKNOWN, self.tile(frame(cell=(0, 3)), (0, 3)),
-                         'the original heart HUD exclusion remains authoritative')
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # never shown (the user's setting), so its old place is ordinary view.
+        self.assertEqual(FLOOR, self.tile(frame(cell=(0, 3)), (0, 3)),
+                         'the old heart place has both floor witnesses')
         self.assertEqual(FLOOR, self.tile(frame(cell=(2, 3)), (2, 3)),
                          'the adjacent genuinely HUD-free tile still has both floor witnesses')
         raw = bytearray(frame().convert('RGBA').tobytes()); raw[3] = 0

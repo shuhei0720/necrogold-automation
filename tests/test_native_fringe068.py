@@ -32,6 +32,11 @@ def bracket(row=5, center=0, left=625, right=625):
     return image
 
 
+
+def gold_cells(out):
+    """The (x, y) cells, relative to the player, that read as GOLD."""
+    return {(i % 23 - 11, i // 23 - 5) for i, kind in enumerate(out.tiles) if kind == 2}
+
 class NativeFringe068Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -84,11 +89,14 @@ class NativeFringe068Tests(unittest.TestCase):
         images.append(('multiple_columns', multiple))
         rows = bracket(); patch(rows, -1, 4); patch(rows, 1, 4)
         images.append(('multiple_rows', rows))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # never shown, so gold in its old place (row 4 here) is seen as gold.
+        seen = {'multiple_rows': {(-1, 4), (1, 4)}}
         for name, image in images:
             with self.subTest(name=name):
                 out = self.analyze(image)
                 self.assertNotEqual(EDGE_DOWN, out.gold_state)
-                self.assertEqual(0, sum(kind == 2 for kind in out.tiles))
+                self.assertEqual(seen.get(name, set()), gold_cells(out))
 
     def test_heart_arrow_or_short_bottom_bars_alone_are_not_a_gold_bracket(self):
         for element in ('red_heart', 'yellow_heart', 'arrow', 'bars'):
@@ -106,7 +114,9 @@ class NativeFringe068Tests(unittest.TestCase):
                         draw.rectangle((x, 350, x+3, 385), fill=GOLD)
                 out = self.analyze(image)
                 self.assertNotEqual(EDGE_DOWN, out.gold_state)
-                self.assertEqual(0, sum(kind == 2 for kind in out.tiles))
+                # TEST155 premise change: the heart is never shown; a gold
+                # shape in its old place is gold seen there, still no bracket.
+                self.assertEqual({(0, 4)} if element == 'yellow_heart' else set(), gold_cells(out))
 
     def test_partial_visible_goods_and_existing_gold_keep_their_original_authority(self):
         for visible in (False, True):

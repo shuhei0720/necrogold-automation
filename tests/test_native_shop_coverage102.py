@@ -236,10 +236,15 @@ class NativeShopCoverage102Tests(unittest.TestCase):
         pixels = bytearray(self.pixels())
         for y in range(100,111):
             for x in range(295,379):_put(pixels,x,y,(27,17,12))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))[1].outcome
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:_put(pixels,295+dx,100+dy,(245,245,245))
-        self.assertEqual(1,self.assess(bytes(pixels))[1].outcome)
+        self.assertEqual(unnamed,self.assess(bytes(pixels))[1].outcome)
 
     def test_certificate6_rechecks_every_existing_numeric_and_binary_guard(self):
         status,base = self.assess()

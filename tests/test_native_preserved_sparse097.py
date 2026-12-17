@@ -228,7 +228,12 @@ class NativePreservedSparse097Tests(unittest.TestCase):
                 if change=='source_origin':a.tiles[cell(0,0)]=0
                 if change=='source_next':a.tiles[cell(0,-1)]=4
                 if change=='arrival':b.tiles[cell(0,0)]=0
-                with self.subTest(change=change):self.assertEqual((0,0,0),self.proof(lib,images))
+                # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat
+                # heart is never shown, so a witness projected into its old
+                # place stays in view and the sparse proof stands; the fixed
+                # overlays (gold_hud, stone_hud) still refuse it.
+                expected=(1,0,-1) if change.endswith('projected_hud') else (0,0,0)
+                with self.subTest(change=change):self.assertEqual(expected,self.proof(lib,images))
 
     def test_finite_rank_and_independent_sparse_axis_planes_are_required(self):
         for lib in self.libraries.values():

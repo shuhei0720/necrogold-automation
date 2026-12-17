@@ -16,6 +16,7 @@ from unittest.mock import patch
 from PIL import Image, ImageChops, ImageStat
 from necroprobe import shop_navigation as nav, motion_stats, native_scan, navigation_stats
 from test_native_perception import required_fixtures, required_profile_fixtures
+import old_twins155
 from pathlib import Path
 import subprocess
 import tempfile
@@ -244,7 +245,9 @@ int ng2_test_strong(const unsigned char *texture,const unsigned char *positive,i
                     raw = image.convert('RGBA').tobytes()
                     scene = Scene()
                     self.assertEqual(0, self.lib.ng2_analyze_rgba(raw, len(raw), 3584, C.byref(scene)))
-                    reference = canonical(nav.scan(image))
+                    # TEST155: the old reference without the heart box (old_twins155).
+                    with old_twins155.without_heart():
+                        reference = canonical(nav.scan(image))
                     references[inside] = reference
                     self.assertEqual((2, 2, 0), (scene.state, scene.gold_state, scene.goods))
                     self.assertEqual(1 if inside else 5, scene.tiles[(dy+5)*23+dx+11])

@@ -148,11 +148,16 @@ class NativePriceIndependentGoods122Tests(unittest.TestCase):
                 self.assertIn(value.outcome, (1, 2))
                 self.assertEqual(0, self.lib.ng2_ring_negative_certificate(C.byref(value)))
         pixels = bytearray(shop_pixels())
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed = normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome
         for y, bits in enumerate(FEATURES['word']['rows_hex']):
             for x in range(84):
                 if int(bits, 16) >> x & 1:
                     _put(pixels, 167+x, 135+y, (245, 245, 245))
-        self.assertIn(normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome, (1, 2))
+        self.assertEqual(unnamed, normal_assess(self.lib, bytes(pixels), shop_scene())[1].outcome)
 
     def test_numeric_price_free_tag_and_own_anchor_reject_forged_fields(self):
         base = self.negative()

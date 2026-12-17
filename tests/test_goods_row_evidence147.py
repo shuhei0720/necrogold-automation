@@ -5,12 +5,14 @@ regeneration ring 150 and the scroll 3 were all on screen, but the row's
 outer box (left-18..left+90) touched the beat heart's box, so the image
 judgement read the goods as partial and the ring kernel found no row. The
 general rule: each item area, and the ink of each price grown by 4 px,
-must be clear of where the overlays are drawn; the beat heart is drawn inside
-{429,329,477,414} and {418,338,429,414} (its red grown by 3 px for the
-outline, over every received image) and the beat markers move across {0,352,896,414} (y 354-386).
-The older proofs and the controller's re-check of them keep the cell boxes;
-the drawn table and the marker band serve the goods row and the
-visible-evidence proof (policy 24), which have no row bound of their own. The images here are synthetic, laid out like capture 239.
+must be clear of the overlays and of the band the beat markers move across
+{0,352,896,414} (y 354-386); the band serves the goods row and the
+visible-evidence proof (policy 24), which have no row bound of their own.
+TEST155 (FR-155-NO-HEART-NO-NAMES, the user 2026-12-17): the beat heart is not
+shown in the game as the user sets it, so it is no overlay and no sample here
+draws it; TEST154 run 369d5f7f (capture 337) stopped because the price "100"
+beside the heart's old place was taken as hidden. The images here are
+synthetic, laid out like capture 239.
 """
 import ctypes as C
 from pathlib import Path
@@ -29,7 +31,6 @@ from test_native_perception import NativeScene, synthetic_floor  # noqa: E402
 
 CORE = ROOT / 'patches/loopctrl/ngg2'
 KERNEL = ROOT / 'tools/ring_native'
-HEART = ((429, 329, 477, 414), (418, 338, 429, 414))
 BAND = (0, 352, 896, 414)
 
 
@@ -37,7 +38,7 @@ class Observation(C.Structure):
     _fields_ = [('white', (C.c_uint64 * 14) * 414), ('rows', (C.c_int * 2) * 4), ('count', C.c_int)]
 
 
-def shop(price_x=(0, 0, 0), heart=True, left=338, top=250):
+def shop(price_x=(0, 0, 0), left=338, top=250):
     """A sign whose image-judgement peak is (left, top+6) and whose kernel row is (left+4, top+10).
 
     Each item (30 bright pixels) and each price (a 4x5 white digit at the
@@ -50,8 +51,6 @@ def shop(price_x=(0, 0, 0), heart=True, left=338, top=250):
         image.paste((56, 56, 56), (cx - 3, top + 50, cx + 12, top + 52))
         x = cx + price_x[slot]
         image.paste((200, 200, 200), (x, top + 83, x + 4, top + 88))
-    if heart:
-        image.paste((220, 40, 20), (424, 338, 471, 399))
     return image
 
 
@@ -89,48 +88,47 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         self.assertEqual(native, [tuple(row) for row in python])
         return native
 
-    def test_a_row_whose_evidence_is_clear_of_the_heart_is_visible(self):
-        # Capture 239: the scroll's price "3" ends 5 px left of the drawn heart.
+    def test_a_row_in_the_lower_middle_is_visible(self):
+        # Capture 239's layout: the scroll's price "3" in the lower middle of the screen.
         image = shop()
         self.assertEqual(self.goods(image), 2)
         self.assertIn((342, 260), self.rows(image))
 
-    def test_the_same_row_without_the_heart_is_visible_too(self):
-        image = shop(heart=False)
-        self.assertEqual(self.goods(image), 2)
-        self.assertIn((342, 260), self.rows(image))
-
-    def test_price_ink_within_four_pixels_of_the_heart_is_not_seen(self):
-        # The last digit may continue under the heart (digits can stand 4 px apart): the price
-        # is not proven whole.
-        for shift in (1, 2, 3):
+    def test_TEST155_price_ink_where_the_heart_was_drawn_is_seen(self):
+        # TEST154 369d5f7f 337: the third price "100" (ink x 405-419, y 336-342) grown by 4 px
+        # reached the heart's old box, so the row was not seen and the shop stopped. The heart
+        # is not shown; its place is ordinary view (the user 2026-12-17).
+        for shift in (1, 2, 3, 6):
             with self.subTest(shift=shift):
                 image = shop(price_x=(0, 0, shift))
-                self.assertEqual(self.goods(image), 1)
-                self.assertNotIn((342, 260), self.rows(image))
+                self.assertEqual(self.goods(image), 2)
+                self.assertIn((342, 260), self.rows(image))
+        image = shop(left=400)
+        with self.subTest(row='over the heart\'s old place'):
+            self.assertEqual(self.goods(image), 2)
+            self.assertIn((404, 260), self.rows(image))
 
     def test_an_item_area_reaching_an_overlay_is_not_seen(self):
         # The bottom-right buttons ({717,315,896,414}) cover the third item area's lower right
         # corner; the prices stay clear.
-        image = shop(left=632, heart=False)
+        image = shop(left=632)
         self.assertEqual(self.goods(image), 1)
         self.assertNotIn((636, 260), self.rows(image))
 
     def test_an_item_area_on_the_beat_marker_band_is_not_seen(self):
         # The beat markers move across the screen at y 354-386 (every received capture); the
-        # drawn table holds the band {0,352,896,414}. Away from the heart and the buttons.
-        image = shop(left=150, top=285, heart=False)
+        # pixels an overlay may hide include the band {0,352,896,414}. Away from the buttons.
+        image = shop(left=150, top=285)
         self.assertEqual(self.goods(image), 1)
         self.assertNotIn((154, 295), self.rows(image))
-        image = shop(left=150, top=250, heart=False)
+        image = shop(left=150, top=250)
         self.assertEqual(self.goods(image), 2)
         self.assertIn((154, 260), self.rows(image))
 
-    def test_the_older_proofs_and_the_controller_keep_the_cell_boxes(self):
-        # Step 3a first moved every evidence box onto the drawn table; six proof tests that
-        # keep a strip crossing the heart's cell box unproven then flipped, and the new proof
-        # (policy 24) does not need it. So the older proofs and the controller's re-check of
-        # them keep ng2_overlay_hit; the drawn table serves the goods row and policy 24.
+    def test_the_older_proofs_and_the_controller_use_the_overlay_table(self):
+        # The older proofs and the controller's re-check of them use ng2_overlay_hit (with
+        # their own row bounds); the beat marker band serves the goods row and policy 24.
+        # TEST155: the heart's old place is ordinary view for both.
         harness = Path(self.tmp.name) / 'boxes.c'
         harness.write_text('#include "%s"\n'
                            'int ring_box(int x,int y,int w,int h){int32_t b[4]={x,y,w,h};return box_valid(b);}\n'
@@ -153,8 +151,8 @@ class GoodsRowEvidenceTests(unittest.TestCase):
             objects.append(str(target_object))
         subprocess.run(['cc', '-shared', *objects, '-lm', '-o', str(Path(self.tmp.name) / 'cycle.so')], check=True)
         controller_box = C.CDLL(str(Path(self.tmp.name) / 'cycle.so')).controller_box
-        for box, valid in (((406, 322, 10, 5), 0),   # inside the heart's cell box
-                           ((430, 330, 4, 4), 0),    # where the heart is drawn
+        for box, valid in (((406, 322, 10, 5), 1),   # the heart's old cell box (TEST155)
+                           ((430, 330, 4, 4), 1),    # where the heart was drawn (TEST155)
                            ((100, 350, 10, 5), 1),   # the beat marker band
                            ((100, 380, 10, 5), 0),   # the bottom bar
                            ((200, 140, 20, 20), 1)):
@@ -189,22 +187,17 @@ class GoodsRowEvidenceTests(unittest.TestCase):
                 outcomes.add(value)
         self.assertEqual(outcomes, {0, 3})
 
-    def test_the_drawn_overlays_are_the_cell_boxes_with_the_heart_drawn_and_unseen_adds_the_band(self):
+    def test_unseen_is_the_overlays_and_the_beat_marker_band_without_a_heart(self):
         header = (CORE / 'NG2ShopPriceGeometry.h').read_text()
-        self.assertTrue('{429,329,477,414},{418,338,429,414}' in header and 'y1>352' in header)
-        drawn = []
+        self.assertIn('return ng2_overlay_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);', header)
+        self.assertNotIn('ng2_overlay_drawn_hit', header)
+        self.assertEqual(target.UNSEEN, target.HUD + (BAND,))
         for box in target.HUD:
-            drawn.extend(HEART if box == (405, 321, 485, 414) else (box,))
-        self.assertEqual(target.DRAWN, tuple(drawn))
-        self.assertEqual(target.UNSEEN, target.DRAWN + (BAND,))
-        # Every received image's heart (red grown by 3 px for its outline) starts at y>=330 only
-        # from x>=432, at y>=339 for x 427-428 and at y>=354 further left, inside x 420-475.
-        upper, lower = HEART
-        self.assertTrue(upper[0] <= 429 and upper[1] <= 330 - 1 and upper[2] > 475 and upper[3] == 414)
-        self.assertTrue(lower[0] <= 420 and lower[1] <= 339 - 1 and lower[2] == upper[0])
+            with self.subTest(box=box):
+                self.assertFalse(box[0] < 485 and 405 < box[2] and box[1] < 380 and 321 < box[3],
+                                 'no overlay where the heart was drawn (TEST155)')
         # The beat markers' rows in every received capture (354-386), with 2 px.
         self.assertTrue(BAND[1] <= 354 - 2 and BAND[3] == 414)
-
 
 if __name__ == '__main__':
     unittest.main()

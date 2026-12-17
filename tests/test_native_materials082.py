@@ -209,7 +209,9 @@ class NativeMaterials082Tests(unittest.TestCase):
             patch(image, [(210, 160, 20)]*625, cell)
         scene = self.analyze(bright(), image=image)
         self.assertEqual(DOOR, scene.tiles[index(-2, 0)], 'existing gold gate conversion precedes extra material proofs')
-        self.assertEqual(UNKNOWN, self.tile(bright(), (0, 4)), 'fixed heart HUD stays masked')
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # never shown (the user's setting), so its old place is ordinary view.
+        self.assertEqual(FLOOR, self.tile(bright(), (0, 4)), 'the old heart place reads as floor')
         raw = bytearray(patch(synthetic_floor(), bright()).convert('RGBA').tobytes()); raw[3] = 0
         out = NativeScene(); self.assertEqual(-1, self.lib.ng2_analyze_rgba(bytes(raw), len(raw), 3584, C.byref(out)))
         self.assertEqual(0, out.state)

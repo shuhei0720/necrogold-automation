@@ -372,7 +372,11 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # TEST154 premise change: the passage wait keeps the latest grown
         # gold view (update_passage_wait), three uint64 and one NG2Scene
         # appended before the trace member (755176 before).
-        self.assertEqual(779064, self.lib.ng2_replay_image_bytes(),
+        # TEST155 premise change: goods are judged only on a still frame
+        # (still_note155), the previous observed frame, its number and
+        # start, and the unsettled MOVE (three uint64, one int and one
+        # NG2Scene) appended before the trace member (779064 before).
+        self.assertEqual(802960, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

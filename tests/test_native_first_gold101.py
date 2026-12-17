@@ -68,7 +68,6 @@ void test101_previous(const NG2Scene*a,const NG2Scene*b,int d,NG2Motion*out){
     first_gold_terrain_blur_motion(a,b,d,v,c,out);
     stationary_terrain_motion(a,b,d,v,c,out);
     singleton_gold_terrain_blur_motion(a,b,d,v,c,out);
-    hud_occluded_terrain_blur_motion(a,b,d,v,c,out);
     terrain_axis_unit_motion(a,b,d,v,c,out);
     opening_blur_quality_motion(a,b,d,v,c,out);
     stationary_gold_axis_motion(a,b,d,v,c,out);

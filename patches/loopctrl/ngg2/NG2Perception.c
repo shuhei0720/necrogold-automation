@@ -149,8 +149,9 @@ static int ng2_gold(const unsigned char *rgba,size_t stride,const unsigned char 
                     unsigned char *work,unsigned char *density,NG2Scene *out){
     int x,y,row,col;unsigned peak=0;
     for(y=0;y<H;++y)for(x=0;x<W;++x){
-        int excluded=(x<143&&y<54)||(x>=663&&y<80)||(x>=717&&y>=315)
-            ||(x>=405&&x<485&&y>=321)||y>=380;
+        /* TEST155: the beat heart is not shown (the user's setting); its
+         * place is ordinary view. */
+        int excluded=(x<143&&y<54)||(x>=663&&y<80)||(x>=717&&y>=315)||y>=380;
         work[y*W+x]=(unsigned char)(!excluded&&ng2_gold_pixel(rgba+y*stride+4*x)?255:0);
     }
     if(ng2_blur(work,density,13))return -1;

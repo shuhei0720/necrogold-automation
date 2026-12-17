@@ -5,14 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The fixed overlays: the cell boxes (hud) and where they are drawn (drawn,
- * the beat heart at its measured extent, and the beat marker band), and the
- * goods-row evidence test
- * (TEST147). This kernel is also the shipped i386 helper, bound to the files
- * of this folder only, so it keeps copies of ng2_overlay_hit,
- * ng2_overlay_drawn_hit and ng2_goods_row_seen (NG2ShopPriceGeometry.h);
- * tests/test_overlay_table147.py and tests/test_goods_row_evidence147.py
- * check that they agree. */
+/* The fixed overlays (hud), the pixels an overlay may hide (the overlays and
+ * the beat marker band) and the goods-row evidence test (TEST147). This
+ * kernel is also the shipped i386 helper, bound to the files of this folder
+ * only, so it keeps copies of ng2_overlay_hit and ng2_goods_row_seen
+ * (NG2ShopPriceGeometry.h); tests/test_overlay_table147.py and
+ * tests/test_goods_row_evidence147.py check that they agree. TEST155: the
+ * beat heart is not shown (the user's game setting), so it has no box. */
 static int overlap(const int areas[][4],int count,int x0,int y0,int x1,int y1){
     int i;
     for(i=0;i<count;i++)
@@ -21,19 +20,13 @@ static int overlap(const int areas[][4],int count,int x0,int y0,int x1,int y1){
 }
 
 static int hud(int x0,int y0,int x1,int y1){
-    static const int areas[7][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    return overlap(areas,7,x0,y0,x1,y1);
-}
-
-static int drawn(int x0,int y0,int x1,int y1){
-    static const int areas[8][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {429,329,477,414},{418,338,429,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    return overlap(areas,8,x0,y0,x1,y1);
+    static const int areas[6][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
+        {0,380,896,414},{429,0,465,45},{866,45,896,290}};
+    return overlap(areas,6,x0,y0,x1,y1);
 }
 
 static int unseen(int x0,int y0,int x1,int y1){
-    return drawn(x0,y0,x1,y1)||(y1>352&&y0<RING_HH&&x0<RING_W&&x1>0);
+    return hud(x0,y0,x1,y1)||(y1>352&&y0<RING_HH&&x0<RING_W&&x1>0);
 }
 
 /* Each item area and each price's ink, grown by 4 px, clear of the pixels an

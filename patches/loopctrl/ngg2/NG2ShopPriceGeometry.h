@@ -45,46 +45,35 @@ static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *low
 /* TEST147: the fixed screen overlays (HUD) of a 896x414 capture, one
  * definition for the image judgement, the goods judgement and its kernel
  * (tools/ring_native/observe.c), the price row and the controller: the
- * buttons and counters at the top, the beat heart and the beat bar at the
- * bottom, the pause button, the right edge. Whether a half-open box
- * [x0,x1)x[y0,y1) touches one of them. The terrain judgement
- * (NG2Navigation.c) keeps its own. */
+ * buttons and counters at the top, the beat bar at the bottom, the pause
+ * button, the right edge. Whether a half-open box [x0,x1)x[y0,y1) touches
+ * one of them. The terrain judgement (NG2Navigation.c) keeps its own.
+ * TEST155 (FR-155-NO-HEART-NO-NAMES, the user 2026-12-17): the beat heart is
+ * not shown in the game as the user sets it, so it has no box; where it was
+ * drawn is ordinary view, and the table of drawn extents that differed only
+ * at the heart is gone. */
 static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
     static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {405,321,485,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
-        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
-    return 0;
-}
-/* TEST147: where the fixed overlays are drawn, for evidence pixels. The
- * same boxes, with the beat heart at its drawn shape: over every received
- * image (513, normal and beat) its red pixels grown by 3 px (the outline)
- * start at y>=330 only from x>=432, at y>=339 for x 427-428 and lower further
- * left, inside x 420-475; two boxes with 1 px to spare. The box above stays
- * wider for whole terrain cells and the sign mask. */
-static inline int ng2_overlay_drawn_hit(int x0,int y0,int x1,int y1){
-    static const int areas[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {429,329,477,414},{418,338,429,414},{0,380,896,414},{429,0,465,45},{866,45,896,290}};
+        {0,380,896,414},{429,0,465,45},{866,45,896,290}};
     for(unsigned i=0;i<sizeof(areas)/sizeof(areas[0]);++i)
         if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
     return 0;
 }
 /* TEST147: the pixels an overlay may hide, for evidence that has no row
- * bound of its own (the goods row, the visible-evidence proof): the drawn
- * fixed overlays and the band the beat markers cross (y354-386 in every
- * received capture, plus 2 px). The older proofs keep their row bounds
- * (sy<=224 and the like) and the drawn table alone. */
+ * bound of its own (the goods row, the visible-evidence proof): the fixed
+ * overlays and the band the beat markers cross (y354-386 in every received
+ * capture, plus 2 px). The older proofs keep their row bounds (sy<=224 and
+ * the like) and the overlay table alone. */
 static inline int ng2_overlay_unseen_hit(int x0,int y0,int x1,int y1){
-    return ng2_overlay_drawn_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);
+    return ng2_overlay_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);
 }
 /* TEST147: whether the evidence of the goods row at (left,sy) is in view:
  * each item area (the bright-pixel window cx-17..cx+17, sy+24..sy+65) and
  * the ink of each price (its white pixels in cx-11..cx+11, sy+69..sy+88,
  * grown by 4 px: digits can stand 4 px apart, so a digit that may continue
- * under an overlay does not count) are clear of the drawn overlays. It replaces the test of the row's
- * outer box (left-18..left+89) against the overlay boxes, which hid a row in
- * plain view beside the beat heart (TEST146 4a082f99). A price without ink
- * is not in view. */
+ * under an overlay does not count) are clear of the overlays. It replaces the test of the row's
+ * outer box (left-18..left+89) against the overlay boxes (TEST146 4a082f99).
+ * A price without ink is not in view. */
 static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int left,int sy){
     for(int s=0;s<3;++s){
         int cx=left+36*s,x0=896,y0=414,x1=-1,y1=-1;

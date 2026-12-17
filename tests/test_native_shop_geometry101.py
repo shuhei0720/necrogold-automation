@@ -151,10 +151,15 @@ class NativeShopGeometry101Tests(unittest.TestCase):
         for y in range(64,75):
             for x in range(295,379):
                 at=4*(y*WIDTH+x);pixels[at:at+4]=bytes((27,17,12,255))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=(lambda pair:(pair[0],pair[1].outcome))(self.assess(bytes(pixels)))
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:self.white(pixels,295+dx,64+dy)
-        self.assertEqual((0,1), (lambda pair:(pair[0],pair[1].outcome))(self.assess(bytes(pixels))))
+        self.assertEqual(unnamed, (lambda pair:(pair[0],pair[1].outcome))(self.assess(bytes(pixels))))
 
     def test_numeric_certificate_and_old_policies_remain_distinct(self):
         status,base=self.assess(self.blank_identity());self.assertEqual((0,3),(status,base.outcome))

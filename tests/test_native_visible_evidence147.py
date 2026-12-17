@@ -287,13 +287,13 @@ class VisibleEvidence147Tests(unittest.TestCase):
         self.not_negative(out, label='a fourth price under the end cell')
 
     def test_the_scene_must_hold_exactly_the_three_offers(self):
-        for name in ('extra_item', 'halo', 'below', 'side', 'goods'):
+        # TEST155 (the user 2026-12-17): the cells below and beside the row may read as
+        # anything but an item; tests/test_native_visible_halo155.py holds those cases.
+        for name in ('extra_item', 'halo', 'goods'):
             scene = two.shop_scene(LEFT, SY)
             ax, ay = round((LEFT - 448) / 36), round((SY + 48 - 207) / 36)
             if name == 'extra_item': set_tile(scene, 8, 3, 6)
             elif name == 'halo': scene.protected_cells[0] = 1
-            elif name == 'below': set_tile(scene, ax + 1, ay + 1, 0)
-            elif name == 'side': set_tile(scene, ax + 3, ay, 0)
             else: scene.goods = 1
             with self.subTest(scene=name):
                 self.not_negative(pixels(missing_merchant=True), scene)

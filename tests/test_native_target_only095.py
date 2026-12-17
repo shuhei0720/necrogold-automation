@@ -28,16 +28,10 @@ class TargetOnly095Tests(unittest.TestCase):
         fixture.write_text('#include '+json.dumps(str(ROOT/'patches/loopctrl/ngg2/NG2Ring.c'))+'\n'
             'int binary095_primary(const unsigned char *rgba, NG2RingResult *out) {'
             'memset(out,0,sizeof(*out));out->rows[0].left=360;out->rows[0].sy=120;'
-            'return binary_primary(rgba,NULL,out,&out->rows[0]);}\n'
-            'int binary095_word(const unsigned char *rgba, NG2RingResult *out) {'
-            'RingObservation observed;if(ring_observe(rgba,&observed))return -1;'
-            'memset(out,0,sizeof(*out));out->rows[0].left=360;out->rows[0].sy=120;'
-            'return binary_word_veto(&observed,NULL,out,&out->rows[0]);}\n')
+            'return binary_primary(rgba,NULL,out,&out->rows[0]);}\n')
         cls.primary=legacy_bank.NativeRingBank094Tests.build_library(fixture,Path(cls.tmp.name)/'primary.so')
         cls.primary.binary095_primary.argtypes=[C.c_void_p,C.POINTER(Result)]
         cls.primary.binary095_primary.restype=C.c_int
-        cls.primary.binary095_word.argtypes=[C.c_void_p,C.POINTER(Result)]
-        cls.primary.binary095_word.restype=C.c_int
 
     def shop(self, **kwargs):
         return complete_shop(self.entries, auth=auth_data(), **kwargs)
@@ -126,13 +120,19 @@ class TargetOnly095Tests(unittest.TestCase):
         for y in range(140,151):
             for x in range(354,438):
                 at=4*(y*WIDTH+x);pixels[at:at+4]=bytes((27,17,12,255))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             bits=int(row,16)
             for dx in range(84):
                 if bits>>dx&1:
                     at=4*((140+dy)*WIDTH+354+dx);pixels[at:at+4]=bytes((245,245,245,255))
         status,result=self.assess(bytes(pixels))
-        self.assertEqual((0,1),(status,result.outcome),'strong observed target name holds even below icon threshold')
+        self.assertEqual((unnamed[0],unnamed[1].outcome,unnamed[1].certificate.policy_version),
+                         (status,result.outcome,result.certificate.policy_version))
 
     def test_target_between_prices_is_covered_without_slot_identity(self):
         pixels=bytearray(self.shop())
@@ -168,27 +168,16 @@ class TargetOnly095Tests(unittest.TestCase):
     def test_full_strip_hud_overlap_cannot_be_a_complete_negative(self):
         source=self.shop();pixels=bytearray(bytes((0,0,0,255))*(WIDTH*HEIGHT))
         # Move the whole observed shop down120px: the primary strip now
-        # crosses the fixed bottom heart HUD although the top signs remain.
+        # crosses where the bottom heart HUD was drawn, the top signs remain.
         pixels[120*WIDTH*4:]=source[:(HEIGHT-120)*WIDTH*4]
         status,result=self.assess(bytes(pixels))
         self.assertEqual(0,status)
-        self.assertNotEqual(3,result.outcome)
-        self.assertEqual(0,self.lib.ng2_ring_negative_certificate(C.byref(result)))
-
-    def test_lower_iou_qualified_name_is_not_hidden_by_higher_iou_low_coverage(self):
-        pixels=bytearray(bytes((0,0,0,255))*(WIDTH*HEIGHT))
-        ink=[(x,y) for y,row in enumerate(FEATURES['word']['rows_hex'])
-             for x in range(84) if int(row,16)>>x&1]
-        background=[(x,y) for y,row in enumerate(FEATURES['word']['rows_hex'])
-                    for x in range(84) if not(int(row,16)>>x&1)]
-        # A:205/239=.85774 IoU but coverage<.90. B:220/262=.83969
-        # IoU and220/239=.92050 coverage: B must independently veto.
-        for start,points in ((260,ink[:205]),(420,ink[:220]+background[:23])):
-            for x,y in points:
-                at=4*((150+y)*WIDTH+start+x);pixels[at:at+4]=bytes((245,245,245,255))
-        result=Result();buf=C.create_string_buffer(bytes(pixels))
-        status=self.primary.binary095_word(buf,C.byref(result))
-        self.assertEqual((0,1),(status,result.outcome))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart is
+        # never shown (the user's setting) and is no longer a fixed HUD box, so
+        # nothing drawn covers this fully seen strip.  The fixed HUD boxes and
+        # the bottom band (y352-414) still never count as evidence; a strip
+        # crossing them stays undecided (the other HUD tests).
+        self.assertEqual((3,1),(result.outcome,self.lib.ng2_ring_negative_certificate(C.byref(result))))
 
     def test_original_partial_strong_word_is_preserved_before_five_cell_replacement(self):
         pixels=bytearray(self.shop())
@@ -197,13 +186,20 @@ class TargetOnly095Tests(unittest.TestCase):
         for y in range(155,181):
             for x in range(277,300):
                 at=4*(y*WIDTH+x);pixels[at:at+4]=bytes((20,180,150,255))
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))
         for dy,row in enumerate(FEATURES['word']['rows_hex']):
             for dx in range(84):
                 if int(row,16)>>dx&1:
                     at=4*((127+dy)*WIDTH+228+dx);pixels[at:at+4]=bytes((245,245,245,255))
         status,result=self.assess(bytes(pixels))
-        self.assertEqual((0,1),(status,result.outcome))
-        self.assertEqual(0,self.lib.ng2_ring_negative_certificate(C.byref(result)))
+        self.assertEqual((unnamed[0],unnamed[1].outcome,unnamed[1].certificate.policy_version),
+                         (status,result.outcome,result.certificate.policy_version))
+        self.assertEqual(self.lib.ng2_ring_negative_certificate(C.byref(unnamed[1])),
+                         self.lib.ng2_ring_negative_certificate(C.byref(result)))
 
     def test_original_partial_qualified_word_survives_its_higher_iou_decoy(self):
         pixels=bytearray(self.shop())
@@ -214,11 +210,18 @@ class TargetOnly095Tests(unittest.TestCase):
              for x in range(84) if int(row,16)>>x&1]
         background=[(x,y) for y,row in enumerate(FEATURES['word']['rows_hex'])
                     for x in range(84) if not(int(row,16)>>x&1)]
+        # The ink lists are kept from the TEST095 word fixture.
+        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): item names are never
+        # shown (the user's setting) and the ring check does not search them, so a
+        # drawn target name is no evidence either way: the result is the one
+        # of the same pixels without it.
+        unnamed=self.assess(bytes(pixels))
         for top,points in ((110,ink[:205]),(127,ink[:220]+background[:23])):
             for x,y in points:
                 at=4*((top+y)*WIDTH+228+x);pixels[at:at+4]=bytes((245,245,245,255))
         status,result=self.assess(bytes(pixels))
-        self.assertEqual((0,1),(status,result.outcome))
+        self.assertEqual((unnamed[0],unnamed[1].outcome,unnamed[1].certificate.policy_version),
+                         (status,result.outcome,result.certificate.policy_version))
 
     def test_every_cell_upper_bound_and_structural_field_is_checked(self):
         base=self.certificate_fixture()

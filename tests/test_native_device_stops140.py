@@ -75,7 +75,7 @@ def hud_hidden(x, y):
     cx, cy = 448 + 36 * x, 207 + 36 * y
     return any(cx - 12 < x1 and cx + 13 > x0 and cy - 12 < y1 and cy + 13 > y0
                for x0, y0, x1, y1 in ((0, 0, 143, 140), (663, 0, 896, 80), (717, 315, 896, 414),
-                                      (405, 321, 485, 414), (0, 380, 896, 414), (429, 0, 465, 45),
+                                      (0, 380, 896, 414), (429, 0, 465, 45),
                                       (866, 45, 896, 290)))
 
 
@@ -145,7 +145,7 @@ int test140_previous(const NG2Scene*a,const NG2Scene*b,int d){
     side_gate_motion(a,b,d,v,c,&m);terrain_blur_motion(a,b,d,v,c,&m);
     corner_gradient_blur_motion(a,b,d,v,c,&m);first_gold_terrain_blur_motion(a,b,d,v,c,&m);
     stationary_terrain_motion(a,b,d,v,c,&m);singleton_gold_terrain_blur_motion(a,b,d,v,c,&m);
-    hud_occluded_terrain_blur_motion(a,b,d,v,c,&m);terrain_axis_unit_motion(a,b,d,v,c,&m);
+    terrain_axis_unit_motion(a,b,d,v,c,&m);
     opening_blur_quality_motion(a,b,d,v,c,&m);stationary_gold_axis_motion(a,b,d,v,c,&m);
     revealed_singleton_motion(a,b,d,v,c,&m);preserved_singleton_sparse_motion(a,b,d,v,c,&m);
     first_gold_supported_phase_motion(a,b,d,v,c,&m);revealed_dependency_unit_motion(a,b,d,v,c,&m);
