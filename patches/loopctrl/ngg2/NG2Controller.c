@@ -284,9 +284,6 @@ struct NG2Controller {
     int passage_active,passage_bit,passage_wait_kind,restart_baseline_valid,restart_intent;
     uint64_t passage_wait_deadline,passage_wait_horizon,passage_release_proof_id,passage_anchor_id,passage_anchor_start,passage_anchor_end;
     NG2Scene passage_anchor;
-    /* TEST154: the latest still view that only added gold to the anchor. */
-    uint64_t passage_grown_id,passage_grown_start,passage_grown_end;
-    NG2Scene passage_grown;
     uint64_t initial_view_id,initial_view_start,initial_view_end;
     uint64_t initial_candidate_id,initial_candidate_end,initial_candidate_prefix;
     uint32_t initial_candidate_mask;
@@ -402,6 +399,11 @@ struct NG2Controller {
     int32_t passage_memo_valid,passage_memo_direction,passage_memo_result;
     NG2Motion passage_memo_motion;
     NG2Scene passage_memo_scene;
+    /* TEST154: the latest still view on the passage wait that only added gold
+     * to the anchor (update_passage_wait). Appended last so an older saved
+     * image restores as a prefix with no grown view kept. */
+    uint64_t passage_grown_id,passage_grown_start,passage_grown_end;
+    NG2Scene passage_grown;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;

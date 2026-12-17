@@ -369,7 +369,10 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # TEST152 premise change: the controller keeps the passage source's
         # motion for one exact scene (passage_source_motion), one NG2Scene
         # and one NG2Motion appended before the trace member (731288 before).
-        self.assertEqual(755176, self.lib.ng2_replay_image_bytes(),
+        # TEST154 premise change: the passage wait keeps the latest grown
+        # gold view (update_passage_wait), three uint64 and one NG2Scene
+        # appended before the trace member (755176 before).
+        self.assertEqual(779064, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

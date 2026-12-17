@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "260014b07947f1cf3ece35e319ea9e8883847dc3",
+ "recorded_at_commit": "995a17b9d62adb54229ba45cdd6b4cd17bb19733",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
