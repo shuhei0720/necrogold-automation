@@ -7,10 +7,12 @@ same gold, and ended in NO_PATH after three seconds without a step.
 
 Rule (user approved 2026-12-15): a still view that keeps every gold cell of
 the anchor and only adds gold on wall readings (unknown, dirt or stone) is the
-same place seen better.  It becomes the new anchor.  The wait still needs a
-later view with exactly the anchor's gold, and its original deadline stays.
+same place seen better.  A later still view with exactly its gold ends the
+wait, as a later view with the anchor's gold does, and the agreed view
+becomes the anchor; the original deadline stays.  The anchor's own gold still
+ends the wait, so one view of flickering gold replaces nothing (review P1-1).
 A view that loses a gold cell, or shows new gold on a floor, door or
-protected cell, does not replace the anchor.
+protected cell, is not a better view.
 
 The scenes are procedural (tests.test_native_controller.textured): the image
 signature is unchanged, so every view is still; only the tile readings
@@ -67,14 +69,15 @@ class NativeGoldGrowth154Tests(unittest.TestCase):
             self.status().inputs, self.status().moves))
         return scene, old, first
 
-    def test_lap5_added_gold_on_a_wall_reading_becomes_the_anchor_and_the_wait_ends(self):
+    def test_lap5_two_views_with_added_gold_on_wall_readings_end_the_wait(self):
         bright, old, first = self.gold_wait()
         better = with_tiles(bright, a=(2, -3, 'gold'), b=(-2, -3, 'gold'))
         self.later(better)
         changed = self.detail()
-        self.assertEqual(self.number, changed.anchor_capture_id,
-            'a still view that only adds gold must replace the anchor')
-        self.assertEqual(first.deadline_ns, changed.deadline_ns, 'the original deadline stays')
+        self.assertEqual(first.anchor_capture_id, changed.anchor_capture_id,
+            'one better view does not replace the anchor')
+        self.assertEqual(first.deadline_ns, changed.deadline_ns,
+            "the wait's bound stays (the long horizon until a beat model)")
         self.assertEqual(3, changed.wait_kind, 'one view alone does not end the wait')
         self.assertEqual(0, self.tick()[0])
         self.later(better)
@@ -90,14 +93,14 @@ class NativeGoldGrowth154Tests(unittest.TestCase):
         self.assertGreater(command.id, old.id)
         self.assertEqual((0, 0), (self.status().reason, self.status().moves))
 
-    def test_added_gold_on_dirt_or_stone_readings_also_becomes_the_anchor(self):
+    def test_added_gold_on_dirt_or_stone_readings_also_counts(self):
         for kind in ('dirt', 'stone'):
             with self.subTest(kind=kind):
                 self.fresh_engine()
-                walled, _, _ = self.gold_wait(with_tiles(native.textured(), a=(3, -3, kind)))
+                walled, _, first = self.gold_wait(with_tiles(native.textured(), a=(3, -3, kind)))
                 better = with_tiles(walled, a=(3, -3, 'gold'))
                 self.later(better)
-                self.assertEqual((3, self.number),
+                self.assertEqual((3, first.anchor_capture_id),
                     (self.detail().wait_kind, self.detail().anchor_capture_id))
                 self.later(better)
                 self.assertEqual(0, self.detail().wait_kind)
@@ -117,8 +120,35 @@ class NativeGoldGrowth154Tests(unittest.TestCase):
                 self.fresh_engine()
                 bright, _, first = self.gold_wait()
                 self.assertEqual(kind, bright.tiles[(x, y)])
-                self.later(with_tiles(bright, a=(x, y, 'gold')))
-                self.assertEqual(first.anchor_capture_id, self.detail().anchor_capture_id)
+                floor_gold = with_tiles(bright, a=(x, y, 'gold'))
+                self.later(floor_gold)
+                self.later(floor_gold)
+                self.assertEqual((3, first.anchor_capture_id),
+                    (self.detail().wait_kind, self.detail().anchor_capture_id),
+                    'new gold on a floor or door reading is not a better view')
+
+    def test_review_a_one_view_gold_flicker_still_ends_on_the_anchor_gold(self):
+        """Review P1-1: gold readings flicker (FR-151).  One still view with
+        an extra gold cell, then the anchor's gold again: the anchor's gold
+        ends the wait, as before TEST154."""
+        bright, _, first = self.gold_wait()
+        self.later(with_tiles(bright, a=(2, -3, 'gold')))
+        self.assertEqual(3, self.detail().wait_kind)
+        self.later(bright)
+        self.assertEqual(0, self.detail().wait_kind,
+            "a one-view flicker must not keep the wait from the anchor's own gold")
+
+    def test_review_a_flicker_after_the_growth_still_ends_on_two_grown_views(self):
+        bright, _, first = self.gold_wait()
+        better = with_tiles(bright, a=(2, -3, 'gold'))
+        self.later(better)
+        self.later(with_tiles(better, b=(-2, -3, 'gold')))  # One view with one more gold.
+        self.assertEqual(3, self.detail().wait_kind)
+        self.later(better)
+        self.assertEqual(3, self.detail().wait_kind, 'one view alone does not end the wait')
+        self.later(better)
+        self.assertEqual(0, self.detail().wait_kind,
+            'two still views with the same grown gold end the wait')
 
     def test_new_gold_on_a_protected_cell_does_not_replace_the_anchor(self):
         bright, _, first = self.gold_wait()
@@ -126,7 +156,8 @@ class NativeGoldGrowth154Tests(unittest.TestCase):
         better.protected = {(2, -3)}
         self.later(better)
         self.later(better)
-        self.assertEqual(first.anchor_capture_id, self.detail().anchor_capture_id)
+        self.assertEqual((3, first.anchor_capture_id),
+            (self.detail().wait_kind, self.detail().anchor_capture_id))
 
 
 if __name__ == '__main__':

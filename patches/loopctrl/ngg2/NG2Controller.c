@@ -22,8 +22,8 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #define TEST151_RULES 1
 #endif
 /* The TEST154 partial rules (the partial relation's one still-view cell
- * rule with the partial shop's wall, and the kept step into a just-opened
- * door) are on in every product build. Host tests of the earlier partial
+ * rule, the partial shop's wall wherever that rule compares two views, and
+ * the kept step into a just-opened door) are on in every product build. Host tests of the earlier partial
  * rules' own guards compile a copy that defines
  * NG2_TEST_WITHOUT_TEST154_PARTIAL, so they keep testing those rules alone
  * (tests/native_layers.py). */
@@ -284,6 +284,9 @@ struct NG2Controller {
     int passage_active,passage_bit,passage_wait_kind,restart_baseline_valid,restart_intent;
     uint64_t passage_wait_deadline,passage_wait_horizon,passage_release_proof_id,passage_anchor_id,passage_anchor_start,passage_anchor_end;
     NG2Scene passage_anchor;
+    /* TEST154: the latest still view that only added gold to the anchor. */
+    uint64_t passage_grown_id,passage_grown_start,passage_grown_end;
+    NG2Scene passage_grown;
     uint64_t initial_view_id,initial_view_start,initial_view_end;
     uint64_t initial_candidate_id,initial_candidate_end,initial_candidate_prefix;
     uint32_t initial_candidate_mask;
@@ -689,10 +692,14 @@ static int still_view_cell_in(const NG2Scene *a,const NG2Scene *b,int d,int i,co
  * the shop for ng2_shop_box (TEST153 lap 6: the GOLD and ITEM cells spanned
  * 5 columns, the left part of the shop unlit). The shop is 7 wide with GOLD
  * side walls, so when the GOLD and ITEM cells span less than that and only
- * one end column holds GOLD, that column is a side wall and the shop reaches
- * 6 cells from it towards the other end. The same refusals as the full box:
- * no GOLD strictly inside, the top/bottom row a wall only with 3 GOLD cells.
- * Controller only: Perception's interior rule keeps the full box. */
+ * one end column holds a side wall's GOLD, that column is a side wall and
+ * the shop reaches 6 cells from it towards the other end. A side wall's GOLD
+ * lies between the top and bottom rows: a GOLD only in those rows (a door's
+ * bracket, a lit corner of the top wall) is no side wall (review P2-1). The
+ * same refusals as the full box: no GOLD strictly inside, the top/bottom row
+ * a wall only with 3 GOLD cells. Controller only: Perception's interior rule
+ * keeps the full box. The box is the shop's wall wherever the one still-view
+ * cell rule (still_view_wall) compares two views. */
 static int partial_shop_box(const NG2Scene *a,int box[6]){
     int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,top=0,bottom=0,b0,b1;
     if(a->state!=NG2_FLOOR||a->goods==NG2_GOODS_UNKNOWN)return 0;
@@ -705,7 +712,8 @@ static int partial_shop_box(const NG2Scene *a,int box[6]){
     }
     if(x1-x0<1||x1-x0>=6)return 0;
     for(i=0;i<NG2_TILE_COUNT;++i)if(a->tiles[i]==NG2_TILE_GOLD){
-        int x=i%23-11;
+        int x=i%23-11,y=i/23-5;
+        if(y<=y0||y>=y1)continue;
         left|=x==x0;right|=x==x1;
     }
     if(left==right)return 0;
@@ -1379,6 +1387,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     p->opened_entry_parent=p->opened_entry_recovery_ns=0;
     p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;
     p->passage_wait_deadline=p->passage_wait_horizon=p->passage_release_proof_id=p->passage_anchor_id=p->passage_anchor_start=p->passage_anchor_end=0;
+    p->passage_grown_id=p->passage_grown_start=p->passage_grown_end=0;
     p->initial_view_id=p->initial_view_start=p->initial_view_end=0;
     p->initial_candidate_id=p->initial_candidate_end=p->initial_candidate_prefix=0;
     p->initial_candidate_mask=0;p->initial_view_pending=p->initial_candidate_waiting=0;
@@ -2095,7 +2104,7 @@ static void passage_next_candidate(NG2Controller *p,const NG2Scene *scene,uint64
 }
 static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t now){
-    NG2Motion still={0};NG2Decision a,b;int kind=p->passage_wait_kind,x,y,d=p->command.direction,motion_ok;
+    NG2Motion still={0};NG2Decision a,b;int kind=p->passage_wait_kind,x,y,d=p->command.direction,motion_ok,grown;
     if(!kind||p->finish_requested)return;
     if(scene->state!=NG2_FLOOR){finish(p,now,NG2_REASON_SCREEN);return;}
     if((scene->goods==NG2_GOODS_PARTIAL||passage_goods_protected(scene))&&!actual_gold(scene)){
@@ -2175,15 +2184,25 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
                 reanchor_initial_gold(p,scene,id,start,end,now,0);return;
             }
         }
-        if(!actual_gold(scene)||!same_gold(&p->passage_anchor,scene)
-            ||tile(scene,0,0)!=NG2_TILE_FLOOR){
-            /* The better view becomes the anchor; a later view must still
-             * agree with it, within the original deadline. */
-            if(tile(scene,0,0)==NG2_TILE_FLOOR&&gold_only_added(&p->passage_anchor,scene)){
-                p->passage_anchor=*scene;p->passage_anchor_id=id;
-                p->passage_anchor_start=start;p->passage_anchor_end=end;return;
+        /* TEST154 (lap 5 bfa745a8): a still view that only adds gold to the
+         * anchor shows the same place better. It ends the wait as the anchor
+         * does once a later still view agrees with it, within the original
+         * deadline, and that agreed view becomes the anchor. The anchor's own
+         * gold still ends the wait: one view of flickering gold (FR-151)
+         * replaces nothing (review P1-1). Only views newer than the anchor
+         * count, so a new anchor forgets an older grown view. */
+        grown=p->passage_grown_id>p->passage_anchor_id;
+        if(!actual_gold(scene)||tile(scene,0,0)!=NG2_TILE_FLOOR
+            ||(!same_gold(&p->passage_anchor,scene)&&!(grown&&same_gold(&p->passage_grown,scene)))){
+            if(actual_gold(scene)&&tile(scene,0,0)==NG2_TILE_FLOOR&&gold_only_added(&p->passage_anchor,scene)){
+                p->passage_grown=*scene;p->passage_grown_id=id;
+                p->passage_grown_start=start;p->passage_grown_end=end;return;
             }
             diagnostic_comparison(p,id,NG2_REVALIDATE_GOLD,&still);return;
+        }
+        if(!same_gold(&p->passage_anchor,scene)){
+            p->passage_anchor=p->passage_grown;p->passage_anchor_id=p->passage_grown_id;
+            p->passage_anchor_start=p->passage_grown_start;p->passage_anchor_end=p->passage_grown_end;
         }
         p->passage_active=0;p->passage_wait_kind=0;p->proof_capture_id=id;p->passage_release_proof_id=id;
         p->passage_unlocalized_gold=0;p->passage_initial_reanchor=0;

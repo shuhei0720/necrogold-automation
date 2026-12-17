@@ -117,6 +117,20 @@ def shift_rows(rows, tx, ty):
     return tuple(''.join(row) for row in out)
 
 
+# Fifteen walls and floors around the player that fit only at no shift
+# (every other shift of up to two tiles differs in more than a quarter).
+FIFTEEN = {(-2, -1): 'D', (-1, -1): 'S', (0, -1): '.', (1, -1): 'S', (2, -1): 'S',
+           (-2, 0): 'S', (-1, 0): '.', (0, 0): '.', (1, 0): '.', (2, 0): '.',
+           (-2, 1): 'S', (-1, 1): 'D', (0, 1): '.', (1, 1): 'S', (2, 1): '.'}
+
+
+def cells_rows(cells):
+    grid = [['?'] * 23 for _ in range(10)]
+    for (x, y), code in cells.items():
+        grid[y + 5][x + 11] = code
+    return tuple(''.join(row) for row in grid)
+
+
 def put(rows, x, y, code):
     grid = [list(row) for row in rows]
     grid[y + 5][x + 11] = code
@@ -213,6 +227,30 @@ class NativeTileRegistration154Tests(consensus.NativeMotionConsensus142Tests):
         pair = self.pair(world, self.move(world, 3), rows, shift_rows(rows, 0, 1))
         pair[0].protected_cells[consensus.cell(0, -1)] = 1
         self.assertNotEqual(self.motion(*pair, 3)[0], MOVED)
+
+    # --- review P2-3: the rule's own guards ------------------------------------
+    def test_TEST154_review_a_block_voting_for_another_shift_keeps_it_unknown(self):
+        """Three unanimous blocks show no shift (BLOCKED); when one block's
+        content shows one tile up instead, the two still blocks stay
+        unanimous among the comparable ones, but another shift has a vote."""
+        rows = room(1551)
+        world = dark.dark_view(1551, dark.NEAR)
+        self.assertEqual(self.motion(*self.pair(world, world, rows, rows), 3), (BLOCKED, 0, 0))
+        after = bytearray(world)
+        x0, y0 = dark.NEAR[2]
+        for y in range(9):
+            for x in range(9):
+                after[(y0 - 9 + y) * dark.W + x0 + x] = world[(y0 + y) * dark.W + x0 + x]
+                after[(y0 + y) * dark.W + x0 + x] = 3
+        self.assertEqual(self.motion(*self.pair(world, after, rows, rows), 3), (UNKNOWN, 0, 0))
+
+    def test_TEST154_review_fifteen_known_cells_never_register(self):
+        """A map that fits only at no shift still needs 16 known cells."""
+        world = dark.dark_view(1552, TWO)
+        few = cells_rows(FIFTEEN)
+        self.assertEqual(self.motion(*self.pair(world, world, few, few), 3), (UNKNOWN, 0, 0))
+        enough = cells_rows({**FIFTEEN, (-3, -2): '.'})
+        self.assertEqual(self.motion(*self.pair(world, world, enough, enough), 3), (BLOCKED, 0, 0))
 
 
 # Only the TEST154 cases run here; the TEST142 cases run in their own module.

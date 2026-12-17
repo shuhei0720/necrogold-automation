@@ -103,6 +103,34 @@ class NativeDoorwayStep154Tests(unittest.TestCase):
         self.assertNotEqual((command.id, 1), (self.h.status().current_command_id,
                                               self.h.status().input_state))
 
+    def moved_picture(self, terrain):
+        """Only the picture moved one tile (TEST097's 'motion' fault); the
+        tiles read as before, so the route and the partial view agree."""
+        later = self.new_wall(terrain)
+        later.signature = native.translated(terrain, 3).signature
+        return later
+
+    def other_decision(self, terrain):
+        """The opened door's left GOLD reads FLOOR beside a FLOOR: the route
+        makes another decision that is still a valid partial step."""
+        later = self.new_wall(terrain)
+        later.tiles.update({(-1, 0): 'floor', (-1, -1): 'floor'})
+        return later
+
+    def test_review_a_moved_picture_or_another_decision_is_not_kept(self):
+        """Review P1-2: the still camera and the same decision are the
+        rule's own guards, before the step is issued and after."""
+        for view in ('moved_picture', 'other_decision'):
+            for stage in ('reserved', 'issued'):
+                with self.subTest(view=view, stage=stage):
+                    self.setUp()
+                    changed, _ = self.released()
+                    if stage == 'issued':
+                        self.h.next_move(changed)
+                    self.p.observe(getattr(self, view)(changed))
+                    self.assertEqual((0, 0, 17), (self.h.status().current_command_id,
+                                                  self.h.status().input_state, self.h.status().reason))
+
     def test_a_full_row_is_classified_at_once(self):
         changed, original = self.released()
         self.h.next_move(changed)

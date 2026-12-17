@@ -2979,17 +2979,8 @@ static int block_votes(const View *a,const View *b,int sx,int sy,int *valid,
  * most a tenth of them differ, and at every other shift of up to two tiles
  * more than a quarter differ (a uniform or striped map registers nowhere). */
 static void terrain_registration(const NG2Scene *a,const NG2Scene *b,int tx,int ty,int *known,int *disagree){
-    int i;
-    *known=*disagree=0;
-    for(i=0;i<CELLS;++i){
-        int old=a->tiles[i],x=px(i),y=py(i),latest;
-        if(old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)continue;
-        if(index_of(x+tx,y+ty)<0||hud_sample_hidden(x,y)||hud_sample_hidden(x+tx,y+ty))continue;
-        latest=tile(b,x+tx,y+ty);
-        if(latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT)continue;
-        ++*known;
-        if(latest!=old)++*disagree;
-    }
+    int dirt,noncollinear;  /* The TEST140 count of the same cells. */
+    material_translation140(a,b,tx,ty,known,disagree,&dirt,&noncollinear);
 }
 static int tile_map_registers(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
     int known,disagree,x,y;

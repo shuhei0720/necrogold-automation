@@ -99,6 +99,42 @@ class NativePartialStillView154Tests(unittest.TestCase):
         self.p.observe(self.later(terrain, {(1, -2): 'gold'}))
         self.p.rejected()
 
+    # --- review P1-3 and P2-1: the partial box's own refusals ---------------
+    def test_review_the_partial_box_refuses_what_the_full_box_refuses(self):
+        """No partial shop, so the DOOR->GOLD reading beside the destination
+        is not a wall reading: both end columns hold side-wall GOLD (the far
+        one is then also strictly inside the box), GOLD strictly inside, or
+        the span is wider than a shop."""
+        for extra in ({(-3, -3): 'gold'}, {(-2, -3): 'gold'}, {(-6, -5): 'gold'}):
+            with self.subTest(extra=extra):
+                self.setUp()
+                terrain = self.pending(extra=extra)
+                self.p.observe(self.later(terrain, {(1, -2): 'gold'}))
+                self.p.rejected()
+
+    def test_review_a_door_bracket_gold_is_not_a_side_wall(self):
+        """Review P2-1: the end column's only GOLD is the door's bracket in
+        the bottom row. A side wall has GOLD on a row between the top and
+        bottom rows (lap 6: (1,-3))."""
+        terrain = self.pending(extra={(1, -3): 'floor', (1, -5): 'floor'})
+        self.p.observe(self.later(terrain, {(1, -2): 'gold'}))
+        self.p.rejected()
+
+    def test_review_the_top_row_is_a_wall_only_with_three_gold(self):
+        """A far top-row cell inside the box changing from STONE to DOOR is a
+        wall reading only when that row holds three GOLD cells."""
+        cases = (({}, False), ({(-2, -5): 'gold', (0, -5): 'gold'}, True))
+        for extra, kept in cases:
+            with self.subTest(top=sorted(extra), kept=kept):
+                self.setUp()
+                terrain = self.pending(extra={(-4, -5): 'stone', **extra})
+                original = self.q.cycle()
+                self.p.observe(self.later(terrain, {(-4, -5): 'door'}))
+                if kept:
+                    self.p.continued(original)
+                else:
+                    self.p.rejected()
+
 
 if __name__ == '__main__':
     unittest.main()
