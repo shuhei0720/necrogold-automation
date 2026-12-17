@@ -674,8 +674,41 @@ static int still_view_cell_in(const NG2Scene *a,const NG2Scene *b,int d,int i,co
     return !(abs(x)<=1&&abs(y)<=1)&&!(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
         &&still_terrain(old)&&still_terrain(next);
 }
+/* TEST154 (FR-154-PARTIAL-STILL-VIEW): a partial row shows too little of
+ * the shop for ng2_shop_box (TEST153 lap 6: the GOLD and ITEM cells spanned
+ * 5 columns, the left part of the shop unlit). The shop is 7 wide with GOLD
+ * side walls, so when the GOLD and ITEM cells span less than that and only
+ * one end column holds GOLD, that column is a side wall and the shop reaches
+ * 6 cells from it towards the other end. The same refusals as the full box:
+ * no GOLD strictly inside, the top/bottom row a wall only with 3 GOLD cells.
+ * Controller only: Perception's interior rule keeps the full box. */
+static int partial_shop_box(const NG2Scene *a,int box[6]){
+    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,top=0,bottom=0,b0,b1;
+    if(a->state!=NG2_FLOOR||a->goods==NG2_GOODS_UNKNOWN)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(a->tiles[i]==NG2_TILE_GOLD||a->tiles[i]==NG2_TILE_ITEM){
+        int x=i%23-11,y=i/23-5;
+        if(x<x0)x0=x;
+        if(x>x1)x1=x;
+        if(y<y0)y0=y;
+        if(y>y1)y1=y;
+    }
+    if(x1-x0<1||x1-x0>=6)return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(a->tiles[i]==NG2_TILE_GOLD){
+        int x=i%23-11;
+        left|=x==x0;right|=x==x1;
+    }
+    if(left==right)return 0;
+    b0=right?x1-6:x0;b1=right?x1:x0+6;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(a->tiles[i]==NG2_TILE_GOLD){
+        int x=i%23-11,y=i/23-5;
+        if(x>b0&&x<b1&&y>y0&&y<y1)return 0;
+        top+=y==y0;bottom+=y==y1;
+    }
+    box[0]=b0;box[1]=b1;box[2]=y0;box[3]=y1;box[4]=top>=3;box[5]=bottom>=3;
+    return 1;
+}
 static const int *still_view_wall(const NG2Scene *a,int box[6]){
-    return ng2_shop_box(a->tiles,a->state,a->goods,box)?box:NULL;
+    return ng2_shop_box(a->tiles,a->state,a->goods,box)||partial_shop_box(a,box)?box:NULL;
 }
 static int still_view_tiles(const NG2Scene *a,const NG2Scene *b,int d){
     int i,box[6];const int *wall=still_view_wall(a,box);
@@ -862,6 +895,21 @@ static void phase_failure(NG2Controller *p,int reason,uint64_t at,uint64_t captu
 static int same_gold(const NG2Scene *a,const NG2Scene *b){
     int i;for(i=0;i<NG2_TILE_COUNT;++i)if((a->tiles[i]==NG2_TILE_GOLD)!=(b->tiles[i]==NG2_TILE_GOLD))return 0;
     return 1;
+}
+/* TEST154 (lap 5 bfa745a8): a view that keeps every gold cell of ``a`` and
+ * adds gold only on unprotected wall readings (unknown, dirt, stone) shows the
+ * same place better.  A lost gold cell, or new gold on a floor, door or item
+ * reading, is not that. */
+static int gold_only_added(const NG2Scene *a,const NG2Scene *b){
+    int i,added=0;
+    for(i=0;i<NG2_TILE_COUNT;++i){
+        int old=a->tiles[i];
+        if((old==NG2_TILE_GOLD)==(b->tiles[i]==NG2_TILE_GOLD))continue;
+        if(old==NG2_TILE_GOLD||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_DIRT&&old!=NG2_TILE_STONE)
+            ||a->protected_cells[i]||b->protected_cells[i])return 0;
+        added=1;
+    }
+    return added;
 }
 static int gate_at(const NG2Scene *s,int x,int y){
     return (tile(s,x-1,y)==NG2_TILE_GOLD&&tile(s,x+1,y)==NG2_TILE_GOLD)
@@ -2118,6 +2166,12 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
         }
         if(!actual_gold(scene)||!same_gold(&p->passage_anchor,scene)
             ||tile(scene,0,0)!=NG2_TILE_FLOOR){
+            /* The better view becomes the anchor; a later view must still
+             * agree with it, within the original deadline. */
+            if(tile(scene,0,0)==NG2_TILE_FLOOR&&gold_only_added(&p->passage_anchor,scene)){
+                p->passage_anchor=*scene;p->passage_anchor_id=id;
+                p->passage_anchor_start=start;p->passage_anchor_end=end;return;
+            }
             diagnostic_comparison(p,id,NG2_REVALIDATE_GOLD,&still);return;
         }
         p->passage_active=0;p->passage_wait_kind=0;p->proof_capture_id=id;p->passage_release_proof_id=id;
@@ -5757,51 +5811,34 @@ static int cycle_opened_partial(const NG2Controller *p,int d){
         &&p->cycle_choice.target_x==dx[d]&&p->cycle_choice.target_y==dy[d]
         &&last_ack_opened_gate(p,d);
 }
-/* Keep the frozen source and the old DIRT rule. An acknowledged opened entry
- * also retains the exact GOLD-shielded diagonal already admitted by the old
- * quiet gate path. Remote STONE may resolve to DIRT, never to unknown/floor.
- * Empty UP framing retains one remote DIRT-to-STONE refinement only while
- * both positive corridor proofs survive; the caller still proves direct zero.
- * A clean classified PARTIAL or empty framing may reveal remote FLOOR
- * from UNKNOWN without changing its immutable goods/route evidence.
- * Full choice/protection and independent strict zero remain required below. */
+/* Keep the frozen source. TEST154 (FR-154-PARTIAL-STILL-VIEW): a cell the
+ * one still-view cell rule accepts (TEST149, with the partial shop's wall)
+ * is the same view here too. The old list (remote DIRT to UNKNOWN/FLOOR,
+ * STONE to DIRT, the corridor's DIRT to STONE, an opened entry's FLOOR to
+ * UNKNOWN and UNKNOWN to FLOOR, TEST140's bottom-row UNKNOWN to DIRT) was
+ * all far terrain, inside that rule. Only the exact GOLD-shielded diagonal
+ * of an acknowledged opened entry (TEST097), which lies beside the
+ * destination, stays its own premise-bound case. A cell whose reading is
+ * unchanged is quiet whatever its protection; the callers compare the
+ * protection themselves. Full choice/protection and independent strict zero
+ * remain required below. */
 static int cycle_partial_quiet_cell(const NG2Controller *p,const NG2Scene *source,
-                                  const NG2Scene *scene,int d,int i){
+                                  const NG2Scene *scene,int d,int i,const int *wall){
     int old=source->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
-    int opened=cycle_opened_partial(p,d);
-    int shielded=opened&&x*dx[d]+y*dy[d]==2&&abs(x*dy[d]-y*dx[d])==1
+    int shielded=cycle_opened_partial(p,d)&&x*dx[d]+y*dy[d]==2&&abs(x*dy[d]-y*dx[d])==1
         &&((old==NG2_TILE_FLOOR&&latest==NG2_TILE_DIRT)
             ||(old==NG2_TILE_DIRT&&latest==NG2_TILE_FLOOR))
         &&tile(source,x-dx[d],y-dy[d])==NG2_TILE_GOLD
         &&tile(scene,x-dx[d],y-dy[d])==NG2_TILE_GOLD;
-    if(old==latest)return 1;
+    if(old==latest||still_view_cell_in(source,scene,d,i,wall))return 1;
     if(source->protected_cells[i]||scene->protected_cells[i])return 0;
-    if(shielded)return 1;
-    return !((abs(x)<=1&&abs(y)<=1)||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1))
-        &&((old==NG2_TILE_DIRT&&(latest==NG2_TILE_UNKNOWN||latest==NG2_TILE_FLOOR))
-            ||(old==NG2_TILE_STONE&&latest==NG2_TILE_DIRT)
-            ||(p->cycle_framing_credit&&d==NG2_UP&&opened
-                &&cycle_corridor_scene(source)&&cycle_corridor_scene(scene)
-                &&old==NG2_TILE_DIRT&&latest==NG2_TILE_STONE)
-            ||(opened&&old==NG2_TILE_FLOOR&&latest==NG2_TILE_UNKNOWN)
-            ||(opened&&(p->cycle_refresh_safe||p->cycle_framing_credit)
-                &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
-                &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
-                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_FLOOR)
-            /* TEST140: the moving beat markers cross the lower part of the
-             * bottom cell row (y354..386). After a same-side opening, that
-             * remote row may resolve from UNKNOWN to DIRT. UP framing and
-             * every other row keep their old material domain. */
-            ||(opened&&p->cycle_refresh_safe&&(d==NG2_LEFT||d==NG2_RIGHT)&&y==4
-                &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
-                &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
-                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_DIRT));
+    return shielded;
 }
 static int cycle_partial_distant_dirt(const NG2Controller *p,const NG2Scene *source,
                                      const NG2Scene *scene,int d){
-    int i;
+    int i,box[6];const int *wall=still_view_wall(source,box);
     for(i=0;i<NG2_TILE_COUNT;++i)
-        if(!cycle_partial_quiet_cell(p,source,scene,d,i))return 0;
+        if(!cycle_partial_quiet_cell(p,source,scene,d,i,wall))return 0;
     return 1;
 }
 /* A same-opening clipped side row may flicker between the three ordinary
@@ -5855,7 +5892,8 @@ enum { CYCLE_TOP_ALIAS=1,CYCLE_TOP_ITEM=2,CYCLE_TOP_DATA=4,CYCLE_TOP_RETURN=8 };
  * away from the step's two 3x3 neighbourhoods, no ITEM or protection change,
  * no GOLD lost, and a protected cell only as a wall observed after the same
  * opening. The caller still proves stillness from the image. */
-static int cycle_far_change_cell(const NG2Controller *p,const NG2Scene *a,const NG2Scene *scene,int d,int i){
+static int cycle_far_change_cell(const NG2Controller *p,const NG2Scene *a,const NG2Scene *scene,int d,int i,
+                                 const int *wall){
     int old=a->tiles[i],next=scene->tiles[i],x=i%23-11,y=i/23-5;
     int observed_wall=next==NG2_TILE_GOLD
         &&(old==NG2_TILE_UNKNOWN||old==NG2_TILE_DOOR)&&cycle_opened_partial(p,d);
@@ -5865,7 +5903,7 @@ static int cycle_far_change_cell(const NG2Controller *p,const NG2Scene *a,const 
     /* TEST148: a cell the static relation keeps (cycle_partial_quiet_cell,
      * near the step too) is no reason to refuse the new classification that
      * a far change asks for. The reasons add up, as in TEST144. */
-    if(old==next||cycle_partial_quiet_cell(p,a,scene,d,i))return 1;
+    if(old==next||cycle_partial_quiet_cell(p,a,scene,d,i,wall))return 1;
     return !((a->protected_cells[i]&&!observed_wall)||(abs(x)<=1&&abs(y)<=1)
         ||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1));
 }
@@ -5897,7 +5935,7 @@ static void cycle_top_seen_note(NG2Controller *p){
  * requires a new normal job. */
 static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,uint32_t seen,int *far){
     const NG2Scene *a=&p->cycle_anchor;
-    int i,x,left=12,right=-12,items=0,roles=0;
+    int i,x,left=12,right=-12,items=0,roles=0,box[6];const int *wall=still_view_wall(a,box);
     if(!p->cycle_refresh_safe||p->cycle_framing_credit||!cycle_opened_partial(p,NG2_UP)
         ||a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||a->goods!=NG2_GOODS_PARTIAL||scene->goods!=NG2_GOODS_PARTIAL
@@ -5941,11 +5979,11 @@ static int cycle_partial_top_roles(const NG2Controller *p,const NG2Scene *scene,
         }else{
             if((old==NG2_TILE_ITEM||next==NG2_TILE_ITEM)&&cy==-5)return 0;
             if(a->protected_cells[i]!=scene->protected_cells[i]&&!margin)return 0;
-            if(cycle_partial_quiet_cell(p,a,scene,NG2_UP,i))continue;
+            if(cycle_partial_quiet_cell(p,a,scene,NG2_UP,i,wall))continue;
             /* TEST144: for a new classification (never for the static
              * proof) the reasons add up: the top row and a far material. */
             if(!far||margin||a->protected_cells[i]||scene->protected_cells[i]
-                ||!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
+                ||!cycle_far_change_cell(p,a,scene,NG2_UP,i,wall))return 0;
             *far=1;
         }
     }
@@ -6679,7 +6717,7 @@ static int cycle_rebind_composed_upper(NG2Controller *p,const NG2Scene *scene,ui
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t now){
     const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still={0};
     uint64_t parent=p->cycle.continuation_deadline_ns,hold=p->cycle.hold_started_ns,sync=p->cycle_sync_deadline;
-    int i,d,new_gold=0,shielded=0;
+    int i,d,new_gold=0,shielded=0,box[6];const int *wall=still_view_wall(a,box);
     if(p->upper_partial_refresh.used||p->cycle_retry_used>=2||p->cycle_retry_only
         ||p->cycle_current_active||p->cycle.pending||!p->cycle_refresh_safe
         ||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->cycle_partial_credit||p->cycle_framing_credit
@@ -6702,7 +6740,7 @@ static int cycle_rebind_composed_upper(NG2Controller *p,const NG2Scene *scene,ui
         if(a->protected_cells[i]!=scene->protected_cells[i]||(old==NG2_TILE_GOLD&&next!=old)
             ||((old==NG2_TILE_ITEM)!=(next==NG2_TILE_ITEM)))return 0;
         if(old==next)continue;
-        if(cycle_partial_quiet_cell(p,a,scene,d,i)){
+        if(cycle_partial_quiet_cell(p,a,scene,d,i,wall)){
             if(near)shielded=1;
             continue;
         }
@@ -6728,7 +6766,8 @@ static int cycle_rebind_composed_upper(NG2Controller *p,const NG2Scene *scene,ui
 static int cycle_rebind_changed_partial(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
     const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still;NG2ControllerEvent *e=event(p);
-    uint64_t horizon=p->cycle.continuation_deadline_ns;int i,d,changed=0,top_growth;
+    uint64_t horizon=p->cycle.continuation_deadline_ns;int i,d,changed=0,top_growth,box[6];
+    const int *wall=still_view_wall(a,box);
     if(cycle_rebind_composed_upper(p,scene,id,start,end,prefix,commit))return 1;
     if(!p->cycle_refresh_safe||p->cycle.pending||p->cycle.candidate_latched||p->cycle.full_seen
         ||p->cycle_pause_attempted||p->cycle_storage_error||p->cycle_restart_unproved
@@ -6755,7 +6794,7 @@ static int cycle_rebind_changed_partial(NG2Controller *p,const NG2Scene *scene,u
         int far=0,roles=cycle_partial_top_roles(p,scene,cycle_top_seen_mask(p),&far);
         if(roles&&!(roles&~(CYCLE_TOP_ALIAS|CYCLE_TOP_RETURN))&&far)changed=1;
         else for(i=0;i<NG2_TILE_COUNT;++i){
-            if(!cycle_far_change_cell(p,a,scene,d,i))return 0;
+            if(!cycle_far_change_cell(p,a,scene,d,i,wall))return 0;
             changed|=a->tiles[i]!=scene->tiles[i];
         }
     }
@@ -6818,7 +6857,7 @@ static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
     const NG2Scene *a=&p->cycle_anchor;NG2Decision latest;NG2Motion still={0};
     uint64_t horizon=p->cycle.continuation_deadline_ns,hold=p->cycle.hold_started_ns,sync=p->cycle_sync_deadline;
-    int i,changed=0;
+    int i,changed=0,box[6];const int *wall=still_view_wall(a,box);
     if(p->lower.active||p->upper.active||p->cycle_current_active||p->cycle_current_used||p->cycle_full_data_active
         ||p->cycle.status!=NG2_RING_OK||p->cycle.outcome!=NG2_RING_UNKNOWN
         ||p->cycle.coverage!=NG2_RING_COVERAGE_INCOMPLETE||!p->cycle.partial
@@ -6848,7 +6887,7 @@ static int cycle_rebind_framing144(NG2Controller *p,const NG2Scene *scene,uint64
             changed|=old!=next||a->protected_cells[i]!=scene->protected_cells[i];
             continue;
         }
-        if(!cycle_far_change_cell(p,a,scene,NG2_UP,i))return 0;
+        if(!cycle_far_change_cell(p,a,scene,NG2_UP,i,wall))return 0;
         changed|=old!=next;
     }
     if(!changed||!ng2_motion(a,scene,NG2_UP,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;

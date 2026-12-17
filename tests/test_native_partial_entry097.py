@@ -150,8 +150,11 @@ class NativePartialEntry097Tests(unittest.TestCase):
                 self.rejected()
 
     def test_nearby_or_protected_material_and_other_stone_destinations_are_not_quiet(self):
+        # TEST154: a far STONE reading UNKNOWN or FLOOR is a far terrain
+        # reading of the one still-view cell rule (TEST149), the same view:
+        # see test_TEST154_far_stone_to_unknown_or_floor_is_the_same_view.
         cases = [((1, -2), 'dirt', new, False) for new in ('unknown', 'stone', 'gold', 'door', 'item')]
-        cases += [((8, 3), 'stone', new, False) for new in ('unknown', 'floor', 'gold', 'door', 'item')]
+        cases += [((8, 3), 'stone', new, False) for new in ('gold', 'door', 'item')]
         cases += [((1, 0), 'stone', 'dirt', False), ((0, -2), 'stone', 'dirt', False),
                   ((8, 3), 'stone', 'dirt', True), ((1, -2), 'dirt', 'floor', True)]
         for point, old, new, protected in cases:
@@ -162,6 +165,16 @@ class NativePartialEntry097Tests(unittest.TestCase):
                 if protected: changed.protected.add(point)
                 self.observe(changed)
                 self.rejected()
+
+    def test_TEST154_far_stone_to_unknown_or_floor_is_the_same_view(self):
+        for new in ('unknown', 'floor'):
+            with self.subTest(new=new):
+                self.setUp()
+                terrain, _ = self.pending(extra={(8, 3): 'stone'})
+                original = self.q.cycle()
+                changed = deepcopy(terrain); changed.tiles[(8, 3)] = new
+                self.observe(changed)
+                self.continued(original)
 
     def test_partial_relation_still_requires_same_decision_and_independent_strict_zero(self):
         for fault in ('next_floor', 'motion', 'gold', 'goods', 'protected'):

@@ -8,13 +8,19 @@ the play area had enough detail (TEST142 block consensus: at least 40 pixels
 above 6 and a contrast); all three agreed on no shift, no other shift had a
 single vote, but the rule asked for four blocks.
 
-General rule: for an input into a closed door (the camera never moves), the
-camera staying still is also shown by three comparable blocks when all three
-agree on no shift and no other shift has any vote. Toward any other cell the
-player may have moved and three blocks of screen-fixed content would agree on
-no shift (review P2-8), so four blocks are needed. A move still needs four
-blocks. Generated Scenes only; the received images are
-checked with tools/real_corpus.py.
+General rule (TEST149): for an input into a closed door (the camera never
+moves), the camera staying still is also shown by three comparable blocks when
+all three agree on no shift and no other shift has any vote. Toward any other
+cell the player may have moved and three blocks of screen-fixed content would
+agree on no shift (review P2-8), so four blocks were needed.
+
+TEST154 replaced that exception with a general one: fewer than four blocks
+show a shift when at least two are comparable, all agree, and the tile map
+registers at the same shift (tests/test_native_tile_registration154.py). The
+cases here that expect a decision therefore stand in a room of walls and
+floors (``room``); on the all-floor tile map of the other generated scenes
+every shift fits and the blocks alone decide nothing below four. Generated
+Scenes only; the received images are checked with tools/real_corpus.py.
 """
 import unittest
 
@@ -53,6 +59,28 @@ NEAR = ((58, 38), (148, 47), (67, 56))
 SHOP = tuple((x0, y0) for x0 in range(76, 158, 9) for y0 in (20, 29))
 
 
+CODES = {'?': 0, '.': 1, 'G': 2, 'S': 3, 'D': 4, 'd': 5, 'I': 6}
+
+
+def room(seed):
+    """A distinctive lit room (TEST154): walls of dirt and stone around
+    floor, the player and the four cells beside the player on floor."""
+    rng = consensus.random.Random(seed)
+    grid = [['?'] * 23 for _ in range(10)]
+    for y in range(1, 10):
+        for x in range(4, 19):
+            grid[y][x] = rng.choice('..DDS')
+    for x, y in ((11, 5), (10, 5), (12, 5), (11, 4), (11, 6)):
+        grid[y][x] = '.'
+    return tuple(''.join(row) for row in grid)
+
+
+def with_tiles(scene, rows):
+    assert len(rows) == 10 and all(len(row) == 23 for row in rows)
+    scene.tiles[:] = [CODES[c] for row in rows for c in row]
+    return scene
+
+
 def toward(scene, direction, kind):
     """``scene`` with the step's destination cell read as ``kind``."""
     dx, dy = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}[direction]
@@ -65,15 +93,16 @@ class NativeDarkViewMotion149Tests(consensus.NativeMotionConsensus142Tests):
         """An input into a closed door never moves the camera."""
         world = dark_view(1491, NEAR)
         for direction in DIRS:
-            before = toward(consensus.scene(world), direction, 5)
-            after = toward(consensus.scene(light_up(world, SHOP, 7)), direction, 5)
+            before = toward(with_tiles(consensus.scene(world), room(1491)), direction, 5)
+            after = toward(with_tiles(consensus.scene(light_up(world, SHOP, 7)), room(1491)), direction, 5)
             pair = (before, after)
             self.assertEqual(self.earlier_motion(*pair, direction), (UNKNOWN, 0, 0), direction)
             self.assertEqual(self.motion(*pair, direction), (BLOCKED, 0, 0), direction)
 
     def test_TEST149_three_blocks_toward_a_floor_stay_unknown(self):
         """Review P2-8: toward a floor the player may have moved, and three
-        blocks of screen-fixed content would vote for no shift."""
+        blocks of screen-fixed content would vote for no shift. On the
+        all-floor tile map the tile map cannot confirm no shift (TEST154)."""
         world = dark_view(1491, NEAR)
         for direction in DIRS:
             for kind in (1, 0, 4):
@@ -83,14 +112,16 @@ class NativeDarkViewMotion149Tests(consensus.NativeMotionConsensus142Tests):
 
     def test_TEST149_the_opened_door_keeps_its_kind(self):
         world = dark_view(1492, NEAR)
-        before = consensus.scene(world)
-        after = consensus.scene(light_up(world, SHOP, 8))
+        before = with_tiles(consensus.scene(world), room(1492))
+        after = with_tiles(consensus.scene(light_up(world, SHOP, 8)), room(1492))
         before.tiles[consensus.cell(0, -1)] = 5
         after.tiles[consensus.cell(0, -1)] = 1
         after.tiles[consensus.cell(-1, -1)] = after.tiles[consensus.cell(1, -1)] = 2
         self.assertEqual(self.motion(before, after, 3)[0], DOOR_OPENED)
 
     def test_TEST149_three_blocks_never_show_a_move(self):
+        """Not on an all-floor tile map, which registers at every shift
+        (TEST154: with a room the tile map can confirm the move)."""
         for direction in DIRS:
             world = dark_view(1493 + direction, NEAR)
             moved = consensus.scene(self.move(world, direction))

@@ -10097,6 +10097,3440 @@
     "motion": "still"
    },
    "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 107,
+   "after": 112,
+   "source": "device",
+   "command_id": 10,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 112"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 107,
+   "after": 113,
+   "source": "device",
+   "command_id": 10,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 112"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 107,
+   "after": 114,
+   "source": "device",
+   "command_id": 10,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 112"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 116,
+   "after": 121,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 11 confirmed DOOR_OPENED at 121"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 116,
+   "after": 122,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 11 confirmed DOOR_OPENED at 121"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 116,
+   "after": 123,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 11 confirmed DOOR_OPENED at 121"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 105,
+   "after": 107,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 112,
+   "after": 113,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 113,
+   "after": 114,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 114,
+   "after": 115,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 115,
+   "after": 116,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 121,
+   "after": 122,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 122,
+   "after": 123,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 123,
+   "after": 124,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 124,
+   "after": 125,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 130,
+   "after": 131,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 131,
+   "after": 132,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 132,
+   "after": 133,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 133,
+   "after": 134,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 134,
+   "after": 135,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 135,
+   "after": 136,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 136,
+   "after": 137,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "81c3eedaa716dedfa11d794a50f4ab93719929e2991bde77b4eb8af33d326da6",
+   "run_id": "04a9b0d3eaab4e6594eaa68559780ca1",
+   "before": 141,
+   "after": 143,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 123,
+   "after": 129,
+   "source": "device",
+   "command_id": 10,
+   "direction": 2,
+   "expect": {
+    "motion": "moved",
+    "dx": 1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 129"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 123,
+   "after": 131,
+   "source": "device",
+   "command_id": 10,
+   "direction": 2,
+   "expect": {
+    "motion": "moved",
+    "dx": 1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 129"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 131,
+   "after": 138,
+   "source": "device",
+   "command_id": 12,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 12 confirmed MOVED at 138"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 131,
+   "after": 140,
+   "source": "device",
+   "command_id": 12,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 12 confirmed MOVED at 138"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 131,
+   "after": 141,
+   "source": "device",
+   "command_id": 12,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 12 confirmed MOVED at 138"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 121,
+   "after": 123,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 129,
+   "after": 131,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 138,
+   "after": 140,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 140,
+   "after": 141,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 138,
+   "after": 147,
+   "source": "device",
+   "command_id": 17,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 17 confirmed MOVED at 147"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 138,
+   "after": 148,
+   "source": "device",
+   "command_id": 17,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 17 confirmed MOVED at 147"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 136,
+   "after": 137,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 137,
+   "after": 138,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 147,
+   "after": 148,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 113,
+   "after": 119,
+   "source": "device",
+   "command_id": 10,
+   "direction": 4,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": 1
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 119"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 113,
+   "after": 121,
+   "source": "device",
+   "command_id": 10,
+   "direction": 4,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": 1
+   },
+   "basis": "device: ACKed MOVE 10 confirmed MOVED at 119"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 139,
+   "after": 144,
+   "source": "device",
+   "command_id": 14,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 14 confirmed DOOR_OPENED at 144"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 139,
+   "after": 145,
+   "source": "device",
+   "command_id": 14,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 14 confirmed DOOR_OPENED at 144"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 139,
+   "after": 146,
+   "source": "device",
+   "command_id": 14,
+   "direction": 1,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 14 confirmed DOOR_OPENED at 144"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 112,
+   "after": 113,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 119,
+   "after": 121,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 137,
+   "after": 138,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 138,
+   "after": 139,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 144,
+   "after": 145,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 145,
+   "after": 146,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 146,
+   "after": 147,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 147,
+   "after": 148,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 153,
+   "after": 154,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 159,
+   "after": 160,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 160,
+   "after": 161,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 161,
+   "after": 162,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "a71051d7125f260bd4e2be5ddf529ace6d0278a837d976099ab3f5b10d298ec4",
+   "run_id": "49032ccc8d2b4c818aa5e3b96c43c223",
+   "before": 162,
+   "after": 163,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 115,
+   "after": 117,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 117,
+   "after": 118,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 118,
+   "after": 119,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 119,
+   "after": 120,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 120,
+   "after": 121,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 121,
+   "after": 122,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 122,
+   "after": 123,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 123,
+   "after": 124,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 124,
+   "after": 125,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 125,
+   "after": 126,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 126,
+   "after": 127,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 127,
+   "after": 128,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 128,
+   "after": 129,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 129,
+   "after": 130,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 130,
+   "after": 131,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 131,
+   "after": 132,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 137,
+   "after": 138,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 143,
+   "after": 144,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "624e8b38dd485158ad4f6972548da09e25eb4a1b7f5374d7479a340a08f3f420",
+   "run_id": "668f59510cfa4ecd9d105878ef426673",
+   "before": 144,
+   "after": 145,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 87,
+   "after": 93,
+   "source": "device",
+   "command_id": 8,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 8 confirmed MOVED at 93"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 87,
+   "after": 94,
+   "source": "device",
+   "command_id": 8,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 8 confirmed MOVED at 93"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 87,
+   "after": 95,
+   "source": "device",
+   "command_id": 8,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 8 confirmed MOVED at 93"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 85,
+   "after": 86,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 86,
+   "after": 87,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 93,
+   "after": 94,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 94,
+   "after": 95,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 95,
+   "after": 96,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 178,
+   "after": 180,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 180,
+   "after": 190,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 190,
+   "after": 191,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 191,
+   "after": 192,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 192,
+   "after": 193,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 193,
+   "after": 194,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 194,
+   "after": 195,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 195,
+   "after": 196,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 196,
+   "after": 197,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 197,
+   "after": 198,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 198,
+   "after": 199,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 199,
+   "after": 200,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 200,
+   "after": 201,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 201,
+   "after": 202,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 202,
+   "after": 203,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 203,
+   "after": 204,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 204,
+   "after": 205,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 205,
+   "after": 206,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 206,
+   "after": 207,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 207,
+   "after": 208,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "7b9f626af899edae200cf03803e1d8106ffefd5410fd7729e66c3881332860f6",
+   "run_id": "987ee76b0a714bfd8993d669f3433f6f",
+   "before": 212,
+   "after": 214,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 363,
+   "after": 369,
+   "source": "device",
+   "command_id": 26,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 369"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 363,
+   "after": 370,
+   "source": "device",
+   "command_id": 26,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 369"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 363,
+   "after": 371,
+   "source": "device",
+   "command_id": 26,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 369"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 372,
+   "after": 378,
+   "source": "device",
+   "command_id": 28,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 378"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 372,
+   "after": 379,
+   "source": "device",
+   "command_id": 28,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 378"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 372,
+   "after": 380,
+   "source": "device",
+   "command_id": 28,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 378"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 362,
+   "after": 363,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 369,
+   "after": 370,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 370,
+   "after": 371,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 371,
+   "after": 372,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 378,
+   "after": 379,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 379,
+   "after": 380,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "61deb9a3677b779fe2e58f58ea419e85c9fceb363622e26c71ae1112a7a9b28a",
+   "run_id": "9a0bbc9938444aee97810d0e91592801",
+   "before": 380,
+   "after": 381,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 67,
+   "after": 73,
+   "source": "device",
+   "command_id": 4,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 4 confirmed MOVED at 73"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 67,
+   "after": 74,
+   "source": "device",
+   "command_id": 4,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 4 confirmed MOVED at 73"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 74,
+   "after": 79,
+   "source": "device",
+   "command_id": 6,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 6 confirmed MOVED at 79"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 74,
+   "after": 80,
+   "source": "device",
+   "command_id": 6,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 6 confirmed MOVED at 79"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 74,
+   "after": 81,
+   "source": "device",
+   "command_id": 6,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 6 confirmed MOVED at 79"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 53,
+   "after": 54,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 54,
+   "after": 55,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 55,
+   "after": 56,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 56,
+   "after": 57,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 57,
+   "after": 58,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 58,
+   "after": 59,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 59,
+   "after": 60,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 60,
+   "after": 61,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 61,
+   "after": 62,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 62,
+   "after": 63,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 63,
+   "after": 64,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 64,
+   "after": 65,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 65,
+   "after": 66,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 66,
+   "after": 67,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 73,
+   "after": 74,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 79,
+   "after": 80,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 80,
+   "after": 81,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "2986da634d241627eafbf9facbd5d1798144c6b7e39595e70b2a3d5926838834",
+   "run_id": "a11211e46290419c8172f540a90eaa8c",
+   "before": 81,
+   "after": 82,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 317,
+   "after": 323,
+   "source": "device",
+   "command_id": 26,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 323"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 317,
+   "after": 324,
+   "source": "device",
+   "command_id": 26,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 323"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 317,
+   "after": 325,
+   "source": "device",
+   "command_id": 26,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 26 confirmed MOVED at 323"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 326,
+   "after": 332,
+   "source": "device",
+   "command_id": 28,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 332"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 326,
+   "after": 333,
+   "source": "device",
+   "command_id": 28,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 332"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 326,
+   "after": 334,
+   "source": "device",
+   "command_id": 28,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 28 confirmed MOVED at 332"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 315,
+   "after": 316,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 316,
+   "after": 317,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 323,
+   "after": 324,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 324,
+   "after": 325,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 325,
+   "after": 326,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 332,
+   "after": 333,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 333,
+   "after": 334,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "563f4a0bdfff1c720297ef34409adb29a83561401c1930c89c0a097c8cdf23a3",
+   "run_id": "bd314a8e538049ae989c28a8cf33ecdc",
+   "before": 334,
+   "after": 335,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 45,
+   "after": 105,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 105,
+   "after": 106,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 106,
+   "after": 107,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 107,
+   "after": 108,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 108,
+   "after": 109,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 109,
+   "after": 110,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 110,
+   "after": 111,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 111,
+   "after": 112,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 112,
+   "after": 113,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 113,
+   "after": 114,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 114,
+   "after": 115,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 115,
+   "after": 116,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 116,
+   "after": 117,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 117,
+   "after": 118,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 118,
+   "after": 119,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 119,
+   "after": 120,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 120,
+   "after": 121,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 121,
+   "after": 122,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 122,
+   "after": 123,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "fa26e02739bf0b38f627f7408356f3254a569ecb7be2bdaa492cf3c3973fab4b",
+   "run_id": "bfa745a81531408d80b61e93f41c09e3",
+   "before": 123,
+   "after": 124,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 183,
+   "after": 189,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 189"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 183,
+   "after": 190,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 189"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 183,
+   "after": 191,
+   "source": "device",
+   "command_id": 11,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 189"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 192,
+   "after": 198,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 198"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 192,
+   "after": 199,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 198"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 192,
+   "after": 200,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 198"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 201,
+   "after": 207,
+   "source": "device",
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 207"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 201,
+   "after": 208,
+   "source": "device",
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 207"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 201,
+   "after": 209,
+   "source": "device",
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 207"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 181,
+   "after": 182,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 182,
+   "after": 183,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 189,
+   "after": 190,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 190,
+   "after": 191,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 191,
+   "after": 192,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 198,
+   "after": 199,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 199,
+   "after": 200,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 200,
+   "after": 201,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 207,
+   "after": 208,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 208,
+   "after": 209,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "before": 209,
+   "after": 210,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 225,
+   "after": 232,
+   "source": "device",
+   "command_id": 15,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 232"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 225,
+   "after": 233,
+   "source": "device",
+   "command_id": 15,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 232"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 225,
+   "after": 234,
+   "source": "device",
+   "command_id": 15,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 232"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 234,
+   "after": 239,
+   "source": "device",
+   "command_id": 18,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 18 confirmed MOVED at 239"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 234,
+   "after": 240,
+   "source": "device",
+   "command_id": 18,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 18 confirmed MOVED at 239"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 234,
+   "after": 241,
+   "source": "device",
+   "command_id": 18,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 18 confirmed MOVED at 239"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 243,
+   "after": 249,
+   "source": "device",
+   "command_id": 20,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 20 confirmed MOVED at 249"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 243,
+   "after": 250,
+   "source": "device",
+   "command_id": 20,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 20 confirmed MOVED at 249"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 243,
+   "after": 251,
+   "source": "device",
+   "command_id": 20,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 20 confirmed MOVED at 249"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 232,
+   "after": 233,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 233,
+   "after": 234,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 239,
+   "after": 240,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 240,
+   "after": 241,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 241,
+   "after": 242,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 242,
+   "after": 243,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 249,
+   "after": 250,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 250,
+   "after": 251,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "before": 251,
+   "after": 252,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 237,
+   "after": 238,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 238,
+   "after": 239,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 239,
+   "after": 240,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 240,
+   "after": 241,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 241,
+   "after": 242,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 242,
+   "after": 243,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 243,
+   "after": 244,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 244,
+   "after": 245,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 245,
+   "after": 246,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 246,
+   "after": 247,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 247,
+   "after": 248,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 248,
+   "after": 249,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 249,
+   "after": 250,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "516e1c7e38ded963d9f26f7b1ad6c94ebe81ede88a9d70aa5ce09a51230f22fa",
+   "run_id": "ecc10bdccc234d26b955d26c3b2f16a5",
+   "before": 250,
+   "after": 251,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 155,
+   "after": 161,
+   "source": "device",
+   "command_id": 11,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 161"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 155,
+   "after": 162,
+   "source": "device",
+   "command_id": 11,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 161"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 155,
+   "after": 163,
+   "source": "device",
+   "command_id": 11,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 11 confirmed MOVED at 161"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 164,
+   "after": 170,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 170"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 164,
+   "after": 171,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 170"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 164,
+   "after": 172,
+   "source": "device",
+   "command_id": 13,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "basis": "device: ACKed MOVE 13 confirmed MOVED at 170"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 173,
+   "after": 181,
+   "source": "device",
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 181"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 173,
+   "after": 182,
+   "source": "device",
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "basis": "device: ACKed MOVE 15 confirmed MOVED at 181"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 182,
+   "after": 187,
+   "source": "device",
+   "command_id": 16,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 16 confirmed DOOR_OPENED at 187"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 182,
+   "after": 188,
+   "source": "device",
+   "command_id": 16,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 16 confirmed DOOR_OPENED at 187"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 182,
+   "after": 189,
+   "source": "device",
+   "command_id": 16,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: ACKed MOVE 16 confirmed DOOR_OPENED at 187"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 153,
+   "after": 154,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 154,
+   "after": 155,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 161,
+   "after": 162,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 162,
+   "after": 163,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 163,
+   "after": 164,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 170,
+   "after": 171,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 171,
+   "after": 172,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 172,
+   "after": 173,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 181,
+   "after": 182,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 187,
+   "after": 188,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 188,
+   "after": 189,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "still",
+   "zip_sha256": "ee7470fcee98915346838f8108ceea18ff4b660e268800b09ee68c4c015d5f79",
+   "run_id": "f18f3d6083004d86ba1406ef6ec9b4ff",
+   "before": 193,
+   "after": 195,
+   "source": "device",
+   "expect": {
+    "motion": "still"
+   },
+   "basis": "device: no input began between the two saved frames"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 101,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 104,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 107,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 110,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 112,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cf98c906b3779c84fc9fb3542e1e278ed9eb79d36eeaa77134eef86a3f6218ab",
+   "run_id": "95baf744326f4e1490bc4afb6b3ad3ab",
+   "before": 96,
+   "after": 114,
+   "command_id": 10,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 1周目4回目。木の扉の下へ上がる1歩。扉・金壁・燭台が1マス下へずれる（暗い画面で比べられる区画が2つ）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 148,
+   "after": 153,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 2周目。上の鉄の扉が開き店内が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 148,
+   "after": 157,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 2周目。上の鉄の扉が開き店内が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 148,
+   "after": 161,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 2周目。上の鉄の扉が開き店内が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "d92b149da4a9406ad58b23093cfbb74712057bb9714b6b1a930f6bc89ef2e811",
+   "run_id": "3c215a8ca0034017b463de9aa87151fd",
+   "before": 148,
+   "after": 166,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 2周目。上の鉄の扉が開き店内が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 141,
+   "after": 146,
+   "command_id": 13,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 4周目。上の扉が開き店内の通路が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 141,
+   "after": 150,
+   "command_id": 13,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 4周目。上の扉が開き店内の通路が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 141,
+   "after": 155,
+   "command_id": 13,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 4周目。上の扉が開き店内の通路が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "cc904105dc0d3be9c4fa9fd7cd344bae3d48585d31f82a3a6fd355cbba742d2d",
+   "run_id": "20a43abca00649cfa23b3993cd9b4370",
+   "before": 141,
+   "after": 160,
+   "command_id": 13,
+   "direction": 3,
+   "expect": {
+    "motion": "still"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 4周目。上の扉が開き店内の通路が明るくなる。扉の両側の金壁・燭台・石は動かない"
   }
  ]
 }

@@ -50,7 +50,12 @@ class NativeRebindComposition148Tests(unittest.TestCase):
         latest.tiles[self.FAR] = 'dirt'
         return latest
 
-    def test_shielded_diagonal_with_a_far_change_is_classified_again_not_stopped(self):
+    def test_shielded_diagonal_with_a_far_change_is_not_stopped(self):
+        """TEST154: the far FLOOR->DIRT is a far terrain reading of the one
+        still-view cell rule, which the partial relation now accepts, so
+        the observation continues on its classification (before TEST154 it
+        bound a new classification of the latest image; either way it is
+        not stopped)."""
         for side in (-1, 1):
             with self.subTest(side=side):
                 self.setUp()
@@ -61,6 +66,28 @@ class NativeRebindComposition148Tests(unittest.TestCase):
                 current, status = self.q.cycle(), self.h.status()
                 self.assertEqual((0, 0), (status.terminal, status.reason == 17),
                                  'the reading flicker of a still view is not a screen change')
+                self.p.continued(original)
+                self.assertEqual(original.continuation_deadline_ns, current.continuation_deadline_ns,
+                                 'the observation keeps the original horizon')
+                self.assertEqual((before.inputs, before.moves), (status.inputs, status.moves))
+
+    def test_shielded_diagonal_with_a_far_new_wall_is_classified_again_not_stopped(self):
+        """The TEST148 composition with a far change the static relation
+        refuses (TEST154 keeps far terrain readings as the same view): a
+        newly observed far GOLD wall asks for a new classification, and the
+        shielded diagonal near the step is no reason to refuse it."""
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                self.setUp()
+                terrain, _ = self.pending(side)
+                original = self.q.cycle()
+                before = self.h.status()
+                latest = self.device_pair(terrain)
+                latest.tiles[self.FAR] = 'floor'
+                latest.tiles[(5, -3)] = 'gold'
+                self.p.observe(latest)
+                current, status = self.q.cycle(), self.h.status()
+                self.assertEqual((0, 0), (status.terminal, status.reason == 17))
                 self.assertEqual((original.job_id + 1, self.h.number, 1),
                                  (current.job_id, current.capture_id, current.pending),
                                  'the far change binds a new classification of the latest image')

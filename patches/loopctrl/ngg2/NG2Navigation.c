@@ -2969,6 +2969,39 @@ static int block_votes(const View *a,const View *b,int sx,int sy,int *valid,
     }
     return votes;
 }
+/* TEST154 general rule: the tile map is read from the picture independently
+ * of the block comparison, so it is a second registration of the camera.
+ * Walls and floors (FLOOR, STONE, DIRT) known in both frames are compared
+ * at a tile shift (the cell x,y of the first frame against x+tx,y+ty of the
+ * second; a one-tile move shifts the picture by -dx,-dy). Gold, doors and
+ * items are not compared: a door opens, light changes the gold. The tile
+ * map registers at a shift when at least 16 such cells are known there, at
+ * most a tenth of them differ, and at every other shift of up to two tiles
+ * more than a quarter differ (a uniform or striped map registers nowhere). */
+static void terrain_registration(const NG2Scene *a,const NG2Scene *b,int tx,int ty,int *known,int *disagree){
+    int i;
+    *known=*disagree=0;
+    for(i=0;i<CELLS;++i){
+        int old=a->tiles[i],x=px(i),y=py(i),latest;
+        if(old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)continue;
+        if(index_of(x+tx,y+ty)<0||hud_sample_hidden(x,y)||hud_sample_hidden(x+tx,y+ty))continue;
+        latest=tile(b,x+tx,y+ty);
+        if(latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT)continue;
+        ++*known;
+        if(latest!=old)++*disagree;
+    }
+}
+static int tile_map_registers(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
+    int known,disagree,x,y;
+    terrain_registration(a,b,tx,ty,&known,&disagree);
+    if(known<16||10*disagree>known)return 0;
+    for(y=-2;y<=2;++y)for(x=-2;x<=2;++x){
+        if(abs(x)+abs(y)>2||(x==tx&&y==ty))continue;
+        terrain_registration(a,b,x,y,&known,&disagree);
+        if(!(4*disagree>known))return 0;
+    }
+    return 1;
+}
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                                    const View views[2],NG2Motion *out) {
     int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0;
@@ -2997,16 +3030,17 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
      * (resolve_move), where no received moved step gave zero the most votes
      * (review 1 P1-1). */
     if (!sx && !sy) for (k=0;k<CONSENSUS_BLOCKS;++k) kept+=zero_valid[k]&&matched[k];
-    /* TEST149: in a dark view few blocks have detail (TEST148 0e738230: three
-     * below the closed UP door). For an input into a closed door, which never
-     * moves the camera, staying still is also shown by three comparable
-     * blocks when all three agree on no shift and no other shift has a
-     * single vote. Toward any other cell the player may have moved, and in a
-     * moved view a few blocks of a repeating texture, whose comparison at the
-     * move falls outside the play area, agree on no shift only (received: up
-     * to four; TEST150 review 1). A move still needs four blocks. */
-    if ((best_votes<4 && !(best_votes==3 && best_valid==3 && !second && !sx && !sy
-                           && tile(before,ddx[direction],ddy[direction])==NG2_TILE_DOOR))
+    /* TEST154 (replaces the TEST149 three-block exception into a door): in a
+     * dark view few blocks have detail (TEST148 0e738230: three below a
+     * closed door; TEST153 laps 1, 2 and 4: two). Fewer than four blocks show
+     * the shift only when at least two are comparable there, every one of
+     * them agrees, no other shift has a vote, and the tile map registers at
+     * the same shift. In a moved view a few blocks of a repeating texture or
+     * of screen-fixed content may agree on no shift alone (TEST150 review 1,
+     * TEST149 review P2-8); the walls and floors of the tile map then
+     * register at the move, not at no shift. */
+    if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !second && !(sx%9) && !(sy%9)
+                           && tile_map_registers(before,after,sx/9,sy/9)))
         || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
     else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
