@@ -12,6 +12,9 @@ from tests import test_native_partial_refresh104 as refresh104
 
 
 class NativePartialWallRefresh105Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     # Reuse public-C helpers without rediscovering the old module's tests.
     setUpClass = classmethod(refresh104.NativePartialRefresh104Tests.setUpClass.__func__)
     tearDownClass = classmethod(refresh104.NativePartialRefresh104Tests.tearDownClass.__func__)

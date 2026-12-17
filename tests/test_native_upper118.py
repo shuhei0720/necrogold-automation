@@ -12,12 +12,16 @@ from pathlib import Path
 import unittest
 
 from tests import test_native_controller as native
+from tests.native_layers import controller_layer
 from tests import test_native_cycle094 as cycle
 from tests import test_native_opened_fade100 as opened
 from tests.test_native_ring094 import Result
 
 
 class NativeUpper118Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     WORKER = 6_282_750
     CALLBACK = 534_959
     SYNTH = 278_756_083
@@ -28,7 +32,8 @@ class NativeUpper118Tests(unittest.TestCase):
         previous = native.CORE
         try:
             native.CORE = Path(os.environ.get('NECRO118_UPPER_CORE', str(previous)))
-            opened.NativeOpenedFade100Tests.setUpClass()
+            with controller_layer(cls):
+                opened.NativeOpenedFade100Tests.setUpClass()
         finally:
             native.CORE = previous
         cls.lib = opened.NativeOpenedFade100Tests.lib

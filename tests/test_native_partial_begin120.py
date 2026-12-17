@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 from tests import test_native_controller as native
+from tests.native_layers import without_test154_partial_core
 from tests import test_native_cycle094 as cycle
 from tests import test_native_partial_entry097 as partial
 from tests import test_native_current_view114 as current
@@ -22,11 +23,16 @@ from tests import test_native_upper_begin118 as counter
 
 
 class NativePartialBegin120Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     @classmethod
     def setUpClass(cls):
         cls.source_temp = tempfile.TemporaryDirectory(prefix='partial120-core-')
         core = Path(cls.source_temp.name)
         original = Path(os.environ.get('NECRO120_PARTIAL_CORE', str(native.CORE)))
+        if cls.WITHOUT_TEST154_PARTIAL:
+            original = without_test154_partial_core(original)
         for source in original.iterdir():
             if source.is_file():
                 shutil.copy2(source, core/source.name)

@@ -21,6 +21,17 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST151_RULES 1
 #endif
+/* The TEST154 partial rules (the partial relation's one still-view cell
+ * rule with the partial shop's wall, and the kept step into a just-opened
+ * door) are on in every product build. Host tests of the earlier partial
+ * rules' own guards compile a copy that defines
+ * NG2_TEST_WITHOUT_TEST154_PARTIAL, so they keep testing those rules alone
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_TEST154_PARTIAL
+#define TEST154_RULES 0
+#else
+#define TEST154_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
@@ -708,7 +719,7 @@ static int partial_shop_box(const NG2Scene *a,int box[6]){
     return 1;
 }
 static const int *still_view_wall(const NG2Scene *a,int box[6]){
-    return ng2_shop_box(a->tiles,a->state,a->goods,box)||partial_shop_box(a,box)?box:NULL;
+    return ng2_shop_box(a->tiles,a->state,a->goods,box)||(TEST154_RULES&&partial_shop_box(a,box))?box:NULL;
 }
 static int still_view_tiles(const NG2Scene *a,const NG2Scene *b,int d){
     int i,box[6];const int *wall=still_view_wall(a,box);
@@ -5825,14 +5836,31 @@ static int cycle_opened_partial(const NG2Controller *p,int d){
 static int cycle_partial_quiet_cell(const NG2Controller *p,const NG2Scene *source,
                                   const NG2Scene *scene,int d,int i,const int *wall){
     int old=source->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
-    int shielded=cycle_opened_partial(p,d)&&x*dx[d]+y*dy[d]==2&&abs(x*dy[d]-y*dx[d])==1
+    int opened=cycle_opened_partial(p,d);
+    int shielded=opened&&x*dx[d]+y*dy[d]==2&&abs(x*dy[d]-y*dx[d])==1
         &&((old==NG2_TILE_FLOOR&&latest==NG2_TILE_DIRT)
             ||(old==NG2_TILE_DIRT&&latest==NG2_TILE_FLOOR))
         &&tile(source,x-dx[d],y-dy[d])==NG2_TILE_GOLD
         &&tile(scene,x-dx[d],y-dy[d])==NG2_TILE_GOLD;
-    if(old==latest||still_view_cell_in(source,scene,d,i,wall))return 1;
+    if(old==latest||(TEST154_RULES&&still_view_cell_in(source,scene,d,i,wall)))return 1;
     if(source->protected_cells[i]||scene->protected_cells[i])return 0;
-    return shielded;
+    if(shielded||TEST154_RULES)return shielded;
+    /* The list before TEST154, for the host tests of its own guards only. */
+    return !((abs(x)<=1&&abs(y)<=1)||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1))
+        &&((old==NG2_TILE_DIRT&&(latest==NG2_TILE_UNKNOWN||latest==NG2_TILE_FLOOR))
+            ||(old==NG2_TILE_STONE&&latest==NG2_TILE_DIRT)
+            ||(p->cycle_framing_credit&&d==NG2_UP&&opened
+                &&cycle_corridor_scene(source)&&cycle_corridor_scene(scene)
+                &&old==NG2_TILE_DIRT&&latest==NG2_TILE_STONE)
+            ||(opened&&old==NG2_TILE_FLOOR&&latest==NG2_TILE_UNKNOWN)
+            ||(opened&&(p->cycle_refresh_safe||p->cycle_framing_credit)
+                &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
+                &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
+                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_FLOOR)
+            ||(opened&&p->cycle_refresh_safe&&(d==NG2_LEFT||d==NG2_RIGHT)&&y==4
+                &&source->state==NG2_FLOOR&&scene->state==NG2_FLOOR
+                &&source->goods==NG2_GOODS_PARTIAL&&scene->goods==NG2_GOODS_PARTIAL
+                &&old==NG2_TILE_UNKNOWN&&latest==NG2_TILE_DIRT));
 }
 static int cycle_partial_distant_dirt(const NG2Controller *p,const NG2Scene *source,
                                      const NG2Scene *scene,int d){
@@ -6102,6 +6130,22 @@ static int cycle_partial_relation(const NG2Controller *p,const NG2Scene *scene){
     if(cycle_partial_same_zero(p,scene))return 1;
     return ng2_motion(&p->cycle_anchor,scene,latest.direction,&motion)
         &&motion.kind==NG2_BLOCKED&&!motion.dx&&!motion.dy;
+}
+/* TEST154 fix b (FR-154-DOORWAY-STEP; TEST153 lap 3, the user 2026-12-15
+ * and 2026-12-17, wooden doors too): an iron door closes when it is not
+ * entered, and the earliest step into an opened door is already two beats
+ * after the opening. So for the credited step into a just-opened door
+ * (cycle_opened_partial), a still view (strict zero image motion against the
+ * classified source) with the same decision is the step's view even when the
+ * PARTIAL row or a far wall reads differently; the goods are classified again
+ * from the doorway, after the move. A FULL row still latches at once. */
+static int cycle_doorway_relation(const NG2Controller *p,const NG2Scene *scene){
+    NG2Decision latest;NG2Motion still={0};
+    return p->cycle_choice_valid&&!p->cycle_framing_credit&&!p->cycle.candidate_latched
+        &&cycle_opened_partial(p,p->cycle_choice.direction)
+        &&cycle_partial_choice(p,scene,&latest)&&same_choice(&p->cycle_choice,&latest)
+        &&ng2_motion(&p->cycle_anchor,scene,latest.direction,&still)
+        &&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
 /* Record only the first independent rejected comparison per bound job. This
  * diagnostic uses the classified source, never the pre-opening MOVE source.
@@ -9824,6 +9868,11 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         else if(commit>p->cycle.continuation_deadline_ns)validation=NG2_REVALIDATE_TIMING;
         else validation=cycle_partial_comparison(p,scene,NULL,&motion);
         diagnostic_comparison(p,id,validation,&motion);
+        if(TEST154_RULES&&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
+            &&p->s.input_state<=1&&cycle_doorway_relation(p,scene)){
+            /* The unsent doorway step keeps its decision (FR-154-DOORWAY-STEP). */
+            cycle_scene(p,scene,id,start,end,prefix);add_sample(p,scene,id,start,end);return 1;
+        }
         if(validation!=NG2_REVALIDATE_NONE){
             if(validation==NG2_REVALIDATE_PROTECTED
                 &&cycle_current_partial_start(p,scene,id,start,end,prefix,commit))return 1;
@@ -11177,7 +11226,8 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
         &&now-p->s.walk_started_ns>=45*SECOND)reason=NG2_REASON_LIMIT;
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->cycle_partial_credit
         &&(p->s.last_completed_id!=p->cycle_credit_prefix||now>p->cycle.continuation_deadline_ns
-            ||!cycle_partial_relation(p,&p->scene)))reason=NG2_REASON_SCREEN;
+            ||!(cycle_partial_relation(p,&p->scene)
+                ||(TEST154_RULES&&cycle_doorway_relation(p,&p->scene)))))reason=NG2_REASON_SCREEN;
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&p->cycle_full_framing){
         /* TEST149 (FR-149-STILL-VIEW): the send uses the observation's
          * still view; a refusal here stops the run. */

@@ -25,6 +25,9 @@ from tests import test_native_irregular110 as irregular
 
 
 class NativePartialContinuation125Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     @classmethod
     def setUpClass(cls):
         previous = native.CORE

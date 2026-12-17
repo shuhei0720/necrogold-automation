@@ -38,8 +38,26 @@ switches are independent: a suite may need either or both.  The product
 never defines either macro; tests/test_native_one_press151.py tests the
 one-press rule, and tests/test_native_earlier_rules_on_product142.py runs
 every separated test on the product core too.
+
+TEST154 added two partial-goods rules to the controller: the partial
+relation's far cells follow the one still-view cell rule, with the shop wall
+of a partial row's box (FR-154-PARTIAL-STILL-VIEW), and the unsent step into
+a just-opened door is kept through a still view with the same decision
+(FR-154-DOORWAY-STEP, the user 2026-12-15/17).  The earlier partial suites
+(TEST098-TEST125) test their own relations' guards with far reading changes
+(a far FLOOR to DIRT, a new far STONE, a rail GOLD on the shop wall) or with
+a view change beside a just-opened door; the product now keeps those views
+or reaches the general re-judgement first.  Those suites compile a copy whose
+NG2Controller.c defines WITHOUT_TEST154_PARTIAL (without_test154_partial_core),
+with their fixtures and assertions unchanged.  Their set-ups build the
+controller through NativeControllerTests, which reads
+tests.test_native_controller.CORE: a class sets WITHOUT_TEST154_PARTIAL = True
+and builds inside controller_layer(cls).  The product never defines the
+macro; tests/test_native_partial_still_view154.py and
+tests/test_native_doorway_step154.py test the new rules.
 """
 import atexit
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
@@ -47,6 +65,7 @@ import tempfile
 
 MACRO = 'NG2_TEST_EARLIER_RULES_ONLY'
 WITHOUT_ONE_PRESS = 'NG2_TEST_WITHOUT_ONE_PRESS'
+WITHOUT_TEST154_PARTIAL = 'NG2_TEST_WITHOUT_TEST154_PARTIAL'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -108,3 +127,24 @@ def without_one_press_core(core):
     ``core`` may itself be a copy from earlier_rules_core: the two switches
     compose."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_ONE_PRESS)
+
+
+def without_test154_partial_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_TEST154_PARTIAL.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_TEST154_PARTIAL)
+
+
+@contextmanager
+def controller_layer(cls):
+    """Point tests.test_native_controller.CORE at the layer ``cls`` asks for
+    (WITHOUT_TEST154_PARTIAL = True) while its set-up builds the controller,
+    then restore it.  A class without the attribute builds on CORE."""
+    from tests import test_native_controller as native
+    previous = native.CORE
+    if getattr(cls, 'WITHOUT_TEST154_PARTIAL', False):
+        native.CORE = without_test154_partial_core(previous)
+    try:
+        yield
+    finally:
+        native.CORE = previous

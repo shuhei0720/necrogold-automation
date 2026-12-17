@@ -39,6 +39,9 @@ size_t ng2_topwall123_samples(const NG2Controller*p,void*out,size_t size){
 
 
 class NativePartialTopWall123Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     @classmethod
     def setUpClass(cls):
         # Procedural dictionaries may name the ABI's explicit UNKNOWN=0.
@@ -58,7 +61,7 @@ class NativePartialTopWall123Tests(unittest.TestCase):
         previous = native.CORE
         try:
             native.CORE = staged
-            refresh.NativePartialRefresh104Tests.setUpClass()
+            refresh.NativePartialRefresh104Tests.setUpClass(layer_of=cls)
         finally:
             native.CORE = previous
         cls.lib = refresh.NativePartialRefresh104Tests.lib

@@ -9,13 +9,18 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_controller as native
+from tests.native_layers import controller_layer
 from tests import test_native_partial_entry097 as entry
 
 
 class NativePartialReacquire098Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     @classmethod
     def setUpClass(cls):
-        entry.NativePartialEntry097Tests.setUpClass()
+        with controller_layer(cls):
+            entry.NativePartialEntry097Tests.setUpClass()
         cls.lib = entry.NativePartialEntry097Tests.lib
 
     @classmethod

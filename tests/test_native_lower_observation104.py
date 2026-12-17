@@ -22,7 +22,8 @@ from tests.test_native_stop099 import stop_detail
 class NativeLowerObservation104Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        refresh.NativePartialRefresh104Tests.setUpClass()
+        # This class names itself for the layer (tests/native_layers.py).
+        refresh.NativePartialRefresh104Tests.setUpClass(layer_of=cls)
         cls.lib = refresh.NativePartialRefresh104Tests.lib
 
     @classmethod

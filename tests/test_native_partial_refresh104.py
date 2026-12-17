@@ -9,15 +9,22 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_controller as native
+from tests.native_layers import controller_layer
 from tests import test_native_observation072 as observation
 from tests import test_native_partial_entry097 as entry
 from tests.test_native_ring094 import Result
 
 
 class NativePartialRefresh104Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     @classmethod
-    def setUpClass(cls):
-        entry.NativePartialEntry097Tests.setUpClass()
+    def setUpClass(cls, layer_of=None):
+        # A suite that borrows this set-up bound to this class (for this
+        # class's lib) names its own class for the layer.
+        with controller_layer(cls if layer_of is None else layer_of):
+            entry.NativePartialEntry097Tests.setUpClass()
         cls.lib = entry.NativePartialEntry097Tests.lib
         cls.lib.ng2_choose.argtypes = [C.POINTER(native.Scene), C.c_int32, C.c_int32,
             C.POINTER(C.c_uint16), C.c_size_t, C.POINTER(observation.Entrance),

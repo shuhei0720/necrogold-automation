@@ -412,6 +412,10 @@ class NativeMaterialUnit140Tests(unittest.TestCase):
 
 class NativeBeatTrackPalette140Tests(remote.NativePartialRemote109Tests):
     """TEST109 side-opening fixtures with the TEST140 shield + bottom-row pair."""
+    # TEST154: the TEST140 bottom-row clause's guards (other rows and
+    # materials) run without the TEST154 partial rules, as the parent class
+    # does (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
 
     def pending(self, **kwargs):
         # TEST109's RIGHT row-2 halo covers the side=1 shield (2,1); RIGHT

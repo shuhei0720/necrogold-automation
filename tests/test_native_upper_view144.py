@@ -88,6 +88,9 @@ class NativeUpperFraming144Tests(framing.NativePartialFraming097Tests):
 
 
 class NativeUpperGround144Tests(unittest.TestCase):
+    # TEST154: the earlier partial relations' guards run without the TEST154
+    # partial rules (tests/native_layers.py).
+    WITHOUT_TEST154_PARTIAL = True
     """ca5cf993: two slots read, none positive; far ground readings change while it waits."""
     setUpClass = classmethod(refresh.NativePartialRefresh104Tests.setUpClass.__func__)
     tearDownClass = classmethod(refresh.NativePartialRefresh104Tests.tearDownClass.__func__)
@@ -228,6 +231,9 @@ class NativeUpperFramingFlicker144Tests(top_wall.NativePartialTopWall123Tests):
     The TEST115/123 profile of the phone (restart yield, irregular observer)
     is enabled by the parent fixture; its own tests are not rerun here.
     """
+    # The parent class runs without the TEST154 partial rules (its own
+    # relations' guards); this class tests a later rule on the product core.
+    WITHOUT_TEST154_PARTIAL = False
 
     def credited(self):
         cells, mask = row_cells()
