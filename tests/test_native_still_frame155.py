@@ -371,8 +371,13 @@ class FullFramingStillFrame155Tests(unittest.TestCase):
 
 
 def reuse(base):
-    """base's set-up and helpers, without its tests (they run in their own module)."""
-    return type(base.__name__, (base,), {n: None for n in dir(base) if n.startswith("test")})
+    """base's set-up and helpers, without its tests (they run in their own module).
+
+    On the product core: base's own tests run without the still-frame rule
+    (without_still_frame, tests/native_layers.py); these do not."""
+    names = {n: None for n in dir(base) if n.startswith("test")}
+    names["WITHOUT_STILL_FRAME"] = False
+    return type(base.__name__, (base,), names)
 
 
 def still_after_ack(h, owner=None):

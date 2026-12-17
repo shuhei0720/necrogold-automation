@@ -22,6 +22,12 @@ change beside a just-opened door, which the product keeps as the same view,
 re-judges by the general relation first, or enters; see
 ``docs/plans/test154-dark-view-and-doorway.md`` section 4.
 
+Since TEST155 it also names the controller suites and test methods that run
+without the still-frame rule (``without_still_frame``): they bind their goods
+on a step's own frame, where the product waits for the first still frame
+after the step and binds there; see
+``docs/plans/test155-still-frame-and-visible-row.md`` section 5.
+
 Every other case of these modules must still pass on the product core.  A
 case that newly differs, or a listed case that now passes, fails this test so
 that someone looks at it before the list is changed.  A test method stops at
@@ -108,12 +114,14 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
 
     def test_the_switch_is_honoured_only_when_set_exactly(self):
         from tests.native_layers import (earlier_rules_core, without_one_press_core,
-                                         without_test154_partial_core)
+                                         without_still_frame_core, without_test154_partial_core)
         core = ROOT / 'patches/loopctrl/ngg2'
         layers = ((earlier_rules_core, 'NG2Navigation.c', '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'),
                   (without_one_press_core, 'NG2Controller.c', '#define NG2_TEST_WITHOUT_ONE_PRESS 1\n'),
                   (without_test154_partial_core, 'NG2Controller.c',
-                   '#define NG2_TEST_WITHOUT_TEST154_PARTIAL 1\n'))
+                   '#define NG2_TEST_WITHOUT_TEST154_PARTIAL 1\n'),
+                  (without_still_frame_core, 'NG2Controller.c',
+                   '#define NG2_TEST_WITHOUT_STILL_FRAME 1\n'))
         prior = os.environ.pop(ON_PRODUCT, None)
         try:
             for layer, name, define in layers:

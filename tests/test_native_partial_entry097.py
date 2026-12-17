@@ -10,8 +10,10 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle094
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativePartialEntry097Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

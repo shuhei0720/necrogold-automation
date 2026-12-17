@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import without_test154_partial_core
+from tests.native_layers import without_test154_partial_core, without_still_frame
 from tests import test_native_cycle094 as cycle
 from tests import test_native_partial_entry097 as partial
 from tests import test_native_current_view114 as current
@@ -22,6 +22,7 @@ from tests import test_native_irregular110 as irregular
 from tests import test_native_upper_begin118 as counter
 
 
+@without_still_frame
 class NativePartialBegin120Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

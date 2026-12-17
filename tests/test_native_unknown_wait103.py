@@ -9,12 +9,14 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
+from tests.native_layers import without_still_frame
 
 
 class Motion(C.Structure):
     _fields_ = [(name, C.c_int32) for name in ('kind', 'dx', 'dy')]
 
 
+@without_still_frame
 class NativeUnknownWait103Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

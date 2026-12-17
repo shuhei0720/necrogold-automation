@@ -19,10 +19,12 @@ from tests.test_native_ring094 import Result
 from tests import test_native_goods113 as goods
 from tests import test_native_current_view114 as current
 from tests import test_native_irregular110 as irregular
+from tests.native_layers import without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@without_still_frame
 class NativePartialFootprint117Tests(unittest.TestCase):
     setUpClass = classmethod(refresh.NativePartialRefresh104Tests.setUpClass.__func__)
     tearDownClass = classmethod(refresh.NativePartialRefresh104Tests.tearDownClass.__func__)
@@ -252,6 +254,7 @@ if __name__ == '__main__':
     unittest.main()
 
 
+@without_still_frame
 class NativeFullCurrentData117Tests(goods.Goods113Base):
     """Latest complete offer DATA does not claim zero or restore UP credit."""
     @classmethod

@@ -21,6 +21,7 @@ from tests import test_native_offer_coverage104 as offer
 from tests import test_native_single_sign_shop103 as single
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_observation072 import Motion
+from tests.native_layers import without_still_frame
 
 
 READ_ONLY_SUFFIX = r'''
@@ -40,6 +41,7 @@ int ng2_halo122_earned(const NG2Controller *p,uint64_t *out,size_t count){
 '''
 
 
+@without_still_frame
 class NativeFullHaloData122Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

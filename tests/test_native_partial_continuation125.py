@@ -22,8 +22,10 @@ from tests import test_native_ring_bank094 as bank
 from tests import test_native_partial_entry097 as entry
 from tests import test_native_current_view114 as runtime
 from tests import test_native_irregular110 as irregular
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativePartialContinuation125Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

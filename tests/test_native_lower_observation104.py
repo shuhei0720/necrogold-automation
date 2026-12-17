@@ -17,8 +17,10 @@ from tests import test_native_partial_refresh104 as refresh
 from tests import test_native_offer_coverage104 as pixels
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_stop099 import stop_detail
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeLowerObservation104Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

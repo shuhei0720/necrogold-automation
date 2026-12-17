@@ -18,6 +18,7 @@ from tests import test_native_full_halo_data122 as halo
 from tests import test_native_full_framing101 as full
 from tests import test_native_single_offer108 as single
 from tests import test_native_offer_coverage104 as offer
+from tests.native_layers import without_still_frame
 
 
 CORE = Path(os.environ.get('NECRO124_TRANSFER_CORE', str(native.CORE)))
@@ -125,6 +126,7 @@ def unarmed_current_data(f, *, prepared=False, query=None):
         'old_to_current_motion': [0, 0, 0], 'new_current_self_motion': [2, 0, 0]}
 
 
+@without_still_frame
 class NativeTransferredView124Tests(unittest.TestCase):
     observations = []
 
@@ -134,7 +136,10 @@ class NativeTransferredView124Tests(unittest.TestCase):
         previous = os.environ.get('NECRO122_FULL_HALO_CORE')
         previous_suffix = halo.READ_ONLY_SUFFIX
         try:
-            os.environ['NECRO122_FULL_HALO_CORE'] = str(CORE)
+            # The core at set-up time: NECRO124_TRANSFER_CORE, else the layer
+            # this class builds on (tests/native_layers.py).
+            os.environ['NECRO122_FULL_HALO_CORE'] = os.environ.get(
+                'NECRO124_TRANSFER_CORE') or str(native.CORE)
             halo.READ_ONLY_SUFFIX = previous_suffix + READ_ONLY_B_SUFFIX
             halo.NativeFullHaloData122Tests.setUpClass()
         finally:

@@ -10,8 +10,10 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_upper_snapshot118 as snapshot
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeUpperPostunit118Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

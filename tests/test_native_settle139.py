@@ -29,6 +29,7 @@ from tests import test_native_goods113 as goods
 from tests import test_native_irregular110 as irregular
 from tests.test_native_motion075 import Motion
 from tests.test_native_stop099 import stop_detail
+from tests.native_layers import without_still_frame
 
 SIGNATURE_W, SIGNATURE_H = 224, 104
 
@@ -44,6 +45,7 @@ def settled_signature(signature):
     return bytes(out)
 
 
+@without_still_frame
 class EnteredSettle139Tests(entered.NativeEnteredCurrent119Tests):
     """Every TEST119 lifecycle, with TEST139 settle frames before the late unit."""
 
@@ -210,6 +212,7 @@ class CurrentRevealSettle139Tests(goods.NativeGoodsDataRetry113Tests):
                 self.assertEqual(self.counts, (self.h.status().inputs, self.h.status().moves))
 
 
+@without_still_frame
 class UnissuedReveal139Tests(entered.NativeEnteredCurrent119Tests):
     """Review P1: the revealed price cell never consumes an unissued TEST119/124 ACK."""
 

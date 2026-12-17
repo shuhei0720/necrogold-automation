@@ -12,12 +12,13 @@ from pathlib import Path
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import controller_layer
+from tests.native_layers import controller_layer, without_still_frame
 from tests import test_native_cycle094 as cycle
 from tests import test_native_opened_fade100 as opened
 from tests.test_native_ring094 import Result
 
 
+@without_still_frame
 class NativeUpper118Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

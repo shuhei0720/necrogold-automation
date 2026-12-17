@@ -7,8 +7,10 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_partial_refresh104 as refresh
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeTopProjection106Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

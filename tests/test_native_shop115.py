@@ -19,8 +19,10 @@ from tests import test_native_current_view114 as current
 from tests import test_native_irregular110 as irregular
 from tests import test_native_offer_coverage104 as offer
 from tests.test_native_ring094 import Options, Result, Clock, Cancelled
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeShop115Tests(unittest.TestCase):
     PERIOD = 520_666_909
     SYNTH = 275_953_666

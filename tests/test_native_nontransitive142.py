@@ -23,8 +23,11 @@ contrast.  "Product core" means the product navigation here: the TEST081
 suite also makes reissues with a far change, which the TEST151 one-press
 rule keeps instead, so its class (inherited here) runs on the controller
 without that rule (tests/native_layers.py; its product-core differences are
-listed in tests/data/earlier_rules_on_product142.json).  Procedural frames
-only; passing this file is not iPhone acceptance.
+listed in tests/data/earlier_rules_on_product142.json).  Likewise the
+TEST114 suite binds its goods on a step's own frame, which the TEST155
+still-frame rule does not take, so its class here runs on the controller
+without that rule (without_still_frame).  Procedural frames only; passing
+this file is not iPhone acceptance.
 """
 from copy import deepcopy
 import os
@@ -37,6 +40,7 @@ from tests import test_native_goods113 as goods113
 from tests import test_native_side_opening098 as side098
 from tests import test_native_vantage_replan108 as vantage108
 from tests import test_native_controller as fixture
+from tests.native_layers import without_still_frame
 
 
 def blend(source, noise, percent):
@@ -113,6 +117,7 @@ class ProductVantageReplan108Tests(vantage108.NativeVantageReplan108Tests):
     test_product_nontransitive_zero_keeps_the_frozen_anchor = product_fixed_new_anchor
 
 
+@without_still_frame
 class ProductCurrentView114Tests(view114.NativeCurrentView114Tests):
     EARLIER_RULES_ONLY = False
     REPLACED = 'test_two_pairwise_zeros_do_not_bridge_the_immutable_current_anchor'
@@ -120,7 +125,8 @@ class ProductCurrentView114Tests(view114.NativeCurrentView114Tests):
     @classmethod
     def setUpClass(cls):
         # NECRO114_CURRENT_CORE selects another core for TEST114 itself; this
-        # class always runs on the product core.
+        # class always runs on the product navigation (its controller without
+        # the TEST155 still-frame rule, see the module docstring).
         saved = os.environ.pop('NECRO114_CURRENT_CORE', None)
         try:
             super().setUpClass()

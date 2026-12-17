@@ -27,12 +27,14 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_partial_entry097 as entry
+from tests.native_layers import without_still_frame
 
 ITEMS = {(x, -4): 'item' for x in range(-3, 2)}
 HALO = frozenset({(x, y) for x in range(-3, 2) for y in (-5, -4, -3)} | {(-4, -4), (2, -4)})
 LAP6 = {(1, -3): 'gold', (1, -5): 'gold', **ITEMS}
 
 
+@without_still_frame
 class NativePartialStillView154Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -10,6 +10,7 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_partial_entry097 as entry
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
 def cross(point):
@@ -17,6 +18,7 @@ def cross(point):
     return {(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)}
 
 
+@without_still_frame
 class NativePartialRebind100Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

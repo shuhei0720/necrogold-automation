@@ -22,7 +22,7 @@ from tests import test_native_offer_coverage104 as offer
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_ring094 import Result
 from tests.test_native_motion075 import Motion
-from tests.native_layers import earlier_rules_core
+from tests.native_layers import earlier_rules_core, without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -394,6 +394,7 @@ class NativeGoodsDataRetry113Tests(Goods113Base):
             self.immutable_parent(self.root)
 
 
+@without_still_frame
 class NativeGoodsUpView113Tests(Goods113Base):
     def setUp(self):
         self.p = opened.NativeOpenedFade100Tests(methodName='runTest')

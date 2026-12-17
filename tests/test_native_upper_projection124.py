@@ -16,6 +16,7 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_upper_snapshot118 as snapshot
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 READ_ONLY_SUFFIX = r'''
 int ng2_upper_projection124_earned(const NG2Controller*p,uint64_t*out,size_t count){
@@ -49,6 +50,7 @@ size_t ng2_upper_projection124_world(const NG2Controller*p,void*out,size_t size)
 '''
 
 
+@without_still_frame
 class NativeUpperProjection124Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

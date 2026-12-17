@@ -9,8 +9,10 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_partial_refresh104 as refresh104
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativePartialWallRefresh105Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

@@ -17,8 +17,10 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_partial_entry097 as entry
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeRebindComposition148Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -137,6 +139,7 @@ from tests import test_native_irregular110 as irregular  # noqa: E402
 import ctypes as C  # noqa: E402
 
 
+@without_still_frame
 class NativeNegativeSameGoods148Tests(goods.Goods113Base):
     """Received TEST147 run 71e04293 (1st loop, names shown): capture 177 was a
     complete NEGATIVE; capture 178 arrived while it was classified, with the

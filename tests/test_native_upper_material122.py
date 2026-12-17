@@ -12,8 +12,10 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_upper_begin118 as counted
 from tests import test_native_upper_snapshot118 as snapshot
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeUpperMaterial122Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

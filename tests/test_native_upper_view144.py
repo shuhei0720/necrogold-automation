@@ -37,6 +37,7 @@ from tests import test_native_controller as native
 from tests import test_native_partial_framing097 as framing
 from tests import test_native_partial_refresh104 as refresh
 from tests import test_native_partial_top_wall123 as top_wall
+from tests.native_layers import without_still_frame
 
 
 ROW = range(0, 5)        # the five hypothesised ITEM cells of both runs
@@ -48,6 +49,7 @@ def row_cells(top=False):
     return framing.NativePartialFraming097Tests.envelope(items)
 
 
+@without_still_frame
 class NativeUpperFraming144Tests(framing.NativePartialFraming097Tests):
     """28b37d05: nothing anchored, the row entirely in y=-4."""
 
@@ -87,6 +89,7 @@ class NativeUpperFraming144Tests(framing.NativePartialFraming097Tests):
                 self.assertFalse(ready and command.kind == 4, 'no framing MOVE after an independent frame')
 
 
+@without_still_frame
 class NativeUpperGround144Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).
@@ -225,6 +228,7 @@ class NativeUpperGround144Tests(unittest.TestCase):
                 self.assertEqual(0, self.h.status().restarts)
 
 
+@without_still_frame
 class NativeUpperFramingFlicker144Tests(top_wall.NativePartialTopWall123Tests):
     """Rule 3: after the framing credit, the cut sign read as goods is classified again.
 

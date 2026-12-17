@@ -15,8 +15,10 @@ from tests import test_native_cycle094 as cycle
 from tests import test_native_offer_controller105 as offers_controller
 from tests import test_native_offer_coverage104 as offers
 from tests import test_native_ring_bank094 as bank
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativePartialRoles107Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

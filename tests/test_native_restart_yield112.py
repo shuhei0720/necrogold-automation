@@ -15,6 +15,7 @@ from tests import test_native_cycle094 as cycle
 from tests import test_native_irregular110 as irregular
 from tests.test_native_handoff099 import handoff
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
 class Yield(C.Structure):
@@ -26,6 +27,7 @@ class Yield(C.Structure):
             'goods_start_ns','source_capture_id','source_start_ns','source_prefix')]
 
 
+@without_still_frame
 class NativeRestartYield112Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

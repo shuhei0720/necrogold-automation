@@ -55,6 +55,23 @@ tests.test_native_controller.CORE: a class sets WITHOUT_TEST154_PARTIAL = True
 and builds inside controller_layer(cls).  The product never defines the
 macro; tests/test_native_partial_still_view154.py and
 tests/test_native_doorway_step154.py test the new rules.
+
+TEST155 judges goods only on a still frame (FR-155-STILL-FRAME, the user
+2026-12-17): after a step the goods are bound on the first frame with no
+input and no image motion, not on the frame the step resolved on.  The
+controller suites of TEST094-TEST154 build their goods cycles on a step's own
+frame (one frame after each step) and test their own guards there.  Those
+classes compile a copy whose NG2Controller.c defines WITHOUT_STILL_FRAME
+(without_still_frame_core), with their fixtures and assertions unchanged: the
+class decorator without_still_frame marks a class and wraps its set-up.  The
+layer is chosen by the outermost set-up only, the class unittest sets up (or
+the class a set-up names with layer_of): set-ups borrowed inside it build on
+that choice.  So a product test that borrows a marked harness stays on the
+product core, and a non-marked suite that calls a marked harness's set-up
+names itself with still_frame_layer(cls).  NativeCycle094Tests is the harness
+of many product suites and is not marked: its own tests that start from a
+step's frame move one by one (WITHOUT_STILL_FRAME_TESTS).  The product never
+defines the macro; tests/test_native_still_frame155.py tests the rule.
 """
 import atexit
 from contextlib import contextmanager
@@ -98,6 +115,16 @@ def earlier_rules_core(core):
     return _copies[core]
 
 
+def _defines(text, macro):
+    """Whether the leading switch lines of a source define ``macro``."""
+    for line in text.splitlines():
+        if not line.startswith('#define NG2_TEST_'):
+            return False
+        if line == '#define %s 1' % macro:
+            return True
+    return False
+
+
 def _switched_copy(core, source_name, macro):
     """A temporary copy of ``core`` whose ``source_name`` defines ``macro``."""
     core = Path(core).resolve()
@@ -111,6 +138,11 @@ def _switched_copy(core, source_name, macro):
         shutil.copytree(core, target)
         source = target / source_name
         text = source.read_text(encoding='utf-8')
+        if _defines(text, macro):
+            # Already a copy with this switch (a layer inside the same layer).
+            shutil.rmtree(temp, True)
+            _copies[key] = core
+            return core
         switches = text.count('#ifdef %s\n' % macro)
         if switches > 1 or (not switches and macro in text):
             raise RuntimeError('%s must have at most one %s switch' % (source_name, macro))
@@ -140,6 +172,47 @@ def without_still_frame_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_STILL_FRAME.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_STILL_FRAME)
+
+
+_still_frame_chosen = []
+
+
+@contextmanager
+def still_frame_layer(cls):
+    """Choose the still-frame layer for ``cls``'s set-up (TEST155).
+
+    Only the outermost set-up chooses: inside another set-up the core stays as
+    that one chose it.  A class marked WITHOUT_STILL_FRAME builds on
+    without_still_frame_core(tests.test_native_controller.CORE); any other
+    class builds on CORE as it is."""
+    from tests import test_native_controller as native
+    if _still_frame_chosen:
+        yield
+        return
+    previous = native.CORE
+    if getattr(cls, 'WITHOUT_STILL_FRAME', False):
+        native.CORE = without_still_frame_core(previous)
+    _still_frame_chosen.append(cls)
+    try:
+        yield
+    finally:
+        _still_frame_chosen.pop()
+        native.CORE = previous
+
+
+def without_still_frame(cls):
+    """Class decorator: mark ``cls`` WITHOUT_STILL_FRAME and build its set-up
+    inside still_frame_layer.  A set-up called with layer_of names the class
+    that chooses."""
+    cls.WITHOUT_STILL_FRAME = True
+    inner = cls.setUpClass.__func__
+
+    def setUpClass(klass, *args, **kwargs):
+        with still_frame_layer(kwargs.get('layer_of') or klass):
+            inner(klass, *args, **kwargs)
+    setUpClass.__wrapped__ = inner
+    cls.setUpClass = classmethod(setUpClass)
+    return cls
 
 
 @contextmanager

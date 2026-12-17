@@ -5,9 +5,12 @@ the assertion demonstrates its irreversible goods terminal, not a missing
 symbol/compile failure. The cycle constructor replaces it in Green.
 """
 import ctypes as C
+from pathlib import Path
+import tempfile
 import unittest
 
 from tests import test_native_controller as native
+from tests.native_layers import without_still_frame_core
 SECOND = native.SECOND
 from tests.test_native_ring094 import Result
 
@@ -23,18 +26,34 @@ class Cycle(C.Structure):
             "queued_capture_id", "queued_capture_start_ns", "queued_prefix")]
 
 
+def configure(lib):
+    lib.ng2_controller_cycle_status.argtypes = [C.c_void_p, C.POINTER(Cycle)]
+    for name in ("worker_begin", "durable"):
+        getattr(lib, "ng2_controller_cycle_" + name).argtypes = [C.c_void_p] + [C.c_uint64] * 4
+    lib.ng2_controller_cycle_assess.argtypes = [C.c_void_p] + [C.c_uint64] * 4 + [C.POINTER(Result)]
+    lib.ng2_controller_cycle_intent_commit.argtypes = [C.c_void_p] + [C.c_uint64] * 5
+    lib.ng2_controller_cycle_outcome_commit.argtypes = [C.c_void_p] + [C.c_uint64] * 4
+    lib.ng2_controller_cycle_storage_failed.argtypes = [C.c_void_p, C.c_uint64, C.c_uint64]
+
+
 class NativeCycle094Tests(unittest.TestCase):
+    # TEST155: these tests credit or retire a step on the step's own frame,
+    # which the product does not take as the goods source (it waits for a
+    # still frame).  They run on the copy without the still-frame rule; see
+    # tests/native_layers.py.  The class is the harness of many product
+    # suites, so it is not marked as a whole.
+    WITHOUT_STILL_FRAME_TESTS = (
+        "test_inflight_goods_credit_real_move_once_and_keep_unknown_motion_held",
+        "test_partial_credit_unproven_change_retires_new_move_and_holds",
+        "test_partial_observe_more_uses_one_new_safe_move_without_reviving_old_ticket",
+    )
+    lib_without_still_frame = None
+
     @classmethod
     def setUpClass(cls):
         native.NativeControllerTests.setUpClass()
         cls.lib = native.NativeControllerTests.lib
-        cls.lib.ng2_controller_cycle_status.argtypes = [C.c_void_p, C.POINTER(Cycle)]
-        for name in ("worker_begin", "durable"):
-            getattr(cls.lib, "ng2_controller_cycle_" + name).argtypes = [C.c_void_p] + [C.c_uint64] * 4
-        cls.lib.ng2_controller_cycle_assess.argtypes = [C.c_void_p] + [C.c_uint64] * 4 + [C.POINTER(Result)]
-        cls.lib.ng2_controller_cycle_intent_commit.argtypes = [C.c_void_p] + [C.c_uint64] * 5
-        cls.lib.ng2_controller_cycle_outcome_commit.argtypes = [C.c_void_p] + [C.c_uint64] * 4
-        cls.lib.ng2_controller_cycle_storage_failed.argtypes = [C.c_void_p, C.c_uint64, C.c_uint64]
+        configure(cls.lib)
 
     @classmethod
     def tearDownClass(cls):
@@ -42,6 +61,14 @@ class NativeCycle094Tests(unittest.TestCase):
 
     def setUp(self):
         self.h = native.NativeControllerTests(methodName="runTest")
+        if self._testMethodName in getattr(type(self), "WITHOUT_STILL_FRAME_TESTS", ()):
+            owner = NativeCycle094Tests
+            if owner.lib_without_still_frame is None:
+                owner.temp_without_still_frame = tempfile.TemporaryDirectory(prefix="cycle094-155-")
+                owner.lib_without_still_frame = native.controller_library(
+                    without_still_frame_core(native.CORE), Path(owner.temp_without_still_frame.name))
+                configure(owner.lib_without_still_frame)
+            self.lib = self.h.lib = owner.lib_without_still_frame
         self.h.setUp()
         self.addCleanup(self.h.doCleanups)
         create = getattr(self.lib, "ng2_controller_create_cycle", self.lib.ng2_controller_create)

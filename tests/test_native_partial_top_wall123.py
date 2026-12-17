@@ -17,6 +17,7 @@ from tests import test_native_controller as native
 from tests import test_native_partial_refresh104 as refresh
 from tests import test_native_irregular110 as irregular
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
 READ_ONLY_SUFFIX = r'''
@@ -38,6 +39,7 @@ size_t ng2_topwall123_samples(const NG2Controller*p,void*out,size_t size){
 '''
 
 
+@without_still_frame
 class NativePartialTopWall123Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

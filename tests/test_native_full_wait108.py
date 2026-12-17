@@ -19,6 +19,7 @@ from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_full_framing101 as full
 from tests.test_native_stop099 import stop_detail
+from tests.native_layers import without_still_frame
 
 
 PROBE = r'''
@@ -40,6 +41,7 @@ uint64_t ng2_test_full_wait_probe(const NG2Controller *p,int field){
 '''
 
 
+@without_still_frame
 class NativeFullWait108Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

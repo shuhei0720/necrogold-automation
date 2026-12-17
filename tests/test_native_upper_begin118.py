@@ -18,8 +18,10 @@ from tests import test_native_upper_entry112 as old
 from tests.test_native_cycle094 import Cycle
 from tests.test_native_observation072 import Motion
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeUpperBegin118Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

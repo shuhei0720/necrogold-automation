@@ -9,10 +9,11 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import controller_layer
+from tests.native_layers import controller_layer, without_still_frame
 from tests import test_native_partial_entry097 as entry
 
 
+@without_still_frame
 class NativePartialReacquire098Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

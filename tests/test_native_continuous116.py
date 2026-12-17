@@ -11,6 +11,7 @@ import unittest
 
 from tests import test_native_restart_yield112 as yield112
 from tests.test_native_handoff099 import handoff
+from tests.native_layers import without_still_frame
 
 
 class Continuous(C.Structure):
@@ -22,6 +23,7 @@ class Continuous(C.Structure):
         'source_start_ns', 'source_prefix')]
 
 
+@without_still_frame
 class NativeContinuous116Tests(unittest.TestCase):
     # Reuse the old public lifecycle helpers, without inheriting its old-mode
     # test methods as contradictory new-mode discovery cases.

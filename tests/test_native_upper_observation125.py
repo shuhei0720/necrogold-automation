@@ -16,6 +16,7 @@ from tests import test_native_upper_projection124 as projection
 from tests.test_native_ring094 import Result, Options, Clock, Cancelled
 from tests import test_native_ring_bank094 as ring_bank
 from tests.test_target_assessment087 import shop
+from tests.native_layers import without_still_frame
 
 
 def low_probe_pixels():
@@ -34,6 +35,7 @@ def low_probe_pixels():
     return bytes(pixels)
 
 
+@without_still_frame
 class NativeUpperObservation125Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

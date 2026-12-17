@@ -30,8 +30,10 @@ from tests import test_native_entry_episode102 as entry
 from tests import test_native_full_framing101 as framing
 from tests import test_native_transferred_view124 as transferred
 from tests import test_native_upper_postunit_material125 as material
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class EntryStillView149Tests(entry.NativeEntryEpisode102Tests):
     """The UP entry episode (TEST102): its static proof refusal ends the run."""
 
@@ -76,6 +78,7 @@ for _name in [n for n in dir(entry.NativeEntryEpisode102Tests) if n.startswith('
         setattr(EntryStillView149Tests, _name, None)
 
 
+@without_still_frame
 class UpperAfterRebind149Tests(material.NativeUpperPostunitMaterial125Tests):
     """The upper route after its actual first unit (TEST125 harness)."""
 
@@ -163,6 +166,7 @@ def send(case, h, lib, command, frame):
     return sent, status.reason, status.input_state
 
 
+@without_still_frame
 class CurrentSend149Tests(current.NativeCurrentData118Tests):
     """The current view after its result (TEST118): a far reading in both
     proofs reserves the observation step, and the step is sent."""
@@ -187,6 +191,7 @@ for _name in [n for n in dir(current.NativeCurrentData118Tests) if n.startswith(
         setattr(CurrentSend149Tests, _name, None)
 
 
+@without_still_frame
 class FullSend149Tests(framing.NativeFullFraming101Tests):
     """The FULL UNKNOWN observation (TEST101): the frame after the admission
     reads the shop's right wall above the door differently and a far cell
@@ -249,6 +254,7 @@ for _name in [n for n in dir(framing.NativeFullFraming101Tests) if n.startswith(
         setattr(FullSend149Tests, _name, None)
 
 
+@without_still_frame
 class TransferredSend149Tests(transferred.NativeTransferredView124Tests):
     """The transferred one view (TEST124): its two current proofs and the
     reservation see a far reading, and the step is sent."""

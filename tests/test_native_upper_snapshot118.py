@@ -13,8 +13,10 @@ from tests import test_native_irregular110 as irregular
 from tests import test_native_upper_begin118 as counted
 from tests import test_native_upper118 as upper
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeUpperSnapshot118Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

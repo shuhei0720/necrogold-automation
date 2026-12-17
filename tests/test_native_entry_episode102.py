@@ -17,8 +17,10 @@ from tests import test_native_partial_framing097 as top
 from tests import test_native_full_framing101 as horizontal
 from tests import test_native_shop_coverage102 as pixels102
 from tests import test_native_ring_bank094 as bank
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeEntryEpisode102Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

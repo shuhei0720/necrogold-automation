@@ -18,8 +18,10 @@ import unittest
 
 from necroprobe import shop_navigation
 from tests import test_native_full_framing101 as framing
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeFullShopDirt141Tests(framing.NativeFullFraming101Tests):
     FAULT = None
 

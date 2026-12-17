@@ -17,11 +17,13 @@ import unittest
 
 from tests import test_native_partial_refresh104 as refresh
 from tests.test_native_controller import CORE
+from tests.native_layers import without_still_frame
 
 
 ROW = range(-1, 4)
 
 
+@without_still_frame
 class NativeTopReturn143Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
     # partial rules (tests/native_layers.py).

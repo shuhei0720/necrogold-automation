@@ -7,8 +7,10 @@ import ctypes as C
 import unittest
 
 from tests import test_native_shop115 as shop115
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativePartial116Tests(unittest.TestCase):
     PERIOD, SYNTH, RESPONSE = shop115.NativeShop115Tests.PERIOD, shop115.NativeShop115Tests.SYNTH, shop115.NativeShop115Tests.RESPONSE
 

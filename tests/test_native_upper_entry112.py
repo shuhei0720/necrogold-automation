@@ -18,10 +18,12 @@ from tests import test_native_opened_fade100 as opened
 from tests import test_native_structural_cycle096 as structural
 from tests.test_native_ring094 import Options, Result, Clock, Cancelled
 from tests import test_native_ring_bank094 as ring_bank
+from tests.native_layers import without_still_frame
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
+@without_still_frame
 class NativeUpperEntry112Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

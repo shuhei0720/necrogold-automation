@@ -17,7 +17,7 @@ from tests import test_native_goods113 as goods
 from tests import test_native_irregular110 as irregular
 from tests import test_native_opened_fade100 as opened
 from tests.test_native_motion075 import Motion
-from tests.native_layers import earlier_rules_core
+from tests.native_layers import earlier_rules_core, without_still_frame
 
 
 def current_view_fixture(lib):
@@ -46,6 +46,7 @@ def current_view_fixture(lib):
     return value
 
 
+@without_still_frame
 class NativeCurrentView114Tests(goods.Goods113Base):
     # This class's own transitive-zero fixture needs a pair the earlier rules
     # leave UNKNOWN, so it runs on a copy without the TEST142 rules

@@ -36,6 +36,7 @@ from tests import test_native_full_framing101 as framing
 from tests import test_native_offer_coverage104 as offer
 from tests import test_native_ring_bank094 as bank
 from tests import test_native_single_offer108 as single
+from tests.native_layers import without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,6 +50,7 @@ def seen_one_cell_before(signature, direction):
     return out.tobytes()
 
 
+@without_still_frame
 class NativeCreditedEntryObservation144Tests(framing.NativeFullFraming101Tests):
     """The entry step is confirmed as a real move of one cell."""
 
@@ -147,6 +149,7 @@ class NativeCreditedEntryObservation144Tests(framing.NativeFullFraming101Tests):
                          'the view from inside is classified as a new job')
 
 
+@without_still_frame
 class NativeUnsentReservationObservation144Tests(framing.NativeFullFraming101Tests):
     """The device sequence: opening, a reservation that was never sent, the uncredited entry."""
 

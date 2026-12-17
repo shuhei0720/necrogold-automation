@@ -8,8 +8,10 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_full_framing101 as prior
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeFullFootprint102Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

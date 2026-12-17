@@ -41,6 +41,7 @@ from tests import test_native_partial_remote109 as remote
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import Motion
 from tests.test_native_passage_motion082 import cell, DIRS, pair as passage_pair
+from tests.native_layers import without_still_frame
 
 CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
 
@@ -410,6 +411,7 @@ class NativeMaterialUnit140Tests(unittest.TestCase):
                 self.assertEqual((initial, 0, 0), self.proof(lib, material_pair(direction), direction, initial=initial))
 
 
+@without_still_frame
 class NativeBeatTrackPalette140Tests(remote.NativePartialRemote109Tests):
     """TEST109 side-opening fixtures with the TEST140 shield + bottom-row pair."""
     # TEST154: the TEST140 bottom-row clause's guards (other rows and
@@ -507,6 +509,7 @@ class NativeBeatTrackPalette140Tests(remote.NativePartialRemote109Tests):
         self.not_quiet(source, latest)
 
 
+@without_still_frame
 class NativeExactFraming140Tests(framing.NativePartialFraming097Tests):
     """TEST097 empty UP framing with an offset, exactly explained shop row."""
 

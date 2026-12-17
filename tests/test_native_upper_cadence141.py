@@ -22,6 +22,7 @@ from tests import test_native_upper_observation125 as observation
 from tests import test_native_upper_postunit_material125 as material
 from tests import test_native_upper_projection124 as projection
 from tests import test_native_upper_snapshot118 as snapshot
+from tests.native_layers import without_still_frame
 
 
 # Measured on run 8e4398ed (ns, relative to the H1 command).
@@ -38,6 +39,7 @@ WORKER = 17_537_000
 CAMPAIGN_ROOT = 2000*native.SECOND
 
 
+@without_still_frame
 class NativeUpperCadence141Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -320,6 +322,7 @@ class CampaignProjection(projection.NativeUpperProjection124Tests):
         return latest, original_world, command
 
 
+@without_still_frame
 class NativeUpperCampaignObservation141Tests(observation.NativeUpperObservation125Tests):
     """TEST125 weak-probe observation with a job shorter than the route parent."""
 
@@ -357,6 +360,7 @@ class NativeUpperCampaignObservation141Tests(observation.NativeUpperObservation1
         self.assertEqual(world, self.p.world())
 
 
+@without_still_frame
 class NativeUpperCampaignMaterial141Tests(material.NativeUpperPostunitMaterial125Tests):
     """TEST125 remote palette keep-job rule with a job shorter than the route parent."""
 

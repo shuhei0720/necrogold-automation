@@ -14,8 +14,10 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_open_full108 as opened
 from tests import test_native_full_framing101 as legacy
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeOpenEdge109Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -16,6 +16,7 @@ from tests import test_native_ring_bank094 as bank
 from tests.test_native_handoff099 import handoff
 from tests.test_native_ring094 import Result, Options, Clock, Cancelled
 from tests.test_target_assessment087 import FEATURES, WIDTH
+from tests.native_layers import still_frame_layer
 
 CORE = native.CORE
 
@@ -26,7 +27,10 @@ class NativePositive114Tests(unittest.TestCase):
         previous = native.CORE
         try:
             native.CORE = CORE
-            yielding.NativeRestartYield112Tests.setUpClass()
+            # TEST155: the borrowed TEST112 set-up is marked for the
+            # still-frame layer; this suite runs on the product core.
+            with still_frame_layer(cls):
+                yielding.NativeRestartYield112Tests.setUpClass()
         finally:
             native.CORE = previous
         cls.lib = yielding.NativeRestartYield112Tests.lib

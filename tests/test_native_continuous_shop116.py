@@ -9,6 +9,7 @@ import ctypes as C
 from tests import test_native_controller as native
 from tests import test_native_partial116 as partial
 from tests import test_native_early_full116 as early
+from tests.native_layers import without_still_frame
 
 
 class _ContinuousLibrary:
@@ -30,6 +31,7 @@ class _ContinuousLibrary:
         return accepted
 
 
+@without_still_frame
 class NativeContinuousPartial116Tests(partial.NativePartial116Tests):
     @classmethod
     def setUpClass(cls):
@@ -44,6 +46,7 @@ class NativeContinuousPartial116Tests(partial.NativePartial116Tests):
             'the existing partial proof must actually use continuous C enable')
 
 
+@without_still_frame
 class NativeContinuousEarlyFull116Tests(early.NativeEarlyFull116Tests):
     @classmethod
     def setUpClass(cls):

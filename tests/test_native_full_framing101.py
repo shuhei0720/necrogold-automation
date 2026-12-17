@@ -12,8 +12,10 @@ from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_opened_fade100 as opened
 from tests import test_native_structural_cycle096 as structural
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeFullFraming101Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

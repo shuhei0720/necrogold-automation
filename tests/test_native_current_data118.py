@@ -10,8 +10,10 @@ from tests import test_native_controller as native
 from tests import test_native_goods113 as goods
 from tests import test_native_current_view114 as current
 from tests import test_native_irregular110 as irregular
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeCurrentData118Tests(goods.Goods113Base):
     @classmethod
     def setUpClass(cls):

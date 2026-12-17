@@ -36,6 +36,7 @@ from tests import test_native_full_framing101 as framing
 from tests import test_native_goods113 as goods
 from tests import test_native_shop_interior149 as interior
 from tests import test_native_shop117 as shop117
+from tests.native_layers import without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 NGG2 = ROOT / 'patches/loopctrl/ngg2'
@@ -95,6 +96,7 @@ class SharedWall149Tests(unittest.TestCase):
                 self.both(tiles, goods=n % 3)
 
 
+@without_still_frame
 class FullObservationWall149Tests(framing.NativeFullFraming101Tests):
     """The TEST101 shop (walls x=-6 and x=0, bottom wall y=1, the player in
     the right wall's door) after its one-use observation is admitted."""
@@ -237,6 +239,7 @@ for _name in [n for n in dir(deadline.NativeClassificationRetry111Tests) if n.st
         setattr(DeadlineRetryWall149Tests, _name, None)
 
 
+@without_still_frame
 class CurrentDataWall149Tests(shop117.NativeFullCurrentData117Tests):
     """TEST117's price shop (walls x=-7 and x=-1) while a classification
     runs (review round 3, P1-1/P1-2). A later frame whose only difference is

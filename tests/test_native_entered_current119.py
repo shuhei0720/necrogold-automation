@@ -16,8 +16,10 @@ from tests import test_native_entered112 as entered
 from tests import test_native_full_framing101 as full
 from tests import test_native_current_view114 as current_view
 from tests import test_native_irregular110 as irregular
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeEnteredCurrent119Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

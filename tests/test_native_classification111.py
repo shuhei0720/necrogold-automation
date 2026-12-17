@@ -18,10 +18,12 @@ from tests import test_native_ring_bank094 as bank
 from tests import test_native_offer_coverage104 as offer
 from tests import test_native_single_offer108 as single
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
+@without_still_frame
 class NativeClassification111Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -13,8 +13,10 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_upper_snapshot118 as snapshot
 from tests.test_native_ring094 import Result
+from tests.native_layers import without_still_frame
 
 
+@without_still_frame
 class NativeUpperLastSlot118Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
