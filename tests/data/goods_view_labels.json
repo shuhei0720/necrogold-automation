@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST139-153 received run ZIPs (private store runs/*); images are not in this repository",
+ "source": "TEST139-154 received run ZIPs (private store runs/*); images are not in this repository",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -2901,6 +2901,259 @@
    "items": 2,
    "target": false,
    "why": "shop through the wooden door at the TEST153 lap 6 screen stop: blue ring 100 (not the target, user 2026-12-15), green item 50; the left slot is dark: not near enough yet"
+  },
+  {
+   "test": "test154",
+   "run_id": "22ca78586db74a098f5ac320143285a7",
+   "capture": 122,
+   "raw_sha256": "a2bde8108e112bff485e20629483229c18971779856e27afabf89dfa7a8ffb54",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 6 in the right-wall doorway, camera still scrolling after the step: torch 8, dagger 38, closed chest 100 (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "22ca78586db74a098f5ac320143285a7",
+   "capture": 123,
+   "raw_sha256": "b986758c19c461b25774925abec63dcd42abf59872669b1291441c857b3f0e69",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 6 in the right-wall doorway, camera still scrolling after the step: torch 8, dagger 38, closed chest 100; the torch price is blurred by the scroll (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 293,
+   "raw_sha256": "395d7e4b68f1cb07d3f9161cfd65079d97827453bb9484566fbe50013bbef9a9",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST154 lap 3 approaching from the top door: signs and shopkeeper at the bottom, the item row is below the screen (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 303,
+   "raw_sha256": "f79325e2d165b69b0985965f3768d7d69097653287e64b283c298b8ec28f1d9c",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 one step later: the item tops at the bottom edge, the prices under the bottom band; not near enough yet (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 324,
+   "raw_sha256": "f0a24353fe1372d3b0c843049e213d03ec7ca1e43a85c84f1fcbaf2bb2080741",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices sit inside the beat-marker band, no marker over a digit (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 326,
+   "raw_sha256": "ad69814b3fec6b495898d1cc87c25c9d3f111967bd4fb0365dfcb22a08a2987b",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target) (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 333,
+   "raw_sha256": "b560cc66e4c473603bcd84856aad5ec5f943afa1536019add12dddc56e3929aa",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 334,
+   "raw_sha256": "5dfaf8180b593530432c94fd80092938dbffc46f1b1cc041cbb0feac28670184",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 335,
+   "raw_sha256": "2c5ac754f070047cf26add1fe0cfab588e05a01cf61638857b6a1705c819e6b7",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 336,
+   "raw_sha256": "8e3de972bab266c70c55f2df2eb8fd7690a0e16cea83d47f10fb9c60366c3c1f",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 337,
+   "raw_sha256": "393c91d4e8c721d433b50a48ab30aa52a83f996747db1a8520a77fae6096e44b",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 338,
+   "raw_sha256": "2ef79beaae585bbabd29c26b6dfad4aed36ea45fb4f47b1b2eec81c8f2cfcd7e",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 339,
+   "raw_sha256": "2551c646bdacb63c7e00c366f24ec0e5ef6cba551b062913478735cafbf2c3c8",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 340,
+   "raw_sha256": "bd71504c851360c14ee98949759a8d2c76bcfa38f09e9d2f4387cae9f37675ec",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "369d5f7fdf654cd88013d945dec62a10",
+   "capture": 341,
+   "raw_sha256": "a5cf3695b4debe2684b5a969e7b6fe2908b369b298663a293e4e4ec50b253178",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 3 inside the shop at its top-right corner: leather armour 13, torch 8, purple ring 100 (not the target); the prices just above the beat-marker band (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "8e515475e5bc406896c55b2d82e6e06a",
+   "capture": 349,
+   "raw_sha256": "ed1f2fd20b22b7ae3730b8b171c216f32b2860912d1dec968f6ac733c657a99b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 1 from outside the opened right-wall door: purple closed chest 75, spear 100, torch 8; the cell below the torch is dark (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "8e515475e5bc406896c55b2d82e6e06a",
+   "capture": 350,
+   "raw_sha256": "316fdaef820d3b6287853015d418a7882fc05107e4abefeefae8b364cf519c3e",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 1 from outside the opened right-wall door: purple closed chest 75, spear 100, torch 8; the cell below the torch is dark (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "8e515475e5bc406896c55b2d82e6e06a",
+   "capture": 351,
+   "raw_sha256": "3feea07abf9fc656a4a41a6f3daefad1d05c99621928d91fc71da864670b0a82",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 1 from outside the opened right-wall door: purple closed chest 75, spear 100, torch 8; the cell below the torch is dark (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "8e515475e5bc406896c55b2d82e6e06a",
+   "capture": 352,
+   "raw_sha256": "dcb7e82735a7ace5201dc040e2fb16e49a44a2964326973de0e0b02101cbc826",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 1 from outside the opened right-wall door: purple closed chest 75, spear 100, torch 8; the cell below the torch is dark (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "9c97445dcf8f477987384f9645a9449f",
+   "capture": 248,
+   "raw_sha256": "8a61b2779801a474f09fa4659060bfb8b4bb3e850519f0f321b855458ecda278",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 2 from the right-wall door: broadsword 125, drum 13, silver ring 150 (a plain grey ring, not the target); only the left SHOP sign is lit (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "9c97445dcf8f477987384f9645a9449f",
+   "capture": 249,
+   "raw_sha256": "4451610274df1710a52fb75069b4f8f0a068b9b78f8f09612b634d76b41c3a79",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 2 from the right-wall door: broadsword 125, drum 13, silver ring 150 (a plain grey ring, not the target); only the left SHOP sign is lit (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "9c97445dcf8f477987384f9645a9449f",
+   "capture": 250,
+   "raw_sha256": "57dac9a2744716c9b17cdd493dca2822d3adfe2e72e26e5abca34d2fee2b21f9",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 2 from the right-wall door: broadsword 125, drum 13, silver ring 150 (a plain grey ring, not the target); only the left SHOP sign is lit (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test154",
+   "run_id": "9c97445dcf8f477987384f9645a9449f",
+   "capture": 251,
+   "raw_sha256": "e7c41e8a9dba89e5b3448d7ceb6c81111f84e65736ea9751eacf9022c165d701",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST154 lap 2 from the right-wall door: broadsword 125, drum 13, silver ring 150 (a plain grey ring, not the target); only the left SHOP sign is lit (AI label, not user-confirmed)"
   }
  ],
  "screenshots": [
