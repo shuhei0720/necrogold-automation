@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-155 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
+ "source": "TEST150-156 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -1284,6 +1284,39 @@
    "items": 3,
    "target": false,
    "why": "TEST155 lap 2 (last run of 16), below the top door: purple bottle 100, gold circlet with a green gem 50, leather armor 50, all three prices read; the whole shop with both SHOP signs and the shopkeeper (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test156",
+   "run_id": "75472d534f234031837c7f2ee0109539",
+   "capture": 71,
+   "raw_sha256": "f601d29aec80878914e97b48f888edb78d62f351af38847b792a4baa52e604c9",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST156 lap 1 (last run of 16), beside the shop's right door: rapier 150, drum 13, brown bag 13, all three prices read; one SHOP sign and the shopkeeper (the hearts above him are his, not the beat heart) (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test156",
+   "run_id": "75472d534f234031837c7f2ee0109539",
+   "capture": 72,
+   "raw_sha256": "ac498e91618f0bb9cd045fd9b47a315d034b609b2c995cabc7ed491bcad05b20",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST156 lap 1 (last run of 16), beside the shop's right door: rapier 150, drum 13, brown bag 13, all three prices read; one SHOP sign and the shopkeeper (the hearts above him are his, not the beat heart) (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test156",
+   "run_id": "75472d534f234031837c7f2ee0109539",
+   "capture": 73,
+   "raw_sha256": "b9f2afd1de19056e331b3b08bac73e108d6e678cbe5abcd363ccce0f30dd186b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST156 lap 1 (last run of 16), beside the shop's right door: rapier 150, drum 13, brown bag 13, all three prices read; one SHOP sign and the shopkeeper (the hearts above him are his, not the beat heart) (AI label, not user-confirmed)"
   }
  ],
  "screenshots": [
