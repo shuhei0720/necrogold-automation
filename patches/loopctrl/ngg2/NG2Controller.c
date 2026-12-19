@@ -1222,10 +1222,11 @@ static int choose_step(const NG2Controller *p,const NG2Scene *s,NG2Decision *out
     return route_choose(p,s,p->s.x,p->s.y,out);
 }
 /* TEST157 (FR-156-PASSAGE-GROUND, TEST156 ab185e04): a passage step is one
- * key press (FR-151 one press, FR-152 passage press).  Its destination must
- * be the floor the chooser walks onto (out.obstacle FLOOR through the TEST144
- * ground view); the Scene may read that cell FLOOR or DIRT, as walking onto a
- * floor and digging a wall toward it are the same press and the ACK's actual
+ * key press (FR-151 one press, FR-152 passage press).  Its destination is
+ * the floor the chooser walks onto: route_choose_passage walks only FLOOR of
+ * the TEST144 ground view, where a cell the level's ground memory holds is
+ * FLOOR.  The Scene may read that cell FLOOR or DIRT, as walking onto a floor
+ * and digging a wall toward it are the same press and the ACK's actual
  * displacement tells which happened.  A DIRT reading the ground memory does
  * not hold is no floor to the chooser and stays refused, as do STONE, DOOR,
  * UNKNOWN and protection. */
@@ -1721,7 +1722,11 @@ static int quiet_passage_observation(const NG2Controller *p,const NG2Scene *scen
         if(old==NG2_TILE_GOLD||latest==NG2_TILE_GOLD||old==NG2_TILE_ITEM||latest==NG2_TILE_ITEM
             ||old==NG2_TILE_DOOR||latest==NG2_TILE_DOOR)return 0;
     }
-    return ng2_motion(&p->before,scene,d,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+    /* TEST157: before any input a DIRT->FLOOR destination is a reading of
+     * the same press, not a dig (TEST151 quiet_gate_scene); safe_step
+     * already holds the step on both frames. */
+    return ng2_motion(&p->before,scene,d,&still)&&!still.dx&&!still.dy
+        &&(still.kind==NG2_BLOCKED||still.kind==NG2_TERRAIN_OPENED);
 }
 static int passage_source_world(const NG2Controller *p,uint64_t now){
     const NG2PassageSource *s=&p->passage_source;const NG2Command *t=&s->ticket;
@@ -1776,7 +1781,8 @@ static int passage_source_proof(NG2Controller *p,const NG2Scene *scene,uint64_t 
         if(s->anchor.protected_cells[i]||s->anchor.tiles[i]==NG2_TILE_GOLD||scene->tiles[i]==NG2_TILE_GOLD
             ||s->anchor.tiles[i]==NG2_TILE_DOOR||scene->tiles[i]==NG2_TILE_DOOR
             ||s->anchor.tiles[i]==NG2_TILE_ITEM||scene->tiles[i]==NG2_TILE_ITEM)return 0;
-    return passage_source_motion(p,scene,d,&zero)&&zero.kind==NG2_BLOCKED&&!zero.dx&&!zero.dy;
+    return passage_source_motion(p,scene,d,&zero)&&!zero.dx&&!zero.dy
+        &&(zero.kind==NG2_BLOCKED||zero.kind==NG2_TERRAIN_OPENED);   /* TEST157, as above */
 }
 static void create_passage_source(NG2Controller *p){
     NG2PassageSource *s=&p->passage_source;

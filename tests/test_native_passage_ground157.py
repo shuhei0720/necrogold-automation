@@ -100,34 +100,89 @@ class _Passage157:
 class PassageGround157Tests(_Passage157, unittest.TestCase):
     def test_a_remembered_floor_read_dirt_keeps_the_passage_press(self):
         # ab185e04: the reserved passage step meets a pre-send frame that
-        # reads its destination DIRT.  Pressed, the key walks onto the cell
-        # (the move is counted) or digs it (the opening is counted).
+        # reads its destination DIRT, and the reading can go back to FLOOR
+        # (the cell reads both ways).  Before any input a DIRT->FLOOR
+        # destination is a reading, not a dig.  Pressed, the key walks onto
+        # the cell (the move is counted) or digs it (the opening is counted).
         for direction, mouth in WAYS:
             dx, dy = fixture.DIRS[direction]
-            for reserved_on, result in (('floor', 'moved'), ('dirt', 'moved'), ('dirt', 'dug')):
-                with self.subTest(direction=direction, reserved_on=reserved_on, result=result):
+            for reserved_on, pre_send, result in (('floor', 'dirt', 'moved'), ('dirt', 'dirt', 'moved'),
+                                                  ('dirt', 'dirt', 'dug'), ('dirt', 'floor', 'moved')):
+                with self.subTest(direction=direction, reserved_on=reserved_on, pre_send=pre_send, result=result):
                     view = self.first_step(direction, mouth)
                     dirt = ground144.read_as(view, 'dirt', point=(dx, dy))
                     ready, command = self.reserve(view if reserved_on == 'floor' else dirt)
                     self.assertEqual((1, 4, direction, 0),
                         (ready, command.kind, command.direction, self.status().reason))
                     old = self.status()
-                    self.later(dirt)
+                    frame = dirt if pre_send == 'dirt' else view
+                    self.later(frame)
                     self.assertTrue(self.kept(command),
-                        'the same press keeps its ticket when the remembered floor reads DIRT')
+                        'the same press keeps its ticket when the remembered floor reads FLOOR or DIRT')
                     self.ack(command)
                     self.assertEqual(command.not_before_ns, self.events()[-1].begin_ns)
                     self.now = max(self.now, command.target_ns+80_000_002)
+                    after = self.later_view(frame, direction, result)
+                    self.observe(after)
                     if result == 'moved':
-                        self.observe(fixture.translated(dirt, direction))
                         expected = (0, old.moves+1, old.terrain_changes, old.x+dx, old.y+dy)
                     else:
-                        self.observe(ground144.read_as(dirt, 'floor', point=(dx, dy)))
                         expected = (0, old.moves, old.terrain_changes+1, old.x, old.y)
                     self.assertEqual(expected, (self.status().reason, self.status().moves,
                         self.status().terrain_changes, self.status().x, self.status().y))
-                    ready, following = self.reserve(self.later_view(dirt, direction, result))
+                    ready, following = self.reserve(after)
                     self.assertEqual((1, 4), (ready, following.kind), 'the passage goes on')
+                    self.assertNotEqual(command.id, following.id)
+
+    def test_a_first_passage_step_onto_remembered_floor_read_dirt_calibrates_on_its_move(self):
+        # The same press before the lead is confirmed: the move is the
+        # displacement proof (an opening never is, TEST079).
+        for direction, mouth in WAYS:
+            dx, dy = fixture.DIRS[direction]
+            with self.subTest(direction=direction):
+                self.fresh_engine()
+                room = passage.passage_room(mouth)
+                dirt = ground144.read_as(room, 'dirt', point=(dx, dy))
+                for k in range(27):
+                    self.now += 100_000_000
+                    self.observe(room if k % 3 else dirt)
+                ready, command = self.reserve(dirt)
+                self.assertEqual((1, 4, direction, 0, 0), (ready, command.kind, command.direction,
+                    self.status().reason, self.status().lead_confirmed))
+                self.later(dirt)
+                self.assertTrue(self.kept(command))
+                self.ack(command)
+                self.now = max(self.now, command.target_ns+80_000_002)
+                self.observe(fixture.translated(dirt, direction))
+                self.assertEqual((0, 1, 1, dx, dy), (self.status().reason, self.status().moves,
+                    self.status().lead_confirmed, self.status().x, self.status().y))
+
+    def test_a_dirt_press_that_does_not_move_stops_without_a_resend(self):
+        # ACK with no displacement and the destination still DIRT: the key
+        # did nothing (it neither walked nor dug), as for a FLOOR step.
+        for direction, mouth in WAYS:
+            dx, dy = fixture.DIRS[direction]
+            with self.subTest(direction=direction):
+                view = self.first_step(direction, mouth)
+                dirt = ground144.read_as(view, 'dirt', point=(dx, dy))
+                ready, command = self.reserve(dirt)
+                self.assertEqual((1, 4, direction), (ready, command.kind, command.direction))
+                old = self.status()
+                self.later(dirt)
+                self.assertTrue(self.kept(command))
+                self.ack(command)
+                self.now = max(self.now, command.target_ns+80_000_002)
+                self.observe(dirt)
+                for _ in range(40):
+                    if self.status().reason or self.status().terminal:
+                        break
+                    ready, again = self.tick()
+                    self.assertFalse(ready, 'no input follows a press that did nothing')
+                    self.now += 50_000_000
+                    self.observe(dirt)
+                self.assertEqual((10, old.inputs+1, old.moves, old.terrain_changes),
+                    (self.status().reason, self.status().inputs, self.status().moves,
+                     self.status().terrain_changes))
 
     def later_view(self, dirt, direction, result):
         if result == 'moved':
@@ -137,14 +192,24 @@ class PassageGround157Tests(_Passage157, unittest.TestCase):
 
     def test_an_unremembered_dirt_is_not_a_passage_walk(self):
         # Without the ground memory the chooser does not take a DIRT reading
-        # as a floor to walk onto: no passage ticket goes toward it.
+        # as a floor to walk onto: no passage ticket goes toward it, and a
+        # ticket reserved on FLOOR is withdrawn when the pre-send frame reads
+        # the cell DIRT.
         for direction, mouth in WAYS:
             dx, dy = fixture.DIRS[direction]
-            with self.subTest(direction=direction):
+            with self.subTest(direction=direction, reserved_on='dirt'):
                 view = self.first_step(direction, mouth, remembered=False)
+                old = self.status()
                 ready, command = self.reserve(ground144.read_as(view, 'dirt', point=(dx, dy)))
                 self.assertFalse(ready and command.kind == 4 and command.direction == direction,
                     'an unremembered DIRT is not walked onto as a passage step')
+                self.assertEqual(old.inputs, self.status().inputs)
+            with self.subTest(direction=direction, reserved_on='floor'):
+                view = self.first_step(direction, mouth, remembered=False)
+                ready, command = self.reserve(view)
+                self.assertEqual((1, 4, direction), (ready, command.kind, command.direction))
+                self.later(ground144.read_as(view, 'dirt', point=(dx, dy)))
+                self.refused(command)
 
     def test_other_changes_of_the_pre_send_frame_withdraw_the_passage_press(self):
         # Only the FLOOR/DIRT reading of the remembered destination is the same
