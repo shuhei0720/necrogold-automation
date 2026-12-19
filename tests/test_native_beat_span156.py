@@ -23,7 +23,9 @@ noise of the HUD reading. General rule:
   any span; the residual and prediction checks are unchanged.
 
 With the rule: first model at 1.27 s instead of 2.02 s (median), stops 54
-of 4000 against 52, beat error at most 27.0 ms (the 2-s fit: 27.0 ms).
+of 4000 against 52, beat error median 13.2 ms and 99 % 22.0 ms (the 2-s fit:
+12.2 and 21.0 ms). A HUD tempo beyond the profile is not refused while the
+prediction and residual checks pass (fix check of the review, below).
 """
 import ctypes as C
 import unittest
@@ -38,6 +40,21 @@ EPOCH = 6_000_000_000_000
 
 def samples_at(seconds, period):
     return [beat.sample_at(EPOCH + round(value * 1e9), period, EPOCH) for value in seconds]
+
+
+def continuous_at(seconds, fitted, period, switch=1.3):
+    """The HUD at ``fitted`` until ``switch`` seconds, then at ``period``
+    from the same phase (no jump)."""
+    switch_ns = EPOCH + round(switch * 1e9)
+    at_switch = ((EPOCH - switch_ns) % fitted) / fitted
+    out = []
+    for value in seconds:
+        mid = EPOCH + round(value * 1e9)
+        remaining = (((EPOCH - mid) % fitted) / fitted if mid <= switch_ns
+                     else (at_switch - (mid - switch_ns) / period) % 1)
+        out.append(beat_sync.make_sample({"remaining": remaining, "spacing_px": 104., "center_px": 446.},
+                                         mid - 1, mid + 1))
+    return out
 
 
 class NativeBeatSpan156Tests(unittest.TestCase):
@@ -98,9 +115,10 @@ class NativeBeatSpan156Tests(unittest.TestCase):
         self.assertTrue(515_000_000 < expected['period_ns'] < 529_000_000)
         self.assert_model(expected, self.track(model, values))
 
-    def chain(self, fitted, period, until):
+    def chain(self, fitted, period, until, continuous=False):
         """Track sample by sample (every 0.3 s from 1.6 s) after a 1.3-s fit at
-        ``fitted``, the HUD at ``period``; C and Python agree on every step.
+        ``fitted``, the HUD at ``period`` (its phase jumps at 1.3 s, or with
+        ``continuous`` it does not); C and Python agree on every step.
         Returns the periods of the models, None where tracking failed."""
         seconds = [0, .3, .65, 1., 1.3]
         model, _ = self.short_window(fitted, period, tuple(seconds))
@@ -109,7 +127,7 @@ class NativeBeatSpan156Tests(unittest.TestCase):
         periods = []
         while seconds[-1] + .3 <= until + 1e-9:
             seconds.append(round(seconds[-1] + .3, 2))
-            values = samples_at(seconds, period)[-12:]
+            values = (continuous_at(seconds, fitted, period) if continuous else samples_at(seconds, period))[-12:]
             expected = beat_sync.track(model, values)
             self.assert_model(expected, self.track(model, values))
             periods.append(None if expected is None else expected['period_ns'])
@@ -125,12 +143,26 @@ class NativeBeatSpan156Tests(unittest.TestCase):
             with self.subTest(period=period):
                 self.assertEqual([bound] * 9, self.chain(fitted, period, 4.0))
 
-    def test_TEST156_held_tracking_keeps_the_residual_checks(self):
-        """A tempo away from the profile still fails at once: the new HUD
-        samples leave the model's prediction (2.8 % and 13 % beyond .530 s)."""
+    def test_TEST156_held_tracking_keeps_the_prediction_check(self):
+        """A HUD whose phase jumps fails at once: the new samples leave the
+        model's prediction (2.8 % and 13 % beyond .530 s)."""
         for period in (545_000_000, 600_000_000):
             with self.subTest(period=period):
                 self.assertEqual([None], self.chain(529_000_000, period, 6.0))
+
+    def test_TEST156_a_continuous_tempo_beyond_the_profile_is_held_until_the_checks_fail(self):
+        """Fix check of the review: without a jump the phase is refitted on
+        every window, so a tempo up to about 3 % beyond the profile stays
+        tracked at the bound (the beat it schedules errs by up to about 60
+        ms at .545 s, measured to 12 s); farther tempos fail within about a second. The
+        1-1 tempo is measured inside the profile (.5207 s)."""
+        self.assertEqual([530_000_000] * 15, self.chain(529_000_000, 545_000_000, 6.0, continuous=True))
+        self.assertEqual([530_000_000] * 3 + [None], self.chain(529_000_000, 560_000_000, 6.0, continuous=True))
+        self.assertEqual([530_000_000, None], self.chain(529_000_000, 600_000_000, 6.0, continuous=True))
+        slower = self.chain(520_000_000, 505_000_000, 6.0, continuous=True)
+        self.assertEqual(15, len(slower))
+        self.assertTrue(all(515_000_000 <= period < 520_000_000 for period in slower), slower)
+        self.assertEqual([515_000_000] * 13, slower[2:])
 
 
 class NativeBeatSpanController156Tests(unittest.TestCase):

@@ -2942,6 +2942,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         votes=block_votes(&views[0],&views[1],tx,ty,&valid,n?NULL:zero_valid,matched);
         if (votes && ((tx|ty)%9)) part_tile=1;  /* A vote between two cells (TEST156). */
         else if (votes && wholes<9) { whole_x[wholes]=tx/9;whole_y[wholes]=ty/9;++wholes; }
+        else if (votes) part_tile=1;  /* A shift beyond the record is not refuted (fails closed, review). */
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }

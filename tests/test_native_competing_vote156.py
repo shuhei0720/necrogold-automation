@@ -25,6 +25,9 @@ The tile maps are the perceived maps of the received frames 167 and 174 (row
 The received images are checked with tools/real_corpus.py (labels for 167 ->
 174..185 in tests/data/real_corpus_labels.json).
 """
+import ctypes as C
+from pathlib import Path
+import subprocess
 import unittest
 
 from tests import test_native_motion_consensus142 as consensus
@@ -70,8 +73,8 @@ THIN_AFTER = registration.shift_rows(THIN_BEFORE, 0, 1)
 OTHER = (157, 29)
 
 
-def textured(seed):
-    return dark.fill(bytearray([3] * (W * dark.H)), (OTHER,), seed)
+def textured(seed, at=OTHER):
+    return dark.fill(bytearray([3] * (W * dark.H)), (at,), seed)
 
 
 def put_block(image, source, x0, y0, sx, sy):
@@ -83,16 +86,44 @@ def put_block(image, source, x0, y0, sx, sy):
     return out
 
 
+REFUTES = 'return known>=16 && 4*disagree>known;'
+
+
 class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
-    def lap1_pair(self, seed, other_shift, rows=(LAP1_BEFORE, LAP1_AFTER)):
-        """Three blocks follow the one-tile move UP; the block at OTHER
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The product core with a tile map that never refutes (fix check of
+        # the review): a case below tests the refutation only where the
+        # competing vote exists, so this copy keeps it UNKNOWN.
+        text = (consensus.CORE / 'NG2Navigation.c').read_text(encoding='utf-8')
+        if text.count(REFUTES) != 1:
+            raise RuntimeError('NG2Navigation.c must have one tile_map_refutes condition')
+        source = Path(cls.temp.name) / 'unrefuted' / 'NG2Navigation.c'
+        source.parent.mkdir()
+        source.write_text(text.replace(REFUTES, 'return 0*known*disagree;'), encoding='utf-8')
+        path = source.parent / 'unrefuted.so'
+        subprocess.run(['cc', '-std=c99', '-O0', '-I', str(consensus.CORE), '-fPIC', '-shared', str(source),
+                        '-lm', '-o', str(path)], check=True, capture_output=True)
+        cls.unrefuted = C.CDLL(str(path))
+        cls.unrefuted.ng2_motion.argtypes = [C.POINTER(consensus.Scene), C.POINTER(consensus.Scene), C.c_int32,
+                                             C.POINTER(consensus.Motion)]
+        cls.unrefuted.ng2_motion.restype = C.c_int
+
+    def unrefuted_motion(self, before, after, direction):
+        out = consensus.Motion()
+        self.assertEqual(self.unrefuted.ng2_motion(C.byref(before), C.byref(after), direction, C.byref(out)), 1)
+        return (out.kind, out.dx, out.dy)
+
+    def lap1_pair(self, seed, other_shift, rows=(LAP1_BEFORE, LAP1_AFTER), other_at=OTHER):
+        """Three blocks follow the one-tile move UP; the block at ``other_at``
         shows its content at ``other_shift`` in the later frame (or nowhere)."""
         world = dark.dark_view(seed, dark.NEAR)
-        other = textured(seed + 1)
+        other = textured(seed + 1, other_at)
         before = bytearray(max(a, b) for a, b in zip(world, other))
         after = self.move(world, 3)
         if other_shift is not None:
-            after = put_block(after, other, *OTHER, *other_shift)
+            after = put_block(after, other, *other_at, *other_shift)
         return self.pair(before, after, *rows)
 
     def test_TEST156_lap1_a_block_matching_two_tiles_left_does_not_keep_the_move_unknown(self):
@@ -104,9 +135,21 @@ class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
         self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1))
 
     def test_TEST156_every_whole_tile_shift_the_tile_map_refutes(self):
-        for shift in ((-9, 0), (9, 0), (-18, 0), (18, 0), (0, -9), (0, 18), (0, 0)):
-            pair = self.lap1_pair(1563, shift)
+        """Each vote exists (the core without the refutation keeps it
+        UNKNOWN). At OTHER a block two tiles right is not comparable, so that
+        shift uses a block one tile down and left of it."""
+        cases = [(OTHER, shift) for shift in ((-9, 0), (9, 0), (-18, 0), (0, -9), (0, 18), (0, 0))]
+        for other_at, shift in cases + [((148, 38), (18, 0))]:
+            pair = self.lap1_pair(1563, shift, other_at=other_at)
+            self.assertEqual(self.unrefuted_motion(*pair, 3), (UNKNOWN, 0, 0), shift)
             self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1), shift)
+
+    def test_TEST156_a_vote_where_the_tile_map_overlaps_fifteen_cells_keeps_it_unknown(self):
+        """Two tiles up from a block one tile below OTHER: there the lap-1
+        maps overlap in 15 walls and floors, one fewer than a registration."""
+        pair = self.lap1_pair(1563, (0, -18), other_at=(157, 38))
+        self.assertEqual(self.motion(*pair, 3), (UNKNOWN, 0, 0))
+        self.assertEqual(self.motion(*self.lap1_pair(1563, None, other_at=(157, 38)), 3), (MOVED, 0, -1))
 
     def test_TEST156_a_vote_at_a_part_tile_shift_keeps_it_unknown(self):
         """The camera between two cells: the tile map cannot refute it."""
@@ -122,6 +165,7 @@ class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
         pair = self.lap1_pair(1568, None, (THIN_BEFORE, THIN_AFTER))
         self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1))
         pair = self.lap1_pair(1568, (9, 0), (THIN_BEFORE, THIN_AFTER))
+        self.assertEqual(self.unrefuted_motion(*pair, 3), (UNKNOWN, 0, 0), 'the vote one tile sideways exists')
         self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1), 'one tile sideways overlaps 18 cells')
 
     def test_TEST156_two_dissenting_blocks_against_three_keep_it_unknown(self):
