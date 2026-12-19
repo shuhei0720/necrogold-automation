@@ -1221,12 +1221,20 @@ static int choose_step(const NG2Controller *p,const NG2Scene *s,NG2Decision *out
     }
     return route_choose(p,s,p->s.x,p->s.y,out);
 }
+/* TEST157 (FR-156-PASSAGE-GROUND, TEST156 ab185e04): a passage step is one
+ * key press (FR-151 one press, FR-152 passage press).  Its destination must
+ * be the floor the chooser walks onto (out.obstacle FLOOR through the TEST144
+ * ground view); the Scene may read that cell FLOOR or DIRT, as walking onto a
+ * floor and digging a wall toward it are the same press and the ACK's actual
+ * displacement tells which happened.  A DIRT reading the ground memory does
+ * not hold is no floor to the chooser and stays refused, as do STONE, DOOR,
+ * UNKNOWN and protection. */
 static int safe_step(const NG2Controller *p,const NG2Scene *s,int d){
     NG2Decision out;int i;
     if(!p->passage_active)return safe_floor(s,d);
     if(d<1||d>4||!passage_floor(s)
         ||s->goods!=NG2_GOODS_UNKNOWN||tile(s,0,0)!=NG2_TILE_FLOOR
-        ||tile(s,dx[d],dy[d])!=NG2_TILE_FLOOR
+        ||(tile(s,dx[d],dy[d])!=NG2_TILE_FLOOR&&tile(s,dx[d],dy[d])!=NG2_TILE_DIRT)
         ||!choose_step(p,s,&out)||out.direction!=d||out.reason!=10||out.obstacle!=NG2_TILE_FLOOR)return 0;
     for(i=0;i<5;++i)
         if(protected_at(s,dx[i],dy[i])||protected_at(s,dx[d]+dx[i],dy[d]+dy[i]))return 0;
