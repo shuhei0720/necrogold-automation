@@ -231,8 +231,14 @@ class NativeTileRegistration154Tests(consensus.NativeMotionConsensus142Tests):
     # --- review P2-3: the rule's own guards ------------------------------------
     def test_TEST154_review_a_block_voting_for_another_shift_keeps_it_unknown(self):
         """Three unanimous blocks show no shift (BLOCKED); when one block's
-        content shows one tile up instead, the two still blocks stay
-        unanimous among the comparable ones, but another shift has a vote."""
+        content shows four pixels up instead (the camera between two cells),
+        the two still blocks stay unanimous among the comparable ones, but
+        another shift has a vote.
+
+        TEST156 changed the premise: TEST154 used one tile up, a whole-tile
+        shift the tile map refutes, which TEST156 no longer counts (that case
+        is BLOCKED in tests/test_native_competing_vote156.py). A vote at a
+        part-tile shift still keeps it UNKNOWN."""
         rows = room(1551)
         world = dark.dark_view(1551, dark.NEAR)
         self.assertEqual(self.motion(*self.pair(world, world, rows, rows), 3), (BLOCKED, 0, 0))
@@ -240,8 +246,10 @@ class NativeTileRegistration154Tests(consensus.NativeMotionConsensus142Tests):
         x0, y0 = dark.NEAR[2]
         for y in range(9):
             for x in range(9):
-                after[(y0 - 9 + y) * dark.W + x0 + x] = world[(y0 + y) * dark.W + x0 + x]
                 after[(y0 + y) * dark.W + x0 + x] = 3
+        for y in range(9):
+            for x in range(9):
+                after[(y0 - 4 + y) * dark.W + x0 + x] = world[(y0 + y) * dark.W + x0 + x]
         self.assertEqual(self.motion(*self.pair(world, after, rows, rows), 3), (UNKNOWN, 0, 0))
 
     def test_TEST154_review_fifteen_known_cells_never_register(self):

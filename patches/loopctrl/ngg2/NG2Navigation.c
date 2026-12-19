@@ -2920,7 +2920,7 @@ static int tile_map_registers(const NG2Scene *a,const NG2Scene *b,int tx,int ty)
 }
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                                    const View views[2],NG2Motion *out) {
-    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0;
+    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0,part_tile=0;
     unsigned char zero_valid[CONSENSUS_BLOCKS]={0},matched[CONSENSUS_BLOCKS]={0};
     if (out->kind!=NG2_MOTION_UNKNOWN || out->dx || out->dy ||
         before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
@@ -2930,6 +2930,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         int tx=0,ty=0,votes,valid;
         if (n) { amount=(n-1)/4+1;d=(n-1)%4+1;tx=amount*ddx[d];ty=amount*ddy[d]; }
         votes=block_votes(&views[0],&views[1],tx,ty,&valid,n?NULL:zero_valid,matched);
+        if (votes && ((tx|ty)%9)) part_tile=1;  /* A vote between two cells (TEST156). */
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }
@@ -2950,12 +2951,20 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
      * dark view few blocks have detail (TEST148 0e738230: three below a
      * closed door; TEST153 laps 1, 2 and 4: two). Fewer than four blocks show
      * the shift only when at least two are comparable there, every one of
-     * them agrees, no other shift has a vote, and the tile map registers at
-     * the same shift. In a moved view a few blocks of a repeating texture or
-     * of screen-fixed content may agree on no shift alone (TEST150 review 1,
-     * TEST149 review P2-8); the walls and floors of the tile map then
-     * register at the move, not at no shift. */
-    if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !second && !(sx%9) && !(sy%9)
+     * them agrees, and the tile map registers at the same shift. In a moved
+     * view a few blocks of a repeating texture or of screen-fixed content may
+     * agree on no shift alone (TEST150 review 1, TEST149 review P2-8); the
+     * walls and floors of the tile map then register at the move, not at no
+     * shift.
+     * TEST156 (TEST155 lap 1 c30d5c52: three blocks on the move UP, one block
+     * of a repeating dirt texture on two tiles left): the tile map registers
+     * only when every other shift of up to two tiles differs in more than a
+     * quarter of its walls and floors, so it refutes a vote at any other
+     * whole-tile shift; such votes no longer keep the view UNKNOWN (TEST154
+     * asked for no vote at all). A vote at a part-tile shift (the camera
+     * between two cells) is not refuted by the tile map and keeps it UNKNOWN.
+     * The bound below (twice the votes of any other shift) is unchanged. */
+    if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !part_tile && !(sx%9) && !(sy%9)
                            && tile_map_registers(before,after,sx/9,sy/9)))
         || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);

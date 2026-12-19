@@ -3435,6 +3435,198 @@
    },
    "source": "image",
    "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN。TEST153 4周目。上の扉が開き店内の通路が明るくなる。扉の両側の金壁・燭台・石は動かない"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 174,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 175,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 176,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 177,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 178,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 179,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 180,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 181,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 182,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 183,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 184,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f",
+   "run_id": "c30d5c528da84f23a78a4cb13aaa06d2",
+   "before": 167,
+   "after": 185,
+   "command_id": 18,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
   }
  ]
 }
