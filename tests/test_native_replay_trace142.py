@@ -479,7 +479,7 @@ class ReplayTraceDecisionTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def run_world(self, step):
+    def run_world(self, step, latency=60 * world.MS):
         """The goal world run; after every `step` issued commands the restart count goes up by one."""
         expected, kinds = [], []
         state = {'signature': None, 'capture': None, 'scenes': 0, 'level': None}
@@ -501,7 +501,7 @@ class ReplayTraceDecisionTests(unittest.TestCase):
             if len(kinds) % step == 0:
                 self.trace_lib.ng2_replay_set_restarts(engine, status.restarts + 1)
 
-        run = TracedGoalRun(Watch(self.lib, observed, issued), self.trace_lib, 3, 7, 60 * world.MS, 0).run()
+        run = TracedGoalRun(Watch(self.lib, observed, issued), self.trace_lib, 3, 7, latency, 0).run()
         return run, expected, kinds
 
     def test_the_frame_behind_the_first_command_of_each_level_and_behind_each_pause_is_kept(self):
@@ -535,13 +535,19 @@ class ReplayTraceDecisionTests(unittest.TestCase):
         self.assertEqual(expected, kept(rt.Trace(run.exports[2])))
 
     def test_a_decision_whose_frame_is_among_the_exported_signatures_is_not_written_twice(self):
-        run, expected, _ = self.run_world(3)
+        # TEST156: the run needs a second state image (scene 64) with decisions
+        # on both sides of it. Since the first beat model comes after 1.25 s,
+        # the 60 ms world pauses at the goods by scene 47; at 40 ms the
+        # decisions fall at scenes 53 and 66-71.
+        run, expected, _ = self.run_world(3, latency=40 * world.MS)
         whole, newer, bare = (rt.Trace(run.exports[level]) for level in (0, 1, 2))
         self.assertEqual((1, 0), (whole.header['image_present'], whole.header['image_scene']))
         self.assertEqual([0] * len(expected), [decision['stored'] for decision in whole.decisions])
         self.assertEqual(expected, kept(whole))
         first = newer.header['image_scene']
         self.assertEqual((1, 64), (newer.header['image_present'], first))
+        self.assertEqual({0, 1}, {0 if row['scene'] >= first else 1 for row in expected},
+                         'decisions before and after the newer image')
         self.assertEqual([0 if row['scene'] >= first else 1 for row in expected],
                          [decision['stored'] for decision in newer.decisions])
         self.assertEqual(expected, kept(newer))

@@ -55,7 +55,7 @@
   "additions": {
     "LoopCtrlUITests/NG2Beat.c": {
       "source": "NG2Beat.c",
-      "sha256": "809c40a78fe644351580e7f4038d788616a6b073aa950c50cdb5bc85c8b899ce"
+      "sha256": "5ea777913f415be6e45011b0efef58877d04ccd19479e8b3d6f6fb4e405438e4"
     },
     "LoopCtrlUITests/NG2CaptureBridge.h": {
       "source": "NG2CaptureBridge.h",
@@ -67,7 +67,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "ca6ffcca490d176de2474a5730d95ead8fe63db8ef821e21793a25aaf0724496"
+      "sha256": "7900a240757ea511d8eeb44bc4aca399c5f7b46a8aa961b2d04759f8edc2c66d"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -91,7 +91,7 @@
     },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "6c7fa65420abbfd5b65e9279a2f177ae0d9251e18ccd7cc321153d8d4f308888"
+      "sha256": "115e5c6585689303d0ced5b6a704d7e866b89c9062f1cd1a4665fb8772a3a85b"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",

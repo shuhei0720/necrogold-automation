@@ -335,11 +335,12 @@ class NativeRecoveryTests(unittest.TestCase):
         self.assertEqual((7,1,self.number),(r.records[0].reason,r.records[0].clock,r.records[0].capture_id))
         self.tick()
         self.assertEqual((0,0,2),(self.status().beat_period_ns,self.status().next_target_ns,self.recovery().mode))
-        for _ in range(20):
+        # TEST156: under 1.25 s of new HUD (it was 2 s) gives no model and no MOVE.
+        for _ in range(12):
             self.now+=100_000_000;self.observe_actual(self.scene(2,2,after,beat=True))
             self.assertNotEqual(4,self.tick()[1].kind)
         self.assertEqual(0,self.status().beat_period_ns)
-        for _ in range(7):
+        for _ in range(18):
             self.now+=100_000_000;self.observe_actual(self.scene(2,2,after,beat=True))
         self.assertEqual(PERIOD,self.status().beat_period_ns)
         self.assertEqual(first_record,bytes(self.recovery().records[0]))

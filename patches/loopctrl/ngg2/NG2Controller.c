@@ -1338,7 +1338,8 @@ static void add_sample(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
         }else {phase_failure(p,NG2_RECOVERY_TRACK,end,id);return;}
     }
     if(!ng2_beat_model_valid(&p->model)&&p->sample_count>=4
-        &&sample.midpoint_ns-p->samples[0].midpoint_ns>=2*SECOND
+        /* TEST156: the profile's first model from 1.25 s of HUD samples. */
+        &&sample.midpoint_ns-p->samples[0].midpoint_ns>=SECOND+SECOND/4
         &&ng2_beat_fit(p->samples,p->sample_count,&updated)){
         p->model=updated;p->s.beat_period_ns=updated.period_ns;p->model_capture_id=id;
     }

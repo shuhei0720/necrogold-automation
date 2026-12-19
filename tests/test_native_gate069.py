@@ -93,12 +93,13 @@ class NativeGate069Tests(unittest.TestCase):
     def new_ticket(self, changed, old):
         # A different, later capture must prove BLOCKED independently. The
         # original UNKNOWN image pair cannot itself authorize the replacement.
-        for _ in range(18):
+        # Under 1.25 s of fresh HUD has no model (TEST156: 1.25 s, was 2 s).
+        for _ in range(12):
             self.now += 100_000_000
             self.observe_actual(self.scene(2, 2, changed, beat=True))
             self.assertNotEqual(4, self.tick()[1].kind)
             self.assertEqual(0, self.status().beat_period_ns)
-        for _ in range(9):
+        for _ in range(18):
             self.now += 100_000_000
             self.observe_actual(self.scene(2, 2, changed, beat=True))
         new = self.next_move(changed)

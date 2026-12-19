@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "10085a27a9d1861c9c46066ed27d884689fd180f",
+ "recorded_at_commit": "51a5c66799340d84b86c5aa8b3c35c822482a391",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -498,6 +498,10 @@
    "tests": 12,
    "ids": "1e3166407c21"
   },
+  "tests.test_native_beat_span156": {
+   "tests": 7,
+   "ids": "31bf59035ea1"
+  },
   "tests.test_native_blocked067": {
    "tests": 6,
    "ids": "18b90fc89804"
@@ -604,6 +608,10 @@
   "tests.test_native_compat070": {
    "tests": 8,
    "ids": "bb840f9315d4"
+  },
+  "tests.test_native_competing_vote156": {
+   "tests": 8,
+   "ids": "f9e0ac1699ae"
   },
   "tests.test_native_connect": {
    "tests": 24,
@@ -913,10 +921,10 @@
    "ids": "8e61523e1b36"
   },
   "tests.test_native_goal_world": {
-   "tests": 3,
-   "ids": "0a1f93aa4d8d",
+   "tests": 4,
+   "ids": "8b5840c96462",
    "kind": "superseded",
-   "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause",
+   "note": "TEST063 (d7b42b6) slow prepare; TEST118 (5db3148) withdraw-and-reissue rows; TEST085 (97a8cbe) the fixture loop ends before the holding pause; TEST156 the first beat model after 1.25 s moves the first MOVE two beats earlier, so the TEST118 rows move between fixed phases (+40, -8, 152 of 160); a 5 ms phase sweep of N-W and W-I (126 runs each) gives the same totals before and after (94 goods on consecutive beats, 32 late reissue, 0 stops)",
    "not_passing": {
     "tests.test_native_goal_world.NativeGoalWorldTests.test_160_fixed_goal_executions_reach_goods_on_six_consecutive_world_beats": {
      "outcome": "fail",
@@ -933,9 +941,13 @@
       "(case='E-I', latency=70000000, phase=74999999)",
       "(case='E-I', latency=80000000, phase=0)",
       "(case='E-I', latency=80000000, phase=1)",
+      "(case='E-I', latency=80000000, phase=42500000)",
+      "(case='E-I', latency=80000000, phase=55000001)",
       "(case='E-I', latency=80000000, phase=84999999)",
-      "(case='E-I', latency=85000000, phase=45000000)",
+      "(case='E-I', latency=85000000, phase=0)",
+      "(case='E-I', latency=85000000, phase=1)",
       "(case='E-I', latency=85000000, phase=70000001)",
+      "(case='E-I', latency=85000000, phase=89999999)",
       "(case='E-W', latency=60000000, phase=0)",
       "(case='E-W', latency=60000000, phase=1)",
       "(case='E-W', latency=60000000, phase=32500000)",
@@ -948,9 +960,13 @@
       "(case='E-W', latency=70000000, phase=74999999)",
       "(case='E-W', latency=80000000, phase=0)",
       "(case='E-W', latency=80000000, phase=1)",
+      "(case='E-W', latency=80000000, phase=42500000)",
+      "(case='E-W', latency=80000000, phase=55000001)",
       "(case='E-W', latency=80000000, phase=84999999)",
-      "(case='E-W', latency=85000000, phase=45000000)",
+      "(case='E-W', latency=85000000, phase=0)",
+      "(case='E-W', latency=85000000, phase=1)",
       "(case='E-W', latency=85000000, phase=70000001)",
+      "(case='E-W', latency=85000000, phase=89999999)",
       "(case='N-I', latency=60000000, phase=0)",
       "(case='N-I', latency=60000000, phase=1)",
       "(case='N-I', latency=60000000, phase=32500000)",
@@ -963,9 +979,13 @@
       "(case='N-I', latency=70000000, phase=74999999)",
       "(case='N-I', latency=80000000, phase=0)",
       "(case='N-I', latency=80000000, phase=1)",
+      "(case='N-I', latency=80000000, phase=42500000)",
+      "(case='N-I', latency=80000000, phase=55000001)",
       "(case='N-I', latency=80000000, phase=84999999)",
-      "(case='N-I', latency=85000000, phase=45000000)",
+      "(case='N-I', latency=85000000, phase=0)",
+      "(case='N-I', latency=85000000, phase=1)",
       "(case='N-I', latency=85000000, phase=70000001)",
+      "(case='N-I', latency=85000000, phase=89999999)",
       "(case='N-W', latency=60000000, phase=0)",
       "(case='N-W', latency=60000000, phase=1)",
       "(case='N-W', latency=60000000, phase=32500000)",
@@ -978,9 +998,13 @@
       "(case='N-W', latency=70000000, phase=74999999)",
       "(case='N-W', latency=80000000, phase=0)",
       "(case='N-W', latency=80000000, phase=1)",
+      "(case='N-W', latency=80000000, phase=42500000)",
+      "(case='N-W', latency=80000000, phase=55000001)",
       "(case='N-W', latency=80000000, phase=84999999)",
-      "(case='N-W', latency=85000000, phase=45000000)",
+      "(case='N-W', latency=85000000, phase=0)",
+      "(case='N-W', latency=85000000, phase=1)",
       "(case='N-W', latency=85000000, phase=70000001)",
+      "(case='N-W', latency=85000000, phase=89999999)",
       "(case='S-I', latency=60000000, phase=0)",
       "(case='S-I', latency=60000000, phase=1)",
       "(case='S-I', latency=60000000, phase=32500000)",
@@ -993,9 +1017,13 @@
       "(case='S-I', latency=70000000, phase=74999999)",
       "(case='S-I', latency=80000000, phase=0)",
       "(case='S-I', latency=80000000, phase=1)",
+      "(case='S-I', latency=80000000, phase=42500000)",
+      "(case='S-I', latency=80000000, phase=55000001)",
       "(case='S-I', latency=80000000, phase=84999999)",
-      "(case='S-I', latency=85000000, phase=45000000)",
+      "(case='S-I', latency=85000000, phase=0)",
+      "(case='S-I', latency=85000000, phase=1)",
       "(case='S-I', latency=85000000, phase=70000001)",
+      "(case='S-I', latency=85000000, phase=89999999)",
       "(case='S-W', latency=60000000, phase=0)",
       "(case='S-W', latency=60000000, phase=1)",
       "(case='S-W', latency=60000000, phase=32500000)",
@@ -1008,9 +1036,13 @@
       "(case='S-W', latency=70000000, phase=74999999)",
       "(case='S-W', latency=80000000, phase=0)",
       "(case='S-W', latency=80000000, phase=1)",
+      "(case='S-W', latency=80000000, phase=42500000)",
+      "(case='S-W', latency=80000000, phase=55000001)",
       "(case='S-W', latency=80000000, phase=84999999)",
-      "(case='S-W', latency=85000000, phase=45000000)",
+      "(case='S-W', latency=85000000, phase=0)",
+      "(case='S-W', latency=85000000, phase=1)",
       "(case='S-W', latency=85000000, phase=70000001)",
+      "(case='S-W', latency=85000000, phase=89999999)",
       "(case='W-I', latency=60000000, phase=0)",
       "(case='W-I', latency=60000000, phase=1)",
       "(case='W-I', latency=60000000, phase=32500000)",
@@ -1023,9 +1055,13 @@
       "(case='W-I', latency=70000000, phase=74999999)",
       "(case='W-I', latency=80000000, phase=0)",
       "(case='W-I', latency=80000000, phase=1)",
+      "(case='W-I', latency=80000000, phase=42500000)",
+      "(case='W-I', latency=80000000, phase=55000001)",
       "(case='W-I', latency=80000000, phase=84999999)",
-      "(case='W-I', latency=85000000, phase=45000000)",
+      "(case='W-I', latency=85000000, phase=0)",
+      "(case='W-I', latency=85000000, phase=1)",
       "(case='W-I', latency=85000000, phase=70000001)",
+      "(case='W-I', latency=85000000, phase=89999999)",
       "(case='W-W', latency=60000000, phase=0)",
       "(case='W-W', latency=60000000, phase=1)",
       "(case='W-W', latency=60000000, phase=32500000)",
@@ -1038,9 +1074,13 @@
       "(case='W-W', latency=70000000, phase=74999999)",
       "(case='W-W', latency=80000000, phase=0)",
       "(case='W-W', latency=80000000, phase=1)",
+      "(case='W-W', latency=80000000, phase=42500000)",
+      "(case='W-W', latency=80000000, phase=55000001)",
       "(case='W-W', latency=80000000, phase=84999999)",
-      "(case='W-W', latency=85000000, phase=45000000)",
-      "(case='W-W', latency=85000000, phase=70000001)"
+      "(case='W-W', latency=85000000, phase=0)",
+      "(case='W-W', latency=85000000, phase=1)",
+      "(case='W-W', latency=85000000, phase=70000001)",
+      "(case='W-W', latency=85000000, phase=89999999)"
      ]
     },
     "tests.test_native_goal_world.NativeGoalWorldTests.test_slow_capture_before_fourth_move_stops_at_original_deadline_and_holds_pause": {
@@ -2704,7 +2744,7 @@
   },
   "tests.test_sync_handoff": {
    "tests": 10,
-   "ids": "d22ece8bd737"
+   "ids": "0ea6cb13077a"
   },
   "tests.test_target_assessment087": {
    "tests": 6,

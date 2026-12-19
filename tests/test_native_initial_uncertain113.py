@@ -71,7 +71,10 @@ class NativeInitialUncertain113Tests(unittest.TestCase):
                     proof = self.number
                     self.assertGreater(proof, first)
                     self.assertEqual(0, self.tick()[0], 'no fit appears from the pair alone')
-                    for _ in range(9):
+                    # TEST156: the normal span is 1.25 s (it was 2 s); the
+                    # samples begin at the first settled frame, 1.01 s before
+                    # the seventh frame here, 1.21 s before the ninth.
+                    for _ in range(8):
                         self.later(terrain, amount=100_000_000)
                         self.assertEqual(0, self.tick()[0], 'fresh fit still requires its normal sample span')
                     self.fit_clear(terrain)

@@ -233,8 +233,13 @@ class GoalRun:
     single latest frame exactly as Runtime does. Future completions are never
     passed into observe(). The simulated decode stage does not test a codec.
     """
-    def __init__(self, lib, direction, material, latency, phase, slow=None):
+    def __init__(self, lib, direction, material, latency, phase, slow=None, refuse_in_flight=False):
         self.lib = lib
+        # TEST156 review: with the TEST118 withdraw-and-reissue a prepared
+        # command can come due while the previous input is still in flight.
+        # When set, such a begin is passed to the controller, which must refuse it.
+        self.refuse_in_flight = refuse_in_flight
+        self.in_flight_begins = []
         self.world = GoalWorld(direction, material)
         self.latency, self.phase, self.cadence = latency, phase, latency + 5 * MS
         self.slow = slow
@@ -350,8 +355,12 @@ class GoalRun:
                 self.cycle()
         elif kind == "begin":
             command = payload
-            assert not self.blocked
+            in_flight = self.blocked
+            assert self.refuse_in_flight or not in_flight
             permitted = self.lib.ng2_controller_begin(self.engine, command.id, self.now, 1, 0, 1)
+            if in_flight:
+                self.in_flight_begins.append(dict(at=self.now, command=command.id, permitted=permitted))
+                assert not permitted, "the controller began an input while one is in flight"
             self.begin_attempts.append(dict(at=self.now, command=command, permitted=permitted))
             if not permitted and self.late is None and self.status().reason == 9:
                 self.late = dict(at=self.now, original_deadline=command.deadline_ns)
@@ -646,6 +655,36 @@ class NativeGoalWorldTests(unittest.TestCase):
                         run.assert_admission(self)
                         record["passed"] = True
         self.assertEqual(160, count)
+
+    def test_TEST156_160_goal_executions_reach_goods_with_every_in_flight_begin_refused(self):
+        """The safety part of the 160 executions, through the TEST118 reissue.
+
+        The test above stops at its own assertion when a reissued command comes
+        due while an input is in flight (TEST118 rows of tests/baseline.json;
+        with the first beat model after one second, TEST156, 152 of 160). Here
+        the controller must refuse every such begin, every world input must be
+        accepted on its beat, and every execution must reach the goods with the
+        capture pipeline and the input admission checked. Consecutive beats and
+        six MOVE events stay with the test above."""
+        count = refused = 0
+        for name, direction, material in CASES:
+            for latency in (60 * MS, 70 * MS, 80 * MS, 85 * MS):
+                for phase in capture_phases(latency):
+                    with self.subTest(case=name, latency=latency, phase=phase):
+                        run = GoalRun(self.lib, direction, material, latency, phase, refuse_in_flight=True).run()
+                        count += 1
+                        refused += len(run.in_flight_begins)
+                        world, status = run.world, run.final
+                        self.assertEqual((1, 1, 1, 1), (status.terminal, status.goods, status.paused, status.reason))
+                        self.assertTrue(world.goods_visible and world.paused)
+                        self.assertEqual(world.gate, world.player)
+                        self.assertTrue(all(op["accepted"] and op["error"] <= TOLERANCE for op in world.operations))
+                        self.assertEqual([world.direction] * len(world.operations),
+                                         [op["direction"] for op in world.operations])
+                        run.assert_pipeline(self)
+                        run.assert_admission(self)
+        self.assertEqual(160, count)
+        self.assertGreater(refused, 0, "the TEST118 reissue must come due while an input is in flight")
 
     def test_slow_capture_before_fourth_move_stops_at_original_deadline_and_holds_pause(self):
         run = GoalRun(self.lib, 3, 7, 85 * MS, 0, slow="capture").run()

@@ -147,9 +147,15 @@ class NativeUnlocalizedPassage092Tests(unittest.TestCase):
                 terrain, _, _ = self.resumed(clipped_room())
                 clear = deepcopy(terrain); clear.unlocalized_gold = False
                 self.after_first_floor(clear)
-                for index in range(26):
+                # TEST156: the classification changes on every frame from the
+                # first FLOOR on. The earlier order began with two clear frames,
+                # an ordinary CLEAR passage proof; that its first MOVE was never
+                # reserved depended on 100 ms ticks missing the slot of a fit
+                # made after 2 s (ticks every 10 ms reserve it on the old core
+                # too). Ending on a positive frame keeps the pair below.
+                for index in range(27):
                     self.now += 100_000_000
-                    self.observe(clear if index % 2 == 0 else terrain)
+                    self.observe(terrain if index % 2 == 0 else clear)
                     self.assertEqual(0, self.tick()[0],
                         'alternating positive and clear images cannot form one initial passage proof')
                 self.independent(clear)

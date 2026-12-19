@@ -48,6 +48,22 @@ LAP1_BEFORE = (
     '??????????D.....D??????')
 LAP1_AFTER = registration.shift_rows(LAP1_BEFORE, 0, 1)
 
+# A thin lit corridor (review of TEST156): the maps register at the move UP
+# (27 walls and floors, none different), but two tiles sideways they overlap
+# in only nine cells, fewer than the 16 a registration needs.
+THIN_BEFORE = (
+    '??????????D.D??????????',
+    '??????????D.S??????????',
+    '??????????S.S??????????',
+    '??????????D.S??????????',
+    '??????????S.S??????????',
+    '??????????S.S??????????',
+    '??????????S.D??????????',
+    '??????????S.S??????????',
+    '??????????D.D??????????',
+    '??????????D.D??????????')
+THIN_AFTER = registration.shift_rows(THIN_BEFORE, 0, 1)
+
 # A vote window of the block grid (x 40..178, y 20..78, in steps of 9)
 # outside the player's mask and away from dark.NEAR; at the one-tile move UP
 # it faces the dark, so it is comparable only where its content is drawn.
@@ -68,7 +84,7 @@ def put_block(image, source, x0, y0, sx, sy):
 
 
 class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
-    def lap1_pair(self, seed, other_shift):
+    def lap1_pair(self, seed, other_shift, rows=(LAP1_BEFORE, LAP1_AFTER)):
         """Three blocks follow the one-tile move UP; the block at OTHER
         shows its content at ``other_shift`` in the later frame (or nowhere)."""
         world = dark.dark_view(seed, dark.NEAR)
@@ -77,7 +93,7 @@ class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
         after = self.move(world, 3)
         if other_shift is not None:
             after = put_block(after, other, *OTHER, *other_shift)
-        return self.pair(before, after, LAP1_BEFORE, LAP1_AFTER)
+        return self.pair(before, after, *rows)
 
     def test_TEST156_lap1_a_block_matching_two_tiles_left_does_not_keep_the_move_unknown(self):
         pair = self.lap1_pair(1561, (-18, 0))
@@ -97,6 +113,16 @@ class NativeCompetingVote156Tests(registration.NativeTileRegistration154Tests):
         for shift in ((-4, 0), (5, 0), (0, -4), (13, 0), (-13, 0)):
             pair = self.lap1_pair(1564, shift)
             self.assertEqual(self.motion(*pair, 3), (UNKNOWN, 0, 0), shift)
+
+    def test_TEST156_a_thin_tile_map_does_not_refute_a_vote_two_tiles_sideways(self):
+        """The tile map refutes a shift only with as many cells as it needs
+        to register one (the TEST140 rule for a competitor)."""
+        pair = self.lap1_pair(1568, (-18, 0), (THIN_BEFORE, THIN_AFTER))
+        self.assertEqual(self.motion(*pair, 3), (UNKNOWN, 0, 0))
+        pair = self.lap1_pair(1568, None, (THIN_BEFORE, THIN_AFTER))
+        self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1))
+        pair = self.lap1_pair(1568, (9, 0), (THIN_BEFORE, THIN_AFTER))
+        self.assertEqual(self.motion(*pair, 3), (MOVED, 0, -1), 'one tile sideways overlaps 18 cells')
 
     def test_TEST156_two_dissenting_blocks_against_three_keep_it_unknown(self):
         """At least twice the votes of any other shift (TEST142) still holds."""

@@ -56,17 +56,20 @@ class SyncHandoffTests(unittest.TestCase):
             self.assertIsNone(d.sync_deadline)
             self.assertEqual([], sent)
 
-    def test_four_points_still_need_two_seconds_of_live_span(self):
-        with self.stream(gap_ns=600_000_000) as (d,now,captures,first,_):
+    def test_four_points_still_need_the_live_span(self):
+        # TEST156: the profile's first fit needs 1.25 s of samples (it was 2 s,
+        # with 600 ms gaps here); points 300 ms apart span 0.9 s with four
+        # and 1.2 s with five.
+        with self.stream(gap_ns=300_000_000) as (d,now,captures,first,_):
             attempts=[];fit=d.fit_beat
             def fitting():
                 model=fit();attempts.append((len(d.samples),model is not None))
                 return model
             with patch.object(d,'fit_beat',side_effect=fitting):frame,model=d.synchronize(first)
-            self.assertEqual([(4,False),(5,True)],attempts)
-            self.assertEqual([True,True,False,False],captures)
-            self.assertEqual(5,model['sample_count'])
-            self.assertGreaterEqual(model['last_sample_ns']-model['first_sample_ns'],2_000_000_000)
+            self.assertEqual([(4,False),(5,False),(6,True)],attempts)
+            self.assertEqual([True,True,False,False,False],captures)
+            self.assertEqual(6,model['sample_count'])
+            self.assertGreaterEqual(model['last_sample_ns']-model['first_sample_ns'],1_250_000_000)
             self.assertIs(frame,d.last)
 
     def test_missing_scene_or_latest_hud_uses_a_new_full_frame(self):

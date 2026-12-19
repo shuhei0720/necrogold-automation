@@ -3667,3 +3667,13 @@ build5039（Release `test154-build5039`）で `sh run.sh` の6周・12回、利�
 ### TEST155配布（2026-12-18 日本時間）
 
 build5040、Release `test155-build5040`（id 486713598、CODE `fe95ba83ea70c25621387bc59b7beaeff347c874`、実行 `50101370002`、試し運転 `50097585329`、CI `50101369822`）。`LoopCtrl.ipa` 19,061,361 bytes・SHA `3c9390fdf49b3046c82c8cb76c40e7a714ddebdf09254199fcfb78967d66600c`（`CFBundleVersion` 5040）、`source.zip` 11,385,198 bytes・SHA `a644bc61f413ad953baa3ba06f266bb5b51a82302f6c52a48e42317572d103dc`、`SHA256SUMS.txt` SHA `bebf5036ceab8e596fa7f2d24f7e47ea30eadb9d7b77418a69d9e60e48c87a90`。宣言したタグのURLから認証なしで取得して照合し、完全ソースの1255ファイルは全部が公開のコミットと同じSHA、READMEの取得手順も実際のReleaseに対して展開まで通した（同じフォルダがあれば何も変えずに止まる）。TEST154で止まった周（1・2・3・6周目）を直した版（[計画](../plans/test155-still-frame-and-visible-row.md)・[レビュー](../reviews/test155-still-frame-and-visible-row.md)、独立した差分レビュー1回、P0-1を直し指摘ごとの採否を記録）: 方式24は行の画素だけで証明（FR-155-HALO-READING）・拍のハートと商品名の前提を削除（FR-155-NO-HEART-NO-NAMES）・一歩の後は動きが0の画面で商品を判定（FR-155-STILL-FRAME、照合は FR-155-STEP-FRAME、利用者の確認）。全受領トレース（TEST150〜154の22本）の再生で新しく変わる所は全部規則3。商品の判定の実画像（TEST150以降と対象の画像、109枚）で違反0・ラベル無し0、移動の判定の実画像（62回・262ラベル）で逆転0・違反0。iPhone上は未確認。
+
+### TEST155受領（2026-12-19 日本時間）
+
+build5040（Release `test155-build5040`）で `sh run.sh` を2回。返却フォルダは `session-20261219T160801Z`（`session-20261219T160801Z.zip` 5,964 bytes、SHA `15ec95a42c00183a239151c967bd1f9b83c7d0c58e56452f7f0e5d16d1df31d4`）と `session-20261219T163910Z`（`session-20261219T163910Z.zip` 11,793,713 bytes、SHA `bc7148fc6f98855394af58330fa09fc5450e52d039f0f35701382ef394df467b`）。原本・画像・記録はGit外、非公開の保管先 `runs/test155`・`sessions/test155`。
+
+- **全体の記録**: 2回目（`session-20261219T163910Z`）は16回とも商品の確認まで到達（全部対象なしと判定してリスタート）、利用者が終了。利用者:「2回目はかなり品質良くて最後まで止まらなかった。気になるのは最初の一歩がちょっと遅いぐらいかな」「今回が遅いわけではないんやけど、今までも含めて遅いから改善できたらしたい」。
+- 原因と対策は再生と画像で特定し、利用者の確認（「それで進めて良いよ」）の後に直した（[計画](../plans/test156-competing-vote-and-first-beat.md)）。
+- `test-126-33c97f1106014a54961ce868a373e7c4.zip`：10,177,929 bytes、SHA `c79ba5bf66435446af3aca88025aca6351795db7b95c9fd393283784e62c7584`。1回目の最初（0歩・`screen`）。利用者:「最初一回ミスった」。対象外。
+- `test-126-c30d5c528da84f23a78a4cb13aaa06d2.zip`：5,243,233 bytes、SHA `5bfc65fec1d04ab15f99f3000edff4fd6cf49138623f61736b1e810de34ec33f`。1回目の周（RS3回・6歩）・`movement`。利用者:「商店の前で停止」。店の扉の2マス下で上への一歩（取得167→173〜185）が実際に1マス動いたのに、暗い画面の別のずれ（左へ2マス）の1区画の票で8回とも移動不明（FR-156-COMPETING-VOTE）。
+- `test-126-f2d512a109864ad188028222414dcef3.zip`：5,562,631 bytes、SHA `9417eb1249dcf833d21ce70a30641e8a17baca6da91009a3ac0e1a462bcca5c7`。2回目の最後の回（16回目、RS1回・6歩）・回の上限（`limit`）の区切り。商品は対象なし（店の上の扉の下で3つの値段が読めた）。その前の15回は記録だけ（`runs/*.records.zip`）。

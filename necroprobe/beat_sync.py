@@ -19,9 +19,12 @@ MIN_ALIAS_GAP_CYCLES = 0.04
 ZONE1_1_PROFILE = 'zone1-1-measured-v1'
 _ZONE1_1_METADATA = {
     'id': ZONE1_1_PROFILE, 'period_min_ns': 515_000_000, 'period_max_ns': 530_000_000,
-    'minimum_samples': 4, 'minimum_span_ns': 2_000_000_000, 'maximum_span_ns': 20_000_000_000,
+    'minimum_samples': 4, 'minimum_span_ns': 1_250_000_000, 'maximum_span_ns': 20_000_000_000,
     'evidence': 'two-known-videos-51-heart-expansions', 'scope': 'recognized-zone1-floor1',
 }
+# TEST156: profileの初回は1.25秒のHUD標本から。profileは1-1の実測の拍なので、
+# 追跡で範囲外の回帰は窓の長さによらず近い方の端へ留める（2秒で拒否すると
+# 留めたモデルが止まった、レビュー）。
 _TAU = 2 * math.pi
 _POSITIVE = [0] + [255] * 255
 _GREEN = [255 if value >= 75 else 0 for value in range(256)]
@@ -156,12 +159,23 @@ def _candidate(times, phases, frequency):
             "rms": rms, "maximum": max(abs(value) for value in errors)}
 
 
+def _held(times, phases, frequency):
+    """周期を固定した位相だけの当てはめ（TEST156）。_candidateの最初の段と同じ円平均。"""
+    intercept = _circle([(q + frequency * t) % 1 for t, q in zip(times, phases)])
+    if intercept is None:
+        return None
+    errors = [_distance(q, intercept - frequency * t) for t, q in zip(times, phases)]
+    rms = math.sqrt(sum(value * value for value in errors) / len(errors))
+    return {"frequency": frequency, "intercept": intercept,
+            "rms": rms, "maximum": max(abs(value) for value in errors)}
+
+
 def fit(samples, profile=None):
     """ライブ標本から周期とHTTP中点基準のepochを推定。別解競合はNone。
 
     端点間の整数拍数と半拍ずれの初期候補を全列挙するため、探索量は有限。
     residualは中点への当てはまりであり、capture遅延の上限を表さない。
-    通常は8〜12標本/2〜20秒。測定済み1-1 profileは4〜12標本/2〜20秒で
+    通常は8〜12標本/2〜20秒。測定済み1-1 profileは4〜12標本/1.25〜20秒で
     .515〜.530秒へ限定する条件付き推定。同等以上の範囲外別解があれば拒否。
     既知動画の範囲は未知曲の保証ではなく、epochも周期も今回の標本で回帰する。
     """
@@ -176,7 +190,8 @@ def fit(samples, profile=None):
         return None
     times = [(value - mids[0]) / 1e9 for value in mids]
     span = times[-1]
-    if not 2 <= span <= 20:
+    minimum = metadata['minimum_span_ns'] / 1e9 if metadata is not None else 2
+    if not minimum <= span <= 20:
         return None
     phases = [sample["q"] for sample in samples]
     ordered = sorted(phases)
@@ -251,9 +266,11 @@ def track(model, samples):
     mids = [s["midpoint_ns"] for s in samples]
     if any(b <= a for a, b in zip(mids, mids[1:])):
         return None
+    profile = model.get('cadence_profile')
+    minimum = profile['minimum_span_ns'] if profile is not None else 2_000_000_000
     old_span = model["last_sample_ns"] - model["first_sample_ns"]
     gap = mids[-1] - model["last_sample_ns"]
-    if (not 2_000_000_000 <= old_span <= 20_000_000_000
+    if (not minimum <= old_span <= 20_000_000_000
             or not 0 < gap <= old_span or model["last_sample_ns"] not in mids):
         return None
     budget = model["max_residual_cycles"] * (1 + 2 * gap / old_span)
@@ -269,17 +286,21 @@ def track(model, samples):
         return None
     # 歩行の間隔が長くても過去20秒まで。初期の8枚を毎回要求し直さない。
     window = [s for s in samples if mids[-1] - s["midpoint_ns"] <= 20_000_000_000]
-    if len(window) < 3 or window[-1]["midpoint_ns"] - window[0]["midpoint_ns"] < 2_000_000_000:
+    if len(window) < 3 or window[-1]["midpoint_ns"] - window[0]["midpoint_ns"] < minimum:
         return None
     times = [(s["midpoint_ns"] - window[0]["midpoint_ns"]) / 1e9 for s in window]
     frequency = 1e9 / model["period_ns"]
     candidate = _candidate(times, [s["q"] for s in window], frequency)
+    if candidate is not None and profile is not None:
+        period = round(1e9 / candidate["frequency"])
+        bound = min(max(period, profile['period_min_ns']), profile['period_max_ns'])
+        if bound != period:
+            candidate = _held(times, [s["q"] for s in window], 1e9 / bound)
     if (candidate is None or candidate["rms"] > MAX_RESIDUAL_CYCLES
             or candidate["maximum"] > MAX_SINGLE_RESIDUAL_CYCLES
             or abs(candidate["frequency"] - frequency) * (old_span / 1e9) >= 0.5):
         return None
     period = round(1e9 / candidate["frequency"])
-    profile = model.get('cadence_profile')
     if profile is not None and not profile['period_min_ns'] <= period <= profile['period_max_ns']:
         return None
     epoch = window[0]["midpoint_ns"] + round(candidate["intercept"] * period)
@@ -310,7 +331,7 @@ def _model_valid(model, required_profile=None):
                 or type(model.get('sample_count')) is not int
                 or not (4 if model['mode'] == 'acquired' else 3) <= model['sample_count'] <= 12
                 or not _ns(model.get('first_sample_ns')) or not _ns(model.get('last_sample_ns'))
-                or not 2_000_000_000 <= model['last_sample_ns'] - model['first_sample_ns'] <= 20_000_000_000
+                or not profile['minimum_span_ns'] <= model['last_sample_ns'] - model['first_sample_ns'] <= 20_000_000_000
                 or not _ns(model.get('period_ns'))
                 or not profile['period_min_ns'] <= model['period_ns'] <= profile['period_max_ns']):
             return False

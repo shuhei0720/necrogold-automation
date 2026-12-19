@@ -2918,9 +2918,19 @@ static int tile_map_registers(const NG2Scene *a,const NG2Scene *b,int tx,int ty)
     }
     return 1;
 }
+/* TEST156 review: the tile map refutes a shift only where it has as many
+ * walls and floors as it needs to register one (16), more than a quarter of
+ * them different. A thin map (a lit corridor) overlaps few cells at a
+ * sideways shift; a block vote there stays a reason for UNKNOWN. */
+static int tile_map_refutes(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
+    int known,disagree;
+    terrain_registration(a,b,tx,ty,&known,&disagree);
+    return known>=16 && 4*disagree>known;
+}
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                                    const View views[2],NG2Motion *out) {
-    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0,part_tile=0;
+    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0,part_tile=0,wholes=0,refuted=1;
+    int whole_x[9],whole_y[9];  /* Whole-tile shifts with a vote: none, 1 or 2 tiles in 4 directions. */
     unsigned char zero_valid[CONSENSUS_BLOCKS]={0},matched[CONSENSUS_BLOCKS]={0};
     if (out->kind!=NG2_MOTION_UNKNOWN || out->dx || out->dy ||
         before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
@@ -2931,6 +2941,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         if (n) { amount=(n-1)/4+1;d=(n-1)%4+1;tx=amount*ddx[d];ty=amount*ddy[d]; }
         votes=block_votes(&views[0],&views[1],tx,ty,&valid,n?NULL:zero_valid,matched);
         if (votes && ((tx|ty)%9)) part_tile=1;  /* A vote between two cells (TEST156). */
+        else if (votes && wholes<9) { whole_x[wholes]=tx/9;whole_y[wholes]=ty/9;++wholes; }
         if (votes>best_votes) { second=best_votes;best_votes=votes;best_valid=valid;sx=tx;sy=ty; }
         else if (votes>second) second=votes;
     }
@@ -2963,8 +2974,13 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
      * whole-tile shift; such votes no longer keep the view UNKNOWN (TEST154
      * asked for no vote at all). A vote at a part-tile shift (the camera
      * between two cells) is not refuted by the tile map and keeps it UNKNOWN.
-     * The bound below (twice the votes of any other shift) is unchanged. */
-    if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !part_tile && !(sx%9) && !(sy%9)
+     * The bound below (twice the votes of any other shift) is unchanged.
+     * Review: each such vote needs the tile map to refute its own shift with
+     * as many cells as a registration needs (tile_map_refutes). */
+    if (best_votes<4 && !(sx%9) && !(sy%9))
+        for (k=0;k<wholes;++k)
+            if ((whole_x[k]!=sx/9 || whole_y[k]!=sy/9) && !tile_map_refutes(before,after,whole_x[k],whole_y[k])) refuted=0;
+    if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !part_tile && refuted && !(sx%9) && !(sy%9)
                            && tile_map_registers(before,after,sx/9,sy/9)))
         || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);

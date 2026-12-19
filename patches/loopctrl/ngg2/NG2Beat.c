@@ -15,7 +15,11 @@
 #define NG2_NS_LIMIT UINT64_C(9223372036854775808)
 #define NG2_MIN_PERIOD UINT64_C(515000000)
 #define NG2_MAX_PERIOD UINT64_C(530000000)
-#define NG2_MIN_SPAN UINT64_C(2000000000)
+/* TEST156: the first model from 1.25 s of HUD samples (it was 2 s). The
+ * profile is the measured 1-1 tempo: in tracking, a regression outside it is
+ * held at the nearer bound at any span (a short window measures the tempo no
+ * better than the profile; a refusal at 2 s stopped held models, review). */
+#define NG2_MIN_SPAN UINT64_C(1250000000)
 #define NG2_MAX_SPAN UINT64_C(20000000000)
 #define NG2_MAX_SAMPLES 12u
 #define NG2_MAX_CANDIDATES 160u
@@ -153,9 +157,31 @@ static int candidate(const double *times, const double *phases, size_t count,
     return 1;
 }
 
+/* The phase at the held frequency (TEST156): the circular mean, as the first
+ * step of candidate(), without the regression of the frequency. */
+static int held_candidate(const double *times, const double *phases, size_t count,
+                          double frequency, NG2Candidate *out) {
+    double values[NG2_MAX_SAMPLES] = {0.0}, intercept = 0.0, maximum = 0.0;
+    NG2Sum accumulator = {0.0, 0.0};
+    size_t i;
+    for (i = 0; i < count; ++i) values[i] = positive_mod(phases[i] + frequency * times[i], 1.0);
+    if (!circle(values, count, &intercept)) return 0;
+    for (i = 0; i < count; ++i) {
+        double error = distance_cycles(phases[i], intercept - frequency * times[i]);
+        sum_add(&accumulator, error * error);
+        if (fabs(error) > maximum) maximum = fabs(error);
+    }
+    out->frequency = frequency;
+    out->intercept = intercept;
+    out->rms = sqrt(sum_value(&accumulator) / (double)count);
+    out->maximum = maximum;
+    return 1;
+}
+
 static uint64_t epoch_for(uint64_t first, uint64_t last, uint64_t period, double intercept) {
     uint64_t epoch = first + (uint64_t)round_even(intercept * (double)period);
-    /* Fitting always spans >=2 seconds, so last is after this first epoch. */
+    /* Fitting always spans >=1.25 seconds, more than one period, so last is
+     * after this first epoch. */
     return epoch + ((last - epoch) / period) * period;
 }
 
@@ -304,7 +330,14 @@ int ng2_beat_track(const NG2BeatModel *old, const NG2BeatSample *samples,
         phases[i] = samples[first + i].q;
     }
     frequency = 1e9 / (double)prior.period_ns;
-    if (!candidate(times, phases, window_count, frequency, &fitted) || fitted.rms > 0.055 ||
+    if (!candidate(times, phases, window_count, frequency, &fitted)) return 0;
+    {
+        double period = round_even(1e9 / fitted.frequency);
+        double bound = period < (double)NG2_MIN_PERIOD ? (double)NG2_MIN_PERIOD :
+                       period > (double)NG2_MAX_PERIOD ? (double)NG2_MAX_PERIOD : 0.0;
+        if (bound != 0.0 && !held_candidate(times, phases, window_count, 1e9 / bound, &fitted)) return 0;
+    }
+    if (fitted.rms > 0.055 ||
         fitted.maximum > 0.13 || fabs(fitted.frequency - frequency) * ((double)old_span / 1e9) >= 0.5 ||
         round_even(1e9 / fitted.frequency) < (double)NG2_MIN_PERIOD ||
         round_even(1e9 / fitted.frequency) > (double)NG2_MAX_PERIOD) return 0;
