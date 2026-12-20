@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-159 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
+ "source": "TEST150-160 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -2054,6 +2054,171 @@
    "items": 2,
    "target": false,
    "why": "TEST159 lap 4, run 4 of 4 (the screen stop): below the opened door in the shop's bottom wall; green item 75 and whip 25 under the SHOP sign at the top edge, the right slot is dark: not near enough yet (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 88,
+   "raw_sha256": "c0ab3137bfb7e87370788f3e49aa370bf3878d38de29a542949a0d16b970a5e1",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 89,
+   "raw_sha256": "b8808559ec72d97bf4828b2fd0f6839b1bbc7c036a85dc8799c7f60b80054685",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 90,
+   "raw_sha256": "71b57de9aadeab5a2e6c270feeb23920f18877fa8aae5069a1b9c81afd01c27b",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 91,
+   "raw_sha256": "7a983a51376ec4d1821c39970d3ba353eee1ab88d4c29f3138627a05481a1779",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 92,
+   "raw_sha256": "91dfa57f30f67e5d4ed3551c97850df0621938a008f46c521c7b4e9985f0064d",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 93,
+   "raw_sha256": "bcb0d860aa243f71ef546bbc7ee0048ea07c881b78a8f8c248789a44f82730c3",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 94,
+   "raw_sha256": "27a832d01666b0aa45f005aacb9299d8461be746c43c05cd04f5732f957b813e",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 95,
+   "raw_sha256": "2f7e811d6e7b8c3bdc61e303e953221c6e29b00fac57e4d8a43f9b2c960e396c",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 96,
+   "raw_sha256": "3175a4ce064075451e57ad0c7502aa3f0bc4dd43a47277b65107259d40f1175c",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 97,
+   "raw_sha256": "f3dd2fd35d942520ac8831f9927105d661e912511ebee4e6b86eb2ee1167175f",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 98,
+   "raw_sha256": "b1b828e5431128b97cf330643d3d61c1f2692b12d101158e3ad18a7e0358d331",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 99,
+   "raw_sha256": "84c0cee6a991b6e62b283c9ce89bf303f889919de06618339b54661f2ed56584",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; below the shop, the merchant and the top edge cut"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 103,
+   "raw_sha256": "074a60c0938dba6f43e6a036a6281884a9a399e2d96bfd02ef6ec42aa47934fc",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; one step nearer, both SHOP signs and the merchant shown"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 104,
+   "raw_sha256": "29a54913673753859cd2385dcb532b95336413d80f7791beecbb8a58b92b61cf",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; one step nearer, both SHOP signs and the merchant shown"
+  },
+  {
+   "test": "test160",
+   "run_id": "2ddcd1e8dac84d9fbf346c02f138c5d5",
+   "capture": 105,
+   "raw_sha256": "72abe119f24c4ea34d5c8994f5baf137b6a47212585c2e586fb53c6fe69a44b3",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; one step nearer, both SHOP signs and the merchant shown"
   }
  ],
  "screenshots": [

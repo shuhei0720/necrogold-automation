@@ -7,4 +7,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、記録と読む道具、入口 `sh run.sh` と返却フォルダ。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 未解決: [FR-143-RESIDUAL-REFERENCE](fix-records.md)（合成の世界だけ。[監査](validation/test143-baseline-audit.md)）、FR-150-UPPER-RETRY-UNKNOWN（上の経路の取り直しが不明で止める作り）、TEST153計画5節（保存の予約の見積り・端末に残る記録）。
 
-次: TEST160の実機の受領（TEST159は18回のうち14回が商品の確認まで到達、[台帳](device-tests/README.md)）。その後に特例の整理（ユーザー判断2026-12-14、TEST149計画5節）。
+次: TEST160の受領（27回のうち25回が商品の確認まで到達、1回は対象の指輪で正しく停止、[台帳](device-tests/README.md)）の2回の `screen` をTEST161で直す（作業中）。その後に特例の整理（ユーザー判断2026-12-14、TEST149計画5節）。
