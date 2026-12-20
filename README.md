@@ -70,9 +70,9 @@ cd "$HOME"/necro-test159-build5044/necrogold-automation && sh run.sh
 
 返却フォルダの `test-126-*.zip` などの「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。
 
-**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test157-build5042` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
+**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test158-build5043` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
 
-TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
+TEST158（build5043、上の経路の待ちも同じ見え方・時間は1歩目から）は[計画](docs/plans/test158-upper-wait-and-time.md)、TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
