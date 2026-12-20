@@ -146,6 +146,71 @@ class NativeUnreadableDestination161Tests(unittest.TestCase):
         self.assertNotEqual(4, self.tick()[1].kind)
         self.assertEqual(credit, self.credit())
 
+    def readable_refresh(self, direction=3):
+        """A re-look started by readable frames: the same-step chain runs out
+        while a near cell flickers (validation 5), so the walk re-looks on a
+        readable anchor whose own deadline is far (seconds) away."""
+        terrain, command = self.observed_vantage(direction)
+        for _ in range(3):
+            terrain = deepcopy(terrain)
+            if (1, 0) in terrain.tiles:
+                del terrain.tiles[(1, 0)]
+            else:
+                terrain.tiles[(1, 0)] = 'dirt'
+            self.now += 2
+            self.observe_actual(self.scene(2, 2, terrain, beat=True))
+            self.tick()
+        self.assertEqual((0, 0, 1), (self.status().reason, self.status().input_state,
+                                     self.recovery().post_move_reacquisitions))
+        return terrain
+
+    def test_unreadable_frames_inside_another_re_look_also_end_after_two_beats(self):
+        # Review P1-1: the two-beat wait holds however the re-look began; an
+        # unreadable destination only ever shortens the re-look's deadline.
+        self.fresh_engine()
+        anchor = self.readable_refresh()
+        credit = self.credit()
+        frame = deepcopy(anchor)
+        del frame.tiles[fixture.DIRS[3]]
+        self.now += 40_000_000
+        first = self.now
+        self.observe_actual(self.scene(2, 2, frame, beat=True))
+        self.assertEqual(0, self.status().reason, 'an unreadable destination is no stop')
+        while self.now < first + 2 * fixture.PERIOD - 40_000_000:
+            self.now += 40_000_000
+            self.observe_actual(self.scene(2, 2, frame, beat=True))
+            self.assertEqual(0, self.status().reason)
+            self.assertNotEqual(4, self.tick()[1].kind)
+        self.now = first + 2 * fixture.PERIOD
+        self.observe_actual(self.scene(2, 2, frame, beat=True))
+        self.assertEqual(8, self.status().reason,
+                         'two beats after the first unreadable frame the walk ends')
+        self.assertNotEqual(4, self.tick()[1].kind)
+        self.assertEqual(credit, self.credit())
+
+    def test_a_later_unreadable_frame_must_still_be_a_still_view(self):
+        # During the wait another unreadable frame is tolerated only as a
+        # still view of the walk's own anchor (review P2-2: the motion check).
+        for fault in ('moved', 'near_player'):
+            with self.subTest(fault=fault):
+                self.fresh_engine()
+                terrain, command = self.observed_vantage(3)
+                credit = self.credit()
+                frame, readable = self.unreadable(terrain, 3)
+                self.now += 2
+                self.observe_actual(self.scene(2, 2, frame, beat=True))
+                self.assertEqual(0, self.status().reason)
+                later = deepcopy(frame)
+                if fault == 'moved':
+                    later.signature = fixture.translated(terrain, 3, 9).signature
+                else:
+                    later.tiles[(1, 1)] = 'stone'
+                self.now += 40_000_000
+                self.observe_actual(self.scene(2, 2, later, beat=True))
+                self.assertEqual(17, self.status().reason)
+                self.assertNotEqual(4, self.tick()[1].kind)
+                self.assertEqual(credit, self.credit())
+
     def test_other_changes_and_readings_still_stop_the_walk(self):
         for fault in ('near_player', 'near_destination', 'destination_dirt', 'destination_stone',
                       'far_door', 'far_gold', 'far_item', 'protected', 'moved', 'readable_dirt'):

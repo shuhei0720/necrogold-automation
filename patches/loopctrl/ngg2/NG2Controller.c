@@ -3466,7 +3466,8 @@ static int gold_vantage_route120(const NG2Controller *p,const NG2Scene *scene,NG
  * still-view cell rule, the same state, goods, gold and protection, the same
  * choice, zero image motion), neither proves nor refutes the step. The
  * unsent step is withdrawn and never sent on such a frame; a later readable
- * frame must prove the step as every re-look does, within two beats. */
+ * frame must prove the step as every re-look does, within two beats of the
+ * first unreadable frame. */
 static int unreadable_destination(const NG2Controller *p,const NG2Scene *a,const NG2Scene *scene,
     const NG2Decision *choice){
     NG2Scene read;NG2Decision before,latest;NG2Motion still;
@@ -3894,7 +3895,9 @@ static int update_gate_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t i
         &&start<p->opened_entry_recovery_ns)return 1;
     /* TEST161 (FR-160-UNREADABLE-DEST): no evidence either way. A step
      * issued on an earlier proof is withdrawn only while certainly unsent;
-     * none is sent until a later frame reads the destination again. */
+     * none is sent until a later frame reads the destination again. However
+     * the re-look began, it ends two beats after the first unreadable frame
+     * (review P1-1): the deadline is only ever shortened, never extended. */
     if(!opened&&p->observation_refresh_active&&p->s.last_completed_id==p->gate_refresh_prefix
         &&start>=p->gate_refresh_previous_end&&now>=p->gate_refresh_previous_start
         &&now-p->gate_refresh_previous_start<=FRESH
@@ -3908,6 +3911,7 @@ static int update_gate_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t i
             clear_recovery_slot(p);p->s.next_target_ns=0;
             p->recovery.mode=NG2_RECOVERY_POST_MOVE;p->s.phase=NG2_PHASE_SYNC;
         }
+        p->gate_refresh_deadline=minimum(p->gate_refresh_deadline,now+2*p->command_period);
         p->gate_refresh_state=NG2_GATE_REFRESH_OBSERVE;p->proof_capture_id=id;
         p->gate_refresh_previous=*scene;p->gate_refresh_previous_start=start;p->gate_refresh_previous_end=end;
         return 1;
