@@ -105,11 +105,13 @@ typedef struct {
 } NG2PartialStaticProof;
 /* A bounded horizontal entry followed by individually observed DOWN steps.
  * V1 retains four starts/base parent. V2 allocates one extra observed step
- * and one frozen period only at its first admission; neither can renew. */
+ * and one frozen period only at its first admission; neither can renew.
+ * TEST158: in the campaign profile the parent is re-frozen once, when the
+ * first step is sent, inside limit158 (the admission's independent bound). */
 typedef struct {
     int active,stage,valid,direction,inputs,horizontal,down,rebound,x,y,variant,row,steps;
     uint64_t parent,hold,sync,level,opening,job,capture,prefix,issued,ordinal;
-    uint64_t base_parent,allocated_parent,allocation_period;
+    uint64_t base_parent,allocated_parent,allocation_period,limit158;
     uint64_t anchor_end;
     int first_inputs,first_horizontal,first_down;
     uint64_t first_owner,first_level,first_job,first_capture,first_start,first_end,first_prefix;
@@ -864,13 +866,18 @@ static int initial_recoverable(const NG2Controller *p){
         &&!level_inputs(p)&&!level_moves(p)&&!p->s.lead_confirmed
         &&(p->s.input_state==0||(p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE));
 }
-static uint64_t sync_deadline(const NG2Controller *p){
+/* Every sync bound except the upper route's own parent (TEST158 re-freeze). */
+static uint64_t sync_deadline_except_upper(const NG2Controller *p){
     uint64_t deadline=minimum(p->sync_ns+12*SECOND,session_bound(p));
     if(p->s.walk_started_ns)deadline=minimum(deadline,p->s.walk_started_ns+45*SECOND);
     if(p->stationary_wait_parent)deadline=minimum(deadline,p->stationary_wait_parent);
     else if(p->gate_refresh_state)deadline=minimum(deadline,p->gate_refresh_deadline);
     if(p->opened_entry_parent)deadline=minimum(deadline,p->opened_entry_parent);
     if(p->entry.active&&p->entry.parent)deadline=minimum(deadline,p->entry.parent);
+    return deadline;
+}
+static uint64_t sync_deadline(const NG2Controller *p){
+    uint64_t deadline=sync_deadline_except_upper(p);
     if(p->upper.active&&p->upper.parent)deadline=minimum(deadline,p->upper.parent);
     return deadline;
 }
@@ -8130,6 +8137,22 @@ static int upper_projection_assess124(NG2Controller *p,const NG2RingResult *resu
     }
     q->armed=0;q->active=1;return 1;
 }
+/* TEST158 (FR-157-UPPER-TIME): on the phone every step after the first
+ * takes two beats (TEST141). In the campaign profile both variants size
+ * their parent once more, when the first step is sent: that step's target
+ * plus two beats per step, which covers the last step's visual response and
+ * assessment. It is never lowered, never renewed by a later step, and stays
+ * inside the independent bound fixed at admission and every current sync
+ * bound. The first step's own budget was already checked before this. */
+static void upper_refreeze158(NG2Controller *p){
+    uint64_t target=p->command.target_ns,period=p->model.period_ns,beats,bound;
+    if(!p->campaign.enabled||!p->upper.active||p->upper.inputs||p->upper.steps<4||p->upper.steps>5
+        ||!target||!period||!p->upper.limit158||target>=NS_LIMIT)return;
+    beats=2*(uint64_t)p->upper.steps;
+    if(period>(NS_LIMIT-target)/beats)return;
+    bound=minimum(target+beats*period,minimum(p->upper.limit158,sync_deadline_except_upper(p)));
+    if(bound>p->upper.parent)p->upper.parent=p->upper.allocated_parent=bound;
+}
 static void upper_hold(NG2Controller *p){
     p->upper.static_proof.valid=0;
     p->upper.stage=6;p->upper.valid=0;p->cycle.state=NG2_CYCLE_HELD;
@@ -8178,10 +8201,14 @@ static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now
     variant=upper_side_variant(&p->cycle_anchor,choice.direction);
     if(!variant)return 0;
     base=allocated=p->cycle.continuation_deadline_ns;
+    /* Capture the independent bound before active would make sync_deadline()
+     * include this route's own parent. Both variants keep it (TEST158). */
+    independent=minimum(sync_deadline(p),p->cycle_sync_deadline);
+    independent=minimum(independent,session_bound(p));
+    if(p->s.walk_started_ns)independent=minimum(independent,p->s.walk_started_ns+45*SECOND);
     if(variant==2){
         /* This is a new five-step route allocation, never an old ticket's
-         * rolling extension. Capture the independent bound before active
-         * would make sync_deadline() include this route's own parent. */
+         * rolling extension. */
         if(p->s.inputs>11||!ng2_beat_model_valid(&p->model)||p->beat_failed
             ||now<p->model.last_ns||now-p->model.last_ns>FRESH)return 0;
         period=p->model.period_ns;
@@ -8201,16 +8228,14 @@ static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now
             if(!first||first>=NS_LIMIT||period>(NS_LIMIT-first)/UPPER_CADENCE_BEATS)return 0;
             allocated=maximum(allocated,first+UPPER_CADENCE_BEATS*period);
         }
-        independent=sync_deadline(p);
-        allocated=minimum(allocated,minimum(independent,p->cycle_sync_deadline));
-        allocated=minimum(allocated,session_bound(p));
-        if(p->s.walk_started_ns)allocated=minimum(allocated,p->s.walk_started_ns+45*SECOND);
+        allocated=minimum(allocated,independent);
         if(now>allocated)return 0;
     }
     memset(&p->upper,0,sizeof(p->upper));p->upper.active=p->upper.valid=1;
     p->upper.variant=variant;p->upper.row=variant==2?4:3;p->upper.steps=variant==2?5:4;
     p->upper.direction=choice.direction;p->upper.x=p->s.x;p->upper.y=p->s.y;p->upper.world=p->cycle_anchor;
     p->upper.base_parent=base;p->upper.allocated_parent=allocated;p->upper.allocation_period=period;
+    p->upper.limit158=independent;
     p->upper.parent=allocated;p->upper.hold=p->cycle.hold_started_ns;
     p->upper.sync=p->cycle_sync_deadline;p->upper.level=p->cycle.level_id;p->upper.opening=p->cycle.prefix;
     p->upper.job=p->cycle.job_id;p->upper.capture=p->cycle.capture_id;p->upper.prefix=p->cycle.prefix;
@@ -8510,14 +8535,18 @@ static int upper_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
             if(p->s.input_state==1)not_sent(p,now,NG2_REASON_GOODS);
             clear_slots(p);++p->upper.rebound;upper_bind(p,scene,id,start,prefix,now,1);return 1;
         }
-        /* No response, model or latest mask may stand in for direct zero.
-         * Unchanged unsafe floor may wait, but never gains a ticket. */
-        if(p->upper.stage!=3&&upper_observed_world124(p,scene))return 1;
-        /* TEST149 (FR-149-STILL-VIEW): where the run would stop, a still
-         * view whose only differences are far terrain readings is the same
-         * view (TEST148 3f681f37: the far (8,2) after the single rebind). */
+        /* TEST149 (FR-149-STILL-VIEW): a still view whose only differences
+         * are far terrain readings is the same view (TEST148 3f681f37: the
+         * far (8,2) after the single rebind). TEST158 (FR-157-UPPER-WAIT-
+         * STILL-VIEW): the wait below uses the same rule, so after the
+         * single rebind it ends in the same view, not only an exact match
+         * or the parent (TEST157 b1253eaf: an anchor with far misreadings
+         * held the first step 1.95 s). */
         if(validation==NG2_REVALIDATE_PROTECTED&&upper_still_view149(p,scene))
             validation=upper_normal_zero(p,scene,&still);
+        /* No response, model or latest mask may stand in for direct zero.
+         * Unchanged unsafe floor may wait, but never gains a ticket. */
+        if(validation&&p->upper.stage!=3&&upper_observed_world124(p,scene))return 1;
         if(validation){
             cycle_record_rejection(p,scene,id,validation);
             cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;
@@ -11328,6 +11357,7 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     if(p->command.kind==NG2_ACTION_MOVE&&p->entry.active){++p->entry.inputs;p->entry.stage=4;}
     if(p->command.kind==NG2_ACTION_MOVE&&p->lower.active){++p->lower.inputs;p->lower.stage=4;}
     if(p->command.kind==NG2_ACTION_MOVE&&p->upper.active){
+        if(!p->upper.inputs)upper_refreeze158(p);
         p->upper.static_proof.valid=0;++p->upper.inputs;p->upper.stage=4;
     }
     p->preparation_epoch=0;
