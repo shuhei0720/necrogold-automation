@@ -377,7 +377,8 @@ class UpperV2Time158Tests(cadence.NativeUpperCadence141Tests):
 
     def test_TEST158_V2_parent_follows_a_later_first_step(self):
         allocated, first, command, period = self.sent(300_000_000)
-        self.assertGreater(command.target_ns, first, 'H1 one beat after the first target')
+        self.assertEqual(first+(allocated-first)//10, command.target_ns,
+                         'H1 one admission period after the first target')
         self.assertGreater(command.target_ns+10*period, allocated)
         self.assertEqual(command.target_ns+10*period, stop_detail(self.lib, self.h.engine).deadline_ns,
                          'two beats per step from H1, as V1')
