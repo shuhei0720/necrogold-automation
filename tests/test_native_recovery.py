@@ -349,7 +349,8 @@ class NativeRecoveryTests(unittest.TestCase):
 
     def test_initial_replan_budget_survives_unsent_retirement_and_refit(self):
         terrain=self.fit();command=self.next_move()
-        for count,cell in enumerate(((-10,4),(-9,4)),1):
+        # TEST161: re-plan triggers beside the player (fixture.INITIAL_REPLAN_CELLS).
+        for count,cell in enumerate(fixture.INITIAL_REPLAN_CELLS[:2],1):
             terrain=deepcopy(terrain);terrain.tiles[cell]='stone';self.now+=2
             self.observe_actual(self.scene(2,2,terrain,beat=True));command=self.next_move()
             self.assertEqual((count,1),(self.scene_changes()[-1].replan_count,self.scene_changes()[-1].replan_allowed))
@@ -357,7 +358,7 @@ class NativeRecoveryTests(unittest.TestCase):
         self.assertEqual(1,self.lib.ng2_controller_complete(self.engine,command.id,self.now,0))
         for _ in range(27):
             self.now+=100_000_000;self.observe_actual(self.scene(2,2,terrain,beat=True))
-        new=self.next_move();terrain=deepcopy(terrain);terrain.tiles[(-8,4)]='stone';self.now+=2
+        new=self.next_move();terrain=deepcopy(terrain);terrain.tiles[fixture.INITIAL_REPLAN_CELLS[2]]='stone';self.now+=2
         self.observe_actual(self.scene(2,2,terrain,beat=True))
         self.assertEqual((2,0),(self.scene_changes()[-1].replan_count,self.scene_changes()[-1].replan_allowed))
         self.assertEqual((17,0,0),(self.status().reason,self.status().inputs,self.status().moves))

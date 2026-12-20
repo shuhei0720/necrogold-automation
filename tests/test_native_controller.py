@@ -70,6 +70,13 @@ class RecoveryStatus(C.Structure):
               ('mode',C.c_int32),('records',RecoveryTrace*2)]
 KINDS={'floor':1,'gold':2,'stone':3,'dirt':4,'door':5,'item':6}
 DIRS={1:(-1,0),2:(1,0),3:(0,-1),4:(0,1)}
+# TEST161 (FR-160-INITIAL-STILL-VIEW): the published first step's quiet check
+# uses the one still-view cell rule, so a far STONE (the earlier trigger,
+# (-10,4)) no longer re-plans it.  The tests of the initial re-plan itself
+# (its budget, beat, deadlines and IDs) use a STONE beside the player: in its
+# 3x3, never the destination or the route, so every rule counts it as a
+# change and the choice stays the same.
+INITIAL_REPLAN_CELLS=((1,1),(-1,1),(0,1))
 
 def textured(tiles=None):
     if tiles is None:
@@ -598,7 +605,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *v,size_t n,
         self.now=not_before-100_000_000;ready,old=self.tick();wait=self.motion_wait()
         self.assertEqual((1,4,target,not_before),(ready,old.kind,old.target_ns,old.not_before_ns))
         self.assertEqual(target+original_period-150_000_000+10_000_000,self.recovery().schedule_deadline_ns)
-        terrain.tiles[(-10,4)]='stone';self.now+=2;observed(.04);ready,new=self.tick()
+        terrain.tiles[INITIAL_REPLAN_CELLS[0]]='stone';self.now+=2;observed(.04);ready,new=self.tick()
         self.assertEqual((1,4),(ready,new.kind))
         self.assertEqual((old.target_ns,old.not_before_ns,old.deadline_ns,wait.deadline_ns),
                          (new.target_ns,new.not_before_ns,new.deadline_ns,self.motion_wait().deadline_ns))
@@ -977,7 +984,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *v,size_t n,
         return list(out)[:count]
     def initial_scene_change(self,terrain=None):
         terrain=self.fit(terrain);old=self.next_move()
-        changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone'
+        changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone'
         self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
         ready,new=self.tick();self.assertEqual((1,4),(ready,new.kind))
         return terrain,changed,old,new
@@ -2661,7 +2668,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         self.assertEqual(0,query(self.engine,None,3));self.assertEqual(0,query(None,guarded,3))
         self.fresh_engine();terrain=self.fit();self.next_move()
         for attempt in range(3):
-            terrain=deepcopy(terrain);terrain.tiles[(-10+attempt,4)]='stone'
+            terrain=deepcopy(terrain);terrain.tiles[INITIAL_REPLAN_CELLS[attempt]]='stone'
             self.now+=2;self.observe(self.scene(2,2,terrain,beat=True));self.tick()
         self.assertEqual(3,len(self.scene_details()))
         for capacity in (0,1,2,3,C.c_size_t(-1).value):
@@ -2724,7 +2731,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         self.assertEqual(4,self.next_move().kind)
     def test_initial_unsent_scene_change_replans_same_beat_and_retires_old_id(self):
         terrain=self.fit();old=self.next_move()
-        changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone'
+        changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone'
         self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
         ready,new=self.tick()
         self.assertEqual((1,4),(ready,new.kind))
@@ -2741,7 +2748,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
     def test_initial_replan_two_changes_then_third_stops_without_next_beat(self):
         terrain=self.fit();original=self.next_move();retired=[];current=original
         for attempt in range(1,4):
-            changed=deepcopy(terrain);changed.tiles[(-10+attempt,4)]='stone';terrain=changed
+            changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[attempt-1]]='stone';terrain=changed
             self.now+=2;self.observe(self.scene(2,2,changed,beat=True));retired.append(current.id)
             ready,replacement=self.tick()
             if attempt<=2:
@@ -2831,7 +2838,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         old=self.next_move()
         self.assertEqual((7_080_000_000,6_930_000_000,6_930_000_000),
                          (old.target_ns,old.not_before_ns,old.deadline_ns))
-        changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone';self.now+=1
+        changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone';self.now+=1
         self.observe(self.scene(2,2,changed,beat=True));ready,new=self.tick()
         self.assertEqual((1,4),(ready,new.kind))
         self.assertEqual((old.target_ns,old.not_before_ns,old.deadline_ns),
@@ -2889,7 +2896,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
                 self.fresh_engine();base=textured()
                 terrain=textured({transform(x,y):kind for (x,y),kind in base.tiles.items()})
                 self.fit(terrain);old=self.next_move();self.assertEqual(direction,old.direction)
-                changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone';self.now+=2
+                changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone';self.now+=2
                 self.observe(self.scene(2,2,changed,beat=True));ready,new=self.tick();self.assertEqual((1,4),(ready,new.kind))
                 self.assertEqual((direction,old.target_ns,old.not_before_ns,old.ordinal),
                                  (new.direction,new.target_ns,new.not_before_ns,new.ordinal))
@@ -2897,9 +2904,9 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
                 self.ack(new);self.observed_result(new,translated(changed,direction))
                 self.assertEqual((1,1,*DIRS[direction]),(self.status().inputs,self.status().moves,self.status().x,self.status().y))
     def test_initial_replan_pending_scene_cannot_accumulate_unbounded_updates_before_tick(self):
-        terrain=self.fit();old=self.next_move();changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone'
+        terrain=self.fit();old=self.next_move();changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone'
         self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
-        changed.tiles[(-9,4)]='stone';self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
+        changed.tiles[INITIAL_REPLAN_CELLS[1]]='stone';self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
         self.assertNotEqual(4,self.tick()[1].kind);self.assertEqual((17,0),(self.status().reason,self.status().inputs))
         rows=self.scene_changes();self.assertEqual([1,0],[r.replan_allowed for r in rows])
         self.assertEqual(0,self.lib.ng2_controller_begin(self.engine,old.id,old.not_before_ns,1,0,1))
@@ -2908,7 +2915,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         for _ in range(4):
             self.now+=700_000_000;self.observe(self.scene(2,2,terrain,beat=True))
         self.assertEqual(PERIOD,self.status().beat_period_ns);old=self.next_move()
-        changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone';self.now+=2
+        changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone';self.now+=2
         scene=self.scene(2,2,changed,beat=True);scene.beat_remaining=(scene.beat_remaining+.04)%1
         self.observe(scene);ready,new=self.tick()
         self.assertEqual((1,4),(ready,new.kind));self.assertNotEqual(PERIOD,self.status().beat_period_ns)
@@ -2939,7 +2946,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
         terrain=textured()
         for _ in range(4):
             self.now+=700_000_000;self.observe(self.scene(2,2,terrain,beat=True))
-        old=self.next_move();changed=deepcopy(terrain);changed.tiles[(-10,4)]='stone';self.now+=2
+        old=self.next_move();changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone';self.now+=2
         self.observe(self.scene(2,2,changed,beat=True));ready,new=self.tick();self.assertEqual((1,4),(ready,new.kind))
         for _ in range(2):
             self.now+=2;scene=self.scene(2,2,changed,beat=True)
@@ -2973,7 +2980,7 @@ int ng2_choose(const NG2Scene *s,int32_t x,int32_t y,const uint16_t *visits,size
                         self.now+=700_000_000;observed()
                     self.assertEqual(original_period,self.status().beat_period_ns)
                     old=self.next_move();self.assertEqual(4_485_000_000,old.target_ns);wait=self.motion_wait()
-                    if replan:terrain.tiles[(-10,4)]='stone'
+                    if replan:terrain.tiles[INITIAL_REPLAN_CELLS[0]]='stone'
                     self.now+=2;observed(.04);ready,new=self.tick()
                     if replan:self.assertEqual((1,4),(ready,new.kind))
                     else:

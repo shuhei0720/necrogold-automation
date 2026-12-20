@@ -2433,7 +2433,7 @@ static int edge_floor(const NG2Scene *s){
     return 1;
 }
 static int quiet_edge_observation(const NG2Controller *p,const NG2Scene *scene,uint64_t now){
-    NG2Decision before,latest;NG2Motion still;uint64_t aligned;int i;
+    NG2Decision before,latest;NG2Motion still;uint64_t aligned;
     if(p->s.input_state!=1||p->command.kind!=NG2_ACTION_MOVE||p->command.direction!=NG2_DOWN
         ||p->finish_requested||p->s.goods||p->edge_sent||level_inputs(p)||level_moves(p)||p->s.lead_confirmed
         ||p->s.x||p->s.y||p->entrance.valid||p->replan_pending||!p->initial_ticket_valid
@@ -2445,14 +2445,11 @@ static int quiet_edge_observation(const NG2Controller *p,const NG2Scene *scene,u
         ||now<p->model.last_ns||now-p->model.last_ns>FRESH
         ||now-p->s.walk_started_ns>=45*SECOND||now-p->s.started_ns>=180*SECOND
         ||!corrected(p,p->initial_ticket.target_ns,p->initial_period,&aligned))return 0;
-    for(i=0;i<NG2_TILE_COUNT;++i){
-        int a=p->before.tiles[i],b=scene->tiles[i],x=i%23-11,y=i/23-5;
-        if(a==b)continue;
-        if((abs(x)<=1&&abs(y)<=1)||(abs(x)<=1&&abs(y-1)<=1)
-            ||(a!=NG2_TILE_UNKNOWN&&a!=NG2_TILE_FLOOR&&a!=NG2_TILE_DIRT&&a!=NG2_TILE_STONE)
-            ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT&&b!=NG2_TILE_STONE))return 0;
-    }
-    return choose_step(p,&p->before,&before)
+    /* TEST161: the one still-view cell rule (FR-149-STILL-VIEW). edge_floor
+     * leaves no protected or GOLD cell and no shop box in either frame and
+     * only the start cell is visited, so this is the loop it replaces. */
+    return still_view_tiles(p,&p->before,scene,NG2_DOWN)
+        &&choose_step(p,&p->before,&before)
         &&choose_step(p,scene,&latest)
         &&same_choice(&before,&p->command_choice)&&same_choice(&before,&latest)
         &&ng2_motion(&p->before,scene,NG2_DOWN,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
@@ -2461,7 +2458,7 @@ static int quiet_edge_observation(const NG2Controller *p,const NG2Scene *scene,u
  * flicker throughout its publication window. Its source/before remain frozen;
  * every accepted current image must independently prove the same safe step. */
 static int quiet_initial_observation(const NG2Controller *p,const NG2Scene *scene,uint64_t now){
-    NG2Decision before,latest;NG2Motion motion;uint64_t aligned;int i,d=p->command.direction;
+    NG2Decision before,latest;NG2Motion motion;uint64_t aligned;int d=p->command.direction;
     if(p->s.input_state!=1||p->command.kind!=NG2_ACTION_MOVE||p->finish_requested
         ||p->replan_pending||level_inputs(p)||level_moves(p)||p->s.lead_confirmed
         ||!p->initial_ticket_valid||d<1||d>4||p->beat_failed
@@ -2473,14 +2470,13 @@ static int quiet_initial_observation(const NG2Controller *p,const NG2Scene *scen
         ||memcmp(p->before.protected_cells,scene->protected_cells,NG2_TILE_COUNT)
         ||!ng2_beat_model_valid(&p->model)
         ||!corrected(p,p->initial_ticket.target_ns,p->initial_period,&aligned))return 0;
-    for(i=0;i<NG2_TILE_COUNT;++i){
-        int a=p->before.tiles[i],b=scene->tiles[i],x=i%23-11,y=i/23-5;
-        if(a==b)continue;
-        if((abs(x)<=1&&abs(y)<=1)||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
-            ||(a!=NG2_TILE_UNKNOWN&&a!=NG2_TILE_FLOOR&&a!=NG2_TILE_DIRT)
-            ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT))return 0;
-    }
-    return choose_step(p,&p->before,&before)
+    /* TEST161 (FR-160-INITIAL-STILL-VIEW): the one still-view cell rule.
+     * TEST160 lap 3 (fa33baea): slimes bouncing far right made far wall
+     * cells read DIRT, STONE and UNKNOWN in successive frames; each far STONE
+     * re-planned the first step until the two re-plans ran out. A far STONE
+     * that changes the route is refused by the same choice below. */
+    return still_view_tiles(p,&p->before,scene,d)
+        &&choose_step(p,&p->before,&before)
         &&choose_step(p,scene,&latest)
         &&same_choice(&before,&p->command_choice)&&same_choice(&before,&latest)
         &&ng2_motion(&p->before,scene,d,&motion)&&motion.kind==NG2_BLOCKED&&!motion.dx&&!motion.dy;
@@ -3460,13 +3456,39 @@ static int gold_vantage_route120(const NG2Controller *p,const NG2Scene *scene,NG
     }
     return gold==2&&loss==1&&opening==1&&reveal==1&&stone==1;
 }
+/* TEST161 (FR-160-UNREADABLE-DEST): TEST160 lap 2 (32b51ff3): a wall
+ * torch's flame below the observed floor the walk was about to step onto
+ * made that one cell read UNKNOWN for a frame, the player standing still
+ * and every other cell a still view. A frame cannot show the destination
+ * changed when it shows nothing there: it is no evidence either way. So a
+ * frame whose destination, FLOOR in the anchor, reads UNKNOWN, and which
+ * with that one cell read as FLOOR is a still view of the anchor (the one
+ * still-view cell rule, the same state, goods, gold and protection, the same
+ * choice, zero image motion), neither proves nor refutes the step. The
+ * unsent step is withdrawn and never sent on such a frame; a later readable
+ * frame must prove the step as every re-look does, within two beats. */
+static int unreadable_destination(const NG2Controller *p,const NG2Scene *a,const NG2Scene *scene,
+    const NG2Decision *choice){
+    NG2Scene read;NG2Decision before,latest;NG2Motion still;
+    int d=choice->direction,i=d>=1&&d<=4?tile_index(dx[d],dy[d]):-1;
+    if(i<0||choice->obstacle!=NG2_TILE_FLOOR
+        ||a->tiles[i]!=NG2_TILE_FLOOR||scene->tiles[i]!=NG2_TILE_UNKNOWN
+        ||a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR||a->goods!=scene->goods
+        ||a->gold_state!=NG2_GOLD_CANDIDATE||scene->gold_state!=NG2_GOLD_CANDIDATE
+        ||!same_gold(a,scene)||memcmp(a->protected_cells,scene->protected_cells,NG2_TILE_COUNT))return 0;
+    read=*scene;read.tiles[i]=NG2_TILE_FLOOR;
+    return still_view_tiles(p,a,&read,d)
+        &&choose_step(p,a,&before)&&choose_step(p,&read,&latest)
+        &&same_choice(&before,choice)&&same_choice(&before,&latest)
+        &&ng2_motion(a,scene,d,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+}
 /* An exhausted logical ticket need not end a stationary, known-floor walk.
  * Withdraw it first. A later independent pair and future preparation window
  * authorize a different ID; no old timing, epoch or input credit survives. */
 static int start_observation_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t now){
     NG2ControllerEvent *e=event(p);NG2Motion still,texture;NG2Decision latest={0};uint64_t budget,aligned;
-    int d=p->command.direction,mode=1;
+    int d=p->command.direction,mode=1,unreadable=0;
     if(p->observation_refresh_count>=8||p->observation_refresh_verified==p->latest_verified_ns
         ||p->gate_refresh_state||p->stationary_gate_retry_waiting
         ||p->s.input_state!=1||p->command.kind!=NG2_ACTION_MOVE||d<1||d>4||!p->command.id
@@ -3490,6 +3512,7 @@ static int start_observation_refresh(NG2Controller *p,const NG2Scene *scene,uint
         else if(composite_side_opening_refresh_scene(p,scene,&latest)
             ||vantage_replan_refresh_scene(p,scene,&latest))mode=NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN;
         else if(gold_vantage_route120(p,scene,&latest))mode=NG2_OBSERVATION_REFRESH_ROUTE120;
+        else if(unreadable_destination(p,&p->before,scene,&p->command_choice))unreadable=1;
         else return 0;
     }
     if(!ng2_motion(&p->before,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy
@@ -3504,7 +3527,11 @@ static int start_observation_refresh(NG2Controller *p,const NG2Scene *scene,uint
     }
     ++p->observation_refresh_count;p->observation_refresh_verified=p->latest_verified_ns;
     p->observation_refresh_active=mode;
-    p->gate_refresh_anchor=*scene;if(mode!=1)p->gate_refresh_choice=latest;
+    /* An unreadable destination keeps the walk's own source as the anchor
+     * and waits at most two beats for a frame that reads it. */
+    if(unreadable)budget=minimum(budget,now+2*p->command_period);
+    else p->gate_refresh_anchor=*scene;
+    if(mode!=1)p->gate_refresh_choice=latest;
     p->gate_refresh_state=NG2_GATE_REFRESH_OBSERVE;p->gate_refresh_proof_id=0;
     p->gate_refresh_deadline=budget;p->gate_refresh_prefix=p->s.last_completed_id;
     p->gate_refresh_previous=*scene;p->gate_refresh_previous_start=start;p->gate_refresh_previous_end=end;
@@ -3865,6 +3892,26 @@ static int update_gate_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t i
     p->gate_refresh_proof_id=0;
     if(opened&&p->gate_refresh_state!=NG2_GATE_REFRESH_ISSUED
         &&start<p->opened_entry_recovery_ns)return 1;
+    /* TEST161 (FR-160-UNREADABLE-DEST): no evidence either way. A step
+     * issued on an earlier proof is withdrawn only while certainly unsent;
+     * none is sent until a later frame reads the destination again. */
+    if(!opened&&p->observation_refresh_active&&p->s.last_completed_id==p->gate_refresh_prefix
+        &&start>=p->gate_refresh_previous_end&&now>=p->gate_refresh_previous_start
+        &&now-p->gate_refresh_previous_start<=FRESH
+        &&(p->gate_refresh_state!=NG2_GATE_REFRESH_ISSUED
+            ||(p->s.input_state==1&&p->s.current_command_id==p->command.id&&event(p)
+                &&event(p)->command.id==p->command.id&&!event(p)->begin_ns&&!event(p)->outcome))
+        &&!observation_refresh_scene(p,scene,NULL)
+        &&unreadable_destination(p,&p->gate_refresh_anchor,scene,&p->gate_refresh_choice)){
+        if(p->gate_refresh_state==NG2_GATE_REFRESH_ISSUED){
+            not_sent(p,end,NG2_REASON_SCREEN);p->preparation_epoch=0;p->motion_wait.active=0;
+            clear_recovery_slot(p);p->s.next_target_ns=0;
+            p->recovery.mode=NG2_RECOVERY_POST_MOVE;p->s.phase=NG2_PHASE_SYNC;
+        }
+        p->gate_refresh_state=NG2_GATE_REFRESH_OBSERVE;p->proof_capture_id=id;
+        p->gate_refresh_previous=*scene;p->gate_refresh_previous_start=start;p->gate_refresh_previous_end=end;
+        return 1;
+    }
     if(p->s.last_completed_id!=p->gate_refresh_prefix
         ||(opened&&(memcmp(p->gate_refresh_anchor.tiles,scene->tiles,NG2_TILE_COUNT)
             ||memcmp(p->gate_refresh_anchor.protected_cells,scene->protected_cells,NG2_TILE_COUNT)))

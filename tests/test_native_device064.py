@@ -122,7 +122,8 @@ class NativeDevice064Tests(unittest.TestCase):
 
     def test_initial_remote_flicker_after_replan_budget_and_refit_keeps_budget(self):
         terrain, command = self.initial()
-        for count, cell in enumerate(((-10, 4), (-9, 4)), 1):
+        # TEST161: re-plan triggers beside the player (fixture.INITIAL_REPLAN_CELLS).
+        for count, cell in enumerate(fixture.INITIAL_REPLAN_CELLS[:2], 1):
             terrain = deepcopy(terrain)
             terrain.tiles[cell] = 'stone'
             self.now += 2
@@ -149,7 +150,7 @@ class NativeDevice064Tests(unittest.TestCase):
         # Coalescing gives no extra replan: the next non-eligible change still
         # fails the original two-replan cap, even after a new model was fitted.
         blocked = deepcopy(changed)
-        blocked.tiles[(-8, 4)] = 'stone'
+        blocked.tiles[fixture.INITIAL_REPLAN_CELLS[2]] = 'stone'
         self.observe_at(blocked, command.not_before_ns - 80*MS)
         self.assertEqual((2, 0), (self.scene_changes()[-1].replan_count,
                                  self.scene_changes()[-1].replan_allowed))
@@ -192,7 +193,12 @@ class NativeDevice064Tests(unittest.TestCase):
                     changed.protected.add((-10, 4))
                 elif case == 'gold':
                     del changed.tiles[(-8, -1)]
-                elif case in ('stone', 'door', 'item'):
+                elif case == 'stone':
+                    # TEST161 (FR-160-INITIAL-STILL-VIEW): a far STONE is a
+                    # still view (test_native_initial_still_view161); a STONE
+                    # beside the player is still a change.
+                    changed.tiles[fixture.INITIAL_REPLAN_CELLS[0]] = case
+                elif case in ('door', 'item'):
                     changed.tiles[(-4, 1)] = case
                 elif case == 'full_choice':
                     del changed.tiles[(-4, 0)]

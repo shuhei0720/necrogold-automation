@@ -91,11 +91,14 @@ class NativeDevice061Tests(unittest.TestCase):
 
     def test_late_initial_irrelevant_flickers_preserve_ticket_and_reach_ack(self):
         terrain, original = self.initial()
-        # A new remote stone still uses the bounded reissue policy. TEST064
-        # coalesces only harmless UNKNOWN/FLOOR/DIRT palette changes throughout
-        # the published ticket window; it does not admit new blockers.
+        # A new STONE beside the player still uses the bounded reissue
+        # policy. TEST064 coalesced only UNKNOWN/FLOOR/DIRT palette changes
+        # throughout the published ticket window; since TEST161
+        # (FR-160-INITIAL-STILL-VIEW) the window uses the one still-view cell
+        # rule, which also coalesces a far STONE
+        # (test_native_initial_still_view161) but no change beside the player.
         terrain = deepcopy(terrain)
-        terrain.tiles[(9, 0)] = 'stone'
+        terrain.tiles[fixture.INITIAL_REPLAN_CELLS[0]] = 'stone'
         del terrain.tiles[(-2, 4)]
         self.observe_at(terrain, original.not_before_ns - 88 * MS)
         ready, command = self.fx.tick()
@@ -166,7 +169,11 @@ class NativeDevice061Tests(unittest.TestCase):
                 elif case == 'gold':
                     del changed.tiles[(-8, -1)]
                     changed.gold.remove((-8, -1))
-                elif case in ('stone', 'door', 'item'):
+                elif case == 'stone':
+                    # TEST161: a far STONE is a still view; beside the player
+                    # it is still a change.
+                    changed.tiles[fixture.INITIAL_REPLAN_CELLS[0]] = case
+                elif case in ('door', 'item'):
                     changed.tiles[(10, -1)] = case
                 elif case == 'full_choice':
                     del changed.tiles[(-4, 0)]
