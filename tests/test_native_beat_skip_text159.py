@@ -14,7 +14,8 @@ the run stopped SCREEN (FR-158-BEAT-SKIP-TEXT).
 So from the first beat after our last input plus 0.3 s until our next input
 begins, the six cells x -1..1, y -1..-2 keep the reading of the last stable
 frame taken before that time at the same position, except that item and
-gold readings and protection are never taken away (review P1-2).  Every
+gold readings and protection are never taken away (review P1-2): the
+frame's item and gold stay, and protection in either reading stays.  Every
 other cell, the goods and the gold state read the frame as it is, and before
 that time (or once the next input begins) the six cells are evidence as
 before.
@@ -56,12 +57,12 @@ class NativeBeatSkipText159Tests(unittest.TestCase):
     def last_begun(self):
         return [event for event in self.events() if event.begin_ns][-1]
 
-    def missed_beat(self, direction):
+    def missed_beat(self, direction, terrain=None):
         """Walk two steps, let the reserved third step miss its window (the
         runtime sent nothing on that beat), and return the step the
         controller then decided for a later beat."""
         self.fresh_engine()
-        terrain, old = self.continuous_walk(moves=2, direction=direction)
+        terrain, old = self.continuous_walk(moves=2, direction=direction, terrain=terrain)
         last = self.last_begun()
         self.assertEqual(old.not_before_ns, last.begin_ns + native.PERIOD, 'the next beat')
         self.now = old.deadline_ns + 1
@@ -197,6 +198,32 @@ class NativeBeatSkipText159Tests(unittest.TestCase):
                 state = self.status()
                 self.assertNotEqual((1, step.id), (state.input_state, state.current_command_id),
                                     'the step onto the item, gold or protected cell is not kept')
+
+    def test_protection_the_text_hides_stays_protection(self):
+        """Fix confirmation P2: protection the frame before the onset shows in
+        the six cells stays when the text hides it in the window; the cell is
+        not read as changed and the decided step is sent."""
+        transforms = {1: lambda x, y: (x, y), 2: lambda x, y: (-x, -y), 3: lambda x, y: (-y, x)}
+        cell = (-1, -2)
+        for direction in (1, 2, 3):
+            with self.subTest(direction=direction):
+                # The terrain continuous_walk builds, with the cell that ends at
+                # ``cell`` after the two steps protected from the start.
+                length = 3 if direction == 3 else 8
+                tiles = {**{(x, 0): 'floor' for x in range(1-length, 1)}, (-length, 0): 'door',
+                         (-length, -1): 'gold', (-length, 1): 'gold', (-4, -2): 'stone', (5, 1): 'stone'}
+                plain = native.textured({transforms[direction](x, y): kind for (x, y), kind in tiles.items()})
+                dx, dy = native.DIRS[direction]
+                start = (cell[0] + 2*dx, cell[1] + 2*dy)
+                guarded = nav.Scene(plain.tiles, plain.gold, plain.goods, set(plain.protected) | {start},
+                                    plain.signature)
+                terrain, step = self.missed_beat(direction, guarded)
+                self.assertIn(cell, terrain.protected)
+                self.now = max(self.now + 20_000_000, self.onset)
+                hidden = nav.Scene(terrain.tiles, terrain.gold, terrain.goods, set(terrain.protected) - {cell},
+                                   terrain.signature)
+                self.assertEqual(1, self.observe(self.scene(2, 2, hidden, beat=True)))
+                self.assert_kept(step)
 
     def test_a_kept_reading_belongs_to_its_input(self):
         """Review P1-3: the reading kept after one input is never used after
