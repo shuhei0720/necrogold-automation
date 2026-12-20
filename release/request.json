@@ -8,5 +8,5 @@
  },
  "product": "202d59b5aaaff09b85ab16fbd313c875b3eff92197d8215ba4b625f3984f23d2",
  "notes": "release/notes/test160.md",
- "publish": false
+ "publish": true
 }
