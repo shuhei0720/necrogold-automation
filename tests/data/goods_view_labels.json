@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-156 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
+ "source": "TEST150-157 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -1317,6 +1317,127 @@
    "items": 3,
    "target": false,
    "why": "TEST156 lap 1 (last run of 16), beside the shop's right door: rapier 150, drum 13, brown bag 13, all three prices read; one SHOP sign and the shopkeeper (the hearts above him are his, not the beat heart) (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 189,
+   "raw_sha256": "8471bd4331e48404d15a8492b892d83ea0b6e50a113cdb690ac6b0c85dbcbec6",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 191,
+   "raw_sha256": "1b4f253d367689ac455efe080d7de7b1d3db036c2cbf0606bad8957af26a9b28",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 230,
+   "raw_sha256": "665890b16af93af31cee8ab29c2a4fd40f970ec0e0760a8eb08511c786dd67f6",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 231,
+   "raw_sha256": "2c6feb3ea3d4d20514fec947c03c07b008252825da437045e526b1e4c94df079",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 232,
+   "raw_sha256": "5acce0a0d10bf18ef650c570a63c5068006ffa90873b3951edfdec5b89ac371c",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 233,
+   "raw_sha256": "11fd47f365ffdc10d73ef8db6b122fbae1cd3cc485387e9e8c26f4ea6389f4eb",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 234,
+   "raw_sha256": "2517ff23e4535f32db1a6fff8570eb5961eb46244755f8be3a9fb71d3c8ee3d6",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 235,
+   "raw_sha256": "e06975234ad39e135654eb8ec50c26a81d6dbbe66a700d39722332aa17741163",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 236,
+   "raw_sha256": "0bd9b8b2391eb5ed0a4488316b7de0c1fbd2c09389e515e2989e509b8ec19b95",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 237,
+   "raw_sha256": "2e3d8bc85713c6b00ff8181f632bec14b367951a033178397f6c68fd035be90a",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test157",
+   "run_id": "b1253eaff34b4067b1a42dc2c613e8a7",
+   "capture": 238,
+   "raw_sha256": "1ef90ddb8b64ef888e8dca09768f0a77d2ce48894355db1fc138ace88dc399ab",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
   }
  ],
  "screenshots": [
