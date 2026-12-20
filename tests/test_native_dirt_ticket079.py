@@ -208,8 +208,12 @@ class NativeDirtTicket079Tests(unittest.TestCase):
                 elif fault == 'gold': changed.tiles[(8, -3)] = 'gold'
                 elif fault == 'protected_set': changed.protected.add(self.remote)
                 elif fault == 'protected_material':
+                    # TEST160 (FR-159-ITEM-NEIGHBOUR): the protected cell
+                    # beside the ITEM (armed's (8,2) and (9,2)) may read
+                    # another terrain (DIRT here before TEST160); a structure
+                    # reading stays a change.
                     point = next(p for p in terrain.protected)
-                    changed.tiles[point] = 'dirt'
+                    changed.tiles[point] = 'door'
                 elif fault == 'new_item': changed.tiles[(8, -3)] = 'item'
                 elif fault == 'changed_item':
                     point = next(p for p, kind in terrain.tiles.items() if kind == 'item')

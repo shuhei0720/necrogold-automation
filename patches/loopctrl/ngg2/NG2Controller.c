@@ -697,14 +697,50 @@ static NG2ControllerEvent *event(NG2Controller *p){return p->event_count?&p->eve
  * the player stands still (each caller proves zero image motion itself and
  * keeps its own premises: same decision, goods, clocks, budgets), a later
  * frame may read a cell differently from its anchor. Protection must be
- * identical and no protected cell may change. In the 3x3 of the player and
- * of the step's destination (d; 0 for none) nothing may change. Elsewhere
- * UNKNOWN, FLOOR, DIRT and STONE may change into each other. GOLD, DOOR and
- * ITEM changes are structure, never a reading flicker. Every relation
- * accepts at least these cells; its own wider premise-bound cases remain
- * with their premises (an actual opening, a safe result, the same choice). */
+ * identical. In the 3x3 of the player and of the step's destination (d; 0
+ * for none) nothing may change. Elsewhere UNKNOWN, FLOOR, DIRT and STONE
+ * may change into each other. GOLD, DOOR and ITEM changes are structure,
+ * never a reading flicker. The one exception to both is a cell the player
+ * has stood on in this level, DOOR<->FLOOR (TEST160 FR-159-PASSED-DOOR,
+ * still_passed_door below). Every relation accepts at least these cells; its
+ * own wider premise-bound cases remain with their premises (an actual
+ * opening, a safe result, the same choice).
+ * TEST160 (FR-159-ITEM-NEIGHBOUR): Perception protects each ITEM cell and
+ * its 4 neighbours, and an overlay over a neighbour (TEST159 da867cbe: a
+ * beat bar over the price cell under an item; da9e919e: the cut top row
+ * above the items) changed its reading with every item unchanged. So a
+ * protected cell that is no ITEM in either frame and has an ITEM 4-neighbour
+ * in the tile array in both frames is terrain as any other cell: outside the
+ * near 3x3s it may change among UNKNOWN, FLOOR, DIRT and STONE. Its own
+ * ITEM, its GOLD or DOOR, a protection change, and a protected cell with no
+ * ITEM beside it on screen (an item just outside the array protects an edge
+ * cell) remain changes. */
 static int still_terrain(int t){
     return t==NG2_TILE_UNKNOWN||t==NG2_TILE_FLOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
+}
+static int still_near(int x,int y,int d){
+    return (abs(x)<=1&&abs(y)<=1)||(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1);
+}
+static int still_item_beside(const NG2Scene *a,const NG2Scene *b,int x,int y){
+    int k;
+    for(k=1;k<=4;++k)
+        if(tile_index(x+dx[k],y+dy[k])>=0&&tile(a,x+dx[k],y+dy[k])==NG2_TILE_ITEM
+            &&tile(b,x+dx[k],y+dy[k])==NG2_TILE_ITEM)return 1;
+    return 0;
+}
+/* TEST160 (FR-159-PASSED-DOOR): an opened door's cell is floor and an iron
+ * door closes once passed (the user, 2026-12-13/15), so a cell the player
+ * has stood on in this level (the visit memory) may read DOOR or FLOOR,
+ * also beside the player (TEST159 5706366f: a wall torch's flame below the
+ * passed door cell beside the player read it DOOR, then FLOOR). The
+ * player's own cell, the step's destination and a protected cell keep
+ * their rules; only DOOR and FLOOR are such readings. */
+static int still_passed_door(const NG2Controller *p,int x,int y,int d,int old,int next){
+    int wx,wy;
+    if(!p||(!x&&!y)||(d>=1&&d<=4&&x==dx[d]&&y==dy[d])
+        ||!((old==NG2_TILE_DOOR&&next==NG2_TILE_FLOOR)||(old==NG2_TILE_FLOOR&&next==NG2_TILE_DOOR)))return 0;
+    wx=p->s.x+x;wy=p->s.y+y;
+    return wx>=-16&&wx<=16&&wy>=-16&&wy<=16&&p->visits[(wy+16)*33+wx+16]>0;
 }
 /* TEST149 (FR-149-SHOP-WALL): a shop has one door (user, 2026-12-13); a
  * wooden door stays open, an iron door closes once passed. So the shop's
@@ -723,15 +759,18 @@ static int still_terrain(int t){
 static int still_wall_reading(int t){
     return t==NG2_TILE_UNKNOWN||t==NG2_TILE_GOLD||t==NG2_TILE_DOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
 }
-static int still_view_cell_in(const NG2Scene *a,const NG2Scene *b,int d,int i,const int *wall){
+static int still_view_cell_in(const NG2Controller *p,const NG2Scene *a,const NG2Scene *b,
+                              int d,int i,const int *wall){
     int old=a->tiles[i],next=b->tiles[i],x=i%23-11,y=i/23-5;
     if(a->protected_cells[i]!=b->protected_cells[i])return 0;
     if(old==next)return 1;
-    if(a->protected_cells[i])return 0;
+    if(a->protected_cells[i])
+        return !still_near(x,y,d)&&still_terrain(old)&&still_terrain(next)
+            &&still_item_beside(a,b,x,y);
+    if(still_passed_door(p,x,y,d,old,next))return 1;
     if(wall&&ng2_shop_wall(wall,x,y)&&(x||y)&&!(d>=1&&d<=4&&x==dx[d]&&y==dy[d])
        &&old!=NG2_TILE_GOLD&&(still_wall_reading(old)||old==NG2_TILE_FLOOR)&&still_wall_reading(next))return 1;
-    return !(abs(x)<=1&&abs(y)<=1)&&!(d>=1&&d<=4&&abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
-        &&still_terrain(old)&&still_terrain(next);
+    return !still_near(x,y,d)&&still_terrain(old)&&still_terrain(next);
 }
 /* TEST154 (FR-154-PARTIAL-STILL-VIEW): a partial row shows too little of
  * the shop for ng2_shop_box (TEST153 lap 6: the GOLD and ITEM cells spanned
@@ -774,9 +813,9 @@ static int partial_shop_box(const NG2Scene *a,int box[6]){
 static const int *still_view_wall(const NG2Scene *a,int box[6]){
     return ng2_shop_box(a->tiles,a->state,a->goods,box)||(TEST154_RULES&&partial_shop_box(a,box))?box:NULL;
 }
-static int still_view_tiles(const NG2Scene *a,const NG2Scene *b,int d){
+static int still_view_tiles(const NG2Controller *p,const NG2Scene *a,const NG2Scene *b,int d){
     int i,box[6];const int *wall=still_view_wall(a,box);
-    for(i=0;i<NG2_TILE_COUNT;++i)if(!still_view_cell_in(a,b,d,i,wall))return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if(!still_view_cell_in(p,a,b,d,i,wall))return 0;
     return 1;
 }
 static void clear_route120(NG2Controller *p){
@@ -1150,7 +1189,8 @@ static int uncertain_passage_floor(const NG2Scene *s){
  * the scene, adds no beat sample and revokes no ticket, fit or slot. "Only
  * news" includes the cells: they keep the still-view rule against the
  * accepted scene (the 3x3 of the player and of a reserved step's
- * destination, every door, gold, item and protection unchanged), so a frame
+ * destination, every door but a passed door cell's DOOR<->FLOOR (TEST160),
+ * gold, item and protection unchanged), so a frame
  * that shows a change keeps its existing handling. What observe does for any
  * new frame before this point still happens (the ground note, the
  * stationary-wait proof and clear-handoff revocations, the diagnostic id).
@@ -1162,7 +1202,7 @@ static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
     int d=p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE?p->command.direction:0;
     return p->passage_active&&p->s.input_state<=1&&uncertain_passage_floor(scene)
         &&id>p->s.last_capture_id&&start>=p->s.last_capture_end_ns
-        &&end>=start&&now>=end&&now-start<=FRESH&&still_view_tiles(&p->scene,scene,d);
+        &&end>=start&&now>=end&&now-start<=FRESH&&still_view_tiles(p,&p->scene,scene,d);
 }
 static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene){
     return (p->initial_view_pending||p->initial_candidate_waiting)
@@ -2855,7 +2895,7 @@ static int quiet_gate_scene(const NG2Controller *p,const NG2Scene *scene,NG2Deci
             ||(b!=NG2_TILE_UNKNOWN&&b!=NG2_TILE_FLOOR&&b!=NG2_TILE_DIRT)))return 0;
         if(clipped_entry&&i/23==0&&p->before.protected_cells[i])continue;
         if(route_step){
-            if(still_view_cell_in(&p->before,scene,d,i,wall)
+            if(still_view_cell_in(p,&p->before,scene,d,i,wall)
                 ||(x==dx[d]&&y==dy[d]&&press_tile(a)&&press_tile(b)&&!p->before.protected_cells[i]))continue;
             return 0;
         }
@@ -3190,7 +3230,7 @@ static int observation_refresh_scene(const NG2Controller *p,const NG2Scene *scen
      * still-view rule does not, as elsewhere. Starting a re-look is a new
      * judgement and keeps its own permissions. */
     if(p->observation_refresh_active==NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN
-        &&!still_view_tiles(a,scene,d))return 0;
+        &&!still_view_tiles(p,a,scene,d))return 0;
     if((p->observation_refresh_active==NG2_OBSERVATION_REFRESH_SIDE_OPENING
             ||p->observation_refresh_active==NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN)
         &&(!ng2_motion(a,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy))return 0;
@@ -3201,7 +3241,7 @@ static int observation_refresh_scene(const NG2Controller *p,const NG2Scene *scen
         if(changed_choice)*changed_choice=latest;
         return 0;
     }
-    return !stone_change||((p->observation_refresh_active?still_view_tiles(a,scene,d):
+    return !stone_change||((p->observation_refresh_active?still_view_tiles(p,a,scene,d):
             closed_approach_refresh(p,scene)||closed_floor_refresh(p,scene))
         &&ng2_motion(a,scene,d,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy);
 }
@@ -5732,8 +5772,8 @@ static int cycle_full_admit(const NG2Controller *p,const NG2RingResult *result,N
     choice->target_x=dx[d];choice->target_y=0;choice->obstacle=NG2_TILE_FLOOR;
     return 1;
 }
-static int same_view149(const NG2Scene *a,const NG2Scene *b,int d,int still){
-    return still?still_view_tiles(a,b,d)
+static int same_view149(const NG2Controller *p,const NG2Scene *a,const NG2Scene *b,int d,int still){
+    return still?still_view_tiles(p,a,b,d)
         :!memcmp(a->tiles,b->tiles,NG2_TILE_COUNT)&&!memcmp(a->protected_cells,b->protected_cells,NG2_TILE_COUNT);
 }
 static int cycle_full_static_view(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion,int still){
@@ -5744,7 +5784,7 @@ static int cycle_full_static_view(const NG2Controller *p,const NG2Scene *scene,N
         (p->cycle_full_choice.direction==NG2_UP&&cycle_current_partial_local(p,scene)):
         cycle_full_local_proof(scene,p->cycle_full_choice.direction);
     if(!local
-        ||(!same_view149(a,scene,p->cycle_full_choice.direction,still)
+        ||(!same_view149(p,a,scene,p->cycle_full_choice.direction,still)
             &&!cycle_current_partial_top_relation(p,scene)))return NG2_REVALIDATE_PROTECTED;
     if(!ng2_motion(a,scene,p->cycle_full_choice.direction,motion)
         ||motion->kind!=NG2_BLOCKED||motion->dx||motion->dy)return NG2_REVALIDATE_MOTION;
@@ -5865,7 +5905,7 @@ static int cycle_partial_quiet_cell(const NG2Controller *p,const NG2Scene *sourc
             ||(old==NG2_TILE_DIRT&&latest==NG2_TILE_FLOOR))
         &&tile(source,x-dx[d],y-dy[d])==NG2_TILE_GOLD
         &&tile(scene,x-dx[d],y-dy[d])==NG2_TILE_GOLD;
-    if(old==latest||(TEST154_RULES&&still_view_cell_in(source,scene,d,i,wall)))return 1;
+    if(old==latest||(TEST154_RULES&&still_view_cell_in(p,source,scene,d,i,wall)))return 1;
     if(source->protected_cells[i]||scene->protected_cells[i])return 0;
     if(shielded||TEST154_RULES)return shielded;
     /* The list before TEST154, for the host tests of its own guards only. */
@@ -6455,7 +6495,10 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
      * again (TEST148): so a NEGATIVE proved on the earlier frame stands on a
      * wall reading (this relation needs identical goods and protection and
      * zero image motion), while a new GOLD or DOOR outside the shop still
-     * makes the latest frame classified again (review round 3). */
+     * makes the latest frame classified again (review round 3). TEST160
+     * (FR-159-PASSED-DOOR): a DOOR<->FLOOR on a cell the player has stood
+     * on in this level is the same view here too (a passed iron door
+     * closes), so it does not classify a NEGATIVE again. */
     const int *wall=still_view_wall(a,box);
     if(a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
         ||a->goods!=NG2_GOODS_VISIBLE||scene->goods!=NG2_GOODS_VISIBLE
@@ -6465,7 +6508,7 @@ static int cycle_retry_relation(const NG2Controller *p,const NG2Scene *scene){
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
-        if(old==latest||still_view_cell_in(a,scene,0,i,wall))continue;
+        if(old==latest||still_view_cell_in(p,a,scene,0,i,wall))continue;
         if(a->protected_cells[i]||(abs(x)<=1&&abs(y)<=1)
             ||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)
             ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT))return 0;
@@ -6483,7 +6526,7 @@ static int cycle_retry_data_relation(const NG2Controller *p,const NG2Scene *scen
     for(i=0;i<NG2_TILE_COUNT;++i){
         int old=a->tiles[i],latest=scene->tiles[i];
         if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
-        if(old==latest||still_view_cell_in(a,scene,0,i,wall))continue;
+        if(old==latest||still_view_cell_in(p,a,scene,0,i,wall))continue;
         if(a->protected_cells[i]
             ||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_STONE&&old!=NG2_TILE_DIRT)
             ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_STONE&&latest!=NG2_TILE_DIRT))return 0;
@@ -7478,7 +7521,7 @@ static int cycle_transferred_static124(const NG2Controller *p,const NG2Scene *sc
                 ||p->command.kind!=NG2_ACTION_MOVE||p->command.direction!=d)))return NG2_REVALIDATE_STATE;
     if(!cycle_full_local_proof(a,d)||!cycle_full_local_proof(scene,d)
         ||a->gold_state!=scene->gold_state||!actual_gold(scene)
-        ||!same_view149(a,scene,d,still))return NG2_REVALIDATE_PROTECTED;
+        ||!same_view149(p,a,scene,d,still))return NG2_REVALIDATE_PROTECTED;
     return ng2_motion(a,scene,d,motion)&&motion->kind==NG2_BLOCKED&&!motion->dx&&!motion->dy?
         NG2_REVALIDATE_NONE:NG2_REVALIDATE_MOTION;
 }
@@ -7561,7 +7604,7 @@ static int cycle_current_relation_view(const NG2Controller *p,const NG2Scene *sc
         return cycle_current_identity(p)&&cycle_current_data_pair(a,scene);
     return cycle_current_identity(p)&&scene->gold_state==a->gold_state
         &&(p->cycle_current_partial?cycle_current_partial_local(p,scene):cycle_full_up_local(scene))
-        &&(same_view149(a,scene,NG2_UP,still)||cycle_current_partial_top_relation(p,scene))
+        &&(same_view149(p,a,scene,NG2_UP,still)||cycle_current_partial_top_relation(p,scene))
         &&ng2_motion(a,scene,NG2_UP,motion)&&motion->kind==NG2_BLOCKED&&!motion->dx&&!motion->dy;
 }
 static int cycle_current_relation(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
@@ -7741,7 +7784,7 @@ static int entry_assess(NG2Controller *p,const NG2RingResult *result,uint64_t no
     p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
 }
 static int entry_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *still){
-    if(!entry_identity(p)||!entry_local(p,scene)||!still_view_tiles(&p->cycle_anchor,scene,NG2_UP)
+    if(!entry_identity(p)||!entry_local(p,scene)||!still_view_tiles(p,&p->cycle_anchor,scene,NG2_UP)
         ||scene->goods!=p->cycle_anchor.goods)return NG2_REVALIDATE_PROTECTED;
     if(!entry_preserves(p->entry.parent_box,36*p->entry.moves)||!entry_preserves(p->entry.current_box,0))return NG2_REVALIDATE_FLOOR;
     if(!ng2_motion(&p->cycle_anchor,scene,NG2_UP,still)||still->kind!=NG2_BLOCKED||still->dx||still->dy)return NG2_REVALIDATE_MOTION;
@@ -8548,7 +8591,7 @@ static int upper_same_zero(const NG2Controller *p,const NG2Scene *scene){
  * readings) differ from the anchor. Normal zero is still required. */
 static int upper_still_view149(const NG2Controller *p,const NG2Scene *scene){
     return upper_identity(p)&&upper_floor(p,scene)&&scene->goods==p->cycle_anchor.goods
-        &&still_view_tiles(&p->cycle_anchor,scene,upper_direction(p));
+        &&still_view_tiles(p,&p->cycle_anchor,scene,upper_direction(p));
 }
 static int upper_begin_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *motion){
     /* The send of a reserved step stops the run on a refusal, so it uses
@@ -10576,7 +10619,7 @@ static int recover_unsent_continuous_scene(NG2Controller *p,uint64_t now,
      * the one still-view cell rule (still_view_tiles), not exact tiles; the
      * same choice and BLOCKED zero motion remain this recovery's own
      * premises. Differing tiles outside that rule keep the quiet approach. */
-    if(!still_view_tiles(&p->before,scene,p->command.direction)
+    if(!still_view_tiles(p,&p->before,scene,p->command.direction)
         ||!choose_step(p,&p->before,&before)
         ||!choose_step(p,scene,&latest)
         ||!same_step(&before,expected)||!same_step(&before,&latest)

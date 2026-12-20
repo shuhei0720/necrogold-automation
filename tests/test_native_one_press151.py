@@ -220,8 +220,13 @@ class OnePress151Tests(_Core151, unittest.TestCase):
     def test_the_destination_reading_anything_else_is_a_change(self):
         # Only FLOOR and DIRT are the same press.  A STONE, an UNKNOWN or a
         # DOOR in the destination, any change of another cell of the
-        # player's or the destination's 3x3, a protected cell's material and
-        # GOLD stay changes (the still-view rule), as for TEST079.
+        # player's or the destination's 3x3, a protected cell's structure and
+        # GOLD stay changes (the still-view rule), as for TEST079.  TEST160
+        # (FR-159-ITEM-NEIGHBOUR): the remote protected cell beside an ITEM
+        # (armed's (8,2) and (9,2)) may read another terrain (it was DIRT here
+        # before TEST160);
+        # its DOOR is still a change (test_native_still_neighbour160 keeps
+        # the press through its DIRT).
         cases = ('stone', 'unknown', 'door', 'near_player', 'near_destination', 'protected', 'gold')
         for target_kind in ('dirt', 'floor'):
             for case in cases:
@@ -236,7 +241,7 @@ class OnePress151Tests(_Core151, unittest.TestCase):
                         changed.tiles[(1, -1)] = 'floor' if terrain.tiles.get((1, -1)) == 'dirt' else 'dirt'
                     elif case == 'protected':
                         point = next(p for p in terrain.protected)
-                        changed.tiles[point] = 'dirt'
+                        changed.tiles[point] = 'door'
                     elif case == 'gold': changed.tiles[(8, -3)] = 'gold'
                     changed.gold = {p for p, kind in changed.tiles.items() if kind == 'gold'}
                     self.now += 2; self.observe_actual(self.scene(2, 2, changed, beat=True))
