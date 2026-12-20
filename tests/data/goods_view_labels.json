@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-157 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
+ "source": "TEST150-158 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept: it is the only image of the target.",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -1438,6 +1438,149 @@
    "items": 0,
    "target": false,
    "why": "TEST157 lap 1, run 11 of 11 (the goods stop): the side door in the shop's right wall, level with the shopkeeper, has just opened; the shopkeeper and both SHOP signs are lit, the item row below them is dark: the player is not near enough yet (AI label, not user-confirmed; user 2026-12-20: move until the goods are visible)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 131,
+   "raw_sha256": "7ab9331d9fc9f35ed3d618166ab2278a6e01207f60b6d1fe7434a715f4e8d7b5",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 132,
+   "raw_sha256": "5b742aef3862acfc1ce94060eaf7c3b6d60f14d8d0d82d7173d9141a4da8da5a",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 133,
+   "raw_sha256": "b75947569aba1dba720d8b8de0c02e1ac0468bce25e636086d58f4248ea8090e",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 134,
+   "raw_sha256": "2bd86c10e139178f736023398a194247ac3584e56b687e4df80118106dbff8b4",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 135,
+   "raw_sha256": "89e418d77b97aab0cb119f1dd8d421d1182048278a4426f3c1e18d85d5ed1525",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 136,
+   "raw_sha256": "17e969c087ec65dd9063bd0f50a677292448055e32a9ed12821593bf127d7951",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 137,
+   "raw_sha256": "c9f6013280e1ecaf74adec46d86d2d627e0f0f61c8235095da469d996c9aae88",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 138,
+   "raw_sha256": "1ef9224b346e994977e7236712be96995b06dc92bf85ae524b175092a0c12e37",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 139,
+   "raw_sha256": "2d1dc293cab714775406ffb6cc6f6e808faed8eedb8b48d3edc8973b58491d87",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 140,
+   "raw_sha256": "4ebd17a2d3261a3805077b453ed1ed02a138180472a92621466002ccf8d72196",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 141,
+   "raw_sha256": "58209898802f226563087a7e11fe773e1dae1fe63f25b806f7ecf029149a44ab",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 142,
+   "raw_sha256": "19d8109fa67177f747d19805a7850f718a95563f0329b0f6d9b0f49752597aff",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test158",
+   "run_id": "aaffbd180e42490b95bceedf93f728c6",
+   "capture": 143,
+   "raw_sha256": "5131c7ec21fd1e10197e52582dc2214e062a03a28c03c0c6d62e2b8f67671c22",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST158 lap 1, run 2 of 2 (the screen stop): the wooden door between the two gold walls just above the player is open; sword 150, torch 8 and purple chest 75 with all three prices are visible, both SHOP signs and the shopkeeper are cut by the top edge ; the beat-skip text (ビートスキップ) is drawn over the door cell (AI label, not user-confirmed)"
   }
  ],
  "screenshots": [
