@@ -6,19 +6,21 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST157　覚えた床が土に見えても、通路への一歩は同じ押下
+## TEST158　横の扉から入る店で、商品が見えるまで歩く
 
-[実機試験用IPA（build5042）](https://github.com/shuhei0720/necrogold-automation/releases/download/test157-build5042/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test157-build5042/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test157-build5042/SHA256SUMS.txt)
+[実機試験用IPA（build5043）](https://github.com/shuhei0720/necrogold-automation/releases/download/test158-build5043/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test158-build5043/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test158-build5043/SHA256SUMS.txt)
 
-TEST156（build5041）の記録と修正はそのままに、TEST156の実機で止まった周2の5回目を直しました。
+TEST157（build5042）の記録と修正はそのままに、TEST157の実機で止まった11回目を直しました。
 
-- **通路への一歩の行き先が土に見えても進む**（周2の5回目、`no_path`）: 開始の部屋の角で左の通路へ向かう一歩を予約した後、送る前の画面で行き先が土と読めて取り下げ、経路の待ちが切れて止まっていた。行き先は歩ける床で、上の土壁の側面が重なって見え、読みが床と土の間で揺れていた（その階で床と覚えたマス）。経路選びが床とした行き先なら、読みが床でも土でも（どちら向きに揺れても）通路への一歩は同じキーの1回の押下として保つ（床なら歩き、土なら掘る。押した後の実際の変位で数える）。覚えていない土・石・扉・不明・保護・金の出現・動いた画面は従来どおり送らない。
-- 受領の全トレース（TEST146〜156）で新旧を比べ、動きが変わるのはこの回だけ。
+- **取り直しの後の待ち**（11回目、`goods`）: 店の横の壁の扉（店主と同じ高さ）を開け、商品の行が暗いので、横から入って下の商品を見に行く4歩の経路を選んだ。1回だけの取り直しの基準の画面が遠いマスを読み違えていて、以後の画面は遠い読みの違いだけで一致せず、1歩目の前に1.95秒待っていた。止まる所と送る直前で使っている1つのマスの規則（遠い地形の読みの違いは同じ見え方）を、この待ちにも当てる。近いマス・保護・金壁・扉・商品の変化では従来どおり歩かない。
+- **時間は1歩目から数える**: 実機では1歩目の後の各歩が2拍かかる（TEST141の計測）。5歩の型だけがこの時間を持ち、4歩の型は扉を開けた時の期限のままで、1歩目の後に時間が足りなかった。両方の型で、1歩目を送る時に経路の時間を1回だけ「1歩目の拍＋1歩2拍×歩数」に割り当て直す（下げない・延長しない・従来の上限の中）。1歩目自身の予算は変えない。
+- 各歩の後に毎回、商品を判定し直す。2〜3歩で全部見えて対象なしと分かれば、そこで判定してリスタートする（4歩を全部は歩かない）。
+- 受領の全トレース（TEST146〜157）で新旧を比べ、動きが変わるのはこの回だけ。
 
-iPhone上では未確認です。[計画と根拠](docs/plans/test157-passage-ground-press.md)・[レビュー](docs/reviews/test157-passage-ground-press.md)
+iPhone上では未確認です。[計画と根拠](docs/plans/test158-upper-wait-and-time.md)・[レビュー](docs/reviews/test158-upper-wait-and-time.md)
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します。[実機台帳](docs/device-tests/README.md)のTEST144の導入時の障害）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のまま（2026-12-14に変えた設定）にしてください。ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test157-build5042/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
+2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のまま（2026-12-14に変えた設定）にしてください。ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test158-build5043/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
 python3 -B - <<'PY'
@@ -26,9 +28,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test157-build5042/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test158-build5043/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test157-build5042/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test158-build5043/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -38,7 +40,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test157-build5042'
+    dst = Path.home()/'necro-test158-build5043'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -59,18 +61,18 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test157-build5042/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test158-build5043/necrogold-automation && sh run.sh
 ```
 
 3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。止まると、iSHがその周の結果を表示し、止まった場面を番号で聞きます。記録の保存・リスタートの回数などの区切りで止まった周は、「周回は…で止まりました」と区切りの名前と回収の回数を表示し、回収（1回あたり1〜2分）の後、全部の回を確かめられれば質問なしで「自動で次の周を始めます」と表示して続きます。そのときは触らずに待ってください。当てはまる番号を入力してEnterを押してください（Enterだけで省略、番号に無ければ文章でも構いません）。ゲームが落ちた回は「ゲームが落ちた・画面が固まった」の番号を選んでください。
 4. 続ける場合は、ゲームを通常1-1のポーズ画面に戻してからEnterを押すと次の周が始まります。終わる場合は `q` とEnterです（Ctrl-Cでも終われます）。
-5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test157-build5042」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
+5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test158-build5043」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
 
 返却フォルダの `test-126-*.zip` などの「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。
 
-**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test156-build5041` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
+**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test157-build5042` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
 
-TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
+TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
