@@ -378,7 +378,10 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # NG2Scene), then the step-then-bind path that waits for a still
         # frame and its full-framing bounds (one int and three uint64),
         # appended before the trace member (779064 before).
-        self.assertEqual(802992, self.lib.ng2_replay_image_bytes(),
+        # TEST158 premise change: the upper route keeps the independent bound
+        # fixed at its admission for its one re-freeze (upper_refreeze158),
+        # one uint64 appended before the trace member (802992 before).
+        self.assertEqual(803000, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

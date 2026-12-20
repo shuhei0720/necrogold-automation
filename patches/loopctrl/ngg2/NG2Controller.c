@@ -107,11 +107,11 @@ typedef struct {
  * V1 retains four starts/base parent. V2 allocates one extra observed step
  * and one frozen period only at its first admission; neither can renew.
  * TEST158: in the campaign profile the parent is re-frozen once, when the
- * first step is sent, inside limit158 (the admission's independent bound). */
+ * first step is sent, inside upper_limit158 (see the controller's end). */
 typedef struct {
     int active,stage,valid,direction,inputs,horizontal,down,rebound,x,y,variant,row,steps;
     uint64_t parent,hold,sync,level,opening,job,capture,prefix,issued,ordinal;
-    uint64_t base_parent,allocated_parent,allocation_period,limit158;
+    uint64_t base_parent,allocated_parent,allocation_period;
     uint64_t anchor_end;
     int first_inputs,first_horizontal,first_down;
     uint64_t first_owner,first_level,first_job,first_capture,first_start,first_end,first_prefix;
@@ -428,6 +428,11 @@ struct NG2Controller {
      * bounds saved at that resolution. */
     int still_wait155;
     uint64_t still_hold155,still_sync155,still_horizon155;
+    /* TEST158 (FR-157-UPPER-TIME): the independent bound fixed at the upper
+     * route's admission, which its one re-freeze never passes. Written at
+     * every admission; read only while that route is active. Appended after
+     * the TEST155 members for the same reason. */
+    uint64_t upper_limit158;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -8147,10 +8152,10 @@ static int upper_projection_assess124(NG2Controller *p,const NG2RingResult *resu
 static void upper_refreeze158(NG2Controller *p){
     uint64_t target=p->command.target_ns,period=p->model.period_ns,beats,bound;
     if(!p->campaign.enabled||!p->upper.active||p->upper.inputs||p->upper.steps<4||p->upper.steps>5
-        ||!target||!period||!p->upper.limit158||target>=NS_LIMIT)return;
+        ||!target||!period||!p->upper_limit158||target>=NS_LIMIT)return;
     beats=2*(uint64_t)p->upper.steps;
     if(period>(NS_LIMIT-target)/beats)return;
-    bound=minimum(target+beats*period,minimum(p->upper.limit158,sync_deadline_except_upper(p)));
+    bound=minimum(target+beats*period,minimum(p->upper_limit158,sync_deadline_except_upper(p)));
     if(bound>p->upper.parent)p->upper.parent=p->upper.allocated_parent=bound;
 }
 static void upper_hold(NG2Controller *p){
@@ -8235,7 +8240,7 @@ static int upper_admit(NG2Controller *p,const NG2RingResult *result,uint64_t now
     p->upper.variant=variant;p->upper.row=variant==2?4:3;p->upper.steps=variant==2?5:4;
     p->upper.direction=choice.direction;p->upper.x=p->s.x;p->upper.y=p->s.y;p->upper.world=p->cycle_anchor;
     p->upper.base_parent=base;p->upper.allocated_parent=allocated;p->upper.allocation_period=period;
-    p->upper.limit158=independent;
+    p->upper_limit158=independent;
     p->upper.parent=allocated;p->upper.hold=p->cycle.hold_started_ns;
     p->upper.sync=p->cycle_sync_deadline;p->upper.level=p->cycle.level_id;p->upper.opening=p->cycle.prefix;
     p->upper.job=p->cycle.job_id;p->upper.capture=p->cycle.capture_id;p->upper.prefix=p->cycle.prefix;

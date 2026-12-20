@@ -18,7 +18,10 @@ four-step V1 route (two sideways, two down) was admitted.
    In the campaign profile both variants now re-freeze their parent once, when
    the first step is sent, to that step's target plus two beats per step,
    inside the bounds fixed at admission. The first step's own budget is
-   unchanged.
+   unchanged, and so is every budget already frozen: H1's own data job keeps
+   the sync bound taken when H1 was reserved, so H2 is still reserved inside
+   it (as FR-141 pins for V2). V2 keeps its FR-141 allocation unless H1 was
+   sent later than that allocation's first target.
 
 Procedural Scenes and public Controller calls only. The device trace replay
 is recorded outside the repository. Passing this file is not iPhone
@@ -134,6 +137,18 @@ class UpperWaitStillView158Tests(entry.NativeUpperEntry112Tests):
                 else:
                     view.tiles[points[1]] = fault
                 self.assertIsNone(self.first_step([view]), fault)
+                self.assertEqual(2, self.h.status().inputs, 'no upper step was sent')
+
+    def test_TEST158_a_moved_image_with_far_only_readings_gains_no_step(self):
+        """The still view also needs zero image motion (upper_normal_zero):
+        the true tiles over a moved image never gain the first step."""
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.setUp()
+                source, anchor, points = self.retaken(direction)
+                view = deepcopy(source)
+                view.signature = native.translated(source, direction).signature
+                self.assertIsNone(self.first_step([view], limit=600_000_000))
                 self.assertEqual(2, self.h.status().inputs, 'no upper step was sent')
 
 
@@ -279,7 +294,8 @@ class UpperPhoneTime158Tests(entry.NativeUpperEntry112Tests):
         self.h.now = command.target_ns+cadence.MOVED_COMMIT_AFTER_TARGET
         self.phone_frame(latest)
         self.undecided(latest, 1, slots=False)
-        self.assertLessEqual(self.q.cycle().continuation_deadline_ns, refrozen)
+        self.assertEqual(base, self.q.cycle().continuation_deadline_ns,
+                         "H1's own job keeps the sync bound frozen when H1 was reserved")
         second = self.phone_ticket(latest, command.target_ns)
         self.phone_ack(second, latest)
         self.assertEqual(refrozen, self.parent(), 'a later step never renews the parent')
@@ -336,9 +352,42 @@ class UpperPhoneTime158Tests(entry.NativeUpperEntry112Tests):
         self.assertEqual(base, self.parent())
 
 
+class UpperV2Time158Tests(cadence.NativeUpperCadence141Tests):
+    """V2 (five steps) in the campaign profile: its one re-freeze at H1."""
+
+    def sent(self, delay):
+        """Unchanged frames for `delay`, then H1 from its ticket, acknowledged."""
+        source, _base = self.u.pending(1)
+        allocated = self.q.cycle().continuation_deadline_ns
+        self.assertEqual(allocated, stop_detail(self.lib, self.h.engine).deadline_ns)
+        first = allocated-10*self.h.status().beat_period_ns  # FR-141, unclamped here.
+        end = self.h.now+delay
+        while self.h.now+20_000_000 < end:
+            self.u.frame(source)
+        command = self.u.ticket(source)
+        self.assertEqual((4, 1), (command.kind, command.direction))
+        self.phone_ack(command, source)
+        return allocated, first, command, self.h.status().beat_period_ns
+
+    def test_TEST158_V2_parent_is_never_lowered(self):
+        allocated, first, command, period = self.sent(0)
+        self.assertEqual(first, command.target_ns, 'H1 at the allocation\'s first target')
+        self.assertLess(command.target_ns+10*period, allocated, 'the live period is shorter at H1')
+        self.assertEqual(allocated, stop_detail(self.lib, self.h.engine).deadline_ns)
+
+    def test_TEST158_V2_parent_follows_a_later_first_step(self):
+        allocated, first, command, period = self.sent(300_000_000)
+        self.assertGreater(command.target_ns, first, 'H1 one beat after the first target')
+        self.assertGreater(command.target_ns+10*period, allocated)
+        self.assertEqual(command.target_ns+10*period, stop_detail(self.lib, self.h.engine).deadline_ns,
+                         'two beats per step from H1, as V1')
+
+
 for _name in [n for n in dir(entry.NativeUpperEntry112Tests) if n.startswith('test_')]:
     setattr(UpperWaitStillView158Tests, _name, None)
     setattr(UpperPhoneTime158Tests, _name, None)
+for _name in [n for n in dir(cadence.NativeUpperCadence141Tests) if n.startswith('test_')]:
+    setattr(UpperV2Time158Tests, _name, None)
 
 
 if __name__ == '__main__':
