@@ -1231,21 +1231,28 @@ static const NG2Scene *ground_scene(const NG2Controller *p,const NG2Scene *scene
     return changed?out:scene;
 }
 /* TEST159 (FR-158-BEAT-SKIP-TEXT): when a beat passes without an input,
- * the game writes 「ビートスキップ」 in white over the three cells above the
- * player (x -1..1): it appears in row -1 about 0.36 to 0.44 s after the time
- * the input would have been sent, then rises into row -2 and fades within
- * about 1.7 s (every episode on the received images, TEST146-158). It is
- * drawn again after each further beat without an input. On those frames the
- * six cells are read through the text (in aaffbd18 the floor of the opened
+ * the game writes 「ビートスキップ」 in white just above the player (x -1..1),
+ * world-anchored: it rises into row -1 and row -2 and fades about 2 s after
+ * that beat, moves with the camera after a step, and a further beat without
+ * an input draws another. On the received images (TEST140-158) the three
+ * captured onsets lay 0.36 to 0.44 s after the time the input would have
+ * been sent; the earliest frame with the text was 0.316 s after it (aaffbd18
+ * capture 110, at the head, its onset not captured). On those frames the six
+ * cells are read through the text (in aaffbd18 the floor of the opened
  * doorway read as a closed door and the decided step was dropped).
- * So from the text's onset after the first beat after our last input (its
- * send time plus one beat period plus SKIP_TEXT_ONSET, 0.3 s: no frame showed
- * the text before 0.36 s) until our next input begins, the readings of the
- * six cells are not evidence: the controller takes for them the reading of
- * the last stable frame taken before that onset, after that input's motion
- * was resolved, at the same position (no input since). Every other cell,
- * the goods, the motion and every guard read the frame as it is. With no
- * such frame, or on any other frame, the Scene is read as it is. */
+ * So from the first beat after our last input plus SKIP_TEXT_ONSET (0.3 s)
+ * until our next input begins, the readings of the six cells are not
+ * evidence: the Scene takes for them the reading of the last stable frame
+ * taken before that time, after that input's motion was resolved, at the
+ * same position (no input since). Item and gold readings and protection are
+ * never taken away. Every other cell, the goods and the gold state are read
+ * as they are. The replaced Scene is what the controller keeps for this
+ * frame, so the next step's motion reference and change mask see the kept
+ * six cells too (the trace records the frame as it was). With no such
+ * frame, or on any other frame, the Scene is read as it is. That kept frame
+ * can itself carry the text of an earlier beat without an input: the
+ * decision of that frame is then held until the next input (recorded as a
+ * remaining risk in the TEST159 plan). */
 #define SKIP_TEXT_ONSET UINT64_C(300000000)
 static const int skip_x159[6]={-1,0,1,-1,0,1},skip_y159[6]={-1,-1,-1,-2,-2,-2};
 static const NG2ControllerEvent *skip_input159(const NG2Controller *p){
@@ -1277,9 +1284,14 @@ static const NG2Scene *skip_view159(NG2Controller *p,const NG2Scene *scene,uint6
     if(!p->skip_valid159)return scene;
     for(i=0;i<6;++i){
         int k=tile_index(skip_x159[i],skip_y159[i]);
-        if(scene->tiles[k]==p->skip_tiles159[i]&&scene->protected_cells[k]==p->skip_protected159[i])continue;
+        uint8_t tile=p->skip_tiles159[i],guard=(uint8_t)(scene->protected_cells[k]|p->skip_protected159[i]);
+        /* Item and gold evidence and protection are never taken away (review
+         * P1-2): a cell the frame reads as an item or gold keeps that reading,
+         * and each cell keeps the protection of either reading. */
+        if(scene->tiles[k]==NG2_TILE_ITEM||scene->tiles[k]==NG2_TILE_GOLD)tile=scene->tiles[k];
+        if(scene->tiles[k]==tile&&scene->protected_cells[k]==guard)continue;
         if(!changed){*out=*scene;changed=1;}
-        out->tiles[k]=p->skip_tiles159[i];out->protected_cells[k]=p->skip_protected159[i];
+        out->tiles[k]=tile;out->protected_cells[k]=guard;
     }
     return changed?out:scene;
 }
@@ -3165,12 +3177,17 @@ static int observation_refresh_scene(const NG2Controller *p,const NG2Scene *scen
         }
     }
     /* TEST159 (FR-158-REFRESH-STILL-VIEW): once a re-look is running, each
-     * later frame is compared with its fixed anchor by the one still-view
-     * cell rule (TEST149), as at every other place that waits while the
-     * player stands still. A far reading (a STONE among them) and the
-     * anchor of a new vantage need no exact match; the 3x3 of the player
-     * and of the destination, protection, gold, doors, items, the same
-     * choice and zero image motion still hold. Starting a re-look is a new
+     * later frame of a vantage re-look, and each later frame with a STONE
+     * change in the other re-looks, is compared with its fixed anchor by the
+     * one still-view cell rule (TEST149), as at every other place that waits
+     * while the player stands still; frames of the other re-looks without a
+     * STONE change keep the check above (UNKNOWN, FLOOR and DIRT changes off
+     * protection). A far reading and the anchor of a new vantage need no
+     * exact match; the 3x3 of the player and of the destination, protection,
+     * gold, doors, items, the goods, the same choice and zero image motion
+     * still hold. The closed-entrance cases this replaces for a running
+     * re-look also required no known shop entrance and unknown goods; the
+     * still-view rule does not, as elsewhere. Starting a re-look is a new
      * judgement and keeps its own permissions. */
     if(p->observation_refresh_active==NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN
         &&!still_view_tiles(a,scene,d))return 0;

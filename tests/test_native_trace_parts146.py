@@ -381,7 +381,11 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # TEST158 premise change: the upper route keeps the independent bound
         # fixed at its admission for its one re-freeze (upper_refreeze158),
         # one uint64 appended before the trace member (802992 before).
-        self.assertEqual(803000, self.lib.ng2_replay_image_bytes(),
+        # TEST159 premise change: the six cells under the beat-skip text keep
+        # the reading taken before the text's onset (skip_view159), two
+        # uint8[6], two uint64 and one int appended before the trace member
+        # (803000 before).
+        self.assertEqual(803040, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

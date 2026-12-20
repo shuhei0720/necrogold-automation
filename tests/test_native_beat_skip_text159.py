@@ -3,19 +3,21 @@
 TEST158 lap 1 (run aaffbd18) opened the shop's door, decided to step into
 the doorway, and missed the next beat while it judged the goods.  When a
 beat passes without an input the game writes 「ビートスキップ」 in white over
-the three cells above the player: on every received episode (TEST146-158)
-it appears in row -1 0.36 to 0.44 s after the time the input would have been
-sent, rises into row -2 and fades within about 1.7 s, and it is drawn again
-after each further beat without an input.  On capture 143 it covered the
+the three cells above the player: the three captured onsets (TEST146-158)
+lay 0.36 to 0.44 s after the time the input would have been sent and the
+earliest frame with the text 0.316 s after it; it rises into row -2, fades
+about 2.1 s after the beat, stays on the world after a step, and a further
+beat without an input draws another.  On capture 143 it covered the
 doorway, which then read as a closed door; the decided step was dropped and
 the run stopped SCREEN (FR-158-BEAT-SKIP-TEXT).
 
-So from the text's onset (the first beat after our last input plus 0.3 s;
-no frame showed the text before 0.36 s) until our next input begins, the six
-cells x -1..1, y -1..-2 keep the reading of the last stable frame taken
-before that onset at the same position.  Every other cell, the goods, the
-motion and every guard read the frame as it is, and before the onset (or
-once the next input begins) the six cells are evidence as before.
+So from the first beat after our last input plus 0.3 s until our next input
+begins, the six cells x -1..1, y -1..-2 keep the reading of the last stable
+frame taken before that time at the same position, except that item and
+gold readings and protection are never taken away (review P1-2).  Every
+other cell, the goods and the gold state read the frame as it is, and before
+that time (or once the next input begins) the six cells are evidence as
+before.
 
 Public C calls on the TEST118 procedural walk; not a replay of the phone.
 """
@@ -178,6 +180,61 @@ class NativeBeatSkipText159Tests(unittest.TestCase):
         state = self.status()
         self.assertNotEqual((1, following.id), (state.input_state, state.current_command_id),
                             'after the input the six cells are evidence again')
+
+    def test_item_gold_and_protection_in_the_six_cells_are_never_taken_away(self):
+        """Review P1-2: an item, gold or protection the frame shows in the six
+        cells stays evidence in the window; the step up onto it is not kept."""
+        for label, cells, guard in (('item', {(0, -1): 'item'}, set()),
+                                    ('gold', {(0, -1): 'gold'}, set()),
+                                    ('protection', {}, {(0, -1)})):
+            with self.subTest(evidence=label):
+                terrain, step = self.missed_beat(3)
+                shown = edited(terrain, cells)
+                shown = nav.Scene(shown.tiles, shown.gold, shown.goods, set(shown.protected) | guard,
+                                  shown.signature)
+                self.now = max(self.now + 20_000_000, self.onset)
+                self.assertEqual(1, self.observe(self.scene(2, 2, shown, beat=True)))
+                state = self.status()
+                self.assertNotEqual((1, step.id), (state.input_state, state.current_command_id),
+                                    'the step onto the item, gold or protected cell is not kept')
+
+    def test_a_kept_reading_belongs_to_its_input(self):
+        """Review P1-3: the reading kept after one input is never used after
+        the next input, even when that input keeps none of its own."""
+        # Steps left: the six cells read the same (not seen) at both
+        # positions, so the first input's reading would hide the doors.
+        self.fresh_engine()
+        terrain, old = self.continuous_walk(moves=1, direction=1)
+        first = self.last_begun()
+        # A stable frame after the first input's motion and before its window:
+        # its six cells are kept for the first input.  Within 17 ms of the
+        # send it does not reissue the planned step (rule A).
+        self.now = old.not_before_ns - 10_000_000
+        self.assertLess(self.now, first.begin_ns + native.PERIOD + ONSET)
+        self.assertEqual(1, self.observe(self.scene(2, 2, terrain, beat=True)))
+        self.assertEqual((1, old.id), (self.status().input_state, self.status().current_command_id))
+        self.ack(old)
+        moved = native.translated(terrain, 1)
+        last = self.last_begun()
+        self.assertEqual(old.id, last.command.id)
+        self.observed_result(old, moved, offset=last.begin_ns + native.PERIOD + ONSET + 20_000_000 - old.target_ns)
+        self.assertEqual((2, 0), (self.status().moves, self.status().reason))
+        ready, step = self.tick()
+        if not ready:
+            for _ in range(60):
+                self.now += 20_000_000
+                self.assertEqual(1, self.observe(self.scene(2, 2, moved, beat=True)))
+                ready, step = self.tick()
+                if ready:
+                    break
+        self.assertEqual((1, 4), (ready, step.kind))
+        self.now += 20_000_000
+        self.assertLess(self.now, step.not_before_ns)
+        self.assertEqual(1, self.observe(self.scene(2, 2, edited(moved, {(x, -1): 'door' for x in (-1, 1)}),
+                                                    beat=True)))
+        state = self.status()
+        self.assertNotEqual((1, step.id), (state.input_state, state.current_command_id),
+                            'the first input\'s reading does not mask the frame after the second')
 
     def test_without_a_frame_before_the_onset_the_cells_are_read_as_they_are(self):
         """The input's motion was resolved only on a frame taken after the

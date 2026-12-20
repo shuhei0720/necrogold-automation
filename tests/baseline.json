@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "364643f83ba92002e3ceceeb0ab72fca1c054ac5",
+ "recorded_at_commit": "84b6a866ebc905865829c47111ef33377e32d1b1",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -498,6 +498,10 @@
    "tests": 12,
    "ids": "1e3166407c21"
   },
+  "tests.test_native_beat_skip_text159": {
+   "tests": 4,
+   "ids": "a7688e9a09de"
+  },
   "tests.test_native_beat_span156": {
    "tests": 8,
    "ids": "ce2b946a5660"
@@ -939,15 +943,8 @@
       "(case='E-I', latency=70000000, phase=25000001)",
       "(case='E-I', latency=70000000, phase=37500000)",
       "(case='E-I', latency=70000000, phase=74999999)",
-      "(case='E-I', latency=80000000, phase=0)",
-      "(case='E-I', latency=80000000, phase=1)",
       "(case='E-I', latency=80000000, phase=42500000)",
       "(case='E-I', latency=80000000, phase=55000001)",
-      "(case='E-I', latency=80000000, phase=84999999)",
-      "(case='E-I', latency=85000000, phase=0)",
-      "(case='E-I', latency=85000000, phase=1)",
-      "(case='E-I', latency=85000000, phase=70000001)",
-      "(case='E-I', latency=85000000, phase=89999999)",
       "(case='E-W', latency=60000000, phase=0)",
       "(case='E-W', latency=60000000, phase=1)",
       "(case='E-W', latency=60000000, phase=32500000)",
@@ -958,15 +955,8 @@
       "(case='E-W', latency=70000000, phase=25000001)",
       "(case='E-W', latency=70000000, phase=37500000)",
       "(case='E-W', latency=70000000, phase=74999999)",
-      "(case='E-W', latency=80000000, phase=0)",
-      "(case='E-W', latency=80000000, phase=1)",
       "(case='E-W', latency=80000000, phase=42500000)",
       "(case='E-W', latency=80000000, phase=55000001)",
-      "(case='E-W', latency=80000000, phase=84999999)",
-      "(case='E-W', latency=85000000, phase=0)",
-      "(case='E-W', latency=85000000, phase=1)",
-      "(case='E-W', latency=85000000, phase=70000001)",
-      "(case='E-W', latency=85000000, phase=89999999)",
       "(case='N-I', latency=60000000, phase=0)",
       "(case='N-I', latency=60000000, phase=1)",
       "(case='N-I', latency=60000000, phase=32500000)",
@@ -977,15 +967,8 @@
       "(case='N-I', latency=70000000, phase=25000001)",
       "(case='N-I', latency=70000000, phase=37500000)",
       "(case='N-I', latency=70000000, phase=74999999)",
-      "(case='N-I', latency=80000000, phase=0)",
-      "(case='N-I', latency=80000000, phase=1)",
       "(case='N-I', latency=80000000, phase=42500000)",
       "(case='N-I', latency=80000000, phase=55000001)",
-      "(case='N-I', latency=80000000, phase=84999999)",
-      "(case='N-I', latency=85000000, phase=0)",
-      "(case='N-I', latency=85000000, phase=1)",
-      "(case='N-I', latency=85000000, phase=70000001)",
-      "(case='N-I', latency=85000000, phase=89999999)",
       "(case='N-W', latency=60000000, phase=0)",
       "(case='N-W', latency=60000000, phase=1)",
       "(case='N-W', latency=60000000, phase=32500000)",
@@ -996,15 +979,8 @@
       "(case='N-W', latency=70000000, phase=25000001)",
       "(case='N-W', latency=70000000, phase=37500000)",
       "(case='N-W', latency=70000000, phase=74999999)",
-      "(case='N-W', latency=80000000, phase=0)",
-      "(case='N-W', latency=80000000, phase=1)",
       "(case='N-W', latency=80000000, phase=42500000)",
       "(case='N-W', latency=80000000, phase=55000001)",
-      "(case='N-W', latency=80000000, phase=84999999)",
-      "(case='N-W', latency=85000000, phase=0)",
-      "(case='N-W', latency=85000000, phase=1)",
-      "(case='N-W', latency=85000000, phase=70000001)",
-      "(case='N-W', latency=85000000, phase=89999999)",
       "(case='S-I', latency=60000000, phase=0)",
       "(case='S-I', latency=60000000, phase=1)",
       "(case='S-I', latency=60000000, phase=32500000)",
@@ -1015,15 +991,8 @@
       "(case='S-I', latency=70000000, phase=25000001)",
       "(case='S-I', latency=70000000, phase=37500000)",
       "(case='S-I', latency=70000000, phase=74999999)",
-      "(case='S-I', latency=80000000, phase=0)",
-      "(case='S-I', latency=80000000, phase=1)",
       "(case='S-I', latency=80000000, phase=42500000)",
       "(case='S-I', latency=80000000, phase=55000001)",
-      "(case='S-I', latency=80000000, phase=84999999)",
-      "(case='S-I', latency=85000000, phase=0)",
-      "(case='S-I', latency=85000000, phase=1)",
-      "(case='S-I', latency=85000000, phase=70000001)",
-      "(case='S-I', latency=85000000, phase=89999999)",
       "(case='S-W', latency=60000000, phase=0)",
       "(case='S-W', latency=60000000, phase=1)",
       "(case='S-W', latency=60000000, phase=32500000)",
@@ -1034,15 +1003,8 @@
       "(case='S-W', latency=70000000, phase=25000001)",
       "(case='S-W', latency=70000000, phase=37500000)",
       "(case='S-W', latency=70000000, phase=74999999)",
-      "(case='S-W', latency=80000000, phase=0)",
-      "(case='S-W', latency=80000000, phase=1)",
       "(case='S-W', latency=80000000, phase=42500000)",
       "(case='S-W', latency=80000000, phase=55000001)",
-      "(case='S-W', latency=80000000, phase=84999999)",
-      "(case='S-W', latency=85000000, phase=0)",
-      "(case='S-W', latency=85000000, phase=1)",
-      "(case='S-W', latency=85000000, phase=70000001)",
-      "(case='S-W', latency=85000000, phase=89999999)",
       "(case='W-I', latency=60000000, phase=0)",
       "(case='W-I', latency=60000000, phase=1)",
       "(case='W-I', latency=60000000, phase=32500000)",
@@ -1053,15 +1015,8 @@
       "(case='W-I', latency=70000000, phase=25000001)",
       "(case='W-I', latency=70000000, phase=37500000)",
       "(case='W-I', latency=70000000, phase=74999999)",
-      "(case='W-I', latency=80000000, phase=0)",
-      "(case='W-I', latency=80000000, phase=1)",
       "(case='W-I', latency=80000000, phase=42500000)",
       "(case='W-I', latency=80000000, phase=55000001)",
-      "(case='W-I', latency=80000000, phase=84999999)",
-      "(case='W-I', latency=85000000, phase=0)",
-      "(case='W-I', latency=85000000, phase=1)",
-      "(case='W-I', latency=85000000, phase=70000001)",
-      "(case='W-I', latency=85000000, phase=89999999)",
       "(case='W-W', latency=60000000, phase=0)",
       "(case='W-W', latency=60000000, phase=1)",
       "(case='W-W', latency=60000000, phase=32500000)",
@@ -1072,15 +1027,8 @@
       "(case='W-W', latency=70000000, phase=25000001)",
       "(case='W-W', latency=70000000, phase=37500000)",
       "(case='W-W', latency=70000000, phase=74999999)",
-      "(case='W-W', latency=80000000, phase=0)",
-      "(case='W-W', latency=80000000, phase=1)",
       "(case='W-W', latency=80000000, phase=42500000)",
-      "(case='W-W', latency=80000000, phase=55000001)",
-      "(case='W-W', latency=80000000, phase=84999999)",
-      "(case='W-W', latency=85000000, phase=0)",
-      "(case='W-W', latency=85000000, phase=1)",
-      "(case='W-W', latency=85000000, phase=70000001)",
-      "(case='W-W', latency=85000000, phase=89999999)"
+      "(case='W-W', latency=80000000, phase=55000001)"
      ]
     },
     "tests.test_native_goal_world.NativeGoalWorldTests.test_slow_capture_before_fourth_move_stops_at_original_deadline_and_holds_pause": {
@@ -1180,6 +1128,10 @@
   "tests.test_native_irregular_producer110": {
    "tests": 11,
    "ids": "bde856ce6553"
+  },
+  "tests.test_native_late_reissue159": {
+   "tests": 3,
+   "ids": "e3a2ba8c3de7"
   },
   "tests.test_native_left_observation106": {
    "tests": 5,
@@ -1335,7 +1287,7 @@
   },
   "tests.test_native_nontransitive142": {
    "tests": 45,
-   "ids": "4558e6c64d66"
+   "ids": "5af6d712fca1"
   },
   "tests.test_native_observation072": {
    "tests": 8,
@@ -1980,6 +1932,10 @@
    "tests": 3,
    "ids": "a09095f65d42"
   },
+  "tests.test_native_refresh_still_view159": {
+   "tests": 2,
+   "ids": "a5850b1e7508"
+  },
   "tests.test_native_release070": {
    "tests": 3,
    "ids": "8907b4abfa33"
@@ -2323,7 +2279,7 @@
   },
   "tests.test_native_unissued111": {
    "tests": 10,
-   "ids": "18f8f2924076",
+   "ids": "d36d444b0d66",
    "kind": "superseded",
    "note": "TEST118 (5db3148): a newer frame before send withdraws the unsent ticket and reissues it unchanged",
    "not_passing": {
@@ -2440,7 +2396,7 @@
   },
   "tests.test_native_vantage_replan108": {
    "tests": 10,
-   "ids": "00092aec6add"
+   "ids": "49dba49a8a62"
   },
   "tests.test_native_view074": {
    "tests": 10,

@@ -54,7 +54,8 @@ class NativeRefreshStillView159Tests(unittest.TestCase):
     def test_far_readings_keep_the_relook_and_issue_the_new_route(self):
         for turns in range(4):
             for side_sign in (-1, 1):
-                for reading in ('remote_back_to_dirt', 'far_new_stone', 'far_new_dirt', 'both'):
+                for reading in ('remote_back_to_dirt', 'remote_unknown', 'far_new_stone', 'far_new_dirt',
+                                'both'):
                     with self.subTest(turns=turns, side=side_sign, reading=reading):
                         self.fresh_engine()
                         anchor, old, retired = self.relook(turns, side_sign)
@@ -65,6 +66,8 @@ class NativeRefreshStillView159Tests(unittest.TestCase):
                             later.tiles[self.far()] = 'stone'
                         if reading == 'far_new_dirt':
                             later.tiles[self.far()] = 'dirt'
+                        if reading == 'remote_unknown':
+                            del later.tiles[self.remote]
                         self.assertEqual(self.choice(anchor), self.choice(later))
                         self.assertEqual((2, 0, 0), self.motion(anchor, later, self.new_direction))
                         self.now += 20_000_000
