@@ -185,13 +185,27 @@ class NativeVantageReplan108Tests(unittest.TestCase):
                 self.assertNotEqual(4,self.tick()[1].kind)
                 self.assertEqual(credit,self.credit())
 
-    def test_later_mode3_anchor_cannot_accept_even_a_remote_material_update(self):
-        _,latest,_,_=self.trigger()
-        changed=deepcopy(latest);changed.tiles[(8,3)]='dirt'
-        self.now+=20_000_000;self.observe_actual(self.scene(2,2,changed,beat=True))
-        self.assertEqual(17,self.status().reason)
-        self.assertNotEqual(4,self.tick()[1].kind)
-        self.assertEqual(self.saved_credit,self.credit())
+    def test_later_mode3_anchor_keeps_a_far_reading_but_not_a_near_or_structural_change(self):
+        # TEST159 (FR-158-REFRESH-STILL-VIEW): a running re-look compares its
+        # fixed anchor by the TEST149 still-view rule. Up to TEST158 the mode-3
+        # anchor needed an exact match and this far DIRT reading stopped it.
+        for fault in ('far_dirt','near_stone','far_door'):
+            with self.subTest(fault=fault):
+                self.fresh_engine();_,latest,old,_=self.trigger()
+                changed=deepcopy(latest)
+                if fault=='far_dirt':changed.tiles[(8,3)]='dirt'
+                elif fault=='near_stone':changed.tiles[(-1,-1)]='stone'
+                else:changed.tiles[(8,3)]='door'
+                self.now+=20_000_000;self.observe_actual(self.scene(2,2,changed,beat=True))
+                if fault=='far_dirt':
+                    self.assertEqual(0,self.status().reason)
+                    new=self.next_move(changed)
+                    self.assertEqual((self.new_direction,4),(new.direction,new.kind))
+                    self.assertGreater(new.id,old.id)
+                else:
+                    self.assertEqual(17,self.status().reason)
+                    self.assertNotEqual(4,self.tick()[1].kind)
+                self.assertEqual(self.saved_credit,self.credit())
 
     test_strict_zero_and_started_or_unknown_input_rejections = side.NativeSideOpening098Tests.test_trigger_requires_strict_zero_and_cannot_reuse_started_or_unknown_input
     test_independent_prefix_and_nonoverlap_are_required = side.NativeSideOpening098Tests.test_later_proof_requires_independent_current_prefix_capture

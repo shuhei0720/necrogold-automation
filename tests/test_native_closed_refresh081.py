@@ -192,6 +192,17 @@ class NativeClosedRefresh081Tests(unittest.TestCase):
                     direction=1 if fault=='distance4_left' else 3, distance=4 if fault in ('distance4_left','distance4') else 3,
                     protected=fault=='protected_material')
                 changed = self.drift(anchor)
+                if fault in ('distance4_left','distance4'):
+                    # TEST159 (FR-158-REFRESH-STILL-VIEW): a running re-look
+                    # compares its anchor by the TEST149 still-view rule, so
+                    # the far STONE drift no longer needs the closed
+                    # distance-3 geometry (up to TEST158 these stopped).
+                    self.now += 4; self.observe_actual(self.scene(2,2,changed,beat=True))
+                    self.assertEqual((0,credit),(self.status().reason,self.credit()))
+                    new = self.next_move(changed)
+                    self.assertEqual((4,old.ordinal),(new.kind,new.ordinal))
+                    self.assertGreater(new.id,old.id)
+                    continue
                 if fault=='opened': changed.tiles[(0,-3)]='floor'
                 elif fault=='near_origin_diagonal': changed.tiles[(1,1)]='dirt'
                 elif fault=='near_next_diagonal': changed.tiles[(1,-2)]='dirt'
@@ -319,6 +330,12 @@ class NativeClosedRefresh081Tests(unittest.TestCase):
         drift=deepcopy(terrain); drift.tiles[(-8,3)]='stone'; self.now+=4
         self.assertEqual((2,0,0),self.motion(terrain,drift,3))
         self.observe_actual(self.scene(2,2,drift,beat=True))
+        # TEST159 (FR-158-REFRESH-STILL-VIEW): its later frames follow the
+        # TEST149 still-view rule; a far STONE is a reading (up to TEST158 it
+        # stopped here), a STONE in the player's 3x3 is not.
+        self.assertEqual(0,self.status().reason)
+        near=deepcopy(drift); near.tiles[(1,1)]='stone'; self.now+=4
+        self.observe_actual(self.scene(2,2,near,beat=True))
         self.assertEqual(17,self.status().reason)
 
     def test_goods_cancel_phase_owner_and_unknown_sent_input_preempt_refresh(self):

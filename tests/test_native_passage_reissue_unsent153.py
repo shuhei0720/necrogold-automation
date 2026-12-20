@@ -78,10 +78,15 @@ class Reissued(source115.Passage115Base):
         return changed, old, new
 
     def same_reissued(self):
-        """A passage step reissued as SAME by an identical still frame just
-        before its window (TEST119 preinput_same_source, the a11211e4 path)."""
+        """A passage step reissued as SAME by an identical still frame before
+        its window (TEST119 preinput_same_source, the a11211e4 path). On the
+        device that frame came 8 ms before the window; since TEST159
+        (FR-158-LATE-SAME-REISSUE) a same frame within one publication
+        (17 ms) of the window keeps the planned ticket instead
+        (test_native_late_reissue159), so here it comes 20 ms ahead: the
+        reissue still happens and the app can still miss its window."""
         terrain, old = self.armed('passage')
-        self.now = max(self.now + 2, old.not_before_ns - 8_000_000)
+        self.now = max(self.now + 2, old.not_before_ns - 20_000_000)
         self.assertEqual(1, self.observe(deepcopy(terrain)))
         ready, new = self.tick()
         self.assertEqual((1, 4), (ready, new.kind))

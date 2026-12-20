@@ -102,15 +102,29 @@ class NativeCompositeUnissued111Tests(unittest.TestCase):
                 self.assertEqual(credit,self.credit())
                 self.assertEqual(0,self.lib.ng2_controller_begin(self.engine,old.id,old.not_before_ns,1,0,1))
 
-    def test_composite_later_proof_preserves_all_tiles_of_the_fixed_new_anchor(self):
-        _, latest, old, retired = self.trigger()
-        latest.tiles[(-7,3)]='dirt'
-        self.now+=20_000_000
-        self.observe_actual(self.scene(2,2,latest,beat=True))
-        self.assertEqual(17,self.status().reason)
-        self.assertNotEqual(4,self.tick()[1].kind)
-        self.assertEqual(self.saved_credit,self.credit())
-        self.assertEqual(retired,bytes(next(e for e in self.events() if e.command.id==old.id)))
+    def test_composite_later_proof_compares_the_fixed_new_anchor_by_the_still_view_rule(self):
+        # TEST159 (FR-158-REFRESH-STILL-VIEW): up to TEST158 the later proof
+        # needed every tile of the fixed anchor and this far DIRT reading
+        # stopped it (TEST158 lap 2 stopped so on a far DIRT->STONE). Now the
+        # TEST149 still-view rule compares them; near cells and structure hold.
+        for fault in ('far_dirt','near_stone','far_gold'):
+            with self.subTest(fault=fault):
+                self.fresh_engine()
+                _, latest, old, retired = self.trigger()
+                if fault=='far_dirt': latest.tiles[(-7,3)]='dirt'
+                elif fault=='near_stone': latest.tiles[(1,1)]='stone'
+                else: latest.tiles[(-7,3)]='gold'
+                self.now+=20_000_000
+                self.observe_actual(self.scene(2,2,latest,beat=True))
+                if fault=='far_dirt':
+                    self.assertEqual(0,self.status().reason)
+                    new=self.next_move(latest)
+                    self.assertEqual((self.new_direction,4),(new.direction,new.kind))
+                else:
+                    self.assertEqual(17,self.status().reason)
+                    self.assertNotEqual(4,self.tick()[1].kind)
+                self.assertEqual(self.saved_credit,self.credit())
+                self.assertEqual(retired,bytes(next(e for e in self.events() if e.command.id==old.id)))
 
     test_composite_strict_zero_and_started_unknown_input = side.NativeSideOpening098Tests.test_trigger_requires_strict_zero_and_cannot_reuse_started_or_unknown_input
     test_composite_independent_current_prefix_proof = side.NativeSideOpening098Tests.test_later_proof_requires_independent_current_prefix_capture

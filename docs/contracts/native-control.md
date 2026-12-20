@@ -58,6 +58,7 @@ FRESH（validation12）はlead確認済みcontinuousでSAME不成立時に最新
 | walk / session | 45秒 / 180秒 |
 | source画像 / 位相 / 前面query-start | 3秒 / 3秒 / 1秒 |
 | MOVE入力窓 | 元notBeforeから10ms以内 |
+| 送る前の同じ判断の出し直し（TEST159） | 画像の時刻がnotBeforeの17ms前より後なら出し直さず予約のまま |
 | 状態遷移 / heartbeat | 4秒 / 5秒、watchdog100ms周期 |
 
 初reserveでscheduleD=min(次拍notBefore+10ms,source/phase/walk/session期限)、visualD=min(source開始+3秒,phase sample+3秒,walk+45秒,session+180秒)を凍結。SAME/FRESH/初歩再予約の期限/原点延長禁止。scheduleDは高速次拍/限定fallbackの親期限、visualDは同ACK画像確認期限。model/source/phase/dispatchも短縮のみ。待機/保存後も期限/取消/主処理・停止・回収の専用期限を検査。
@@ -206,3 +207,11 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 - 商品名（FR-155-NO-HEART-NO-NAMES）: 商品名は表示されない（利用者のゲーム設定）。対象の名前の探索・名前による候補への引き上げ・名称のvetoを全部削除した。陰性の証明の名前の箱は従来どおり空。
 - 拍のハート: 表示されない（利用者のゲーム設定）。隠れうる画素の表・地形の読み・金の読みからハートの箱と前提を除いた。
 - 方式24（FR-155-HALO-READING）: 行の下と両脇のマスの読みを求めない（Ringの`visible_scene147`、制御の`cycle_visible_scene147`）。他の条件（目印・3商品と3値段・埋める規則・独立の検査）は変えない。
+
+## TEST159の送る間際の出し直し・ビートスキップの文字・見直しの途中の見え方
+
+[計画](../plans/test159-late-reissue-beat-skip-relook.md)。原因と対策は利用者が承認（2026-12-20）。入力権限・ACKと実変位・UNKNOWN無再送・未観測商品の陰性化禁止・凍結した期限・予算は変えない。
+
+- 送る前の出し直し（FR-158-LATE-SAME-REISSUE）: SAMEの出し直し（`preinput_same_source`）は、画像の時刻（commit）が予約のnotBeforeの17ms（`REISSUE_PUBLICATION`）前より後なら行わず、予約のIDのまま送る。作り直した一歩の公開は画像の2.7〜19.2ms後（受領183回）で、notBeforeから6.1ms以降に公開した一歩をアプリは送れなかった。他の条件（同じ判断・移動0・新しい元の画像・chain≤2・run≤8・同じ拍と期限）は従来どおり。判断が違う・動いた画像は従来どおり出し直しの外の検査が扱う。
+- ビートスキップの文字（FR-158-BEAT-SKIP-TEXT）: 最後の入力（MOVE・ACK・移動の判定済み）の送信から1拍と0.3秒（`SKIP_TEXT_ONSET`、文字の出る最も早い時刻の手前）たった後、次の入力を始めるまでのFLOORの画面では、主人公の上の6マス（x −1..1、y −1..−2）のタイルと保護を、その時刻の前に撮った最後の安定した画面（その入力の移動を判定した画像より後）の読みに置き換えて全部の判断に使う（`skip_view159`）。記録（trace）には元の画面を保存し、再生は同じ置き換えを行う。そのような画面が無ければ画面のまま。他のマス・商品・移動の判定は画面のまま。
+- 見直しの途中（FR-158-REFRESH-STILL-VIEW）: 観測の見直しが走っている間、各画面と固定した基準はTEST149の1つのマスの規則（`still_view_tiles`）で比べる。VANTAGE_REPLANの完全一致と、見直しの途中の石の変化への閉じた入口の特例は使わない。画像の移動0・同じ判断の検査は従来どおり。見直しを始める判断は従来の許可のまま。

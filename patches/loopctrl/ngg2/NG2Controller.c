@@ -57,6 +57,13 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #define CONTINUOUS_SOURCE UINT64_C(200000000)
 #define CYCLE_CAPTURE_BUDGET UINT64_C(150000000)
 #define CYCLE_WORKER_BUDGET UINT64_C(100000000)
+/* TEST159 (FR-158-LATE-SAME-REISSUE): a pre-send reissue is published at the
+ * runtime's next cycle: 2.7 to 19.2 ms (median 7.3) after the frame that made
+ * it, over the 183 reissues of every received trace (TEST150-158). The
+ * runtime began each one published by 5.3 ms after not_before and none
+ * published 6.1 ms or more after it. A frame this far ahead leaves the
+ * longest delay seen at not_before + 2.2 ms. */
+#define REISSUE_PUBLICATION UINT64_C(17000000)
 /* V2 upper route allocation in beats from its first target (TEST141). */
 #define UPPER_CADENCE_BEATS UINT64_C(10)
 static const uint64_t leads[7]={150000000,75000000,225000000,300000000,375000000,450000000,25000000};
@@ -433,6 +440,13 @@ struct NG2Controller {
      * every admission; read only while that route is active. Appended after
      * the TEST155 members for the same reason. */
     uint64_t upper_limit158;
+    /* TEST159 (FR-158-BEAT-SKIP-TEXT): the six cells under the beat-skip
+     * text as the last frame before a beat without an input read them, and
+     * the input that frame followed. Appended after the TEST158 member for
+     * the same reason. */
+    uint8_t skip_tiles159[6],skip_protected159[6];
+    uint64_t skip_begin159,skip_command159;
+    int skip_valid159;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1213,6 +1227,59 @@ static const NG2Scene *ground_scene(const NG2Controller *p,const NG2Scene *scene
             ||!p->ground_confirmed[(wy+16)*33+wx+16])continue;
         if(!changed){*out=*scene;changed=1;}
         out->tiles[i]=NG2_TILE_FLOOR;
+    }
+    return changed?out:scene;
+}
+/* TEST159 (FR-158-BEAT-SKIP-TEXT): when a beat passes without an input,
+ * the game writes 「ビートスキップ」 in white over the three cells above the
+ * player (x -1..1): it appears in row -1 about 0.36 to 0.44 s after the time
+ * the input would have been sent, then rises into row -2 and fades within
+ * about 1.7 s (every episode on the received images, TEST146-158). It is
+ * drawn again after each further beat without an input. On those frames the
+ * six cells are read through the text (in aaffbd18 the floor of the opened
+ * doorway read as a closed door and the decided step was dropped).
+ * So from the text's onset after the first beat after our last input (its
+ * send time plus one beat period plus SKIP_TEXT_ONSET, 0.3 s: no frame showed
+ * the text before 0.36 s) until our next input begins, the readings of the
+ * six cells are not evidence: the controller takes for them the reading of
+ * the last stable frame taken before that onset, after that input's motion
+ * was resolved, at the same position (no input since). Every other cell,
+ * the goods, the motion and every guard read the frame as it is. With no
+ * such frame, or on any other frame, the Scene is read as it is. */
+#define SKIP_TEXT_ONSET UINT64_C(300000000)
+static const int skip_x159[6]={-1,0,1,-1,0,1},skip_y159[6]={-1,-1,-1,-2,-2,-2};
+static const NG2ControllerEvent *skip_input159(const NG2Controller *p){
+    size_t i;
+    for(i=p->event_count;i>0;--i){
+        const NG2ControllerEvent *e=&p->events[i-1];
+        if(!e->begin_ns)continue;
+        return e->command.kind==NG2_ACTION_MOVE&&e->outcome==2&&e->motion
+            &&e->observed_capture_id&&e->end_ns>=e->begin_ns?e:NULL;
+    }
+    return NULL;
+}
+static const NG2Scene *skip_view159(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t prefix,int32_t stable,NG2Scene *out){
+    const NG2ControllerEvent *e=skip_input159(p);uint64_t period=p->s.beat_period_ns;int i,changed=0;
+    if(!e||e->begin_ns!=p->skip_begin159||e->command.id!=p->skip_command159)p->skip_valid159=0;
+    if(!e||!period||e->begin_ns>=NS_LIMIT-SKIP_TEXT_ONSET
+        ||period>=NS_LIMIT-SKIP_TEXT_ONSET-e->begin_ns||scene->state!=NG2_FLOOR||p->s.input_state>1
+        ||prefix!=e->command.id||prefix!=p->s.last_completed_id||id<=e->observed_capture_id)return scene;
+    if(start<e->begin_ns+period+SKIP_TEXT_ONSET){
+        if(stable!=1)return scene;
+        for(i=0;i<6;++i){
+            int k=tile_index(skip_x159[i],skip_y159[i]);
+            p->skip_tiles159[i]=scene->tiles[k];p->skip_protected159[i]=scene->protected_cells[k];
+        }
+        p->skip_begin159=e->begin_ns;p->skip_command159=e->command.id;p->skip_valid159=1;
+        return scene;
+    }
+    if(!p->skip_valid159)return scene;
+    for(i=0;i<6;++i){
+        int k=tile_index(skip_x159[i],skip_y159[i]);
+        if(scene->tiles[k]==p->skip_tiles159[i]&&scene->protected_cells[k]==p->skip_protected159[i])continue;
+        if(!changed){*out=*scene;changed=1;}
+        out->tiles[k]=p->skip_tiles159[i];out->protected_cells[k]=p->skip_protected159[i];
     }
     return changed?out:scene;
 }
@@ -3097,8 +3164,16 @@ static int observation_refresh_scene(const NG2Controller *p,const NG2Scene *scen
             stone_change=1;
         }
     }
+    /* TEST159 (FR-158-REFRESH-STILL-VIEW): once a re-look is running, each
+     * later frame is compared with its fixed anchor by the one still-view
+     * cell rule (TEST149), as at every other place that waits while the
+     * player stands still. A far reading (a STONE among them) and the
+     * anchor of a new vantage need no exact match; the 3x3 of the player
+     * and of the destination, protection, gold, doors, items, the same
+     * choice and zero image motion still hold. Starting a re-look is a new
+     * judgement and keeps its own permissions. */
     if(p->observation_refresh_active==NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN
-        &&memcmp(a->tiles,scene->tiles,NG2_TILE_COUNT))return 0;
+        &&!still_view_tiles(a,scene,d))return 0;
     if((p->observation_refresh_active==NG2_OBSERVATION_REFRESH_SIDE_OPENING
             ||p->observation_refresh_active==NG2_OBSERVATION_REFRESH_VANTAGE_REPLAN)
         &&(!ng2_motion(a,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy))return 0;
@@ -3109,7 +3184,8 @@ static int observation_refresh_scene(const NG2Controller *p,const NG2Scene *scen
         if(changed_choice)*changed_choice=latest;
         return 0;
     }
-    return !stone_change||((closed_approach_refresh(p,scene)||closed_floor_refresh(p,scene))
+    return !stone_change||((p->observation_refresh_active?still_view_tiles(a,scene,d):
+            closed_approach_refresh(p,scene)||closed_floor_refresh(p,scene))
         &&ng2_motion(a,scene,d,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy);
 }
 /* A single newly lit side floor can shorten a known-gold approach before
@@ -3865,7 +3941,12 @@ static void validate_motion_reference(NG2Controller *p,const NG2Scene *scene,
 /* An optional newer primary source may replace one definitely-unsent ID.
  * P/10 coalesces pre-input captures; only ordinary strict-zero Motion proves
  * the unchanged position. The frozen logical source, not a reissued source,
- * supplies that spacing origin. Exhausted budgets leave the old ID intact. */
+ * supplies that spacing origin. Exhausted budgets leave the old ID intact.
+ * TEST159 (FR-158-LATE-SAME-REISSUE): a frame closer to not_before than one
+ * publication (REISSUE_PUBLICATION) also leaves the planned ID: it agrees
+ * with it (same decision, zero motion) and its own source is fresh, while a
+ * replacement could no longer be begun in this beat (TEST158 lap 1 lost 3 of
+ * its 6 beats so; 6 of 14 lost beats in TEST150-158 were such reissues). */
 static int preinput_same_source(const NG2Controller *p,const NG2Scene *scene,
     uint64_t id,uint64_t start,uint64_t end,uint64_t prefix,uint64_t now,
     int zero_proven,NG2Decision *latest){
@@ -3878,7 +3959,8 @@ static int preinput_same_source(const NG2Controller *p,const NG2Scene *scene,
         ||p->terrain_refresh_active||p->observation_refresh_active||p->entry.active
         ||p->lower.active||p->upper.active||p->cycle_partial_credit||p->cycle_full_framing
         ||p->stationary_gate_retry_waiting||p->command_choice.reason==9
-        ||p->command_choice.obstacle!=NG2_TILE_FLOOR||now>=p->command.not_before_ns
+        ||p->command_choice.obstacle!=NG2_TILE_FLOOR
+        ||now+REISSUE_PUBLICATION>p->command.not_before_ns
         ||prefix!=p->s.last_completed_id||p->last_observed_prefix!=prefix
         ||id<=p->command.source_capture_id||start< p->s.last_capture_end_ns
         ||end<=start||now<end||start<p->continuous_ticket.source_start_ns
@@ -9783,6 +9865,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,int32_t stable,uint64_t commit){
     int pending_kind,initial_wait=0,mask=0,changed_tiles=0,changed_protected=0;
     int clipped_entry=0,quiet_gate=0,opened_refresh=0,preinput_zero=0;
+    NG2Scene skip_view;
     if(!p)return -1;
     if(p->s.terminal)return 0;
     if(!valid_time(commit)||commit<end||commit<p->last_now)return -1;
@@ -9797,6 +9880,8 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         ++p->s.discarded_frames;terminal(p,end,NG2_REASON_GEOMETRY);return 0;
     }
     p->last_now=commit;
+    /* TEST159: the cells under the beat-skip text keep their reading. */
+    scene=skip_view159(p,scene,id,start,prefix,stable,&skip_view);
     still_note155(p,scene,id,start);
     if(campaign_expired(p,commit)){ng2_controller_cancel(p,commit,NG2_REASON_SESSION);return 0;}
     /* TEST144: the ground read on frames of this level (route choice only). */
