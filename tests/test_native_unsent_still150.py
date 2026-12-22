@@ -40,6 +40,7 @@ from tests import test_native_passage_unsent076 as passage076
 from tests import test_native_opened_entry093 as opened093
 from tests import test_native_observation072 as observation
 from tests.test_native_one_press151 import gate_corridor
+from tests.native_layers import without_unsent_replan
 
 
 SHIM = r'''
@@ -86,6 +87,15 @@ class _Core150:
         cls.source_directory.cleanup()
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_TEST152_a_far_reading_that_changes_the_latest_press_is_not_recovered',
+    'test_structure_or_a_near_change_is_not_a_still_view')
 class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -209,6 +219,16 @@ class NativeUnsentStill150Tests(_Core150, unittest.TestCase):
         self.assert_not_recovered(command, 'a moved view is not a still player')
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_a_destination_3x3_reading_keeps_the_passage_ticket_unrecovered',
+    'test_a_reading_that_changes_the_decision_keeps_the_passage_ticket_unrecovered',
+    'test_near_or_structure_change_keeps_the_passage_ticket_unrecovered')
 class PassageUnsentStill150Tests(_Core150, unittest.TestCase):
     """The TEST076 passage ticket under the same rule.
 

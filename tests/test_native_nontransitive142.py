@@ -41,6 +41,7 @@ from tests import test_native_side_opening098 as side098
 from tests import test_native_vantage_replan108 as vantage108
 from tests import test_native_controller as fixture
 from tests.native_layers import without_still_frame
+from tests.native_layers import without_unsent_replan
 
 
 def blend(source, noise, percent):
@@ -50,6 +51,17 @@ def blend(source, noise, percent):
     return out
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_geometry_near_cells_and_all_protection_materials_bound_stone_scope',
+    'test_original_horizons_current_hud_and_fifty_ms_preparation_remain_frozen',
+    'test_product_direct_anchor_strict_proof_and_independent_current_prefix_are_required',
+    'test_published_identity_source_and_old_refresh_scope_do_not_broaden')
 class ProductClosedRefresh081Tests(closed081.NativeClosedRefresh081Tests):
     EARLIER_RULES_ONLY = False
     REPLACED = 'test_direct_anchor_strict_proof_and_independent_current_prefix_are_required'
@@ -105,12 +117,32 @@ def product_fixed_new_anchor(self):
     self.assertEqual(retired, bytes(next(row for row in self.events() if row.command.id == old.id)))
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_original_ticket_and_recovery_horizons_cannot_be_extended',
+    'test_trigger_rejects_extra_material_changes_gold_protection_goods_and_unsafe_floor')
 class ProductSideOpening098Tests(side098.NativeSideOpening098Tests):
     EARLIER_RULES_ONLY = False
     REPLACED = 'test_fixed_new_anchor_cannot_be_replaced_by_transitive_zero_frames'
     test_product_fixed_new_anchor_cannot_be_replaced_by_transitive_zero_frames = product_fixed_new_anchor
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_frozen_original_deadlines_are_not_extended',
+    'test_later_mode3_anchor_keeps_a_far_reading_but_not_a_near_or_structural_change',
+    'test_old_full_decision_progress_once_and_session_count_cannot_be_bypassed',
+    'test_only_one_remote_stone_loss_and_positive_route_opening_are_eligible')
 class ProductVantageReplan108Tests(vantage108.NativeVantageReplan108Tests):
     EARLIER_RULES_ONLY = False
     REPLACED = 'test_nontransitive_zero_keeps_the_frozen_anchor'

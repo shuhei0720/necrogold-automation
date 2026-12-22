@@ -28,6 +28,7 @@ import unittest
 from necroprobe import shop_navigation as nav
 from tests import test_native_controller as native
 from tests import test_native_preinput_refresh118 as preinput
+from tests.native_layers import without_unsent_replan
 
 ONSET = 300_000_000
 TEXT = {
@@ -44,6 +45,15 @@ def edited(terrain, cells):
                      set(terrain.protected), terrain.signature)
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_the_cells_stay_evidence_before_the_beat_and_outside_the_six',
+    'test_without_a_frame_before_the_onset_the_cells_are_read_as_they_are')
 class NativeBeatSkipText159Tests(unittest.TestCase):
     setUpClass = classmethod(preinput.NativePreinputRefresh118Tests.setUpClass.__func__)
     tearDownClass = classmethod(preinput.NativePreinputRefresh118Tests.tearDownClass.__func__)

@@ -348,6 +348,25 @@ static void ng2_tiles(const unsigned char *rgba,size_t stride,NG2Scene *out){
  * sample to change its FLOOR median. Recover only that observed vertical
  * leaf between an existing upper/lower GOLD bracket. An opened, rotated panel
  * has upper-band pixels but no matching lower stripe; it stays FLOOR. */
+/* TEST162 (FR-161-WALL-FACE-FLOOR): a wall is drawn taller than its cell.
+ * Its front face covers rows 0-18 of the cell below it, and the raised top
+ * of a wall covers rows 31-35 of the cell above it.  Rows 20-30 of the 36 px
+ * cell are covered by neither.  The 25x25 median of a floor cell under a
+ * wall is the colour of that wall's face whenever the face is lit or
+ * decorated, so the cell reads DIRT.  Such a cell is read again from the
+ * clear rows; a real wall shows its own top there and keeps its reading. */
+#define NG2_WALL_FACE_BAND_MIN162 16
+static void ng2_wall_face_floor162(const unsigned char *rgba,size_t stride,NG2Scene *out){
+    for(int j=-4;j<5;++j)for(int i=-11;i<12;++i){
+        int idx=ng2_index(i,j),up=ng2_index(i,j-1),cx=448+36*i,cy=207+36*j;
+        NG2MaterialSample band;
+        if(out->tiles[idx]!=NG2_TILE_DIRT||(!i&&!j)||up<0
+            ||(out->tiles[up]!=NG2_TILE_DIRT&&out->tiles[up]!=NG2_TILE_STONE)
+            ||ng2_hud_overlap(cx-12,cy-12,cx+13,cy+13))continue;
+        band=ng2_material_sample(rgba,stride,cx-12,cy+2,25,11);
+        if(band.r>=NG2_WALL_FACE_BAND_MIN162&&ng2_material_floor(band))out->tiles[idx]=NG2_TILE_FLOOR;
+    }
+}
 static void ng2_thin_gate_doors(const unsigned char *rgba,size_t stride,NG2Scene *out){
     int i,j;
     if(out->state!=NG2_FLOOR||out->gold_state!=NG2_GOLD_CANDIDATE||out->goods!=NG2_GOODS_UNKNOWN)return;
@@ -540,7 +559,7 @@ int ng2_analyze_rgba(const uint8_t *rgba,size_t length,size_t stride,NG2Scene *o
         &&!ng2_match(rgba,stride,gray,&ng2_template_death,0)){
         out->state=NG2_FLOOR;
         if(ng2_gold(rgba,stride,gray,work,density,out))result=-1;
-        else {ng2_tiles(rgba,stride,out);ng2_material_proofs(rgba,stride,out);ng2_black_entry_floor(rgba,stride,out);ng2_separated_floor_bands(rgba,stride,out);ng2_torch_overlay_floor119(rgba,stride,out);result=ng2_merchandise(rgba,stride,gray,work,density,out);}
+        else {ng2_tiles(rgba,stride,out);ng2_material_proofs(rgba,stride,out);ng2_black_entry_floor(rgba,stride,out);ng2_separated_floor_bands(rgba,stride,out);ng2_torch_overlay_floor119(rgba,stride,out);ng2_wall_face_floor162(rgba,stride,out);result=ng2_merchandise(rgba,stride,gray,work,density,out);}
         if(!result){ng2_thin_gate_doors(rgba,stride,out);ng2_lower_fringe(rgba,stride,out);
             /* TEST149: the shop interior has no dirt wall (shared rule). */
             ng2_shop_interior_floor(out->tiles,out->state,out->goods);

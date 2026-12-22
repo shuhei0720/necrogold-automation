@@ -77,17 +77,19 @@ class DeriveTests(unittest.TestCase):
 
 
 class StubEvaluator(rc.Evaluator):
-    def __init__(self, motions, states=(rc.FLOOR_STATE, rc.FLOOR_STATE), mask=0):
+    def __init__(self, motions, states=(rc.FLOOR_STATE, rc.FLOOR_STATE), mask=0, tiles=None):
         class Lib:
             @staticmethod
             def ng2_passage_candidates(_):
                 return mask
         super().__init__(Lib(), {'s': None})
-        self.motions, self.states = motions, states
+        self.motions, self.states, self.tiles = motions, states, tiles or {}
 
     def scene(self, sha, capture):
         scene = rc.Scene()
         scene.state = self.states[0] if capture == 1 else self.states[-1]
+        for (x, y), value in self.tiles.items():
+            scene.tiles[(y + 5) * 23 + x + 11] = value
         return scene
 
     def motion(self, sha, before, after, direction):
@@ -139,6 +141,29 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(StubEvaluator({}, mask=0).judge(dict(passage, expect={'candidate': True}))[0], 'unknown')
         self.assertEqual(StubEvaluator({}, mask=32).judge(dict(passage, expect={'candidate': True}))[0], 'ok')
         self.assertEqual(StubEvaluator({}, mask=32).judge(dict(passage, expect={'candidate': False}))[0], 'violation')
+
+    def test_tile_label_is_ok_when_the_cell_reads_as_labelled(self):
+        tile = {'kind': 'tile', 'zip_sha256': 's', 'run_id': 'r' * 32, 'capture': 1, 'x': -3, 'y': -2}
+        cases = {('floor', 1): 'ok', ('floor', 4): 'violation', ('floor', 3): 'violation', ('floor', 0): 'unknown',
+                 ('wall', 4): 'ok', ('wall', 3): 'ok', ('wall', 2): 'ok', ('wall', 1): 'violation',
+                 ('wall', 0): 'unknown', ('wall', 5): 'violation', ('floor', 5): 'violation'}
+        for (want, reading), verdict in cases.items():
+            evaluator = StubEvaluator({}, tiles={(-3, -2): reading})
+            self.assertEqual(evaluator.judge(dict(tile, expect={'tile': want}))[0], verdict, (want, reading))
+
+    def test_tile_label_on_a_non_floor_screen_is_excluded(self):
+        tile = {'kind': 'tile', 'zip_sha256': 's', 'run_id': 'r' * 32, 'capture': 1, 'x': 0, 'y': 1,
+                'expect': {'tile': 'floor'}}
+        self.assertEqual(StubEvaluator({}, states=(7, 7), tiles={(0, 1): 1}).judge(tile)[0], 'excluded')
+
+    def test_tile_labels_of_one_frame_have_distinct_keys_and_their_own_summary_group(self):
+        first = {'kind': 'tile', 'zip_sha256': 's', 'run_id': 'r' * 32, 'capture': 1, 'x': -3, 'y': -2,
+                 'expect': {'tile': 'floor'}}
+        second = dict(first, x=-3, y=-3, expect={'tile': 'wall'})
+        self.assertNotEqual(rc.key(first), rc.key(second))
+        results = {rc.key(first): ('ok', ''), rc.key(second): ('violation', '')}
+        self.assertEqual(rc.summary(results, [first, second]),
+                         {'tile/floor': {'ok': 1}, 'tile/wall': {'violation': 1}})
 
     def test_missing_zip_is_reported(self):
         self.assertEqual(StubEvaluator(self.STILL).judge(dict(label({'motion': 'still'}), zip_sha256='x'))[0],
@@ -321,6 +346,9 @@ class LabelFileTests(unittest.TestCase):
             self.assertRegex(item['run_id'], r'^[0-9a-f]{32}$')
             if item['kind'] == 'passage':
                 self.assertIsInstance(item['expect']['candidate'], bool)
+            elif item['kind'] == 'tile':
+                self.assertIn(item['expect']['tile'], ('floor', 'wall'))
+                self.assertTrue(-11 <= item['x'] <= 11 and -5 <= item['y'] <= 4, item)
             else:
                 self.assertIn(item['expect']['motion'], ('moved', 'still'))
                 if item['expect']['motion'] == 'moved':

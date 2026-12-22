@@ -8,8 +8,17 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_closed_refresh081 as closed
+from tests.native_layers import without_unsent_replan
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_closed_floor_refresh_refuses_changed_local_material_route_or_protection')
 class NativeClosedFloor113Tests(unittest.TestCase):
     # TEST151: a far STONE no longer sends this closed-floor step to its
     # separate refresh; the product keeps the press (one-press rule).  This

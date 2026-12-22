@@ -31,8 +31,17 @@ from tests import test_native_full_framing101 as framing
 from tests import test_native_transferred_view124 as transferred
 from tests import test_native_upper_postunit_material125 as material
 from tests.native_layers import without_still_frame
+from tests.native_layers import without_unsent_replan
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_TEST149_near_or_structure_change_still_refuses_the_entry')
 @without_still_frame
 class EntryStillView149Tests(entry.NativeEntryEpisode102Tests):
     """The UP entry episode (TEST102): its static proof refusal ends the run."""
@@ -78,6 +87,15 @@ for _name in [n for n in dir(entry.NativeEntryEpisode102Tests) if n.startswith('
         setattr(EntryStillView149Tests, _name, None)
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_TEST149_near_or_protection_change_after_the_single_rebind_still_stops',
+    'test_TEST149_structure_after_the_single_rebind_still_stops')
 @without_still_frame
 class UpperAfterRebind149Tests(material.NativeUpperPostunitMaterial125Tests):
     """The upper route after its actual first unit (TEST125 harness)."""

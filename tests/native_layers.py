@@ -72,18 +72,39 @@ names itself with still_frame_layer(cls).  NativeCycle094Tests is the harness
 of many product suites and is not marked: its own tests that start from a
 step's frame move one by one (WITHOUT_STILL_FRAME_TESTS).  The product never
 defines the macro; tests/test_native_still_frame155.py tests the rule.
+
+TEST162 added two general rules to the controller (FR-161-UNSENT-REPLAN and
+FR-161-MOUTH-FLOOR-BEYOND, the user 2026-12-22): a step that was certainly
+never sent is withdrawn and planned again from the newest view instead of
+ending the run, while the picture is still and the screen is the floor; and
+a passage mouth read DIRT whose passage floor beyond is visible is pressed
+once instead of being judged closed.  Many earlier suites test their own
+rule's guards by the stop that followed a refused unsent step (SCREEN, LATE
+or CAPTURE with nothing sent), or by the restart that followed a closed
+mouth with floor outside.  Those tests compile a copy whose NG2Controller.c
+defines WITHOUT_UNSENT_REPLAN (without_unsent_replan_core), with their
+fixtures and assertions unchanged: the guard of the earlier rule is still
+tested alone, and the product's answer to the same refusal is the withdrawal
+that tests/test_native_unsent_replan162.py and
+tests/test_native_mouth_floor_beyond162.py test.  A class is marked with the
+decorator without_unsent_replan; a class whose other tests must stay on the
+product names the tests to move, without_unsent_replan('test_a', 'test_b'):
+those run on a twin of the class that is set up on the copy, under the same
+test IDs.
 """
 import atexit
 from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 
 MACRO = 'NG2_TEST_EARLIER_RULES_ONLY'
 WITHOUT_ONE_PRESS = 'NG2_TEST_WITHOUT_ONE_PRESS'
 WITHOUT_TEST154_PARTIAL = 'NG2_TEST_WITHOUT_TEST154_PARTIAL'
 WITHOUT_STILL_FRAME = 'NG2_TEST_WITHOUT_STILL_FRAME'
+WITHOUT_UNSENT_REPLAN = 'NG2_TEST_WITHOUT_UNSENT_REPLAN'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -172,6 +193,104 @@ def without_still_frame_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_STILL_FRAME.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_STILL_FRAME)
+
+
+def without_unsent_replan_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_UNSENT_REPLAN.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_UNSENT_REPLAN)
+
+
+@contextmanager
+def unsent_replan_layer():
+    """Point CORE of every loaded test module at its copy without the TEST162
+    rules, and restore it.  Whatever a set-up or a test compiles inside the
+    block (also lazily, also through another module's set-up) is that layer;
+    the copies compose with the other switches."""
+    changed = []
+    if os.environ.get(ON_PRODUCT) != '1':
+        for name, module in list(sys.modules.items()):
+            if name.startswith('tests.'):
+                core = vars(module).get('CORE')
+                if isinstance(core, Path) and (core / 'NG2Controller.c').is_file():
+                    module.CORE = without_unsent_replan_core(core)
+                    changed.append((module, core))
+    try:
+        yield
+    finally:
+        for module, core in changed:
+            module.CORE = core
+
+
+def without_unsent_replan(*names):
+    """Class decorator (TEST162).  Bare, the whole class is set up and run on
+    the copy without the withdraw rules.  With test names, only those tests
+    are: each runs on a twin of its class (same module and name, so the same
+    test ID) that is set up on the copy when the first of them runs."""
+    def whole(cls):
+        cls.WITHOUT_UNSENT_REPLAN = True
+        inner = cls.setUpClass.__func__
+        run = cls.run
+
+        def setUpClass(klass, *args, **kwargs):
+            with unsent_replan_layer():
+                inner(klass, *args, **kwargs)
+
+        def layered_run(self, result=None):
+            with unsent_replan_layer():
+                return run(self, result)
+        setUpClass.__wrapped__ = inner
+        cls.setUpClass = classmethod(setUpClass)
+        cls.run = layered_run
+        return cls
+
+    def some(cls):
+        cls.WITHOUT_UNSENT_REPLAN_TESTS = frozenset(names) | frozenset(
+            getattr(cls, 'WITHOUT_UNSENT_REPLAN_TESTS', ()))
+        missing = sorted(name for name in names if not callable(getattr(cls, name, None)))
+        if missing:
+            raise RuntimeError('%s has no test %s' % (cls.__name__, ', '.join(missing)))
+        twins = {}
+        run = cls.run
+        teardown = cls.tearDownClass.__func__
+
+        def twin_of(klass):
+            if klass not in twins:
+                twin = type(klass.__name__, (klass,), {'__module__': klass.__module__,
+                                                       '__qualname__': klass.__qualname__,
+                                                       'WITHOUT_UNSENT_REPLAN_TWIN': True})
+                twin.setUpClass()
+                twins[klass] = twin
+            return twins[klass]
+
+        def layered_run(self, result=None):
+            # A class and its base may both name tests: the outermost run
+            # makes the twin, the inherited ones run it as it is.
+            klass = type(self)
+            if (self._testMethodName not in klass.WITHOUT_UNSENT_REPLAN_TESTS
+                    or os.environ.get(ON_PRODUCT) == '1'
+                    or getattr(klass, 'WITHOUT_UNSENT_REPLAN_TWIN', False)):
+                return run(self, result)
+            with unsent_replan_layer():
+                self.__class__ = twin_of(klass)
+                try:
+                    return run(self, result)
+                finally:
+                    self.__class__ = klass
+
+        def tearDownClass(klass):
+            twin = twins.pop(klass, None)
+            if twin is not None:
+                teardown(twin)
+            teardown(klass)
+        cls.run = layered_run
+        cls.tearDownClass = classmethod(tearDownClass)
+        return cls
+    if len(names) == 1 and isinstance(names[0], type):
+        return whole(names[0])
+    if not names or not all(isinstance(name, str) for name in names):
+        raise TypeError('without_unsent_replan takes a class or test names')
+    return some
 
 
 _still_frame_chosen = []

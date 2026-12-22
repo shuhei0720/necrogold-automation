@@ -24,6 +24,7 @@ from tests.test_native_motion075 import Motion
 from tests.test_native_cycle094 import Cycle
 from tests.test_native_ring094 import Result
 from tests.test_native_observation072 import Entrance
+from tests.native_layers import without_unsent_replan
 
 
 READ_ONLY_SUFFIX = r'''
@@ -43,6 +44,16 @@ size_t ng2_refined124_samples(const NG2Controller*p,void*out,size_t size){
 '''
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_gold_handoff_requires_its_own_fixed_pair_and_never_rearms_issued_or_late_authority',
+    'test_mixed_witness_cannot_erase_protected_roles_near_floor_or_known_stone',
+    'test_one_level_allowance_is_not_recreated_by_new_source_model_or_real_unit')
 class NativeRefinedData124Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

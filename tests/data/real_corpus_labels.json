@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-real-corpus-v1",
- "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。",
+ "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。",
  "labels": [
   {
    "kind": "motion",
@@ -3627,6 +3627,253 @@
    },
    "source": "image",
    "basis": "画像確認（Claude）: ACK済みで実機はUNKNOWN（8回）→movement。TEST155 1周目。扉の2マス下から上へ1歩。174以降は扉が主人公のすぐ上にあり、金壁・石・燭台が1マス下へずれて落ち着いている"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "capture": 208,
+   "x": -1,
+   "y": 0,
+   "expect": {
+    "tile": "floor"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）と利用者の確認: TEST150の停止の入口。利用者（TEST150の受領時）「これは床だねどう見ても」。上のマスの壁の手前の面（飾り）が重なって見えるだけで、マスは歩ける床"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "capture": 208,
+   "x": -1,
+   "y": -1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真上の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "capture": 208,
+   "x": -1,
+   "y": 1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真下の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "capture": 208,
+   "x": -2,
+   "y": -1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 通路の上の石壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "69c07eefbf64f6f1de00d668dd45a0070feb2569d3a13ea8190e6596da372857",
+   "run_id": "c557279e4fae49b990783f516efba51f",
+   "capture": 208,
+   "x": -2,
+   "y": 1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 通路の下の石壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 240,
+   "x": -1,
+   "y": -1,
+   "expect": {
+    "tile": "floor"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）と利用者の確認: TEST150の停止の入口（十字の飾りの下）。利用者（TEST150の受領時）「これは床だねどう見ても」。上のマスの壁の手前の面（飾り）が重なって見えるだけで、マスは歩ける床"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 240,
+   "x": -1,
+   "y": -2,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真上の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 240,
+   "x": -1,
+   "y": 0,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真下の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 240,
+   "x": -1,
+   "y": 1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: その下の石壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 250,
+   "x": -1,
+   "y": 0,
+   "expect": {
+    "tile": "floor"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）と利用者の確認: 同じ入口を1マス上から見た画像。上のマスの壁の手前の面（飾り）が重なって見えるだけで、マスは歩ける床"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 250,
+   "x": -1,
+   "y": -1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真上の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "c2d2777e4e07c68a335e6fd68fefc2c2857aef4b47da3baa892a20ae75ba65ea",
+   "run_id": "e515eca8cc7e4f63af792a114f598839",
+   "capture": 250,
+   "x": -1,
+   "y": 1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 入口の真下の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 80,
+   "x": -1,
+   "y": 0,
+   "expect": {
+    "tile": "floor"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）と利用者の確認: TEST156の停止。利用者（TEST156の受領時）: 部屋の左上の角の左のマスは歩ける床。上のマスの壁の手前の面（飾り）が重なって見えるだけで、マスは歩ける床"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 80,
+   "x": -1,
+   "y": -1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: その真上の土壁（どくろの飾り）。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 80,
+   "x": -1,
+   "y": 1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: その真下の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 80,
+   "x": -3,
+   "y": 0,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: 通路の突き当たりの土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 1,
+   "x": -3,
+   "y": -2,
+   "expect": {
+    "tile": "floor"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）と利用者の確認: 同じマスを階の開始の位置から見た画像（同じ確認）。上のマスの壁の手前の面（飾り）が重なって見えるだけで、マスは歩ける床"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 1,
+   "x": -3,
+   "y": -1,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: その真下の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "tile",
+   "zip_sha256": "32392d1f303dd90c40b62151a3e6a63b51c86478bfbdef88f5a28e90cba4582e",
+   "run_id": "ab185e04378d47cb8151a35d24ac209e",
+   "capture": 1,
+   "x": -3,
+   "y": -3,
+   "expect": {
+    "tile": "wall"
+   },
+   "source": "image",
+   "basis": "画像確認（Claude）: その真上の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
   }
  ]
 }

@@ -18,11 +18,23 @@ from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_observation072 as observation
 from tests.native_layers import earlier_rules_core
+from tests.native_layers import without_unsent_replan
 
 CORE = mechanics.CORE
 SECOND = fixture.SECOND
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_direct_anchor_strict_proof_and_independent_current_prefix_are_required',
+    'test_geometry_near_cells_and_all_protection_materials_bound_stone_scope',
+    'test_original_horizons_current_hud_and_fifty_ms_preparation_remain_frozen',
+    'test_published_identity_source_and_old_refresh_scope_do_not_broaden')
 class NativeClosedRefresh081Tests(unittest.TestCase):
     # This class's own transitive-zero fixture needs a pair the earlier rules
     # leave UNKNOWN, so it runs on a copy without the TEST142 rules

@@ -12,11 +12,20 @@ from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_device066 as doors
 from tests import test_native_blocked067 as blocked
+from tests.native_layers import without_unsent_replan
 
 SECOND = fixture.SECOND
 CORE = mechanics.CORE
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_geometry_protection_goods_and_known_motion_drift_end_refresh')
 class NativeGate069Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

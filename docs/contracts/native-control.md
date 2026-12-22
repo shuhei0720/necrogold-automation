@@ -24,7 +24,7 @@ main.sync/run lock外でAX照会、callback実returnまでlease保持。最終ca
 
 再取得はinputs/moves/lead_confirmed=0・取消/商品/終了なしの未発行candidate/state1未送信初歩/pendingだけ。track/同拍8%補正/stale/準備窓/未送信D失効で旧IDをnot_sent、slot全field/initial_ticket/model/raw撤回。event/replan/入力予算不変、同observe refit禁止。後続HUDの1.25秒span/fitで別候補選択（TEST156。追跡でprofile範囲外の回帰は窓の長さによらず周期を近い境界に留め、予測・残差の検査は不変、[計画](../plans/test156-competing-vote-and-first-beat.md)）。旧ticket時刻/ordinal不変。
 
-sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→complete0はstate1の純D超過だけ撤回。確認済連続/pendingは[065](../plans/test065-pending-unsent.md)。期限内complete0/state2/3/4/retune/権限失効は対象外。旧ID/状態検査は時計/予算更新より先。確認後同期は§8。
+sync12秒は公開/begin/completeの等号で終了。TicketGuard短絡→complete0はstate1の純D超過だけ撤回。確認済連続/pendingは[065](../plans/test065-pending-unsent.md)。期限内complete0/state2/3/4/retune/権限失効は対象外。旧ID/状態検査は時計/予算更新より先。確認後同期は§8。TEST162から、絵が動かない床の画面で未送信の一歩が拒否された時の扱いは末尾の「TEST162」の節（終了せず取り下げて計画し直す。この段落の値と対象外は変えない）。
 
 091は初歩state1のScene拒否だけ、同level入力/移動/lead=0・固定原点・同prefix・確実未送信・正常FLOOR/商品UNKNOWN/非保護下で旧票とslot/modelを撤回する。既初歩replan上限2回と元sync12秒/initial view/walk/sessionを保持し、独立2枚の新しい同候補支持（新actual GOLDも含む）が揃うまで別IDなし。送信済みUNKNOWN/移動後へ広げない。[限定計画](../plans/test091-device-stops.md)。
 
@@ -32,7 +32,7 @@ TEST152（[計画](../plans/test152-general-rules.md)規則A）: 通路を歩く
 
 ## 5. 未送信再予約
 
-[066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。TEST152からreason10/FLOOR（通路への一歩）も同じ（下のTEST152の段落）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
+[066](../plans/test066-shop-action.md)・[071](../plans/test071-observed-entry.md)の限定quietは同ID保持。それ以外は初歩≤2回、continuousはchain≤2/run≤8。（TEST162から、この回数に達した時に絵が動かない床の画面なら、終了せず取り下げて新しい拍・新しいIDで選び直す。回数の値は同じ。末尾の「TEST162」の節。）確実未送信・両Scene safe_floor/同gold/strict BLOCKEDが必須。初歩は同direction/origin・next近傍保護、continuousは全protected/元・保存の完全5field Decision/最新actionを検査。元target/notBefore/deadline/period/ordinal/horizon保持。reason8/FLOORは許可済み遠方target座標だけ変更可（direction/reason/obstacle/最新判断を再検査）。TEST152からreason10/FLOOR（通路への一歩）も同じ（下のTEST152の段落）。未知inputの次拍置換は禁止、初歩失効は§4で撤回。
 
 TEST150（[計画](../plans/test150-floor-start-text.md)5節）: 期限を過ぎた確実未送信の回復（`recover_unsent_continuous_scene`）は、元の画面と最新の画面の地形をTEST149の1つのマスの規則（静止の見え方）で比べる（完全一致に限らない）。同じ判断・strict BLOCKED・送信の開始なし・期限・同期の予算は変えない。規則に合わない違いは従来どおり静かな接近だけ。通路の一歩も同じ規則で比べ、通路の前提（通路の床・安全な一歩・保護と商品なし）は変えない。店の入口を開けた後の一部見えの一歩（TEST093）も同じ規則（店の箱がある画面では店の壁の項を含む）で比べ、一部見え・入口の床・取り下げの後に始まった取得を待つ前提は変えない。取り下げた後の待ち（TEST065）は、地形の違う画面ではこの分岐に届かない（観測が先にSCREEN）。
 
@@ -230,3 +230,16 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 
 - 最初の一歩の静止の確認（FR-160-INITIAL-STILL-VIEW）: 公開した最初の一歩（`quiet_initial_observation`）と下の縁の最初の一歩（`quiet_edge_observation`）の確認は、予約の元の画面と新しい画面を1つのマスの規則（`still_view_tiles`、一歩の向き）で比べる。TEST064・TEST068の独自の一覧（不明・床・土だけ、または石まで）は使わない。遠い石は、判断が両方の画面で同じなら同じ見え方。従来の前提（公開の窓・金壁候補と同じ金壁・同じ保護・両方の画面で同じ判断・画像の移動0・作り直しの2回の予算）は変えない。
 - 読めない行き先（FR-160-UNREADABLE-DEST）: 未送信の続きの一歩の基準で床の行き先が、新しい画面で不明と読め、その1マスを床と読み替えると基準と同じ見え方（1つのマスの規則・同じ状態・商品・金壁候補と同じ金壁・同じ保護・同じ判断）で画像の移動0なら、その画面は証拠にも反証にもならない。他の見直しが当たらないときに観測の見直しを、基準を予約の元の画面として始め、未送信の一歩を取り下げ、最大2拍（見直しの期限と始めから2拍の早い方）待つ。見直しの間の同じ関係の画面は証明でも失敗でもなく、読める画面の証明で出した一歩がまだ送られていない（BEGIN前・結果なし）なら取り下げて待ちに戻る。他の理由で始まった見直しの途中でも同じで、読めない画面はその見直しの期限を最初の読めない画面から2拍までに縮める（縮めるだけで延ばさない）。一歩を送るのは床と読める画面の従来の証明の後だけ。行き先が土・石などと読めた画面と、期限までに読める画面が無い場合は従来どおり（作り直し・拍の停止）。
+
+## TEST162の未送信の一歩の取り下げ・入口の奥の床・壁の正面の下の床
+
+[計画](../plans/test162-unsent-replan-mouth-wall-face.md)・[レビュー](../reviews/test162-unsent-replan-review.md)。原因と対策は画像で利用者へ示し、了承を得た（「3とも進めて」2026-12-22）。入力権限・prefix・owner/世代・取消・ACKと実変位・UNKNOWN無再送・未観測商品の陰性化禁止・自動購入なしと、§4〜§6の値（最初の一歩2回、連続2回・1ラン8回、入力16回、sync12秒、歩行45秒、セッション180秒、入力の窓10ms、準備50ms）は変えない。変えるのは、未送信の一歩の検査が通らなかった時の結果だけ。
+
+- 未送信の一歩の取り下げ（FR-161-UNSENT-REPLAN、`unsent_replan162`）: 予約してBEGINの許可を受けていない一歩（state1、またはその出し直しの待ちのstate0）について、読みの変化・出し直しの回数・送る窓の超過・同じ判断の証明の不足で検査が通らなかった時、予約の元の画面と判断中の画面がどちらも床の画面（FLOOR・商品UNKNOWN・足元が床）で、元の画面からの画像の移動が0（`ng2_motion` がBLOCKEDでずれ0）なら、実行を終えない。対象の終了理由は `screen`・`late`・`capture`（`capture` は一歩の締切を過ぎた時だけ）。その一歩を未送信として閉じ（not_sent。入力・移動・ordinalは増えない。イベントは1つ使う）、待ちと証明を消して、最新の画面から通常の経路で計画し直す。最初の一歩（入力・移動・lead確認0）は§4の再取得（`initial_recover`）、歩行中は移動後の回復（`post_move_recover`、理由 `UNSENT_DEADLINE`）。新しい一歩は準備50ms以上を空けられる拍に新しいIDで予約し、通常の検査（安全な床・保護・商品・金・BLOCKED）を全部受ける。準備が足りる時は取り下げた一歩と同じ拍へ出せる。
+- 取り下げても動かないもの: sync12秒（確認した最後の移動、または階の公開から）、歩行45秒、セッション180秒、入力16回、イベント64、親期限（scheduleD/visualD、経路・続きの期限）。計画できる画面が来ないまま12秒に達すれば従来どおり `beat` で終わる。
+- 取り下げないもの（従来どおり終わる、または従来の経路）: 入力なしで絵が動いた（`movement`）、床の画面でない（ポーズ・不明・商品が見えた）、商品の判定の途中、経路なし、時間の上限、BEGINの許可の後（state2〜4。UNKNOWNは再送しない）、締切の内のcomplete(0)（§4）、権限の失効、取消。枠取りの一歩、扉を開けた直後に入る一歩の親（`opened_entry_parent`）、通路の待ち、`reserve()` の内の LATE/STALE は対象外。
+- 店の経路の一歩（入口・下・上の経路 `route_still162`/`route_withdraw162`、一部の商品の一歩 `partial_wait162`）: 検査が通らない静止の画面（商品の状態・保護・商品のマスが元と同じ、画像の移動0）では、未送信の予約を取り下げて何も送らず、検査を通る画面を親期限の内で待つ。通ればその画面から同じ経路の一歩を新しいIDで出す。親期限に達すれば従来どおり終わる。商品のマスへは歩かない検査、保護、商品優先は変えない。通らない読みが続く間は、一部の商品の一歩を予約しない（`reserve()` の門）。
+- BEGINの拒否: 拒否した後に、同じ静止の確認と画像の移動の確認をする（許可の前は従来どおり確認しない）。
+- 入口の奥の床（FR-161-MOUTH-FLOOR-BEYOND、`mouth_scene162`）: 通路の入口（`passage_mouth` の10か所）が土と読め、通路に沿った次のマスが床と読め、どちらも保護でなく、lead確認済みで、その階でその入口をまだ押していない時、経路の選択だけ入口を床として扱う（地面の記憶と同じく、比較・移動の判定・商品・安全の検査はSceneの読みのまま）。入口への一歩は通路の一歩（reason10、TEST157の安全の確認）で、1回押す。結果はACKと実変位が決める（歩いた・掘って開いた・動かない）。動かず開かない（strict BLOCKED）なら、FR-080の閉じた入口の結果（次の候補かリスタート）に進み、その入口へは再び押さない。金壁の根拠なしに掘らない規則の例外はこの1マス・1回だけ（[要件](../requirements/necrogold.md)）。
+- 壁の正面の下の床（FR-161-WALL-FACE-FLOOR、`ng2_wall_face_floor162`）: 土と読めたマスの上のマスが土か石なら、壁の正面が掛からない下の帯（マスの行20〜30）で読み直し、帯が床の色なら床と読む。帯が暗い時・上のマスが壁でない時は変えない。金壁・石・扉・商品・保護の読みは変えない。
+- 既存の試験: 「静止の画面で未送信の一歩が止まる」ことを前提にした試験は、規則なしの写し（`NG2_TEST_WITHOUT_UNSENT_REPLAN`、[試験の層](../../tests/native_layers.py)）で画面と確認を変えずに走らせ、製品での違いは一覧（`tests/data/earlier_rules_on_product142.json`）で固定する。

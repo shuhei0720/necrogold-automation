@@ -18,8 +18,17 @@ from tests import test_native_offer_coverage104 as pixels
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_stop099 import stop_detail
 from tests.native_layers import without_still_frame
+from tests.native_layers import without_unsent_replan
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_static_floor_exact_projection_and_motion_rejections_have_frozen_diagnostics')
 @without_still_frame
 class NativeLowerObservation104Tests(unittest.TestCase):
     @classmethod

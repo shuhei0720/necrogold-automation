@@ -44,6 +44,7 @@ from tests import test_native_one_press151 as one_press
 from tests import test_native_partial_still_view154 as partial
 from tests import test_native_still_view149 as still
 from tests.native_layers import without_still_frame
+from tests.native_layers import without_unsent_replan
 
 
 def other_terrain(kind):
@@ -57,6 +58,14 @@ def drop_inherited(cls, base):
             setattr(cls, name, None)
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_TEST160_an_item_cell_structure_or_protection_change_still_stops')
 @without_still_frame
 class UpperNeighbour160Tests(still.UpperAfterRebind149Tests):
     """Lap 1: the upper route's reserved step after its single rebind. The
@@ -213,6 +222,15 @@ class FullNear160Tests(still.FullSend149Tests):
 drop_inherited(FullNear160Tests, still.FullSend149Tests)
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_TEST160_the_cell_above_after_a_step_down_is_a_passed_cell',
+    'test_TEST160_the_player_cell_the_destination_an_unvisited_cell_or_another_reading_still_stops')
 @without_still_frame
 class PassedDoor160Tests(still.UpperAfterRebind149Tests):
     """Lap 2: after H1 (into the opened doorway) and H2 (one cell further

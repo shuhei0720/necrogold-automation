@@ -15,11 +15,20 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_passage072 as passage
+from tests.native_layers import without_unsent_replan
 
 CORE = mechanics.CORE
 SECOND = fixture.SECOND
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_started_unknown_authority_and_changed_evidence_cannot_gain_passage_recovery')
 class NativePassageUnsent076Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

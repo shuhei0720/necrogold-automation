@@ -43,6 +43,16 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST155_STILL_FRAME 1
 #endif
+/* TEST162's general rules (the passage mouth with floor beyond it, and the
+ * unsent step that is withdrawn and planned again instead of ending the
+ * run). Suites of earlier rules whose premise is the stop or the restart
+ * these rules replace build with NG2_TEST_WITHOUT_UNSENT_REPLAN
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_UNSENT_REPLAN
+#define TEST162_RULES 0
+#else
+#define TEST162_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
@@ -447,6 +457,13 @@ struct NG2Controller {
     uint8_t skip_tiles159[6],skip_protected159[6];
     uint64_t skip_begin159,skip_command159;
     int skip_valid159;
+    /* TEST162 (FR-161-UNSENT-REPLAN, FR-161-MOUTH-FLOOR-BEYOND): the frame
+     * impl_observe_at is judging (set at its start, cleared when it returns:
+     * NULL in every saved image), the passage mouths pressed once on this
+     * level and that press's command. Appended after the TEST159 members for
+     * the same reason. */
+    const NG2Scene *observing162;
+    uint32_t mouth_pressed162;uint64_t mouth_press162;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -663,6 +680,15 @@ static int cycle_holding(const NG2Controller *p){
 static int tile_index(int x,int y){return x>=-11&&x<=11&&y>=-5&&y<=4?(y+5)*23+x+11:-1;}
 static int tile(const NG2Scene *s,int x,int y){int k=tile_index(x,y);return k<0?0:s->tiles[k];}
 static int protected_at(const NG2Scene *s,int x,int y){int k=tile_index(x,y);return k>=0&&s->protected_cells[k];}
+/* TEST162: the goods evidence of two views: the goods state, every protected
+ * cell and every ITEM cell.  The withdraw rules with goods in view wait only
+ * through frames that keep it; a frame that changes it is refused as before. */
+static int goods_evidence_same162(const NG2Scene *a,const NG2Scene *b){
+    int i;
+    if(a->goods!=b->goods||memcmp(a->protected_cells,b->protected_cells,NG2_TILE_COUNT))return 0;
+    for(i=0;i<NG2_TILE_COUNT;++i)if((a->tiles[i]==NG2_TILE_ITEM)!=(b->tiles[i]==NG2_TILE_ITEM))return 0;
+    return 1;
+}
 /* A goods mask may overlap an impassable wall. It never licenses an ITEM,
  * unknown cell or walking surface; both observations must retain this GOLD. */
 static int protected_route_cell(const NG2Scene *a,const NG2Scene *b,int x,int y){
@@ -855,7 +881,9 @@ static void not_sent(NG2Controller *p,uint64_t now,int reason){
 static void end_visual_wait(NG2Controller *p){
     p->motion_wait.active=0;p->s.input_state=0;p->s.current_command_id=0;
 }
+static int unsent_replan162(NG2Controller *p,uint64_t now,int reason);
 static void finish(NG2Controller *p,uint64_t now,int reason){
+    if(unsent_replan162(p,now,reason))return;
     memset(&p->transferred_view124,0,sizeof(p->transferred_view124));
     p->refined_data124.stage=0;
     clear_route120(p);
@@ -1339,9 +1367,35 @@ static int route_choose(const NG2Controller *p,const NG2Scene *s,int x,int y,NG2
     NG2Scene view;
     return ng2_choose(ground_scene(p,s,x,y,&view),x,y,p->visits,NG2_VISIT_COUNT,&p->entrance,out);
 }
+/* TEST162 (FR-161-MOUTH-FLOOR-BEYOND, TEST161 67d13b37): a wall hides what
+ * is behind it.  On every received level a real wall at a passage mouth had
+ * nothing readable beyond it, and the cell beyond read FLOOR only at mouths
+ * that were floor (their reading was the lit face of the wall above).  So a
+ * mouth read DIRT whose next cell along the passage reads FLOOR is FLOOR to
+ * the route chooser, once per mouth per level: the one press walks in, or
+ * digs that one cell if it really was dirt (the user approved this single
+ * dig without gold evidence).  STONE, DOOR, UNKNOWN and protected readings
+ * are never taken as floor.  Comparisons, motion, goods and every safety
+ * check keep reading the Scene itself, as with the ground memory. */
+static int mouth_bit162(int mx,int my){
+    int bit,x,y;
+    for(bit=0;bit<10;++bit){passage_mouth(bit,&x,&y);if(x==mx&&y==my)return bit;}
+    return -1;
+}
+static const NG2Scene *mouth_scene162(const NG2Controller *p,const NG2Scene *view,const NG2Scene *scene,
+    int x,int y,int mx,int my,NG2Scene *out){
+    int bit=mouth_bit162(mx,my),d,k,beyond;
+    if(!TEST162_RULES||bit<0||scene->state!=NG2_FLOOR||!p->s.lead_confirmed
+        ||(p->mouth_pressed162&(1u<<bit)))return view;
+    d=bit<5?NG2_UP:NG2_LEFT;k=tile_index(mx-x,my-y);beyond=tile_index(mx-x+dx[d],my-y+dy[d]);
+    if(k<0||beyond<0||view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]!=NG2_TILE_FLOOR
+        ||scene->protected_cells[k]||scene->protected_cells[beyond])return view;
+    if(view!=out)*out=*view;
+    out->tiles[k]=NG2_TILE_FLOOR;return out;
+}
 static int route_choose_passage(const NG2Controller *p,const NG2Scene *s,int x,int y,int mx,int my,NG2Decision *out){
     NG2Scene view;
-    return ng2_choose_passage(ground_scene(p,s,x,y,&view),x,y,mx,my,out);
+    return ng2_choose_passage(mouth_scene162(p,ground_scene(p,s,x,y,&view),s,x,y,mx,my,&view),x,y,mx,my,out);
 }
 static int choose_step(const NG2Controller *p,const NG2Scene *s,NG2Decision *out){
     int x,y;
@@ -1552,7 +1606,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     p->passage_active=0;p->passage_bit=-1;p->passage_wait_kind=0;p->passage_initial_reanchor=0;
     p->passage_unlocalized_gold=p->initial_candidate_unlocalized=0;
     p->opened_entry_parent=p->opened_entry_recovery_ns=0;
-    p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;
+    p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;p->mouth_pressed162=0;p->mouth_press162=0;
     p->passage_wait_deadline=p->passage_wait_horizon=p->passage_release_proof_id=p->passage_anchor_id=p->passage_anchor_start=p->passage_anchor_end=0;
     p->passage_grown_id=p->passage_grown_start=p->passage_grown_end=0;
     p->initial_view_id=p->initial_view_start=p->initial_view_end=0;
@@ -1804,6 +1858,7 @@ static int irregular_begin(NG2Controller *,uint64_t,uint64_t,int,int,int);
 static void irregular_hold(NG2Controller *,uint64_t,int);
 static void irregular_clear_first(NG2Controller *);
 static int reserve(NG2Controller *,uint64_t,int,int,uint64_t,NG2Command *);
+static int partial_wait162(NG2Controller *,const NG2Scene *,uint64_t,int);
 static const NG2ControllerEvent *passage_move_ack(const NG2Controller *p){
     const NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
     if(!p->passage_active||p->passage_bit<0||p->passage_bit>=10
@@ -2207,7 +2262,7 @@ static int reanchor_initial_gold(NG2Controller *p,const NG2Scene *scene,uint64_t
         ++p->replan_count;p->passage_initial_reanchor=1;
         clear_slots(p);memset(&p->command,0,sizeof(p->command));
         p->proof_capture_id=p->proof_deadline=p->passage_release_proof_id=0;
-        p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;
+        p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;p->mouth_pressed162=0;p->mouth_press162=0;
         p->passage_bit=-1;p->initial_candidate_id=0;p->initial_candidate_mask=0;
         p->s.phase=NG2_PHASE_SYNC;
     }
@@ -4330,6 +4385,20 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         ++p->lead_index;p->s.lead_ns=leads[p->lead_index];p->s.next_target_ns=0;p->next_nominal=0;
         p->proof_deadline=p->motion_wait.deadline_ns;p->proof_capture_id=id;p->proof_reacquire=1;
         p->s.phase=NG2_PHASE_SYNC;return;
+    }else if(motion.kind==NG2_BLOCKED&&TEST162_RULES&&p->mouth_press162&&p->mouth_press162==p->command.id
+        &&p->passage_active&&p->passage_bit>=0&&p->passage_bit<10
+        &&(p->mouth_pressed162&(1u<<p->passage_bit))){
+        /* TEST162: the one press toward a mouth read DIRT neither moved nor
+         * opened the cell.  That is the proof that the mouth is closed: the
+         * existing closed-mouth result follows (the next fixed candidate, or
+         * the restart), and no input is sent again toward this mouth. */
+        p->s.last_ordinal=p->command.ordinal;
+        passage_next_candidate(p,scene,end,2);
+        if(!p->finish_requested&&!p->restart_intent){
+            p->proof_capture_id=id;p->proof_deadline=0;p->proof_reacquire=0;
+            post_move_recover(p,end,NG2_RECOVERY_VISUAL_SCHEDULE);
+        }
+        return;
     }else if(motion.kind==NG2_BLOCKED&&!p->stationary_gate_retry_used
         &&stationary_gate_proof(p,scene,p->observe_now)){
         ++p->stationary_gate_retry_used;
@@ -7834,6 +7903,43 @@ static int entry_assess(NG2Controller *p,const NG2RingResult *result,uint64_t no
     memcpy(p->entry.current_box,box,sizeof(box));p->entry.stage=1;
     p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
 }
+/* TEST162 (FR-161-UNSENT-REPLAN), the shop routes (entry, lower, upper).
+ * While a route waits with no input in flight, a still frame that fails the
+ * route's own check is not used: the route's reserved step, certainly not
+ * sent, is withdrawn, no step is issued until a frame passes the same check
+ * again, and the route's parent deadline still ends the wait.  A reserved
+ * step whose send window passed or whose send was refused is withdrawn the
+ * same way (route_withdraw162).  Steps are issued only on passing frames, so
+ * every goods and protection check of the route stays as it is; the route's
+ * identity (level, job, prefix, counts) must hold, and a frame that moved, is
+ * not the floor, or changes the goods evidence (goods state, a protected
+ * cell, an ITEM cell) ends the entry and lower routes as before.  The upper
+ * route keeps its own wait (TEST124/158: the observed world) while it has no
+ * step; its reserved step is withdrawn in that same world when the picture
+ * did not move, and a moved picture ends it as before. */
+static int route_unsent162(const NG2Controller *p,uint64_t issued){
+    const NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
+    return p->command.kind==NG2_ACTION_MOVE&&issued&&p->command.id==issued
+        &&p->s.input_state==1&&p->s.current_command_id==issued
+        &&e&&e->command.id==issued&&!e->begin_ns&&!e->outcome;
+}
+static int route_zero162(const NG2Controller *p,const NG2Scene *latest,int direction){
+    NG2Motion still;
+    memset(&still,0,sizeof(still));
+    return direction>=1&&direction<=4&&p->cycle_anchor.state==NG2_FLOOR&&latest->state==NG2_FLOOR
+        &&ng2_motion(&p->cycle_anchor,latest,direction,&still)
+        &&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+}
+static int route_still162(const NG2Controller *p,const NG2Scene *latest,uint64_t now,int direction,
+    uint64_t parent,uint64_t level,int identity){
+    return TEST162_RULES&&identity&&!p->s.terminal&&!p->finish_requested
+        &&!p->cycle.pending&&level==p->cycle.level_id&&now<=parent
+        &&goods_evidence_same162(&p->cycle_anchor,latest)&&route_zero162(p,latest,direction);
+}
+static void route_retire162(NG2Controller *p,uint64_t now,int reason){
+    not_sent(p,now,reason);clear_slots(p);
+    memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
+}
 static int entry_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *still){
     if(!entry_identity(p)||!entry_local(p,scene)||!still_view_tiles(p,&p->cycle_anchor,scene,NG2_UP)
         ||scene->goods!=p->cycle_anchor.goods)return NG2_REVALIDATE_PROTECTED;
@@ -7879,6 +7985,12 @@ static int entry_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
     else if(id<=p->cycle.capture_id||start<p->cycle.release_after_ns)return 1;
     else validation=entry_static(p,scene,&still);
     diagnostic_comparison(p,id,validation,&still);
+    if(validation&&validation!=NG2_REVALIDATE_TIMING&&p->entry.stage>=1&&p->entry.stage<=3
+        &&route_still162(p,scene,now,NG2_UP,p->entry.parent,p->entry.level,entry_identity(p))
+        &&(p->entry.stage!=3||route_unsent162(p,p->entry.issued))){
+        if(p->entry.stage==3)route_retire162(p,now,NG2_REASON_SCREEN);
+        p->entry.stage=1;p->cycle.state=NG2_CYCLE_OBSERVE_MORE;return 1;
+    }
     if(validation){cycle_record_rejection(p,scene,id,validation);cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;}
     if(p->entry.stage==1){
         clear_slots(p);p->entry.stage=2;p->cycle.state=NG2_CYCLE_SEARCH;
@@ -8001,6 +8113,13 @@ static int lower_assess(NG2Controller *p,const NG2RingResult *result,uint64_t no
     memcpy(p->lower.box,box,sizeof(box));p->lower.stage=1;
     p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
 }
+/* The lower route's own facts that no later frame can restore. */
+static int lower_identity162(const NG2Controller *p){
+    return p->lower.active&&p->lower.inputs==p->lower.moves&&p->lower.inputs<p->lower.steps
+        &&p->lower.level==p->cycle.level_id&&lower_parent_fits(p)
+        &&lower_fits(p->lower.box,p->lower.steps-p->lower.moves)
+        &&p->cycle.prefix==p->s.last_completed_id&&p->last_observed_prefix==p->cycle.prefix;
+}
 static int lower_static(const NG2Controller *p,const NG2Scene *scene,NG2Motion *still){
     if(!lower_local(scene)||!lower_parent_fits(p)||!lower_fits(p->lower.box,p->lower.steps-p->lower.moves)
         ||p->lower.inputs!=p->lower.moves||p->lower.inputs>=p->lower.steps
@@ -8068,6 +8187,12 @@ static int lower_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         lower_bind(p,scene,id,start,prefix,now,1);return 1;
     }
     diagnostic_comparison(p,id,validation,&still);
+    if(validation&&validation!=NG2_REVALIDATE_TIMING&&p->lower.stage>=1&&p->lower.stage<=3
+        &&route_still162(p,scene,now,NG2_DOWN,p->lower.parent,p->lower.level,lower_identity162(p))
+        &&(p->lower.stage!=3||route_unsent162(p,p->lower.issued))){
+        if(p->lower.stage==3)route_retire162(p,now,NG2_REASON_SCREEN);
+        p->lower.stage=1;return 1;
+    }
     if(validation){cycle_record_rejection(p,scene,id,validation);cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;}
     if(p->lower.stage==1){
         clear_slots(p);p->lower.stage=2;p->s.reason=NG2_REASON_NONE;p->s.phase=NG2_PHASE_SYNC;
@@ -8745,6 +8870,12 @@ static int upper_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         /* No response, model or latest mask may stand in for direct zero.
          * Unchanged unsafe floor may wait, but never gains a ticket. */
         if(validation&&p->upper.stage!=3&&upper_observed_world124(p,scene))return 1;
+        /* TEST162: the same wait with a reserved step, which is withdrawn. */
+        if(validation&&p->upper.stage==3&&TEST162_RULES&&upper_observed_world124(p,scene)
+            &&upper_identity(p)&&!p->cycle.pending&&route_unsent162(p,p->upper.issued)
+            &&route_zero162(p,scene,upper_direction(p))){
+            route_retire162(p,now,NG2_REASON_SCREEN);p->upper.stage=1;return 1;
+        }
         if(validation){
             cycle_record_rejection(p,scene,id,validation);
             cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_SCREEN);return 1;
@@ -9164,7 +9295,10 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                 if(cycle_rebind_changed_partial(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_top_wall123(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_framing144(p,scene,id,start,end,prefix,commit))return 1;
-                cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
+                /* TEST162: a still frame that keeps the goods evidence waits
+                 * like the unproved zero above; nothing is refreshed. */
+                if(!partial_wait162(p,scene,commit,validation))
+                    cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
             }
         }else{
             diagnostic_comparison(p,id,NG2_REVALIDATE_NONE,&motion);
@@ -9993,6 +10127,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     p->last_now=commit;
     /* TEST159: the cells under the beat-skip text keep their reading. */
     scene=skip_view159(p,scene,id,start,prefix,stable,&skip_view);
+    p->observing162=scene;
     still_note155(p,scene,id,start);
     if(campaign_expired(p,commit)){ng2_controller_cancel(p,commit,NG2_REASON_SESSION);return 0;}
     /* TEST144: the ground read on frames of this level (route choice only). */
@@ -10085,6 +10220,9 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
             if(validation==NG2_REVALIDATE_PROTECTED
                 &&cycle_current_partial_start(p,scene,id,start,end,prefix,commit))return 1;
             if(cycle_rebind_changed_partial(p,scene,id,start,end,prefix,commit))return 1;
+            if(partial_wait162(p,scene,commit,validation)){
+                cycle_scene(p,scene,id,start,end,prefix);add_sample(p,scene,id,start,end);return 1;
+            }
             cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
             return cycle_observe_hold(p,scene,id,start,end,prefix,commit);
         }
@@ -10359,10 +10497,95 @@ static int impl_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,int32_t stable){
     return ng2_controller_observe_at(p,scene,id,start,end,prefix,stable,p?maximum(end,p->last_now):end);
 }
+/* TEST162 (FR-161-UNSENT-REPLAN, the user 2026-12-22): a step that was
+ * certainly never sent does not end the run.  TEST154-161 ended 13 runs with
+ * SCREEN, 1 with CAPTURE and none with BEAT/LATE/STALE while a reserved MOVE
+ * had no input; each earlier fix accepted one more reading change (still-view
+ * cells, FR-149 to FR-161), one more late window (FR-150, FR-153) or one more
+ * re-issue.  The general rule: while the picture is still and the screen is
+ * the floor, a refusal of an unsent step withdraws that step and the plan is
+ * made again from the newest view, on a new beat, through every normal check.
+ * What still ends the run: the picture moved with no input, a screen that is
+ * not the floor, goods undecided, no path, and the time bounds (sync 12 s
+ * from the last verified step, walk 45 s, session 180 s), which this rule
+ * neither resets nor extends.  A withdrawn step uses one of the 64 events.
+ *
+ * Scope: the walking steps and the step toward goods that are partly in view
+ * (cycle_partial_credit).  The shop routes withdraw their own step
+ * (route_withdraw162).  Out of scope, unchanged: the framing step, the step
+ * into a just-opened door, a running goods judgement, a passage wait, and
+ * every refusal after BEGIN was permitted (state 2-4, UNKNOWN: no re-send).
+ * Contract section 4 keeps an in-window complete(0) outside: CAPTURE is
+ * withdrawn only past the command's own deadline. */
+static int unsent_replan162(NG2Controller *p,uint64_t now,int reason){
+    const NG2Scene *latest=p->observing162?p->observing162:&p->scene;
+    NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
+    NG2Motion still;int reserved,retired,partial;
+    if(!TEST162_RULES||(reason!=NG2_REASON_SCREEN&&reason!=NG2_REASON_LATE&&reason!=NG2_REASON_CAPTURE))return 0;
+    if(p->s.terminal||p->finish_requested||p->s.goods||!p->s.walk_started_ns||!p->have_scene
+        ||irregular_active(p)||(p->irregular.enabled&&p->irregular_death_wait)
+        ||p->command.kind!=NG2_ACTION_MOVE||!p->command.id||p->command.direction<1||p->command.direction>4
+        ||!e||e->command.id!=p->command.id||e->begin_ns)return 0;
+    reserved=p->s.input_state==1&&p->s.current_command_id==p->command.id&&!e->outcome;
+    retired=p->s.input_state==0&&!p->s.current_command_id&&e->outcome==3&&e->reason==reason;
+    if((!reserved&&!retired)||(reason==NG2_REASON_CAPTURE&&now<=p->command.deadline_ns))return 0;
+    partial=p->cycle_partial_credit&&!p->cycle_framing_credit&&p->cycle.state==NG2_CYCLE_SEARCH
+        &&p->s.last_completed_id==p->cycle_credit_prefix&&now<=p->cycle.continuation_deadline_ns;
+    if(p->upper.active||p->lower.active||p->entry.active||p->cycle_full_framing||p->cycle_framing_credit
+        ||(p->cycle_partial_credit&&!partial)||p->cycle.pending||p->opened_entry_parent||p->passage_wait_kind)return 0;
+    memset(&still,0,sizeof(still));
+    if(p->before.state!=NG2_FLOOR||latest->state!=NG2_FLOOR
+        ||p->before.goods!=(partial?NG2_GOODS_PARTIAL:NG2_GOODS_UNKNOWN)||latest->goods!=p->before.goods
+        ||(partial&&!goods_evidence_same162(&p->before,latest))
+        ||tile(&p->before,0,0)!=NG2_TILE_FLOOR||tile(latest,0,0)!=NG2_TILE_FLOOR
+        ||!ng2_motion(&p->before,latest,p->command.direction,&still)
+        ||still.kind!=NG2_BLOCKED||still.dx||still.dy
+        ||now-p->s.started_ns>=180*SECOND||now-p->s.walk_started_ns>=45*SECOND)return 0;
+    /* The first step of a level re-acquires as contract section 4 does. */
+    if(initial_recoverable(p))
+        return initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id);
+    if(!p->s.lead_confirmed||!level_moves(p)||!p->latest_verified_ns)return 0;
+    if(reserved)not_sent(p,now,reason);
+    /* The withdrawn step's waits and proofs go with it; their parents
+     * bounded the use of the old source, and the sync bound stays. */
+    memset(&p->transferred_view124,0,sizeof(p->transferred_view124));
+    p->refined_data124.stage=0;clear_route120(p);clear_stationary_wait(p);
+    p->edge_validated_capture_id=0;
+    p->stationary_gate_retry_waiting=NG2_GATE_RETRY_NONE;p->stationary_gate_retry_proof_id=0;
+    p->gate_refresh_state=NG2_GATE_REFRESH_NONE;p->gate_refresh_proof_id=0;
+    p->terrain_refresh_active=0;p->observation_refresh_active=0;p->passage_release_proof_id=0;
+    p->replan_pending=p->continuous_pending=0;
+    post_move_recover(p,now,NG2_RECOVERY_UNSENT_DEADLINE);
+    memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
+    return 1;
+}
+/* TEST162, the step toward goods partly in view: a still frame that fails
+ * the partial relation is not used.  A reserved step is withdrawn, no step is
+ * sent on that frame (BEGIN re-checks the relation on it), and the wait ends
+ * with a frame that passes or with the continuation deadline.  The frame
+ * must keep the goods evidence of the judged view. */
+static int partial_wait162(NG2Controller *p,const NG2Scene *scene,uint64_t now,int validation){
+    NG2Motion still;int d=p->cycle_choice.direction;
+    memset(&still,0,sizeof(still));
+    if(!TEST162_RULES||validation==NG2_REVALIDATE_STATE||validation==NG2_REVALIDATE_TIMING
+        ||p->s.terminal||p->finish_requested||p->cycle.pending
+        ||(p->cycle.state!=NG2_CYCLE_SEARCH&&(p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->s.input_state))
+        ||p->cycle_framing_credit||p->cycle_full_framing||p->s.input_state>1
+        ||!p->cycle_choice_valid||d<1||d>4
+        ||p->cycle_anchor.state!=NG2_FLOOR||scene->state!=NG2_FLOOR
+        ||p->cycle_anchor.goods!=NG2_GOODS_PARTIAL||!goods_evidence_same162(&p->cycle_anchor,scene)
+        ||!ng2_motion(&p->cycle_anchor,scene,d,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
+    return p->s.input_state==0||unsent_replan162(p,now,NG2_REASON_SCREEN);
+}
 static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t target,NG2Command *out){
     NG2ControllerEvent *e;uint64_t deadline,horizon,tail;
     int reissuing=kind==NG2_ACTION_MOVE&&p->continuous_pending;
     uint64_t inherited_sync_deadline=reissuing?p->command_sync_deadline:0;
+    /* TEST162: a step under the partial-goods credit is reserved only on a
+     * frame that passes the relation its send re-checks (impl_begin), so the
+     * wait of partial_wait162 issues nothing that could not be sent. */
+    if(TEST162_RULES&&kind==NG2_ACTION_MOVE&&p->cycle_partial_credit&&!p->cycle_framing_credit
+        &&!(cycle_partial_relation(p,&p->scene)||(TEST154_RULES&&cycle_doorway_relation(p,&p->scene))))return 0;
     if(kind==NG2_ACTION_MOVE&&p->transferred_view124.stage){
         NG2Motion still={0};  /* TEST149: the still view of its two proofs. */
         if(reissuing||p->transferred_view124.stage!=2||p->cycle_current_proofs!=2
@@ -10879,6 +11102,29 @@ static int upper_postunit_slot(NG2Controller *p,uint64_t now,NG2UpperPostunitSlo
     slot->schedule=minimum(p->recovery_slot_schedule,minimum(next-p->s.lead_ns+10000000,horizon));
     slot->visual=horizon;return 1;
 }
+/* TEST162: the route's reserved step missed its send window or its send
+ * was refused.  The newest accepted frame is still the route's place, so the
+ * step is withdrawn and the route waits for a passing frame (stage 1). */
+static int route_withdraw162(NG2Controller *p,uint64_t now,int reason){
+    const NG2Scene *latest=&p->scene;
+    if(!TEST162_RULES||!p->have_scene||p->s.terminal||p->finish_requested||p->cycle.pending)return 0;
+    if(p->upper.active&&p->upper.stage==3){
+        if(!route_unsent162(p,p->upper.issued)||!upper_identity(p)||now>p->upper.parent
+            ||!upper_observed_world124(p,latest)||!route_zero162(p,latest,upper_direction(p)))return 0;
+        route_retire162(p,now,reason);p->upper.stage=1;p->upper.static_proof.valid=0;return 1;
+    }
+    if(p->lower.active&&p->lower.stage==3){
+        if(!route_unsent162(p,p->lower.issued)
+            ||!route_still162(p,latest,now,NG2_DOWN,p->lower.parent,p->lower.level,lower_identity162(p)))return 0;
+        route_retire162(p,now,reason);p->lower.stage=1;return 1;
+    }
+    if(p->entry.active&&p->entry.stage==3){
+        if(!route_unsent162(p,p->entry.issued)
+            ||!route_still162(p,latest,now,NG2_UP,p->entry.parent,p->entry.level,entry_identity(p)))return 0;
+        route_retire162(p,now,reason);p->entry.stage=1;p->cycle.state=NG2_CYCLE_OBSERVE_MORE;return 1;
+    }
+    return 0;
+}
 static int upper_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     int d,prepared,postunit=0;NG2UpperPostunitSlot slot={0};
     if(!p->upper.active||p->upper.stage>=6)return -2;
@@ -10892,7 +11138,8 @@ static int upper_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 0;
     }
     if(p->s.input_state==1){
-        if(now>p->command.deadline_ns){not_sent(p,now,NG2_REASON_LATE);cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);}
+        if(now>p->command.deadline_ns&&!route_withdraw162(p,now,NG2_REASON_LATE)){
+            not_sent(p,now,NG2_REASON_LATE);cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);}
         return 0;
     }
     if(p->s.input_state==3){
@@ -10934,7 +11181,8 @@ static int lower_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 0;
     }
     if(p->s.input_state==1){
-        if(now>p->command.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(now>p->command.deadline_ns&&!route_withdraw162(p,now,NG2_REASON_LATE))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     if(p->s.input_state==3){
@@ -10970,7 +11218,8 @@ static int entry_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 0;
     }
     if(p->s.input_state==1){
-        if(now>p->command.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(now>p->command.deadline_ns&&!route_withdraw162(p,now,NG2_REASON_LATE))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     if(p->s.input_state==3){
@@ -11199,6 +11448,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
             if(initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id))return 0;
             if(recover_unsent_continuous(p,now))return 0;
             not_sent(p,now,NG2_REASON_LATE);finish(p,now,NG2_REASON_LATE);
+            if(!p->finish_requested)return 0; /* TEST162: withdrawn */
         }
         else return 0;
     }
@@ -11542,6 +11792,8 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
         &&(continuous_horizon(p)<tail||now>continuous_horizon(p)-tail))reason=NG2_REASON_STALE;
     if(!reason&&now-p->s.started_ns>=180*SECOND)reason=NG2_REASON_SESSION;
     if(!reason&&p->command.kind==NG2_ACTION_MOVE&&(p->s.inputs>=16||now-p->s.walk_started_ns>=45*SECOND))reason=NG2_REASON_LIMIT;
+    if((reason==NG2_REASON_SCREEN||reason==NG2_REASON_LATE)&&p->command.kind==NG2_ACTION_MOVE
+        &&route_withdraw162(p,now,reason)){p->last_now=maximum(p->last_now,now);return 0;}
     if(reason){not_sent(p,now,reason);if(reason==NG2_REASON_FOREGROUND||reason==NG2_REASON_LOCKED||reason==NG2_REASON_OWNER_PAUSED)terminal(p,now,reason);
         else {finish(p,now,reason);}
         return 0;}
@@ -11565,6 +11817,17 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     if(p->command.kind==NG2_ACTION_MOVE){p->passage_release_proof_id=0;
         p->irregular_lead_before=p->s.lead_confirmed;irregular_clear_first(p);}
     if(p->command.kind==NG2_ACTION_MOVE&&p->command_choice.reason==9)p->edge_sent=1;
+    if(TEST162_RULES&&p->command.kind==NG2_ACTION_MOVE&&p->passage_active
+        &&p->passage_bit>=0&&p->passage_bit<10){
+        /* The press toward a mouth that reads DIRT is this level's one use
+         * of the floor-beyond rule for that mouth, whatever it does. */
+        int mx,my,d=p->passage_bit<5?NG2_UP:NG2_LEFT;
+        passage_mouth(p->passage_bit,&mx,&my);
+        if(p->command.direction==d&&p->s.x==mx-dx[d]&&p->s.y==my-dy[d]
+            &&tile(&p->scene,dx[d],dy[d])==NG2_TILE_DIRT){
+            p->mouth_pressed162|=1u<<p->passage_bit;p->mouth_press162=id;
+        }
+    }
     p->edge_validated_capture_id=0;
     p->stationary_gate_retry_waiting=NG2_GATE_RETRY_NONE;p->stationary_gate_retry_proof_id=0;
     p->gate_refresh_state=NG2_GATE_REFRESH_NONE;p->gate_refresh_proof_id=0;
@@ -11882,6 +12145,7 @@ int ng2_controller_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id
     uint64_t start,uint64_t end,uint64_t prefix,int32_t stable,uint64_t commit){
     NG2TraceGate g;NG2TraceCall *c;int r;
     trace_enter(p,&g,1);r=impl_observe_at(p,scene,id,start,end,prefix,stable,commit);
+    if(p)p->observing162=NULL;
     c=trace_leave(&g,NG2_TRACE_OBSERVE_AT,r);
     if(c){c->a[0]=id;c->a[1]=start;c->a[2]=end;c->a[3]=prefix;c->a[4]=trace_signed(stable);c->a[5]=commit;
         trace_scene(p,c,scene,NULL);}

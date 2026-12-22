@@ -21,12 +21,22 @@ from tests import test_native_observation072 as observation
 from tests import test_native_recovery as mechanics
 from tests import test_native_irregular110 as irregular
 from tests.test_native_beat import NativeSample
+from tests.native_layers import without_unsent_replan
 
 # The stationary handoff needs pairs the earlier rules leave UNKNOWN; see
 # tests/native_layers.py for why this copy omits block consensus.
 CORE = earlier_rules_core(Path(os.environ.get('NECRO120_ROUTE_CORE', native.CORE)))
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_route_wait_requires_independent_current_prefix_and_strict_zero',
+    'test_vantage_recipe_rejects_unrelated_material_and_protection_changes')
 class NativeRouteObservation120Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

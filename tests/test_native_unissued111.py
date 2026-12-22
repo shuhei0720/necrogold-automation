@@ -10,10 +10,21 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_side_opening098 as side
 from tests import test_native_unsent_continuous as unsent
+from tests.native_layers import without_unsent_replan
 
 SECOND = fixture.SECOND
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_composite_admission_rejects_other_material_changes_and_protected_or_goods',
+    'test_composite_later_proof_compares_the_fixed_new_anchor_by_the_still_view_rule',
+    'test_composite_original_ticket_and_parent_deadlines')
 class NativeCompositeUnissued111Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -132,6 +143,14 @@ class NativeCompositeUnissued111Tests(unittest.TestCase):
     test_composite_new_ack_unknown_never_resends = side.NativeSideOpening098Tests.test_new_ack_unknown_remains_unresolved_without_resend
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_remote_palette_preserves_local_protection_gold_full_choice_and_strict_zero_vetoes')
 class NativeRemoteLate111Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -17,11 +17,20 @@ from necroprobe import native_walk
 from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_stationary_wait076 as stationary
+from tests.native_layers import without_unsent_replan
 
 CORE = mechanics.CORE
 SECOND = fixture.SECOND
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_rejected_independent_route_retains_true_source_diff_without_authority_change')
 class NativeWaitDiagnostics082Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

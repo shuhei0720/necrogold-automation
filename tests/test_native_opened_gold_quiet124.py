@@ -16,6 +16,7 @@ from tests import test_native_controller as native
 from tests import test_native_recovery as recovery
 from tests import test_native_preinput_refresh118 as preinput
 from tests.test_native_motion067 import Motion
+from tests.native_layers import without_unsent_replan
 
 READ_ONLY_SUFFIX = r'''
 int ng2_opened124_earned(const NG2Controller*p,uint64_t*out,size_t count){
@@ -33,6 +34,14 @@ int ng2_opened124_old_quiet(const NG2Controller*p,const NG2Scene*scene){
 '''
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_accepted_wall_cannot_return_to_source_or_shift_through_any_old_quiet_path')
 class NativeOpenedGoldQuiet124Tests(unittest.TestCase):
     # TEST151: its walks reach run eight and the chain budget through SAME
     # reissues made by far changes, which the product's one-press rule keeps

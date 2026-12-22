@@ -53,6 +53,7 @@ UNKNOWN, MOVED, BLOCKED, DOOR_OPENED, TERRAIN_OPENED, GATE_ENTERED, UNEXPECTED, 
 STILL_KINDS = (BLOCKED, DOOR_OPENED, TERRAIN_OPENED)
 DIRECTIONS = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}
 FLOOR_STATE = 2
+TILE_FLOOR, TILE_WALLS = (1,), (2, 3, 4)  # FLOOR; GOLD, STONE, DIRT
 RUN_ZIP = re.compile(r'test-126-([0-9a-f]{32})\.zip$')
 AFTER_LIMIT = 3
 
@@ -286,6 +287,15 @@ class Evaluator:
             if bool(mask) == want:
                 return 'ok', 'mask=%d' % mask
             return ('unknown' if want else 'violation'), 'mask=%d' % mask
+        if label['kind'] == 'tile':
+            scene = self.scene(sha, label['capture'])
+            if scene.state != FLOOR_STATE:
+                return 'excluded', 'state %d' % scene.state
+            value = scene.tiles[(label['y'] + 5) * 23 + label['x'] + 11]
+            want = TILE_FLOOR if label['expect']['tile'] == 'floor' else TILE_WALLS
+            if value in want:
+                return 'ok', 'tile=%d' % value
+            return ('unknown' if value == 0 else 'violation'), 'tile=%d' % value
         a, b = self.scene(sha, label['before']), self.scene(sha, label['after'])
         if a.state != FLOOR_STATE or b.state != FLOOR_STATE:
             return 'excluded', 'state %d/%d' % (a.state, b.state)
@@ -340,6 +350,8 @@ class Evaluator:
 
 
 def key(label):
+    if label['kind'] == 'tile':
+        return '%s:tile:%s@%d,%d' % (label['run_id'][:8], label['capture'], label['x'], label['y'])
     return '%s:%s:%s>%s:%s' % (label['run_id'][:8], label['kind'], label.get('before', label.get('capture')),
                                label.get('after', ''), label.get('direction', ''))
 
@@ -393,7 +405,8 @@ def summary(results, labels):
     table = {}
     for label in labels:
         verdict = results[key(label)][0]
-        group = '%s/%s' % (label['kind'], label['expect'].get('motion', label['expect'].get('candidate')))
+        expect = label['expect']
+        group = '%s/%s' % (label['kind'], expect.get('motion', expect.get('tile', expect.get('candidate'))))
         table.setdefault(group, {}).setdefault(verdict, 0)
         table[group][verdict] += 1
     return table

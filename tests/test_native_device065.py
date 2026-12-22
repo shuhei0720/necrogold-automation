@@ -10,11 +10,20 @@ import unittest
 
 from tests import test_native_controller as fixture
 from tests import test_native_unsent_continuous as unsent
+from tests.native_layers import without_unsent_replan
 
 CORE = unsent.CORE
 SECOND = fixture.SECOND
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_pending_expiry_retains_authority_goods_and_latest_visual_guards')
 class NativeDevice065Tests(unittest.TestCase):
     # TEST151: as tests/test_native_unsent_continuous.py (a pending SAME or
     # FRESH reissue through a far change); without the one-press rule.

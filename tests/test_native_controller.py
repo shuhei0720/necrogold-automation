@@ -16,6 +16,7 @@ from PIL import Image
 from necroprobe import shop_navigation as nav
 from tests.test_native_beat import NativeModel
 from tests.native_layers import without_one_press_core
+from tests.native_layers import without_unsent_replan
 
 ROOT=Path(__file__).resolve().parents[1]
 CORE=ROOT/'patches/loopctrl/ngg2'
@@ -142,6 +143,25 @@ def layer_directory(test):
     directory=Path(type(test).temp.name)/('' if core_of(test)==CORE else 'without151')
     directory.mkdir(parents=True,exist_ok=True);return directory
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_continuous_chain_limit_two_then_stops_without_next_beat',
+    'test_continuous_guards_reject_changed_world_and_strict_motion',
+    'test_continuous_pending_change_stops_instead_of_accumulating_refreshes',
+    'test_continuous_reason8_drift_keeps_deadline_motion_and_ownership_guards',
+    'test_continuous_rejects_reason_only_change_under_same_gold_and_target',
+    'test_continuous_source_decision_and_each_after_pending_action_field_are_independent',
+    'test_continuous_two_reason8_drifts_save_each_new_source_decision',
+    'test_initial_replan_pending_scene_cannot_accumulate_unbounded_updates_before_tick',
+    'test_initial_replan_requires_latest_choose_same_direction',
+    'test_initial_replan_requires_original_target_to_be_safe_floor',
+    'test_initial_replan_two_changes_then_third_stops_without_next_beat',
+    'test_quantized_gold_bracket_keeps_controller_probe_and_stop_guards')
 class NativeControllerTests(unittest.TestCase):
     # TEST151: these tests make a SAME or FRESH reissue of a route step with
     # a far change (the STONE at (-10,4) or another far STONE, a vantage

@@ -18,6 +18,7 @@ from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_side_opening098 as side
 from tests.native_layers import earlier_rules_core
+from tests.native_layers import without_unsent_replan
 
 
 SHIM = r'''
@@ -50,6 +51,17 @@ uint64_t test108_vantage_history(const NG2Controller*p){
 '''
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_frozen_original_deadlines_are_not_extended',
+    'test_later_mode3_anchor_keeps_a_far_reading_but_not_a_near_or_structural_change',
+    'test_old_full_decision_progress_once_and_session_count_cannot_be_bypassed',
+    'test_only_one_remote_stone_loss_and_positive_route_opening_are_eligible')
 class NativeVantageReplan108Tests(unittest.TestCase):
     # This class's own transitive-zero fixture needs a pair the earlier rules
     # leave UNKNOWN, so it runs on a copy without the TEST142 rules

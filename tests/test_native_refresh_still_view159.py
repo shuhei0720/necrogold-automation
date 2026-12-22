@@ -22,8 +22,17 @@ import unittest
 from tests import test_native_controller as fixture
 from tests import test_native_side_opening098 as side
 from tests import test_native_unissued111 as composite
+from tests.native_layers import without_unsent_replan
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_near_structure_protection_and_motion_still_stop_the_relook')
 class NativeRefreshStillView159Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

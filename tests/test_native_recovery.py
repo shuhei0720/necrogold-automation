@@ -13,6 +13,7 @@ import unittest
 from tests import test_native_controller as fixture
 from tests.test_native_beat import NativeModel, NativeSample
 from tests.native_layers import without_one_press_core
+from tests.native_layers import without_unsent_replan
 
 CORE=fixture.CORE
 SECOND=fixture.SECOND
@@ -51,6 +52,14 @@ def bind_recovery(l):
         l.ng2_controller_observe_at.argtypes=[*l.ng2_controller_observe.argtypes,C.c_uint64]
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_initial_replan_budget_survives_unsent_retirement_and_refit')
 class NativeRecoveryTests(unittest.TestCase):
     # TEST151: this test makes a SAME or FRESH reissue of a recovery ticket
     # through a far STONE at (-10,4) and then tests that the reissue keeps

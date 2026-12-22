@@ -24,8 +24,17 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_partial_entry097 as entry
 from tests.native_layers import without_still_frame
+from tests.native_layers import without_unsent_replan
 
 
+# TEST162: the tests named here end the run on a still picture with a step that
+# was reserved and never sent (a changed reading, the re-issue cap, a missed
+# send window, a route check that fails).  The product withdraws that step and
+# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_review_a_moved_picture_or_another_decision_is_not_kept')
 @without_still_frame
 class NativeDoorwayStep154Tests(unittest.TestCase):
     @classmethod
