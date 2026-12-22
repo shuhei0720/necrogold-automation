@@ -15,7 +15,7 @@
 | [リスタートと周回](#リスタートと周回rscampaign) | 25 |
 | [起動・接続・前面](#起動接続前面) | 9 |
 | [保存・回収・診断の記録](#保存回収診断の記録) | 40 |
-| [試験・配布の仕組み](#試験配布の仕組み) | 62 |
+| [試験・配布の仕組み](#試験配布の仕組み) | 63 |
 | [未分類](#未分類) | 2 |
 
 ## 移動判定（実変位・静止・ACK）
@@ -514,6 +514,7 @@ CI・ビルド・配布・梱包・試験基盤・compiler/seal検査。
 - `FR-119-DELIVERY-TEE-INVENTORY` 配布前の読取attempt1がruntimeのファイ…／checkerの25本だけを列挙し…
 - `FR-120-DEV-DELIVERY-DIGEST` reader source reviewで原GH d…／継承118 gateはdigestが存在する場合…
 - `FR-139-GOODS113-RESTYPE` CI #18のTEST139手順で…／試験側の型宣言の不足
+- `FR-162-SEAL-PREPARE` 試し運転のビルドが `asset_hash_mismatch` で失敗／ネイティブのソースの封印の記録漏れ。`prepare` が比べて断る
 
 ## 未分類
 

@@ -216,11 +216,37 @@ def check(request, head, release=False):
     return request
 
 
+SEAL = 'patches/loopctrl/ngg2-manifest.json'
+SEALED_ROOTS = {'ngg2': 'patches/loopctrl/ngg2', 'ring_native': 'tools/ring_native'}
+
+
+def unsealed_sources(commit):
+    """The native sources of a commit whose bytes differ from their seal in the manifest.
+
+    The macOS build refuses such a source (asset_hash_mismatch).  prepare asks
+    here, before a rehearsal is spent on it: TEST159, TEST161 and TEST162 each
+    found it only there.
+    """
+    shown = subprocess.run(['git', 'show', '%s:%s' % (commit, SEAL)], cwd=str(ROOT), capture_output=True)
+    if shown.returncode:
+        return []
+    differing = []
+    for entry in json.loads(shown.stdout).get('additions', {}).values():
+        path = '%s/%s' % (SEALED_ROOTS.get(entry.get('source_root', 'ngg2')), entry.get('source'))
+        raw = subprocess.run(['git', 'show', '%s:%s' % (commit, path)], cwd=str(ROOT), capture_output=True)
+        if raw.returncode or hashlib.sha256(raw.stdout).hexdigest() != entry.get('sha256'):
+            differing.append(path)
+    return sorted(differing)
+
+
 def prepare(args):
     head = head_commit()
     dirty = [line[3:] for line in git('status', '--porcelain', '--untracked-files=all').decode().splitlines()
              if is_product(line[3:].strip('"'))]
     require(not dirty, 'commit the product changes first: ' + ', '.join(dirty[:8]))
+    unsealed = unsealed_sources(head)
+    require(not unsealed, 'a native source differs from its seal in %s (record its SHA-256 there and commit): %s'
+            % (SEAL, ', '.join(unsealed[:8])))
     current = None
     if (ROOT / REQUEST).exists():
         current = load_request()

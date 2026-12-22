@@ -168,6 +168,32 @@ class Declaration(Repository):
         self.assertEqual(1, done.returncode)
         self.assertIn('commit the product changes first', done.stderr)
 
+    def test_prepare_refuses_a_native_source_that_differs_from_its_seal(self):
+        # The macOS build refuses a native source whose bytes differ from the
+        # seal in the manifest (asset_hash_mismatch).  TEST159, TEST161 and
+        # TEST162 each found that only in the rehearsal.
+        names = ('patches/loopctrl/ngg2/NG2Controller.c', 'tools/ring_native/ring.h')
+        seal = [hashlib.sha256(self.write(name, 'int a;\n').read_bytes()).hexdigest() for name in names]
+        self.write('patches/loopctrl/ngg2-manifest.json', json.dumps({'additions': {
+            'LoopCtrlUITests/NG2Controller.c': {'source': 'NG2Controller.c', 'sha256': seal[0]},
+            'LoopCtrlUITests/NG2RingKernel/ring.h': {'source': 'ring.h', 'source_root': 'ring_native',
+                                                     'sha256': seal[1]}}}))
+        sealed = self.commit('sealed sources')
+        self.assertEqual(0, self.run_tool('prepare', '--test', '143', '--previous-tag', OLD).returncode)
+        for name in names:
+            for change in ('edited', 'removed'):
+                with self.subTest(name=name, change=change):
+                    self.git('reset', '-q', '--hard', sealed)
+                    if change == 'edited':
+                        self.write(name, 'int b;\n')
+                    else:
+                        (self.root / name).unlink()
+                    self.commit(change)
+                    done = self.run_tool('prepare', '--test', '143', '--previous-tag', OLD)
+                    self.assertEqual(1, done.returncode, done.stdout)
+                    self.assertIn('differs from its seal', done.stderr)
+                    self.assertIn(name, done.stderr)
+
     def test_the_declared_release_becomes_the_previous_one_only_once_it_is_tagged(self):
         head, _ = self.declare()
         self.write('necroprobe/client.py', 'VALUE = 4\n')

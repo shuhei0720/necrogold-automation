@@ -36,7 +36,7 @@
 4. **pushする。** [CI](../.github/workflows/ci.yml) が全試験を4分割で基準と比べる（`verdict`）。文書だけの変更では動かず、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を確かめる。CIはpushのたびに自動で動くので、通常の修正のために別の検査を手で起動しない。
 5. **SwiftのRed。** Swiftは手元で動かない。Swiftの試験を足すときは、先にcaseだけを足したコミット（checkerと `patches/loopctrl/mac-cases.json` の両方）をpushし、[native workflow](../.github/workflows/native.yml) を手動で実行して、そのcaseだけがassertで不合格になることを見る（compileの失敗はRedに数えない）。その後に製品を直し、同じworkflowで全caseの合格を見る。
 6. **配布する。**
-   1. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` が `release/request.json`（`publish: false`）を書く。製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。
+   1. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` が `release/request.json`（`publish: false`）を書く。ネイティブのソースを変えたら、先にそのSHA-256を `patches/loopctrl/ngg2-manifest.json` へ記録してcommitする（記録と違うソースがあると `prepare` が断る。2026-12-23追加。TEST159・161・162で試し運転のビルドまで気づかなかった反省）。製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。
    2. pushすると[配布のworkflow](../.github/workflows/release.yml)が試し運転する。宣言の検査の後、全試験（CIと同じ）・Swiftの試験（native workflow）・macOSのビルド（未署名IPA、compilerとsealの照合、完全ソース）を並行して行う。全部が成功するまで直す。
    3. 版の説明 `release/notes/testN.md`・README・status を仕上げる（`tools/check_docs.py` が版の名前の一致を確かめる）。
    4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。READMEがその版のIPAと完全ソースを指し、statusがその版を名指ししていなければ、`approve` は依頼を書かずに断る（2026-12-13、文書の検査で不合格の依頼を `main` へ出した反省。検査の終了コードをパイプで隠さない）。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
