@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-160 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
+ "source": "TEST150-161 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -2219,6 +2219,105 @@
    "items": 3,
    "target": true,
    "why": "target shop (TEST160 lap 1, 2ddcd1e8, the run stopped on it: user 2026-12-20 \"のろいのゆびわでとまったよ、正解\"): chest armour 125, rapier 150 and the target ring 250, all three prices read; one step nearer, both SHOP signs and the merchant shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 108,
+   "raw_sha256": "666e19ebdda83aad51609e34020db73974bcd55e50cb542c5eb086a4f2257e2c",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125 and torch 8 under the left SHOP sign at the top edge, the right slot is not lit yet: two of three items shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 109,
+   "raw_sha256": "6963a25a0ecc52ea05c918a97499c3f7c25ce965a123daf3040ab30b4e1b4f4f",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125 and torch 8 under the left SHOP sign at the top edge, the right slot is not lit yet: two of three items shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 110,
+   "raw_sha256": "9f8ec4fc78688cd66f0795c4e0de775a05fd0dc341d05021d6384cacc01ae2b5",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125 and torch 8 under the left SHOP sign at the top edge, the right slot is not lit yet: two of three items shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 111,
+   "raw_sha256": "7147bbcbdc7aa9bc258e472444374ac487dc022b5202e55e01ffb4c6d6c63439",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125 and torch 8 under the left SHOP sign at the top edge, the right slot is not lit yet: two of three items shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 112,
+   "raw_sha256": "3927e0aa859096a7008bdb06f0d3eee79696ae1a46be272b4b160bedc7c4a195",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125 and torch 8 under the left SHOP sign at the top edge, the right slot is not lit yet: two of three items shown"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 116,
+   "raw_sha256": "b2edf4cfe45a5c49a21f8fffd4caab1004c1b4388a4d3babe58335b00d8a7495",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125, torch 8 and blue shovel 150 with all three prices under both SHOP signs and the merchant"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 117,
+   "raw_sha256": "9d985ee658f3b63bf72b8d4e5b993ef28eb1c006cfdecc21f1f30e64e665501a",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125, torch 8 and blue shovel 150 with all three prices under both SHOP signs and the merchant"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 118,
+   "raw_sha256": "e595192bfc09c51ec9d09bd438933c6dd3025b2377194c978613b6e120f98085",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125, torch 8 and blue shovel 150 with all three prices under both SHOP signs and the merchant"
+  },
+  {
+   "test": "test161",
+   "run_id": "ddb8a74a3436402eac8cd7472b63719c",
+   "capture": 119,
+   "raw_sha256": "e1f65f5f6d9fa4ab0441467bb73aa0bdde200c10d3580227e6a7995676ae0f27",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST161 lap 1, run 16 of 16 (reached the goods check, no target): the player is left of and below the shop's lower-left corner; whip 125, torch 8 and blue shovel 150 with all three prices under both SHOP signs and the merchant"
   }
  ],
  "screenshots": [
