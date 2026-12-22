@@ -10,9 +10,16 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle094
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_still_frame, without_unsent_replan
 
 
+# TEST162: the test named here ends the observation on a still picture whose
+# partial-goods relation fails.  The product withdraws the reserved step and
+# waits for a frame that passes (FR-161-UNSENT-REPLAN), so it runs on the
+# controller without that rule (tests/native_layers.py), fixtures and
+# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
+@without_unsent_replan(
+    'test_only_remote_unprotected_dirt_to_floor_or_unknown_is_admitted')
 @without_still_frame
 class NativePartialContinuation095Tests(unittest.TestCase):
     @classmethod

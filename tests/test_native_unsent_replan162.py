@@ -52,9 +52,55 @@ from tests import test_native_upper_wait_time158 as upper158
 from tests.native_layers import without_still_frame, without_unsent_replan, without_unsent_replan_core
 
 SCREEN, CAPTURE, BEAT, GOODS, PARTIAL_GOODS = 17, 6, 8, 1, 13
+SECOND = 1_000_000_000
 MOVE, PAUSE = 4, 2
 PREPARATION = 50_000_000
 RULE_OFF = os.environ.get('NECRO_TEST162_RULE_OFF') == '1'
+
+
+SHIM162 = r'''
+int test162_waiting_scene(NG2Controller*p,const NG2Scene*s){
+    NG2ControllerEvent*e=event(p);
+    /* A private fixture, not a production entry: the newest frame while a
+     * re-issue of an unsent step waits for its tick. */
+    if(!p||!s||!e||p->s.input_state!=0||!p->continuous_pending
+        ||e->command.id!=p->command.id||e->begin_ns||e->outcome!=3)return 0;
+    p->scene=*s;return 1;
+}
+/* Private fixtures, not production entries: the walking rule asked directly,
+ * and one fact of a step the rule leaves to its own rules. */
+int test162_replan(NG2Controller*p,uint64_t now,int reason){return p?unsent_replan162(p,now,reason):-1;}
+void test162_finish(NG2Controller*p,uint64_t now,int reason){if(p)finish(p,now,reason);}
+int test162_leave(NG2Controller*p,int which,uint64_t now){
+    if(!p)return 0;
+    switch(which){
+    case 1:p->cycle_full_framing=1;break;
+    case 2:p->cycle_framing_credit=1;break;
+    case 3:p->cycle_partial_credit=1;break;
+    case 4:p->cycle.pending=1;break;
+    case 5:p->opened_entry_parent=now+SECOND;break;
+    case 6:p->passage_wait_kind=1;break;
+    case 7:p->irregular.enabled=1;p->irregular_death_wait=1;break;
+    case 8:p->irregular.enabled=1;p->irregular.stage=NG2_IRREGULAR_QUIESCE;break;
+    case 9:p->upper.active=1;break;
+    case 10:p->lower.active=1;break;
+    case 11:p->entry.active=1;break;
+    case 12:p->before.tiles[tile_index(0,0)]=NG2_TILE_DIRT;break;
+    case 13:p->s.lead_confirmed=0;break;
+    case 14:p->finish_requested=1;break;
+    case 15:p->s.goods=1;break;
+    case 16:p->before.goods=NG2_GOODS_PARTIAL;break;
+    case 17:p->s.walk_started_ns=now;break;
+    default:return 0;}
+    return 1;
+}
+'''
+
+LEFT_TO_ITS_OWN_RULES = (
+    'full framing', 'framing credit', 'partial credit outside its step', 'goods job in flight',
+    'the step into an opened door', 'a passage wait', 'irregular death wait', 'irregular checkpoint',
+    'upper route', 'lower route', 'entry route', 'reserved from a non-floor cell',
+    'no confirmed lead', 'a finish already asked', 'goods taken', 'reserved with goods partly in view')
 
 
 class _Core162:
@@ -67,7 +113,7 @@ class _Core162:
             if path.suffix in ('.c', '.h'):
                 shutil.copyfile(path, directory / path.name)
         with (directory / 'NG2Controller.c').open('a') as output:
-            output.write('\n' + still150.SHIM)
+            output.write('\n' + still150.SHIM + SHIM162)
         previous = mechanics.CORE
         try:
             mechanics.CORE = directory
@@ -75,6 +121,11 @@ class _Core162:
         finally:
             mechanics.CORE = previous
         cls.lib.test150_latest_scene.argtypes = [C.c_void_p, C.POINTER(fixture.Scene)]
+        cls.lib.test162_waiting_scene.argtypes = [C.c_void_p, C.POINTER(fixture.Scene)]
+        cls.lib.test162_replan.argtypes = [C.c_void_p, C.c_uint64, C.c_int]
+        cls.lib.test162_leave.argtypes = [C.c_void_p, C.c_int, C.c_uint64]
+        cls.lib.test162_finish.argtypes = [C.c_void_p, C.c_uint64, C.c_int]
+        cls.lib.test162_finish.restype = None
 
     @classmethod
     def tearDownClass(cls):
@@ -218,6 +269,43 @@ class WalkingStep162Tests(_Core162, unittest.TestCase):
                 new = self.next_ticket(later)
                 self.assertGreater(new.target_ns, command.target_ns)
 
+    def test_a_late_window_while_a_reissue_waits_withdraws_the_step(self):
+        # The step was taken back for a re-issue (SAME) and its window passed
+        # before the tick could issue it, while the existing late recovery
+        # refuses the newest frame: the same miss as a reserved step's.
+        for name, change in (('far gold', {(-7, 2): 'gold'}), ('far door', {(7, 2): 'door'})):
+            with self.subTest(change=name):
+                self.fresh_engine(); terrain, old = self.continuous_walk()
+                changed = deepcopy(terrain); changed.tiles[(1, 1)] = 'stone'
+                self.now += 2; self.observe(self.scene(2, 2, changed, beat=True))
+                self.assertEqual((2, 0, 0), (self.scene_details()[-1].validation,
+                                             self.status().input_state, self.status().reason))
+                later = deepcopy(changed); later.tiles.update(change)
+                frame = self.scene(2, 2, later, beat=True)
+                self.assertEqual(1, self.lib.test162_waiting_scene(self.engine, C.byref(frame)))
+                self.now = old.deadline_ns + 145_000
+                self.assertEqual(0, self.tick()[0])
+                self.assert_withdrawn(old, SCREEN, (2, 2))
+                new = self.next_ticket(later)
+                self.assertGreater(new.id, old.id)
+                self.assertGreater(new.target_ns, old.target_ns)
+
+    def test_another_late_bound_while_a_reissue_waits_ends_the_run_as_before(self):
+        # Only the tick's check of the waiting re-issue's own ticket withdraws
+        # it.  A proof or schedule deadline of the re-acquisition that passes
+        # meanwhile is a time bound and ends the run (LATE) as before.
+        if RULE_OFF: self.skipTest('the rule itself is absent in the Red copy')
+        terrain, old = self.continuous_walk()
+        changed = deepcopy(terrain); changed.tiles[(1, 1)] = 'stone'
+        self.now += 2; self.observe(self.scene(2, 2, changed, beat=True))
+        self.assertEqual((2, 0, 0), (self.scene_details()[-1].validation,
+                                     self.status().input_state, self.status().reason))
+        frame = self.scene(2, 2, changed, beat=True)
+        self.assertEqual(1, self.lib.test162_waiting_scene(self.engine, C.byref(frame)))
+        self.lib.test162_finish(self.engine, old.deadline_ns + 145_000, 9)
+        self.assertEqual((9, (2, 2)), (self.status().reason, (self.status().inputs, self.status().moves)))
+        self.assertEqual((3, SCREEN, 0), (self.row(old).outcome, self.row(old).reason, self.row(old).begin_ns))
+
     def test_a_complete_zero_inside_the_window_still_ends_the_run(self):
         # Contract section 4: only a step past its own deadline is withdrawn.
         for at in ('not_before', 'deadline'):
@@ -254,6 +342,70 @@ class WalkingStep162Tests(_Core162, unittest.TestCase):
                 self.assert_stopped(SCREEN, (2, 2))
                 self.assertNotEqual(MOVE, self.tick()[1].kind)
                 self.assertEqual(0, self.lib.ng2_controller_begin(self.engine, old.id, old.not_before_ns, 1, 0, 1))
+
+    def asked(self, frame, now=None, reason=SCREEN):
+        """The rule asked directly about the reserved step and ``frame``."""
+        self.assertEqual(1, self.lib.test150_latest_scene(self.engine, C.byref(frame)))
+        return self.lib.test162_replan(self.engine, self.now if now is None else now, reason)
+
+    def assert_untouched(self, command):
+        s = self.status()
+        self.assertEqual((0, 1, command.id, (2, 2)),
+                         (s.reason, s.input_state, s.current_command_id, (s.inputs, s.moves)))
+        self.assertEqual((0, 0, 0), (self.row(command).outcome, self.row(command).reason,
+                                     self.row(command).begin_ns))
+
+    def test_the_steps_left_to_their_own_rules_are_not_withdrawn(self):
+        # Contract, TEST162 section: the framing step, the step into a just
+        # opened door, a running goods job, a passage wait, the irregular
+        # observation and the shop routes keep their own rules; a step with
+        # no confirmed lead is the first-step retake's (section 7).
+        if RULE_OFF: self.skipTest('the rule itself is absent in the Red copy')
+        terrain, old = self.continuous_walk()
+        frame = self.refused_frame('gold_state', terrain)
+        self.now += 2
+        self.assertEqual(1, self.asked(frame), 'the plain walking step is withdrawn')
+        self.assert_withdrawn(old, SCREEN, (2, 2))
+        for which, name in enumerate(LEFT_TO_ITS_OWN_RULES, 1):
+            with self.subTest(left=name):
+                self.fresh_engine(); terrain, old = self.continuous_walk()
+                frame = self.refused_frame('gold_state', terrain)
+                self.now += 2
+                self.assertEqual(1, self.lib.test162_leave(self.engine, which, self.now))
+                if name == 'reserved with goods partly in view':
+                    # Both views agree on the goods: only the walking rule's
+                    # own expectation (no goods in view) refuses the step.
+                    partly = deepcopy(terrain); partly.tiles[(-10, 4)] = 'stone'; partly.goods = 'partial'
+                    frame = self.scene(2, 2, partly, beat=True)
+                self.assertEqual(0, self.asked(frame))
+                if name not in ('a finish already asked', 'goods taken'):
+                    self.assert_untouched(old)
+
+    def test_the_cell_under_the_player_must_read_floor(self):
+        if RULE_OFF: self.skipTest('the rule itself is absent in the Red copy')
+        for reading in ('dirt', 'stone', 'door'):
+            with self.subTest(reading=reading):
+                self.fresh_engine(); terrain, old = self.continuous_walk()
+                changed = deepcopy(terrain); changed.tiles[(-10, 4)] = 'stone'
+                changed.tiles[(0, 0)] = reading
+                self.now += 2
+                self.assertEqual(0, self.asked(self.scene(2, 2, changed, beat=True)))
+                self.assert_untouched(old)
+
+    def test_the_walk_and_session_bounds_are_not_passed_by_a_withdrawal(self):
+        if RULE_OFF: self.skipTest('the rule itself is absent in the Red copy')
+        for bound, origin, seconds in (('walk', 'walk_started_ns', 45), ('session', 'started_ns', 180)):
+            for late in (1, 0):
+                with self.subTest(bound=bound, reached=bool(late)):
+                    self.fresh_engine(); terrain, old = self.continuous_walk()
+                    frame = self.refused_frame('gold_state', terrain)
+                    s = self.status()
+                    # The session bound is asked alone: the walk began at it.
+                    if bound == 'session':
+                        self.assertEqual(1, self.lib.test162_leave(self.engine, 17, s.started_ns + 150*SECOND))
+                    at = getattr(s, origin) + seconds*SECOND - (0 if late else 1)
+                    self.assertEqual(0 if late else 1, self.asked(frame, now=at))
+                    if late: self.assert_untouched(old)
 
     def test_goods_in_view_take_the_step_as_before(self):
         terrain, old = self.continuous_walk()
@@ -347,6 +499,17 @@ class _Route162:
         ready, command = self.h.tick()
         self.assertFalse(ready and command.kind == MOVE)
 
+    def assert_stopped_unsent(self, command, counts):
+        """The run ends with the capture reason and sends nothing more."""
+        s = self.h.status()
+        self.assertEqual((CAPTURE, 0, counts), (s.reason, s.input_state, self.counts()))
+        row = self.row(command)
+        self.assertEqual((3, CAPTURE, 0), (row.outcome, row.reason, row.begin_ns))
+        for _ in range(4):
+            self.h.now += 20_000_000
+            ready, later = self.h.tick()
+            self.assertFalse(ready and later.kind == MOVE)
+
     def waits(self, view, frames=3):
         """The failing frame persists: nothing is issued and nothing ends."""
         for _ in range(frames):
@@ -377,6 +540,17 @@ class _Route162:
     def refuse_late(self, command):
         self.past(command)
         self.assertEqual(0, self.lib.ng2_controller_begin(self.h.engine, command.id, self.h.now, 1, 0, 1))
+
+    def unsent_late(self, command):
+        """The app's own late path: its ticket guard refuses past the
+        deadline before C BEGIN is asked, and it reports complete(0)."""
+        self.past(command)
+        self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, command.id, self.h.now, 0))
+
+    def unsent_in_window(self, command):
+        self.h.now = max(self.h.now, command.not_before_ns)
+        self.assertLessEqual(self.h.now, command.deadline_ns)
+        self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, command.id, self.h.now, 0))
 
 
 @shop
@@ -426,15 +600,23 @@ class EntryRoute162Tests(_Route162, unittest.TestCase):
                 self.assertEqual((counts[0]+1, counts[1]+1), self.counts())
 
     def test_a_missed_window_or_a_refused_send_withdraws_the_reserved_step(self):
-        for how in ('tick', 'begin'):
+        for how in ('tick', 'begin', 'complete'):
             with self.subTest(how=how):
                 self.fresh(); terrain, old, parent = self.reserved(); counts = self.counts()
                 if how == 'tick':
                     self.past(old); self.assertEqual(0, self.h.tick()[0])
-                else:
+                elif how == 'begin':
                     self.refuse_late(old)
-                self.assert_withdrawn(old, 9, counts)
+                else:
+                    self.unsent_late(old)
+                self.assert_withdrawn(old, CAPTURE if how == 'complete' else 9, counts)
                 self.next_step(terrain, 3, old, parent)
+
+    def test_an_unsent_report_inside_the_window_ends_the_route_as_before(self):
+        # Contract section 4: only a step past its own deadline is withdrawn.
+        terrain, old, parent = self.reserved(); counts = self.counts()
+        self.unsent_in_window(old)
+        self.assert_stopped_unsent(old, counts)
 
     def test_changed_goods_evidence_or_a_moved_picture_ends_the_route_as_before(self):
         for fault in ('item lost', 'protection lost', 'protection gained', 'moved picture'):
@@ -516,15 +698,22 @@ class LowerRoute162Tests(_Route162, unittest.TestCase):
                 self.assertEqual((MOVE, 4), (command.kind, command.direction))
 
     def test_a_missed_window_or_a_refused_send_withdraws_the_reserved_step(self):
-        for how in ('tick', 'begin'):
+        for how in ('tick', 'begin', 'complete'):
             with self.subTest(how=how):
                 self.fresh(); lower, old, parent = self.placed(True); counts = self.counts()
                 if how == 'tick':
                     self.past(old); self.assertEqual(0, self.h.tick()[0])
-                else:
+                elif how == 'begin':
                     self.refuse_late(old)
-                self.assert_withdrawn(old, 9, counts)
+                else:
+                    self.unsent_late(old)
+                self.assert_withdrawn(old, CAPTURE if how == 'complete' else 9, counts)
                 self.next_step(lower, 4, old, parent)
+
+    def test_an_unsent_report_inside_the_window_ends_the_route_as_before(self):
+        lower, old, parent = self.placed(True); counts = self.counts()
+        self.unsent_in_window(old)
+        self.assert_stopped_unsent(old, counts)
 
     def test_changed_goods_evidence_or_a_moved_picture_ends_the_route_as_before(self):
         for fault in ('player protected', 'protection lost', 'item lost', 'moved picture'):
@@ -561,6 +750,9 @@ class UpperRoute162Tests(upper158.UpperWaitStillView158Tests):
     assert_ended = _Route162.assert_ended
     past = _Route162.past
     refuse_late = _Route162.refuse_late
+    unsent_late = _Route162.unsent_late
+    unsent_in_window = _Route162.unsent_in_window
+    assert_stopped_unsent = _Route162.assert_stopped_unsent
 
     def reserved(self, direction=1):
         source, anchor, points = self.retaken(direction)
@@ -597,18 +789,25 @@ class UpperRoute162Tests(upper158.UpperWaitStillView158Tests):
                     self.assertGreaterEqual(new.not_before_ns - self.h.now, PREPARATION)
 
     def test_a_missed_window_or_a_refused_send_withdraws_the_reserved_step(self):
-        for how in ('tick', 'begin'):
+        for how in ('tick', 'begin', 'complete'):
             with self.subTest(how=how):
                 self.setUp()
                 source, anchor, points, old = self.reserved(); counts = self.counts()
                 if how == 'tick':
                     self.past(old); self.assertEqual(0, self.h.tick()[0])
-                else:
+                elif how == 'begin':
                     self.refuse_late(old)
-                self.assert_withdrawn(old, 9, counts)
+                else:
+                    self.unsent_late(old)
+                self.assert_withdrawn(old, CAPTURE if how == 'complete' else 9, counts)
                 new = self.first_step([source], limit=1_500_000_000)
                 self.assertIsNotNone(new)
                 self.assertGreater(new.id, old.id)
+
+    def test_an_unsent_report_inside_the_window_ends_the_route_as_before(self):
+        source, anchor, points, old = self.reserved(); counts = self.counts()
+        self.unsent_in_window(old)
+        self.assert_stopped_unsent(old, counts)
 
     def test_a_protected_change_or_a_moved_picture_ends_the_route_as_before(self):
         for fault in ('protected', 'moved picture'):
@@ -676,6 +875,32 @@ class PartialGoodsStep162Tests(_Route162, unittest.TestCase):
                 self.waits(view, frames=40)
                 self.assertEqual(1, len([e for e in self.h.events() if e.command.kind == MOVE and not e.begin_ns]),
                                  'nothing is reserved on a frame its send would refuse')
+
+    def test_a_missed_window_withdraws_the_reserved_step(self):
+        for how in ('tick', 'begin', 'complete'):
+            with self.subTest(how=how):
+                self.fresh(); terrain = self.t.pending(); original = self.q.cycle()
+                for _ in range(80):
+                    self.observe(terrain)
+                    ready, old = self.h.tick()
+                    if ready: break
+                self.assertEqual((1, MOVE, 3), (ready, old.kind, old.direction))
+                counts = self.counts()
+                if how == 'tick':
+                    self.past(old); self.assertEqual(0, self.h.tick()[0])
+                elif how == 'begin':
+                    self.refuse_late(old)
+                else:
+                    self.unsent_late(old)
+                self.assert_withdrawn(old, CAPTURE if how == 'complete' else 9, counts)
+                for _ in range(120):
+                    self.observe(terrain)
+                    ready, new = self.h.tick()
+                    self.assertNotEqual(7, self.q.cycle().state)
+                    if ready: break
+                self.assertEqual((1, MOVE, 3), (ready, new.kind, new.direction))
+                self.assertGreater(new.id, old.id)
+                self.assertLessEqual(new.deadline_ns, original.continuation_deadline_ns)
 
     def test_changed_goods_evidence_or_a_moved_picture_ends_the_observation_as_before(self):
         for fault in ('item lost', 'protection gained', 'moved picture'):

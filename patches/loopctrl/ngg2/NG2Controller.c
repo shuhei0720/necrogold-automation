@@ -1372,7 +1372,8 @@ static int route_choose(const NG2Controller *p,const NG2Scene *s,int x,int y,NG2
  * nothing readable beyond it, and the cell beyond read FLOOR only at mouths
  * that were floor (their reading was the lit face of the wall above).  So a
  * mouth read DIRT whose next cell along the passage reads FLOOR is FLOOR to
- * the route chooser, once per mouth per level: the one press walks in, or
+ * the route chooser from the mouth's inboard cell, once per mouth per level
+ * (recorded when its send is permitted): the one press walks in, or
  * digs that one cell if it really was dirt (the user approved this single
  * dig without gold evidence).  STONE, DOOR, UNKNOWN and protected readings
  * are never taken as floor.  Comparisons, motion, goods and every safety
@@ -1388,6 +1389,9 @@ static const NG2Scene *mouth_scene162(const NG2Controller *p,const NG2Scene *vie
     if(!TEST162_RULES||bit<0||scene->state!=NG2_FLOOR||!p->s.lead_confirmed
         ||(p->mouth_pressed162&(1u<<bit)))return view;
     d=bit<5?NG2_UP:NG2_LEFT;k=tile_index(mx-x,my-y);beyond=tile_index(mx-x+dx[d],my-y+dy[d]);
+    /* Only from the mouth's inboard cell, where the press is counted and
+     * the closed-mouth judgement is made: never sideways, never from afar. */
+    if(x!=mx-dx[d]||y!=my-dy[d])return view;
     if(k<0||beyond<0||view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]!=NG2_TILE_FLOOR
         ||scene->protected_cells[k]||scene->protected_cells[beyond])return view;
     if(view!=out)*out=*view;
@@ -10517,7 +10521,7 @@ static int impl_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
  * every refusal after BEGIN was permitted (state 2-4, UNKNOWN: no re-send).
  * Contract section 4 keeps an in-window complete(0) outside: CAPTURE is
  * withdrawn only past the command's own deadline. */
-static int unsent_replan162(NG2Controller *p,uint64_t now,int reason){
+static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason,int waiting){
     const NG2Scene *latest=p->observing162?p->observing162:&p->scene;
     NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
     NG2Motion still;int reserved,retired,partial;
@@ -10527,7 +10531,13 @@ static int unsent_replan162(NG2Controller *p,uint64_t now,int reason){
         ||p->command.kind!=NG2_ACTION_MOVE||!p->command.id||p->command.direction<1||p->command.direction>4
         ||!e||e->command.id!=p->command.id||e->begin_ns)return 0;
     reserved=p->s.input_state==1&&p->s.current_command_id==p->command.id&&!e->outcome;
-    retired=p->s.input_state==0&&!p->s.current_command_id&&e->outcome==3&&e->reason==reason;
+    /* Taken back by this refusal, or earlier for a re-issue (SCREEN) that is
+     * still waiting when its own ticket's window passes (`waiting`, asked
+     * only by the tick's check of that ticket).  Any other late bound after
+     * a withdrawal (a proof or schedule deadline) ends as before. */
+    retired=p->s.input_state==0&&!p->s.current_command_id&&e->outcome==3
+        &&(e->reason==reason||(waiting&&reason==NG2_REASON_LATE&&e->reason==NG2_REASON_SCREEN
+            &&p->continuous_pending));
     if((!reserved&&!retired)||(reason==NG2_REASON_CAPTURE&&now<=p->command.deadline_ns))return 0;
     partial=p->cycle_partial_credit&&!p->cycle_framing_credit&&p->cycle.state==NG2_CYCLE_SEARCH
         &&p->s.last_completed_id==p->cycle_credit_prefix&&now<=p->cycle.continuation_deadline_ns;
@@ -10558,6 +10568,9 @@ static int unsent_replan162(NG2Controller *p,uint64_t now,int reason){
     post_move_recover(p,now,NG2_RECOVERY_UNSENT_DEADLINE);
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
     return 1;
+}
+static int unsent_replan162(NG2Controller *p,uint64_t now,int reason){
+    return unsent_withdraw162(p,now,reason,0);
 }
 /* TEST162, the step toward goods partly in view: a still frame that fails
  * the partial relation is not used.  A reserved step is withdrawn, no step is
@@ -11553,6 +11566,9 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     if(p->continuous_pending&&(!ng2_beat_model_valid(&p->model)||now>p->continuous_ticket.deadline_ns
         ||now>continuous_horizon(p))){
         int reason=now>p->continuous_ticket.deadline_ns?NG2_REASON_LATE:NG2_REASON_BEAT;
+        /* TEST162: the waiting re-issue's own window passed: the same miss
+         * as a reserved step's (unsent_replan162). */
+        if(reason==NG2_REASON_LATE&&unsent_withdraw162(p,now,reason,1))return 0;
         p->continuous_pending=0;finish(p,now,reason);return 0;
     }
     if(p->continuous_pending&&p->passage_source.refreshed&&!passage_source_proof(p,&p->scene,now)){
@@ -11864,6 +11880,12 @@ static int impl_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outco
         if(p->s.input_state==1&&initial_recoverable(p)&&now>p->command.deadline_ns){
             initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id);return 1;
         }
+        /* TEST162: the app's ticket guard refuses a late send before BEGIN
+         * is asked and reports it here.  A shop route's reserved step past
+         * its own deadline is withdrawn like the same miss seen by the tick
+         * (contract section 4 keeps a report inside the window outside). */
+        if(p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE&&now>p->command.deadline_ns
+            &&route_withdraw162(p,now,NG2_REASON_CAPTURE))return 1;
         e->outcome=3;e->end_ns=now;e->reason=NG2_REASON_CAPTURE;
         p->s.input_state=0;p->s.current_command_id=0;finish(p,now,NG2_REASON_CAPTURE);return 1;}
     if(p->s.input_state!=2||now<e->begin_ns)return 0;

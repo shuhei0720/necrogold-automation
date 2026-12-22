@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "544da72b37be5e6cb2868c0265b54dfbb343f1bb",
+ "recorded_at_commit": "b00aa38b77ce674d65ae1b4251e9f295dda90254",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -1181,6 +1181,10 @@
    "tests": 18,
    "ids": "bd7d531f9f1f"
   },
+  "tests.test_native_mouth_floor_beyond162": {
+   "tests": 10,
+   "ids": "1f74aa7a4e88"
+  },
   "tests.test_native_navigation": {
    "tests": 30,
    "ids": "af87ddb661e1",
@@ -2334,6 +2338,10 @@
    "tests": 12,
    "ids": "9e6fe614eb1e"
   },
+  "tests.test_native_unsent_replan162": {
+   "tests": 36,
+   "ids": "f8f53279ed81"
+  },
   "tests.test_native_unsent_still150": {
    "tests": 15,
    "ids": "33ea7da5a040"
@@ -2453,6 +2461,10 @@
    "tests": 34,
    "ids": "68ac8281bb38"
   },
+  "tests.test_native_wall_face_floor162": {
+   "tests": 7,
+   "ids": "c3c594447657"
+  },
   "tests.test_navigation_colours": {
    "tests": 5,
    "ids": "165f1f294d87",
@@ -2511,8 +2523,8 @@
    "ids": "51b87f5f5418"
   },
   "tests.test_real_corpus": {
-   "tests": 35,
-   "ids": "d2d42d7a2bc2"
+   "tests": 38,
+   "ids": "b1a6431ffcb4"
   },
   "tests.test_recover087": {
    "tests": 3,
