@@ -253,6 +253,51 @@ def without_doorway_wait_core(core):
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_WAIT)
 
 
+_MISSING = object()
+
+
+def _class_state():
+    """Every attribute of every class of the loaded test modules, by class and name.
+
+    A set-up often stores its library on a helper class of another module
+    (test_native_cycle094.NativeCycle094Tests), which later tests read."""
+    state = {}
+    for module_name, module in list(sys.modules.items()):
+        if module_name.startswith('tests.'):
+            for value in list(vars(module).values()):
+                if isinstance(value, type) and value.__module__ == module_name:
+                    for attribute, content in list(vars(value).items()):
+                        if not attribute.startswith('__'):
+                            state[value, attribute] = content
+    return state
+
+
+def _put(state):
+    for (cls, attribute), content in state.items():
+        if content is not _MISSING:
+            setattr(cls, attribute, content)
+        elif attribute in vars(cls):
+            delattr(cls, attribute)
+
+
+@contextmanager
+def _apart(kept):
+    """Run a block on the class state in ``kept`` (what earlier such blocks
+    changed), keep what it changes there, and put the state before it back
+    (TEST164): the copy of one named test must not serve the tests after it."""
+    before = _class_state()
+    _put(kept)
+    try:
+        yield
+    finally:
+        now = _class_state()
+        changed = [key for key in set(before) | set(now)
+                   if before.get(key, _MISSING) is not now.get(key, _MISSING)]
+        kept.clear()
+        kept.update((key, now.get(key, _MISSING)) for key in changed)
+        _put({key: before.get(key, _MISSING) for key in changed})
+
+
 def _rule_layer(core_of, tag, name, rule):
     """The layer and the class decorator of one controller switch.
 
@@ -301,7 +346,7 @@ def _rule_layer(core_of, tag, name, rule):
             missing = sorted(test for test in names if not callable(getattr(cls, test, None)))
             if missing:
                 raise RuntimeError('%s has no test %s' % (cls.__name__, ', '.join(missing)))
-            twins = {}
+            twins, state = {}, {}
             run = cls.run
             teardown = cls.tearDownClass.__func__
 
@@ -314,6 +359,9 @@ def _rule_layer(core_of, tag, name, rule):
                     twins[klass] = twin
                 return twins[klass]
 
+            def kept_of(klass):
+                return state.setdefault(klass, {})
+
             def layered_run(self, result=None):
                 # A class and its base may both name tests: the outermost run
                 # makes the twin, the inherited ones run it as it is.
@@ -322,7 +370,7 @@ def _rule_layer(core_of, tag, name, rule):
                         or os.environ.get(ON_PRODUCT) == '1'
                         or getattr(klass, tag+'_TWIN', False)):
                     return run(self, result)
-                with layer():
+                with _apart(kept_of(klass)), layer():
                     self.__class__ = twin_of(klass)
                     try:
                         return run(self, result)
@@ -330,9 +378,10 @@ def _rule_layer(core_of, tag, name, rule):
                         self.__class__ = klass
 
             def tearDownClass(klass):
-                twin = twins.pop(klass, None)
+                twin, kept = twins.pop(klass, None), state.pop(klass, {})
                 if twin is not None:
-                    teardown(twin)
+                    with _apart(kept):
+                        teardown(twin)
                 teardown(klass)
             cls.run = layered_run
             cls.tearDownClass = classmethod(tearDownClass)
@@ -347,7 +396,8 @@ def _rule_layer(core_of, tag, name, rule):
     decorator.__doc__ = """Class decorator (%s).  Bare, the whole class is set up and run on
     the copy without the rules.  With test names, only those tests are: each
     runs on a twin of its class (same module and name, so the same test ID)
-    that is set up on the copy when the first of them runs.""" % rule
+    that is set up on the copy when the first of them runs.  The class state
+    of the twin is kept apart from that of the other tests (_apart).""" % rule
     return layer, decorator
 
 

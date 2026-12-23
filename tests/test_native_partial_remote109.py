@@ -14,9 +14,12 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_partial_refresh104 as refresh
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_doorway_wait, without_still_frame
 
 
+# TEST164: this one shows its rule's guard by the stop of the judgement wait below a
+# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_wait('test_nearby_material_and_each_protected_role_cannot_use_remote_palette')
 @without_still_frame
 class NativePartialRemote109Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
