@@ -2855,8 +2855,9 @@ static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene 
  * the correlation is at least 0.6 (25*cov^2 >= 9*var_a*var_b, all integers).
  * A shift is accepted only when at least four blocks agree, it has at least
  * twice the votes of any other shift, and at least half of the blocks that
- * could be compared at that shift agree (for the zero shift, TEST150: half
- * of those that matched at some shift; below).  The zero shift proves the camera
+ * could be compared at that shift agree (for the zero shift, TEST150, and
+ * for a move on a settled view, TEST164: half of those that matched at some
+ * shift; below).  The zero shift proves the camera
  * stayed; the one-tile shift opposite to the input proves the move.  Any
  * other shift stays UNKNOWN.  The scene must also allow what the pixels
  * say: the player stands on an unprotected floor in both frames, and a move
@@ -2928,8 +2929,8 @@ static int tile_map_refutes(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
     return known>=16 && 4*disagree>known;
 }
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                   const View views[2],NG2Motion *out) {
-    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0,part_tile=0,wholes=0,refuted=1;
+                                   const View views[2],NG2Motion *out,int settled) {
+    int n,amount,d,k,best_votes=0,best_valid=0,second=0,sx=0,sy=0,kept=0,part_tile=0,wholes=0,refuted=1,half_of;
     int whole_x[9],whole_y[9];  /* Whole-tile shifts with a vote: none, 1 or 2 tiles in 4 directions. */
     unsigned char zero_valid[CONSENSUS_BLOCKS]={0},matched[CONSENSUS_BLOCKS]={0};
     if (out->kind!=NG2_MOTION_UNKNOWN || out->dx || out->dy ||
@@ -2955,7 +2956,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
      * votes: a repeating wall matches at no shift and at the move alike
      * (received 4a082f99 183->193: 17 of 35). Twice the votes of any other
      * shift keeps that tie UNKNOWN. A move still needs half of all textured
-     * blocks. The step check reads only frames after the ACK and target+80ms
+     * blocks while the camera may be moving (TEST164: until the last look). The step check reads only frames after the ACK and target+80ms
      * (resolve_move), where no received moved step gave zero the most votes
      * (review 1 P1-1). */
     if (!sx && !sy) for (k=0;k<CONSENSUS_BLOCKS;++k) kept+=zero_valid[k]&&matched[k];
@@ -2983,7 +2984,22 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
             if ((whole_x[k]!=sx/9 || whole_y[k]!=sy/9) && !tile_map_refutes(before,after,whole_x[k],whole_y[k])) refuted=0;
     if ((best_votes<4 && !(best_votes>=2 && best_votes==best_valid && !part_tile && refuted && !(sx%9) && !(sy%9)
                            && tile_map_registers(before,after,sx/9,sy/9)))
-        || best_votes<2*second || 2*best_votes<(!sx && !sy?kept:best_valid)) return;
+        || best_votes<2*second) return;
+    half_of=!sx && !sy?kept:best_valid;
+    /* TEST164 (TEST163 lap 1 82e9c2f7: 8 of 20 blocks at the real move, the
+     * rest under the fading description and moving enemies): on a settled view
+     * the camera is not between two pixels, so a block that matches at no
+     * shift changed in place there too, and the half is counted for a move as
+     * for no shift, among the blocks that match at some shift.  Only with the
+     * ordinary four blocks and the tile map registering at the same shift. */
+    if (settled && (sx || sy) && !(sx%9) && !(sy%9) && best_votes>=4
+        && tile_map_registers(before,after,sx/9,sy/9)) {
+        unsigned char at[CONSENSUS_BLOCKS]={0};
+        int valid;
+        block_votes(&views[0],&views[1],sx,sy,&valid,at,NULL);
+        for (half_of=0,k=0;k<CONSENSUS_BLOCKS;++k) half_of+=at[k]&&matched[k];
+    }
+    if (2*best_votes<half_of) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
     else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
              tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR &&
@@ -2991,7 +3007,7 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
         out->kind=NG2_MOVED;out->dx=ddx[direction];out->dy=ddy[direction];
     }
 }
-static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out,int32_t *zero,int gold_dirt) {
+static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out,int32_t *zero,int gold_dirt,int settled) {
     View *views;
     Candidate candidates[73];
     int n=1,amount,d;
@@ -3033,7 +3049,7 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
     revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
     singleton_dependency_motion122(before,after,direction,views,candidates,out);
     clear_material_unit_motion140(before,after,direction,views,candidates,out);
-    if (TEST142_RULES) block_consensus_motion(before,after,direction,views,out);
+    if (TEST142_RULES) block_consensus_motion(before,after,direction,views,out,settled);
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
             unlocalized_passage_zero_scene(before,after,direction))){
@@ -3046,17 +3062,20 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
     free(views);return 1;
 }
 int ng2_motion(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out){
-    return motion_with_unlocalized_zero(before,after,direction,out,NULL,0);
+    return motion_with_unlocalized_zero(before,after,direction,out,NULL,0,0);
+}
+int ng2_motion_settled(const NG2Scene *before, const NG2Scene *after, int32_t direction, NG2Motion *out) {
+    return motion_with_unlocalized_zero(before,after,direction,out,NULL,0,1);
 }
 int ng2_unlocalized_passage_motion_zero(const NG2Scene *before,const NG2Scene *after,
     int32_t direction,NG2Motion *out,int32_t *zero){
     if(!zero)return 0;
-    return motion_with_unlocalized_zero(before,after,direction,out,zero,0);
+    return motion_with_unlocalized_zero(before,after,direction,out,zero,0,0);
 }
 int ng2_single_gold_dirt_motion_zero(const NG2Scene *before,const NG2Scene *after,
     int32_t direction,NG2Motion *out,int32_t *zero){
     if(!zero)return 0;
-    return motion_with_unlocalized_zero(before,after,direction,out,zero,1);
+    return motion_with_unlocalized_zero(before,after,direction,out,zero,1,0);
 }
 int ng2_single_gold_dirt_support_zero(const NG2Scene *original,const NG2Scene *support,
     const NG2Scene *current,int32_t direction){

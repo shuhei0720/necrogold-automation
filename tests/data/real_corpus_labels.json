@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-real-corpus-v1",
- "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。",
+ "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。 2026-12-23（TEST164）: TEST163の1周目（82e9c2f7）で8回とも移動不明だった一歩の3組を足した。最後の判定の規則（FR-164-SETTLED-STEP）の確認用。",
  "labels": [
   {
    "kind": "motion",
@@ -3874,6 +3874,54 @@
    },
    "source": "image",
    "basis": "画像確認（Claude）: その真上の土壁。同じ画像の本物の壁（上面がマスを覆う）。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）が床にしてはいけないマス"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "e005feeedef142f92f92d5e97c882ea8fca01ddf47b1a0f144d7eba1cc3c8e1a",
+   "run_id": "82e9c2f72ac4417aa5324af21862198a",
+   "before": 136,
+   "after": 148,
+   "command_id": 9,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST163 1周目の停止した一歩。壁・商店の扉・床が1マス下へずれる。移動前の画像では消えかけの説明文の帯と敵が残りの区画に重なる（20区画のうち8区画が実際のずれ）。136は実機が基準にした画像、157は8回目（最後）の判定の画像"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "e005feeedef142f92f92d5e97c882ea8fca01ddf47b1a0f144d7eba1cc3c8e1a",
+   "run_id": "82e9c2f72ac4417aa5324af21862198a",
+   "before": 136,
+   "after": 152,
+   "command_id": 9,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST163 1周目の停止した一歩。壁・商店の扉・床が1マス下へずれる。移動前の画像では消えかけの説明文の帯と敵が残りの区画に重なる（20区画のうち8区画が実際のずれ）。136は実機が基準にした画像、157は8回目（最後）の判定の画像"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "e005feeedef142f92f92d5e97c882ea8fca01ddf47b1a0f144d7eba1cc3c8e1a",
+   "run_id": "82e9c2f72ac4417aa5324af21862198a",
+   "before": 136,
+   "after": 157,
+   "command_id": 9,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST163 1周目の停止した一歩。壁・商店の扉・床が1マス下へずれる。移動前の画像では消えかけの説明文の帯と敵が残りの区画に重なる（20区画のうち8区画が実際のずれ）。136は実機が基準にした画像、157は8回目（最後）の判定の画像"
   }
  ]
 }

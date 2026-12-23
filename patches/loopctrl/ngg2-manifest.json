@@ -67,15 +67,15 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "f382e92bd21c5b04d53603b9b5a14dd8821e8ed5a611a004a2145d7ed270eb84"
+      "sha256": "eee69b07f412fa316229aaf9e222aa56eb11d94ed4b0005630f1031dfd592bbd"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
-      "sha256": "fa3918fae7489f9be9a33035f93176d8e3518af5629214f7c571813c7a15de67"
+      "sha256": "b675a8cd39240d96123047cb404b5b0fa487e23be670eea4b92cb1c9eab736c4"
     },
     "LoopCtrlUITests/NG2Core.h": {
       "source": "NG2Core.h",
-      "sha256": "c3921072a6a561969c9c5ffbc2d56dc636aaf7ac905184b51dbac347e933d201"
+      "sha256": "7d6838b5a3f5d514429b1a58597922c8795e66f2c4d464f1bc104d9a59022635"
     },
     "LoopCtrlUITests/NG2CycleExport.swift": {
       "source": "NG2CycleExport.swift",
@@ -91,11 +91,11 @@
     },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "7102d6aec9bab86e18e05758b30a0514420e57103e0b0a0ab083afa2289cdf1f"
+      "sha256": "454a94a72f8419779ab0e8ed30af0fe468c19cb03a8bc85c4aae9517fd8e53de"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
-      "sha256": "4f5c5cd3edb240d61407132a3e8c4e98b98f809353a9fc4ab2902f117c8ea991"
+      "sha256": "8ec7fba41060eca5e0b1c726e4a8c1204fcfff6780014a3f21d124d0a154173a"
     },
     "Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift": {
       "source": "NG2RPCContractsTests.swift",
@@ -123,11 +123,11 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "34845fc1c3c7c0ca6463792cd225b09fcba0525ebd1451ce3d255c10f2af8a54"
+      "sha256": "598315fd41ac0a20b1a0a7c217172e5e84adfee0cdbd41465b3bb2f11d27273c"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
-      "sha256": "6b193c5b9a1a55fd1959c1a97e6734128c371c55887ecb6b1fe693569a88389f"
+      "sha256": "5afb7d58609063c1c4fe6aed13890bbd4c108042166459bcb85233c3a3928185"
     },
     "LoopCtrlUITests/NG2Templates.h": {
       "source": "NG2Templates.h",

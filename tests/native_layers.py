@@ -106,6 +106,14 @@ WITHOUT_IDLE_BAND_LATE_RETAKE, with fixtures and assertions unchanged:
 without_idle_band_late_retake marks a class or names its tests, as above.
 tests/test_native_idle_band163.py and tests/test_native_late_retake163.py
 test the new rules on the product.
+
+TEST164 restarts a cracked level instead of stopping the run
+(FR-163-CRACK-STOP, second version, the user 2026-12-23).  The tests of the
+first version's stop (the PAUSE hold and the reason ``crack``) compile a copy
+whose NG2Controller.c defines WITHOUT_CRACK_RESTART, with fixtures and
+assertions unchanged (without_crack_restart, as above).  What a report needs
+to be taken is the same in both versions and is tested on the product;
+tests/test_native_crack_restart164.py tests the restart.
 """
 import atexit
 from contextlib import contextmanager
@@ -121,6 +129,7 @@ WITHOUT_TEST154_PARTIAL = 'NG2_TEST_WITHOUT_TEST154_PARTIAL'
 WITHOUT_STILL_FRAME = 'NG2_TEST_WITHOUT_STILL_FRAME'
 WITHOUT_UNSENT_REPLAN = 'NG2_TEST_WITHOUT_UNSENT_REPLAN'
 WITHOUT_IDLE_BAND_LATE_RETAKE = 'NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE'
+WITHOUT_CRACK_RESTART = 'NG2_TEST_WITHOUT_CRACK_RESTART'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -221,6 +230,12 @@ def without_idle_band_late_retake_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_IDLE_BAND_LATE_RETAKE.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_IDLE_BAND_LATE_RETAKE)
+
+
+def without_crack_restart_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_CRACK_RESTART.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_CRACK_RESTART)
 
 
 def _rule_layer(core_of, tag, name, rule):
@@ -326,6 +341,8 @@ unsent_replan_layer, without_unsent_replan = _rule_layer(
 idle_band_late_retake_layer, without_idle_band_late_retake = _rule_layer(
     without_idle_band_late_retake_core, 'WITHOUT_IDLE_BAND_LATE_RETAKE',
     'without_idle_band_late_retake', 'TEST163')
+crack_restart_layer, without_crack_restart = _rule_layer(
+    without_crack_restart_core, 'WITHOUT_CRACK_RESTART', 'without_crack_restart', 'TEST164')
 
 
 _still_frame_chosen = []

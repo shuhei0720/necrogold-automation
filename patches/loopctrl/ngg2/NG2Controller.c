@@ -64,7 +64,16 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST163_RULES 1
 #endif
+/* TEST164: a cracked level is restarted instead of stopping the run
+ * (FR-163-CRACK-STOP, second version).  The suites of the first version
+ * build with NG2_TEST_WITHOUT_CRACK_RESTART (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_CRACK_RESTART
+#define TEST164_RULES 0
+#else
+#define TEST164_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
+#define CRACK_CAP 12
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
 #define TRANSITION (4*SECOND)
@@ -482,8 +491,11 @@ struct NG2Controller {
     /* TEST163 (FR-163-IDLE-BAND): the accepted capture that the newest
      * dropped band frame disagreed with (idle_band_hold163). */
     int idle_band_held163;uint64_t idle_band_held_id163;
-    /* TEST163 (FR-163-CRACK-STOP): the crack report that was taken. */
-    NG2ControllerCrack crack163;
+    /* TEST163/TEST164 (FR-163-CRACK-STOP): the crack reports that were taken,
+     * in order (one per level left, so at most CRACK_CAP in a run), and the
+     * level is being left for the last of them. */
+    NG2ControllerCrack crack164[CRACK_CAP];
+    int crack_count164,crack_leave164;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -901,6 +913,17 @@ static void not_sent(NG2Controller *p,uint64_t now,int reason){
 static void end_visual_wait(NG2Controller *p){
     p->motion_wait.active=0;p->s.input_state=0;p->s.current_command_id=0;
 }
+/* The waits and proofs of a step that is given up go with it; their parents
+ * bounded the use of the old source, and the sync bound stays. */
+static void drop_step_waits(NG2Controller *p){
+    memset(&p->transferred_view124,0,sizeof(p->transferred_view124));
+    p->refined_data124.stage=0;clear_route120(p);clear_stationary_wait(p);
+    p->edge_validated_capture_id=0;
+    p->stationary_gate_retry_waiting=NG2_GATE_RETRY_NONE;p->stationary_gate_retry_proof_id=0;
+    p->gate_refresh_state=NG2_GATE_REFRESH_NONE;p->gate_refresh_proof_id=0;
+    p->terrain_refresh_active=0;p->observation_refresh_active=0;p->passage_release_proof_id=0;
+    p->replan_pending=p->continuous_pending=0;
+}
 static int unsent_replan162(NG2Controller *p,uint64_t now,int reason);
 static void finish(NG2Controller *p,uint64_t now,int reason){
     if(unsent_replan162(p,now,reason))return;
@@ -925,6 +948,7 @@ static void finish(NG2Controller *p,uint64_t now,int reason){
     p->terrain_refresh_active=0;
     p->observation_refresh_active=0;p->passage_release_proof_id=0;
     if(p->s.terminal)return;
+    p->crack_leave164=0;
     if(!p->finish_requested){p->finish_requested=1;p->finish_ns=now;p->s.reason=reason;}
     if(reason==NG2_REASON_GOODS){p->s.reason=reason;p->s.goods=1;}
     if(p->command.kind==NG2_ACTION_MOVE)p->motion_wait.active=0;
@@ -969,7 +993,7 @@ static int level_inputs(const NG2Controller *p){return p->s.inputs-p->level_inpu
 static int level_moves(const NG2Controller *p){return p->s.moves-p->level_move_base;}
 static int initial_recoverable(const NG2Controller *p){
     return !p->finish_requested&&!p->s.terminal&&!p->s.goods&&p->s.walk_started_ns
-        &&!level_inputs(p)&&!level_moves(p)&&!p->s.lead_confirmed
+        &&!p->crack_leave164&&!level_inputs(p)&&!level_moves(p)&&!p->s.lead_confirmed
         &&(p->s.input_state==0||(p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE));
 }
 /* Every sync bound except the upper route's own parent (TEST158 re-freeze). */
@@ -1702,6 +1726,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     p->initial_candidate_mask=0;p->initial_view_pending=p->initial_candidate_waiting=0;
     p->initial_scene_reacquiring=0;memset(&p->initial_scene_previous,0,sizeof(p->initial_scene_previous));
     memset(p->initial_candidate_tiles,0,sizeof(p->initial_candidate_tiles));
+    p->crack_leave164=0;
     p->restart_baseline_valid=p->restart_intent=0;p->sync_ns=end;p->transition_ns=end;p->s.phase=NG2_PHASE_SEARCH;
 }
 static void start_floor(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t end){
@@ -4442,6 +4467,13 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
             }
         }
     }
+    /* TEST164: the last look is a full beat after the first (above), so the
+     * camera has settled; only the sent step itself is taken from it. */
+    if(motion.kind==NG2_MOTION_UNKNOWN&&p->motion_wait.attempts==MOTION_ASSESSMENTS-1){
+        NG2Motion settled;
+        if(ng2_motion_settled(&p->before,scene,direction,&settled)&&settled.kind==NG2_MOVED
+            &&settled.dx==dx[direction]&&settled.dy==dy[direction])motion=settled;
+    }
     if(!p->motion_wait.attempts)p->motion_retry_start_ns=start;
     p->motion_retry_last_ns=start;
     ++p->motion_wait.attempts;p->motion_wait.last_capture_id=id;p->motion_wait.last_motion=motion.kind;
@@ -6484,6 +6516,7 @@ static void cycle_latch(NG2Controller *p,const NG2Scene *scene,uint64_t now){
     clear_stationary_wait(p);p->gate_refresh_state=NG2_GATE_REFRESH_NONE;
     p->terrain_refresh_active=p->observation_refresh_active=0;
     p->passage_wait_kind=0;p->restart_intent=0;
+    p->crack_leave164=0; /* TEST164: goods in view are judged first. */
     /* A first goods frame may also be the first visual RESTART response.
      * Keep that original baseline until the current ACK prefix is admitted. */
     if(!search_restart)p->restart_pending=p->restart_baseline_valid=0;
@@ -9372,7 +9405,11 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
             diagnostic_comparison(p,id,commit>p->cycle.continuation_deadline_ns?
                 NG2_REVALIDATE_TIMING:NG2_REVALIDATE_STATE,NULL);
             cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
-        }else if((validation=cycle_partial_comparison(p,scene,&wait,&motion))!=NG2_REVALIDATE_NONE){
+        }else if((validation=cycle_partial_comparison(p,scene,&wait,&motion))!=NG2_REVALIDATE_NONE
+            /* TEST164 (TEST163 lap 7 4b912638): the doorway step waits for
+             * no agreeing row here either (FR-154-DOORWAY-STEP). */
+            &&!(TEST154_RULES&&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
+                &&cycle_doorway_relation(p,scene))){
             diagnostic_comparison(p,id,validation,&motion);
             cycle_record_rejection(p,scene,id,validation);
             /* Only an unproved zero with every fixed static guard intact may
@@ -9932,7 +9969,7 @@ static void irregular_start(NG2Controller *p,int kind,uint64_t id,uint64_t now){
     p->entry.active=p->lower.active=0;p->cycle_partial_credit=p->cycle_framing_credit=0;
     p->cycle_full_framing=p->cycle_full_source_valid=p->cycle_full_data_active=0;
     p->passage_wait_kind=0;p->gate_refresh_state=0;p->terrain_refresh_active=p->observation_refresh_active=0;
-    p->restart_intent=p->restart_pending=0;p->s.phase=NG2_PHASE_FINISH;
+    p->restart_intent=p->restart_pending=p->crack_leave164=0;p->s.phase=NG2_PHASE_FINISH;
     p->cycle.state=NG2_CYCLE_HELD;
     if(p->cycle.candidate_latched)irregular_hold(p,now,NG2_IRREGULAR_CANDIDATE);
     else if(!p->irregular_live_id)irregular_hold(p,now,NG2_IRREGULAR_BASELINE_UNAVAILABLE);
@@ -10669,7 +10706,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     }
     if(irregular_active(p))return 1;
     if(!p->stationary_wait_active)update_passage_progress(p,scene,id,start,end,commit);
-    if(!p->finish_requested&&p->s.walk_started_ns&&scene->state==NG2_FLOOR
+    if(!p->finish_requested&&!p->crack_leave164&&p->s.walk_started_ns&&scene->state==NG2_FLOOR
         &&p->s.input_state!=3&&!passage_moved_uncertain_wait(p)
         &&!(p->refined_data124.stage&&p->refined_data124.stage<3))add_sample(p,scene,id,start,end);
     if(p->beat_failed&&!p->finish_requested
@@ -10737,15 +10774,7 @@ static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason,int waiti
         return initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id);
     if(!p->s.lead_confirmed||!level_moves(p)||!p->latest_verified_ns)return 0;
     if(reserved)not_sent(p,now,reason);
-    /* The withdrawn step's waits and proofs go with it; their parents
-     * bounded the use of the old source, and the sync bound stays. */
-    memset(&p->transferred_view124,0,sizeof(p->transferred_view124));
-    p->refined_data124.stage=0;clear_route120(p);clear_stationary_wait(p);
-    p->edge_validated_capture_id=0;
-    p->stationary_gate_retry_waiting=NG2_GATE_RETRY_NONE;p->stationary_gate_retry_proof_id=0;
-    p->gate_refresh_state=NG2_GATE_REFRESH_NONE;p->gate_refresh_proof_id=0;
-    p->terrain_refresh_active=0;p->observation_refresh_active=0;p->passage_release_proof_id=0;
-    p->replan_pending=p->continuous_pending=0;
+    drop_step_waits(p);
     post_move_recover(p,now,NG2_RECOVERY_UNSENT_DEADLINE);
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
     return 1;
@@ -11716,13 +11745,17 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
             finish(p,now,NG2_REASON_SCREEN);
         return 0;
     }
-    if(p->s.phase==NG2_PHASE_FLOOR&&p->scene.gold_state==NG2_GOLD_CLEAR){
+    if(p->s.phase==NG2_PHASE_FLOOR&&(p->scene.gold_state==NG2_GOLD_CLEAR||p->crack_leave164)){
+        /* TEST164: a cracked level is left whatever its gold or passages. */
         if(p->passage_unlocalized_gold){finish(p,now,NG2_REASON_NO_PATH);return 0;}
         if(p->scene.goods!=NG2_GOODS_UNKNOWN){finish(p,now,NG2_REASON_PARTIAL_GOODS);return 0;}
-        if(!clear_gold_floor(&p->scene)){finish(p,now,NG2_REASON_SCREEN);return 0;}
+        if(!p->crack_leave164&&!clear_gold_floor(&p->scene)){finish(p,now,NG2_REASON_SCREEN);return 0;}
         if(p->s.restarts>=12){mint_clear_handoff(p,now);finish(p,now,NG2_REASON_LIMIT);return 0;}
         if(!pause_ui_ready(p,now))return 0;
-        memcpy(p->restart_fingerprint,p->scene.fingerprint,48);p->restart_baseline_valid=1;p->restart_intent=1;
+        /* restart_intent is the authority of "no candidate here", which a
+         * later gold wall or passage withdraws; a crack's is not. */
+        memcpy(p->restart_fingerprint,p->scene.fingerprint,48);p->restart_baseline_valid=1;
+        p->restart_intent=!p->crack_leave164;
         return reserve(p,now,NG2_ACTION_PAUSE,0,0,out);
     }
     if(p->passage_wait_kind){
@@ -12298,16 +12331,33 @@ int ng2_controller_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t 
     if(c){c->a[0]=capture;c->a[1]=start;c->a[2]=prefix;c->a[3]=now;}
     return r;
 }
+/* TEST164 (FR-163-CRACK-STOP, the user 2026-12-23): the level is left the way
+ * a level with no candidate is left (tick, NG2_PHASE_FLOOR: PAUSE, RESTART,
+ * the changed floor), with the same waits and bounds.  A step that was only
+ * reserved is retired; the walk's plan, waits and beat model go with it.
+ * The walk bound (45 s) and the session bound go on as over every restart. */
+static void crack_leave(NG2Controller *p,uint64_t now){
+    not_sent(p,now,NG2_REASON_CRACK);
+    drop_step_waits(p);clear_slots(p);clear_model(p);
+    p->proof_deadline=p->proof_capture_id=p->command_sync_deadline=0;
+    p->proof_reacquire=p->visual_phase_failed=p->stationary_gate_recovery_pending=0;
+    p->recovery.mode=NG2_RECOVERY_NORMAL;p->have_anchor=0;p->motion_wait.active=0;
+    p->opened_entry_parent=p->opened_entry_recovery_ns=0;p->idle_band_held163=0;
+    p->passage_active=0;p->passage_bit=-1;p->passage_wait_kind=0;p->passage_wait_deadline=0;
+    p->passage_pending=0;p->passage_initial_reanchor=0;
+    p->passage_unlocalized_gold=p->initial_candidate_unlocalized=0;
+    p->initial_view_pending=p->initial_candidate_waiting=p->initial_scene_reacquiring=0;
+    p->restart_intent=p->restart_baseline_valid=p->restart_pending=0;
+    memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
+    p->crack_leave164=1;p->s.phase=NG2_PHASE_FLOOR;
+}
 /* TEST163 (FR-163-CRACK-STOP): see NG2Controller.h.  The report is about the
  * accepted scene only; a frame the controller did not take (a discarded or
  * unstable one) is not that scene, and the next accepted frame is reported
- * again by the caller.  Everything after acceptance is the ordinary finish:
- * a reserved step that was never sent is retired, an input in flight keeps
- * its acknowledgement rules, the game is held with PAUSE and the run ends
- * with NG2_REASON_CRACK. */
+ * again by the caller. */
 static int impl_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,int kind,int x,int y,int score,uint64_t now){
-    int t;
-    if(!p||p->s.terminal||p->finish_requested||p->crack163.valid
+    int t;NG2ControllerCrack *taken;
+    if(!p||p->s.terminal||p->finish_requested||p->crack_leave164||p->crack_count164>=(TEST164_RULES?CRACK_CAP:1)
         ||(kind!=NG2_CRACK_DIRT&&kind!=NG2_CRACK_BRICK)
         ||x<-11||x>11||y<-5||y>4||(!x&&!y)||score<0||score>1000
         ||!p->have_scene||!capture||capture!=p->s.last_capture_id
@@ -12328,10 +12378,13 @@ static int impl_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,int k
         ||p->upper.active||p->lower.active||p->entry.active||p->cycle_entered.active
         ||p->cycle_full_framing||p->cycle_framing_credit||p->cycle_partial_credit||p->cycle_full_data_active
         ||p->restart_yield.s.pending||irregular_active(p)||(p->irregular.enabled&&p->irregular_death_wait))return 0;
-    memset(&p->crack163,0,sizeof(p->crack163));
-    p->crack163.valid=1;p->crack163.kind=kind;p->crack163.x=x;p->crack163.y=y;p->crack163.score=score;
-    p->crack163.phase=p->s.phase;p->crack163.capture_id=capture;p->crack163.prefix=prefix;p->crack163.at_ns=now;
-    finish(p,now,NG2_REASON_CRACK);
+    /* The restart budget of a run (12) is spent: the level is played on. */
+    if(TEST164_RULES&&p->s.restarts>=12)return 0;
+    taken=&p->crack164[p->crack_count164++];memset(taken,0,sizeof(*taken));
+    taken->abi_version=1;taken->struct_size=sizeof(*taken);
+    taken->valid=1;taken->kind=kind;taken->x=x;taken->y=y;taken->score=score;
+    taken->phase=p->s.phase;taken->capture_id=capture;taken->prefix=prefix;taken->at_ns=now;
+    if(TEST164_RULES)crack_leave(p,now);else finish(p,now,NG2_REASON_CRACK);
     return 1;
 }
 int ng2_controller_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,
@@ -12346,7 +12399,11 @@ int ng2_controller_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,
 void ng2_controller_crack(const NG2Controller *p,NG2ControllerCrack *out){
     if(!out)return;
     memset(out,0,sizeof(*out));out->abi_version=1;out->struct_size=sizeof(*out);
-    if(p&&p->crack163.valid){*out=p->crack163;out->abi_version=1;out->struct_size=sizeof(*out);}
+    if(p&&p->crack_count164)*out=p->crack164[p->crack_count164-1];
+}
+int ng2_controller_crack_record(const NG2Controller *p,int32_t index,NG2ControllerCrack *out){
+    if(!p||!out||index<0||index>=p->crack_count164)return 0;
+    *out=p->crack164[index];return 1;
 }
 int ng2_controller_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     NG2TraceGate g;NG2TraceCall *c;int r;

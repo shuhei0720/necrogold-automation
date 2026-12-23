@@ -377,16 +377,16 @@ private final class NG2ControllerSnapshot {
     let recoveryRecords: [NG2RecoveryRecord]
     let stopDetail: NG2ControllerStopDetail
     let handoff: NG2ControllerHandoff
-    let crack: NG2ControllerCrack
+    let cracks: [NG2ControllerCrack]
     init(status: NG2ControllerStatus, events: [NG2ControllerEvent], changes: [NG2ControllerSceneChange],
          details: [NG2ControllerSceneDetail], motionWait: NG2ControllerMotionWait,
          motionReferences: [NG2ControllerMotionReference], recovery: NG2ControllerRecoveryStatus,
          recoveryRecords: [NG2RecoveryRecord], stopDetail: NG2ControllerStopDetail,
-         handoff: NG2ControllerHandoff, crack: NG2ControllerCrack = NG2ControllerCrack()) {
+         handoff: NG2ControllerHandoff, cracks: [NG2ControllerCrack] = []) {
         self.status = status; self.events = events; self.changes = changes; self.details = details
         self.motionWait = motionWait; self.motionReferences = motionReferences
         self.recovery = recovery; self.recoveryRecords = recoveryRecords
-        self.stopDetail = stopDetail; self.handoff = handoff; self.crack = crack
+        self.stopDetail = stopDetail; self.handoff = handoff; self.cracks = cracks
     }
 }
 
@@ -474,9 +474,11 @@ private final class NG2Run {
     // Cycle-only readonly wait/first-failure evidence. IDs are replaced from
     // each coherent snapshot; rasters share the bounded existing pin store.
     var cycleDiagnosticCaptureIDs: [UInt64] = []
-    // TEST163: the capture a cracked-wall stop was judged on. A person checks
-    // that image, so it is kept right after the terminal raster.
-    var crackCaptureID: UInt64?
+    // TEST164: the captures the cracked-wall restarts were judged on, in
+    // order (at most one per restart). They are checked after the run, so
+    // they are kept after the stop and goods evidence and before the
+    // per-restart sources.
+    var crackCaptureIDs: [UInt64] = []
     // Profile2 uses its existing twentieth slot for one original initial
     // rejection raster. Replacements do not grow the pin/export budgets.
     var initialRejectedCaptureID: UInt64?
@@ -1985,8 +1987,9 @@ final class NG2Runtime {
         let initial = decisions.isEmpty ? [run.initial?.id].compactMap({ $0 }) : []
         // Existing stop/goods/comparison evidence stays ahead of the bounded
         // per-restart set. Its initial strong frame is already in that set.
-        for id in [run.terminalCaptureID, run.crackCaptureID, run.found?.id].compactMap({ $0 }) + initial
-            + run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 }) + decisions
+        for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial
+            + run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 })
+            + run.crackCaptureIDs + decisions
             + run.cycleDiagnosticCaptureIDs {
             if id != 0 && !ids.contains(id) { ids.append(id) }
         }
@@ -4999,10 +5002,10 @@ final class NG2Runtime {
                         ng2_controller_observe_at(core, scene, frame.id, frame.start, frame.end,
                             frame.prefix, frame.stable ? 1 : 0, observeStart)
                     }
-                    // TEST163: report a restart-class crack of the frame the
-                    // controller has just been given. It takes the report only
-                    // for its accepted floor scene of a level in play and then
-                    // stops through its ordinary finish (PAUSE hold, reason 21).
+                    // TEST163/TEST164: report a restart-class crack of the
+                    // frame the controller has just been given. It takes the
+                    // report only for its accepted floor scene of a level in
+                    // play and then restarts that level (PAUSE, RESTART).
                     let crack = frame.analysis.crack
                     let crackTaken = crack.found == 1 && Self.isCycleProfile(run.profile)
                         && ng2_controller_crack_at(core, frame.id, frame.prefix, crack.kind, crack.x, crack.y,
@@ -5025,7 +5028,7 @@ final class NG2Runtime {
                         let removed = run.images.removeFirst()
                         if run.pinned[removed.id] == nil { run.evictedFrames += 1 }
                     }
-                    // The judged image is the evidence a person checks.
+                    // The judged image is the evidence checked after the run.
                     if crackTaken { self.pinDispatchSourceLocked(run, frame.id) }
                     return true
                 }
@@ -5437,7 +5440,8 @@ final class NG2Runtime {
         }
         ng2_controller_stop_detail(core, &stopDetail)
         ng2_controller_handoff(core, &handoff)
-        var crack = NG2ControllerCrack(); ng2_controller_crack(core, &crack)
+        var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack()
+        while cracks.count < 12, ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }
         // TEST056 HOST SNAPSHOT BEGIN.
         #if NG2_RUNTIME_HOST_TEST
         if let fixture = NG2RuntimeEvidenceTestHooks.snapshot {
@@ -5452,7 +5456,7 @@ final class NG2Runtime {
             details: Array(details.prefix(min(detailCount, details.count))), motionWait: motionWait,
             motionReferences: Array(motionReferences.prefix(min(motionReferenceCount, motionReferences.count))),
             recovery: recovery, recoveryRecords: recoveryRecords, stopDetail: stopDetail, handoff: handoff,
-            crack: crack)
+            cracks: cracks)
         if retainEvidence {
             #if NG2_RUNTIME_HOST_TEST
             NG2RuntimeTestHooks.beforeEvidenceRetention?(s.current_command_id)
@@ -5614,13 +5618,11 @@ final class NG2Runtime {
                 let stop = snapshot.stopDetail, handoff = snapshot.handoff
                 var cycleIDs: [UInt64] = []
                 for id in [stop.source_capture_id, stop.observed_capture_id, stop.anchor_capture_id,
-                           stop.last_comparison_capture_id, handoff.source_capture_id, handoff.pause_capture_id,
-                           snapshot.crack.valid == 1 ? snapshot.crack.capture_id : 0]
+                           stop.last_comparison_capture_id, handoff.source_capture_id, handoff.pause_capture_id]
                     where id != 0 && !cycleIDs.contains(id) { cycleIDs.append(id) }
                 run.cycleDiagnosticCaptureIDs = cycleIDs
-                run.crackCaptureID = snapshot.crack.valid == 1 && snapshot.crack.capture_id != 0
-                    ? snapshot.crack.capture_id : nil
-                required.formUnion(cycleIDs)
+                run.crackCaptureIDs = snapshot.cracks.map { $0.capture_id }.filter { $0 != 0 }
+                required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)
             }
             run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
             for event in events {
@@ -5835,15 +5837,18 @@ final class NG2Runtime {
             "reason": integer(handoff.reason), "qualified_ns": number(handoff.qualified_ns),
             "source_capture_id": number(handoff.source_capture_id), "source_prefix": number(handoff.source_prefix),
             "pause_capture_id": number(handoff.pause_capture_id), "completed_prefix": number(handoff.completed_prefix)])
-        // TEST163: the one cracked-wall report the controller took (the wall
-        // kind, the cell seen from the player and the judged capture).
-        let crack = snapshot.crack
+        // TEST164: every cracked-wall report the controller took, in order (the
+        // wall kind, the cell seen from the player and the judged capture).
+        // Each one left its level by a restart unless goods came into view.
         let crackKinds = ["none", "dirt", "brick", "cobble"]
-        let crackKind = Int(crack.kind)
-        result["crack"] = .object(["schema": .string("ngg2-crack-v1"), "valid": .bool(crack.valid == 1),
-            "kind": .string(crackKinds.indices.contains(crackKind) ? crackKinds[crackKind] : "none"),
-            "x": integer(crack.x), "y": integer(crack.y), "score": integer(crack.score), "phase": integer(crack.phase),
-            "capture_id": number(crack.capture_id), "prefix": number(crack.prefix), "at_ns": number(crack.at_ns)])
+        result["crack"] = .object(["schema": .string("ngg2-crack-v2"),
+            "records": .array(snapshot.cracks.map { (crack: NG2ControllerCrack) -> JSONValue in
+                let crackKind = Int(crack.kind)
+                return .object(["kind": .string(crackKinds.indices.contains(crackKind) ? crackKinds[crackKind] : "none"),
+                    "x": integer(crack.x), "y": integer(crack.y), "score": integer(crack.score),
+                    "phase": integer(crack.phase), "capture_id": number(crack.capture_id),
+                    "prefix": number(crack.prefix), "at_ns": number(crack.at_ns)])
+            })])
         return result
     }
 

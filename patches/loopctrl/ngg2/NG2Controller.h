@@ -308,22 +308,28 @@ size_t ng2_controller_recovery_samples(const NG2Controller *, size_t record_inde
 size_t ng2_controller_motion_references(const NG2Controller *, NG2ControllerMotionReference *out, size_t capacity);
 const char *ng2_reason_name(int32_t reason);
 
-/* TEST163 (FR-163-CRACK-STOP, the user 2026-12-23): a cracked dirt wall or a
- * cracked hardest wall ends the level.  In this version the run stops with
- * NG2_REASON_CRACK (holding the game with PAUSE, as every stop does) so that
- * the reading can be checked; it sends no input of its own.
+/* TEST163/TEST164 (FR-163-CRACK-STOP, the user 2026-12-23): a cracked dirt
+ * wall or a cracked hardest wall ends the level.  A report that is taken
+ * leaves the level as one with no candidate is left (PAUSE, then RESTART),
+ * whatever the gold wall and the passages say; the report itself sends no
+ * input and gives no stop reason.  (TEST163 stopped the run with
+ * NG2_REASON_CRACK so that the reading could be checked; the code remains
+ * for those records.)
  *   The caller reads the crack from the pixels of a frame
  * (ng2_crack_scan_rgba) and reports a restart-class reading right after that
  * frame's observe call.  The report is taken (1) only when that frame is the
  * accepted scene: the same capture and prefix, a FLOOR with no goods in
  * view, a wall reading at the cell, the level in play (SEARCH, FLOOR, SYNC
- * or WALK) with no input in flight other than a MOVE, and no goods
- * judgement, shop route, held candidate or irregular handling.  Goods in
- * view keep their priority: the goods judgement is not interrupted.
+ * or WALK) with nothing sent that is not resolved, no goods judgement, shop
+ * route, held candidate or irregular handling, and (3) a restart is left in
+ * the run's budget of 12.  Goods in view keep their priority: the goods
+ * judgement is not interrupted, and goods that come into view before the
+ * PAUSE are judged first.
  * Otherwise 0 and nothing changes; a later frame may be reported again.
  * kind is NG2_CRACK_DIRT or NG2_CRACK_BRICK; x,y is the cell relative to
  * the player; score is per mille.  ng2_controller_crack is the read-only
- * record of the report that was taken (valid 0 when none). */
+ * record of the latest report that was taken (valid 0 when none);
+ * ng2_controller_crack_record gives each in order (1, or 0 past the last). */
 typedef struct {
     uint32_t abi_version, struct_size;
     int32_t valid, kind, x, y, score, phase;
@@ -332,6 +338,7 @@ typedef struct {
 int ng2_controller_crack_at(NG2Controller *, uint64_t capture_id, uint64_t prefix,
     int32_t kind, int32_t x, int32_t y, int32_t score, uint64_t now);
 void ng2_controller_crack(const NG2Controller *, NG2ControllerCrack *out);
+int ng2_controller_crack_record(const NG2Controller *, int32_t index, NG2ControllerCrack *out);
 
 /* TEST142 replay trace (diagnostic only; the controller never reads it).
  * Every call that may change the controller is recorded once, at its

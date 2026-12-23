@@ -13,7 +13,10 @@ against ``tests/data/crack_labels.json``.  The controller entry point
 (``ng2_controller_crack_at``): the report is taken only on the accepted floor
 scene of a level in play, goods keep their priority, and a taken report stops
 the run with reason ``crack`` through the ordinary finish (the game is held
-with PAUSE, no other input).
+with PAUSE, no other input).  TEST164 restarts the level instead: the tests of
+the stop run on the core without that rule (tests/native_layers.py), the
+restart is tested in tests/test_native_crack_restart164.py, and everything
+else here holds for both versions.
 """
 import ctypes as C
 import hashlib
@@ -22,6 +25,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
+from tests.native_layers import without_crack_restart
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_initial_restart_controller117 as initial
@@ -765,6 +769,9 @@ class RestartYieldCrack163Tests(type('Yield112', (restart_yield.NativeRestartYie
         self.assertEqual(1, self.permit(), 'the yield goes on as before')
 
 
+@without_crack_restart('test_TEST163_a_report_on_the_accepted_floor_stops_the_run_with_the_crack_reason',
+                       'test_TEST163_a_reserved_step_that_was_never_sent_is_retired_by_the_stop',
+                       'test_TEST163_between_steps_of_a_walk')
 class NativeCrackStop163Tests(unittest.TestCase):
     setUpClass = classmethod(view.NativeView074Tests.setUpClass.__func__)
     tearDownClass = classmethod(view.NativeView074Tests.tearDownClass.__func__)

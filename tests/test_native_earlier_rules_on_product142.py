@@ -124,7 +124,8 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
         from tests.native_layers import (earlier_rules_core, without_one_press_core,
                                          without_still_frame_core, without_test154_partial_core,
                                          without_unsent_replan_core,
-                                         without_idle_band_late_retake_core)
+                                         without_idle_band_late_retake_core,
+                                         without_crack_restart_core)
         core = ROOT / 'patches/loopctrl/ngg2'
         layers = ((earlier_rules_core, 'NG2Navigation.c', '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'),
                   (without_one_press_core, 'NG2Controller.c', '#define NG2_TEST_WITHOUT_ONE_PRESS 1\n'),
@@ -135,7 +136,9 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
                   (without_unsent_replan_core, 'NG2Controller.c',
                    '#define NG2_TEST_WITHOUT_UNSENT_REPLAN 1\n'),
                   (without_idle_band_late_retake_core, 'NG2Controller.c',
-                   '#define NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE 1\n'))
+                   '#define NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE 1\n'),
+                  (without_crack_restart_core, 'NG2Controller.c',
+                   '#define NG2_TEST_WITHOUT_CRACK_RESTART 1\n'))
         prior = os.environ.pop(ON_PRODUCT, None)
         try:
             for layer, name, define in layers:

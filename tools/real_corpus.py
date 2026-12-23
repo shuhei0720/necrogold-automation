@@ -15,7 +15,9 @@ Usage::
 
 ``check`` exits 1 when the core reads a confirmed still pair as a move, a
 move in the wrong direction or amount, or flips a confirmed label that the
-baseline core read correctly.
+baseline core read correctly.  A pair is judged as the controller's step
+check judges it at its last look: ``ng2_motion``, and where that leaves the
+pair UNKNOWN, ``ng2_motion_settled`` (TEST164, a core that has it).
 
 ``chain`` measures a device-confirmed MOVE followed by the next confirmed
 MOVE (the before frame follows the settling of earlier inputs, as in
@@ -85,6 +87,8 @@ def build_core(core, out_dir):
     lib = C.CDLL(str(library))
     lib.ng2_analyze_rgba.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(Scene)]
     lib.ng2_motion.argtypes = [C.POINTER(Scene), C.POINTER(Scene), C.c_int32, C.POINTER(Motion)]
+    if hasattr(lib, 'ng2_motion_settled'):  # TEST164 and later
+        lib.ng2_motion_settled.argtypes = lib.ng2_motion.argtypes
     lib.ng2_passage_candidates.argtypes = [C.POINTER(Scene)]
     lib.ng2_passage_candidates.restype = C.c_uint32
     return lib
@@ -268,12 +272,20 @@ class Evaluator:
             self.cache[key] = scene
         return self.cache[key]
 
-    def motion(self, sha, before, after, direction):
+    def motion(self, sha, before, after, direction, read=None):
         result = Motion()
-        if not self.lib.ng2_motion(C.byref(self.scene(sha, before)), C.byref(self.scene(sha, after)),
-                                   direction, C.byref(result)):
+        if not (read or self.lib.ng2_motion)(C.byref(self.scene(sha, before)), C.byref(self.scene(sha, after)),
+                                             direction, C.byref(result)):
             return (UNKNOWN, 0, 0)
         return (result.kind, result.dx, result.dy)
+
+    def last_look(self, sha, before, after, direction):
+        """The result of the step check's last look (see the module text)."""
+        result = self.motion(sha, before, after, direction)
+        settled = getattr(self.lib, 'ng2_motion_settled', None)
+        if result[0] == UNKNOWN and settled is not None:
+            return self.motion(sha, before, after, direction, settled)
+        return result
 
     def judge(self, label):
         """Return (verdict, detail).  verdicts: ok, unknown, violation, excluded."""
@@ -301,7 +313,7 @@ class Evaluator:
             return 'excluded', 'state %d/%d' % (a.state, b.state)
         expect = label['expect']
         if expect['motion'] == 'moved':
-            kind, dx, dy = self.motion(sha, label['before'], label['after'], label['direction'])
+            kind, dx, dy = self.last_look(sha, label['before'], label['after'], label['direction'])
             verdict = reading(expect, (kind, dx, dy))
             if verdict == 'ok':
                 return 'ok', 'MOVED'
@@ -311,7 +323,7 @@ class Evaluator:
         directions = [label['direction']] if label.get('direction') else list(DIRECTIONS)
         worst, detail = 'ok', []
         for direction in directions:
-            result = self.motion(sha, label['before'], label['after'], direction)
+            result = self.last_look(sha, label['before'], label['after'], direction)
             detail.append('%d:%d' % (direction, result[0]))
             verdict = reading(expect, result)
             if verdict == 'violation':

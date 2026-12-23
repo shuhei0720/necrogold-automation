@@ -167,6 +167,25 @@ class DeviceReportTests(unittest.TestCase):
             self.assertEqual(1, dr.main([str(self.root)]))
         self.assertIn('6' * 32, out.getvalue())
 
+    def test_TEST164_the_cracked_walls_of_a_run_are_reported(self):
+        run = '4' * 32
+        record = terminal(run)
+        crack = {'kind': 'brick', 'x': 1, 'y': 3, 'score': 912, 'phase': 1, 'capture_id': 124}
+        record['payload']['controller']['crack'] = {
+            'schema': 'ngg2-crack-v2', 'records': [crack, dict(crack, kind='dirt', x=-3, y=0, capture_id=310)]}
+        row = dr.read_run(run_zip(self.root, run, record))
+        self.assertEqual(['brick(1,3)@124', 'dirt(-3,0)@310'], row['cracks'])
+        self.assertIn('割れ目=brick(1,3)@124 dirt(-3,0)@310', dr.text([row]))
+        # The first version's record (TEST163) held one report beside its schema.
+        record['payload']['controller']['crack'] = dict(crack, schema='ngg2-crack-v1', valid=True)
+        row = dr.read_run(run_zip(self.root, run, record))
+        self.assertEqual(['brick(1,3)@124'], row['cracks'])
+        for odd in (None, [], {'records': [None]}, {'records': 3}):
+            record['payload']['controller']['crack'] = odd
+            row = dr.read_run(run_zip(self.root, run, record))
+            self.assertEqual([], row['cracks'])
+            self.assertNotIn('割れ目=', dr.text([row]))
+
     def test_trace_presence_is_reported(self):
         run = '8' * 32
         self.assertTrue(dr.read_run(run_zip(self.root, run, terminal(run, trace=True)))['trace'])

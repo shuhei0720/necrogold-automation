@@ -42,6 +42,46 @@ static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *low
     if(choices!=1)return 0;
     *lower_slot=found;return 1;
 }
+/* TEST164: whether the three goods at (left,sy) show their three prices, by
+ * the same layout: the ordinary ones on one band, at most one (a chest's)
+ * lower.  A price is read in its slot's column (cx-11..cx+11, sy+69..sy+91)
+ * as NG2Ring's price_line reads it: the only run of rows with at least 18
+ * white pixels, the last run of the column, at most 9 rows, ending above row
+ * sy+91.  Before, the image judgement looked for three prices in one common
+ * 9-row window and read a chest's price only in a shop with one sign. */
+static inline int ng2_goods_price_white(const unsigned char *rgba,size_t stride,int x,int y){
+    const unsigned char *p;
+    int low,high;
+    if(x<0||x>=896||y<0||y>=414)return 0;
+    p=rgba+(size_t)y*stride+4*(size_t)x;
+    low=p[0]<p[1]?p[0]:p[1];high=p[0]>p[1]?p[0]:p[1];
+    if(p[2]<low)low=p[2];
+    if(p[2]>high)high=p[2];
+    return low>140&&high-low<40;
+}
+static inline int ng2_goods_price_line(const unsigned char *rgba,size_t stride,int cx,int sy,int32_t box[4]){
+    int current=-1,price=-1,strong=0,runs=0,begin[23],end[23],count[23],x0=896,x1=-1;
+    for(int y=sy+69;y<sy+92;++y){
+        int n=0;
+        for(int x=cx-11;x<cx+12;++x)n+=ng2_goods_price_white(rgba,stride,x,y);
+        if(!n){current=-1;continue;}
+        if(current<0){current=runs++;begin[current]=y;count[current]=0;}
+        end[current]=y;count[current]+=n;
+    }
+    for(int r=0;r<runs;++r)if(count[r]>=18){++strong;price=r;}
+    if(strong!=1||price!=runs-1||end[price]-begin[price]+1>9||end[price]>sy+90)return 0;
+    for(int y=begin[price];y<=end[price];++y)for(int x=cx-11;x<cx+12;++x)
+        if(ng2_goods_price_white(rgba,stride,x,y)){if(x<x0)x0=x;if(x>x1)x1=x;}
+    box[0]=x0;box[1]=begin[price];box[2]=x1-x0+1;box[3]=end[price]-begin[price]+1;
+    return 1;
+}
+static inline int ng2_goods_price_row(const unsigned char *rgba,size_t stride,int left,int sy){
+    int32_t boxes[3][4];
+    int lower;
+    if(sy<0||sy+92>414)return 0;
+    for(int s=0;s<3;++s)if(!ng2_goods_price_line(rgba,stride,left+36*s,sy,boxes[s]))return 0;
+    return ng2_price_row_layout((const int32_t (*)[4])boxes,sy,&lower);
+}
 /* TEST147: the fixed screen overlays (HUD) of a 896x414 capture, one
  * definition for the image judgement, the goods judgement and its kernel
  * (tools/ring_native/observe.c), the price row and the controller: the

@@ -385,16 +385,17 @@ def read_index(path):
 
 
 CRACK_WALLS = {'dirt': '土壁', 'brick': '1番硬い壁'}
+CRACK_SCHEMA = 'ngg2-crack-v2'
+MAX_CRACKS = 12  # 1回の中のリスタートの上限と同じ
 MAX_TERMINAL = 16 * 1024 * 1024
 TERMINAL_RECORD = re.compile(r'(test-126/cycle-[0-9a-f]{32})/records/record-[0-9]+-terminal\.json')
 
 
-def crack_reading(path):
-    """run ZIP の終了記録にある割れた壁の判定（TEST163）。無い・読めない・形が違う場合は None。
+def crack_readings(path):
+    """run ZIP の終了記録にある、即リスタートの対象として受け付けた割れた壁の一覧（TEST164。受け付けた順）。
 
-    返す辞書: kind（'dirt' / 'brick'）、x・y（自分のマスから見たマス。右と下が正）、score（千分率）、
-    capture_id、image（ZIP の中の画像の名前。ZIP に無ければ None）、paused（終了時にポーズ画面にできた記録が
-    あれば True）。
+    対象が無ければ空、記録が読めない・形が違う場合は None。各辞書: kind（'dirt' / 'brick'）、x・y（自分のマス
+    から見たマス。右と下が正）、score（千分率）、capture_id、image（ZIP の中の画像の名前。無ければ None）。
     """
     try:
         with zipfile.ZipFile(str(path)) as archive:
@@ -409,21 +410,24 @@ def crack_reading(path):
         # RuntimeError: 暗号化・未対応の圧縮方式・深すぎる入れ子（RecursionError）も含む。
         return None
     try:
-        controller = value['payload']['controller']
-        crack = controller['crack']
-    except (KeyError, TypeError):
+        cracks = value['payload']['controller'].get('crack', {'schema': CRACK_SCHEMA, 'records': []})
+    except (KeyError, TypeError, AttributeError):
         return None
-    if type(crack) is not dict or crack.get('schema') != 'ngg2-crack-v1' or crack.get('valid') is not True:
+    if (type(cracks) is not dict or cracks.get('schema') != CRACK_SCHEMA or type(cracks.get('records')) is not list
+            or len(cracks['records']) > MAX_CRACKS):
         return None
-    kind, x, y, score, capture = (crack.get(key) for key in ('kind', 'x', 'y', 'score', 'capture_id'))
-    if (type(kind) is not str or kind not in CRACK_WALLS or any(type(n) is not int for n in (x, y, score, capture))
-            or not (-11 <= x <= 11 and -5 <= y <= 4 and (x or y) and 0 <= score <= 1000 and capture > 0)):
-        return None
-    image = '%s/images/capture-%06d.png' % (found[0][1], capture)
-    paused = controller.get('paused')
-    return {'kind': kind, 'x': x, 'y': y, 'score': score, 'capture_id': capture,
-            'image': image.split('/', 2)[2] if image in names else None,
-            'paused': type(paused) is int and paused == 1}
+    readings = []
+    for crack in cracks['records']:
+        if type(crack) is not dict:
+            return None
+        kind, x, y, score, capture = (crack.get(key) for key in ('kind', 'x', 'y', 'score', 'capture_id'))
+        if (type(kind) is not str or kind not in CRACK_WALLS or any(type(n) is not int for n in (x, y, score, capture))
+                or not (-11 <= x <= 11 and -5 <= y <= 4 and (x or y) and 0 <= score <= 1000 and capture > 0)):
+            return None
+        image = '%s/images/capture-%06d.png' % (found[0][1], capture)
+        readings.append({'kind': kind, 'x': x, 'y': y, 'score': score, 'capture_id': capture,
+                         'image': image if image in names else None})
+    return readings
 
 
 def crack_place(reading):
@@ -573,8 +577,8 @@ class Session:
                 self.say('まとめZIPの索引を読めません: %s' % campaign['file'])
             for position, run in enumerate(campaign['runs'], 1):
                 self.say(run_line(position, run))
-                if run['archive'] == 'same' and run.get('controller_reason') == REASONS.index('crack'):
-                    self.show_crack(run)
+                if run['archive'] == 'same' and not run.get('diagnostic_only'):
+                    self.show_cracks(run)
                 if run['archive'] == 'changed':
                     self.say('    test-126-%s.zip は索引と一致しません（そのまま返却します）。' % run['run_id'])
                 elif run['archive'] == 'absent':
@@ -586,23 +590,16 @@ class Session:
         if not shown:
             self.say('この実行では新しい周回の記録がありません（ゲームは新しく開始していません）。')
 
-    def show_crack(self, run):
-        """TEST163: 割れた壁で止めた回の判定を表示する（どの壁の、どのマスか。正しいかを人が確かめる）。"""
-        name = 'test-126-%s.zip' % run['run_id']
-        reading = crack_reading(self.runtime / name)
-        if reading is None:
-            self.say('    割れた壁の判定の記録を読めませんでした（ZIPはそのまま返却します）。')
+    def show_cracks(self, run):
+        """TEST164: 割れた壁を見つけてその階を離れた判定を、見つけた順に表示する（どの壁の、どのマスか）。"""
+        readings = crack_readings(self.runtime / ('test-126-%s.zip' % run['run_id']))
+        if readings is None:
+            self.say('    割れた壁の記録を読めませんでした（ZIPはそのまま返却します）。')
             return
-        self.say('    割れた壁を見つけて止めました: %s' % crack_place(reading))
-        if reading['image'] is None:
-            self.say('    判定に使った画像（撮影番号 %d）は ZIP にありません。' % reading['capture_id'])
-        else:
-            self.say('    判定に使った画像: %s の中の %s' % (name, reading['image']))
-        if reading['paused']:
-            self.say('    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。')
-        else:
-            self.say('    ポーズ画面にできたかを記録から確認できませんでした（ゲームが動いている場合があります）。')
-            self.say('    この判定が合っているかを教えてください。')
+        for reading in readings:
+            image = ('画像 %s' % reading['image'].rsplit('/', 1)[1] if reading['image'] is not None
+                     else '画像はZIPにありません')
+            self.say('    割れた壁を見つけました（すぐリスタートする壁）: %s、%s' % (crack_place(reading), image))
 
     def rate(self):
         reached = total = 0
@@ -841,12 +838,14 @@ class Session:
 
 
 def records_only(source):
-    """run ZIP から画像以外の全項目を同じ名前・同じbytesで写したZIP（bytes）。"""
+    """run ZIP から画像以外の全項目と、割れた壁の判定に使った画像を、同じ名前・同じbytesで写したZIP（bytes）。"""
+    judged = {reading['image'] for reading in crack_readings(source) or ()}
     body = io.BytesIO()
     try:
         with zipfile.ZipFile(str(source)) as original, zipfile.ZipFile(body, 'w', zipfile.ZIP_DEFLATED) as copy:
             for item in original.infolist():
-                if '/images/' in item.filename or item.filename.lower().endswith('.png') or item.is_dir():
+                if (item.is_dir() or item.filename not in judged
+                        and ('/images/' in item.filename or item.filename.lower().endswith('.png'))):
                     continue
                 if item.file_size > MAX_ARCHIVE:
                     return None

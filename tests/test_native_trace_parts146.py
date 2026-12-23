@@ -396,7 +396,12 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # capture the newest dropped still frame disagreed with (one int and
         # one uint64, review round 2), appended before the trace member
         # (803064 before).
-        self.assertEqual(803144, self.lib.ng2_replay_image_bytes(),
+        # TEST164 premise change: the cracked-wall reports of a run, one per
+        # level left and so at most twelve (NG2ControllerCrack, 56 bytes
+        # each, in place of the one of TEST163), their count and the mark
+        # that the level is being left (two ints), before the trace member
+        # (803144 before).
+        self.assertEqual(803768, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

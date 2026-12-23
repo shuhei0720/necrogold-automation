@@ -118,6 +118,10 @@ uint32_t ng2_passage_candidates(const NG2Scene *scene);
 int ng2_choose_passage(const NG2Scene *scene, int32_t x, int32_t y,
                       int32_t mouth_x, int32_t mouth_y, NG2Decision *out);
 int ng2_motion(const NG2Scene *before, const NG2Scene *after, int32_t direction, NG2Motion *out);
+/* TEST164: ng2_motion for a view the caller knows to be settled (the last
+ * look of a step check, a full beat after its first): content that changed in
+ * place does not count against a move that the tile map confirms. */
+int ng2_motion_settled(const NG2Scene *before, const NG2Scene *after, int32_t direction, NG2Motion *out);
 /* Read-only zero qualification for the caller's definitely-unsent fixed-world
  * CLEAR passage wait. It grants no motion credit or input authority. */
 int ng2_clear_plural_stationary_zero(const NG2Scene *before, const NG2Scene *after, int32_t direction);

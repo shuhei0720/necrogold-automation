@@ -221,31 +221,47 @@ class Folder(unittest.TestCase):
         return zipfile.ZipFile(self.returned() / 'session-20261212T113000Z.zip')
 
 
-CRACK = {'schema': 'ngg2-crack-v1', 'valid': True, 'kind': 'brick', 'x': 3, 'y': -1, 'score': 968,
-         'capture_id': 1, 'prefix': 4, 'at_ns': 123456789, 'phase': 5}
+CRACK = {'kind': 'brick', 'x': 3, 'y': -1, 'score': 968, 'capture_id': 1, 'prefix': 4, 'at_ns': 123456789,
+         'phase': 5}
 
 
-class CrackStop(Folder):
-    """TEST163: a stop for a cracked wall shows the reading, so that it can be checked on the paused game."""
+def cracks(*records):
+    return {'schema': 'ngg2-crack-v2', 'records': list(records)}
 
-    def stopped(self, crack=CRACK, **zipped):
-        self.campaign(1, 'a', ['negative', 'unknown'], last_zip=dict(reason=21, crack=crack, **zipped))
+
+class CrackRestarts(Folder):
+    """TEST164: every cracked wall a run left its level for is listed, and its judged image is returned."""
+
+    def lap(self, last, reason=17):
+        self.campaign(1, 'a', ['negative', 'unknown'], last_zip=dict(reason=reason, crack=last))
         self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
         self.assertEqual(0, self.session(['3', 'q']).run())
         return self.text()
 
-    def test_the_wall_kind_the_cell_and_the_image_are_shown(self):
-        text = self.stopped()
-        self.assertIn('2回目: 停止（理由 crack）', text)
-        run_id = identifier('a-1')
-        for line in ('    割れた壁を見つけて止めました: 1番硬い壁（自分のマスから右へ3マス・上へ1マス）',
-                     '    判定に使った画像: test-126-%s.zip の中の images/capture-000001.png' % run_id,
-                     '    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。'):
-            self.assertIn(line, self.said)
-        self.assertNotIn('ポーズ画面にできたか', text)
-        self.assertNotIn('割れた壁', self.said[self.said.index('  1回目: 商品を確認（対象なし）→ 次の回へ（歩数5・リスタート1）')])
-        self.assertTrue((self.returned() / ('test-126-%s.zip' % run_id)).is_file(),
-                        'the stopped run is the last of its lap: its whole ZIP, the image included, is returned')
+    def readings(self, crack, **zipped):
+        return field_session.crack_readings(self.archive(crack, **zipped))
+
+    def archive(self, crack, **zipped):
+        path = self.root / 'one.zip'
+        path.write_bytes(run_zip(identifier('one'), crack=crack, **zipped))
+        return path
+
+    def test_every_restart_is_listed_with_the_wall_the_cell_and_the_image(self):
+        text = self.lap(cracks(dict(CRACK, capture_id=9), dict(CRACK, kind='dirt', x=-2, y=0)))
+        run = self.said.index('  2回目: 停止（理由 screen）（歩数5・リスタート1）')
+        self.assertEqual(
+            ['    割れた壁を見つけました（すぐリスタートする壁）: 1番硬い壁（自分のマスから右へ3マス・上へ1マス）、画像はZIPにありません',
+             '    割れた壁を見つけました（すぐリスタートする壁）: 土壁（自分のマスから左へ2マス）、画像 capture-000001.png'],
+            self.said[run + 1:run + 3])
+        self.assertEqual(2, text.count('割れた壁'), 'a run without a crack has no line')
+        self.assertNotIn('教えてください', text)
+
+    def test_a_run_that_went_on_to_the_goods_is_listed_too(self):
+        self.campaign(1, 'a', ['negative'], last_zip=dict(reason=14, crack=cracks(CRACK)))
+        self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
+        self.assertEqual(0, self.session(['', 'q']).run())
+        run = self.said.index('  1回目: 商品を確認（対象なし）→ 次の回へ（歩数5・リスタート1）')
+        self.assertIn('1番硬い壁（自分のマスから右へ3マス・上へ1マス）、画像 capture-000001.png', self.said[run + 1])
 
     def test_every_direction_and_both_wall_kinds(self):
         cases = ((dict(kind='dirt', x=-1, y=3), '土壁（自分のマスから左へ1マス・下へ3マス）'),
@@ -254,61 +270,49 @@ class CrackStop(Folder):
                  (dict(kind='brick', x=11, y=-5), '1番硬い壁（自分のマスから右へ11マス・上へ5マス）'))
         for change, expected in cases:
             with self.subTest(change=change):
-                reading = field_session.crack_reading(self.archive(dict(CRACK, **change)))
+                reading, = self.readings(cracks(dict(CRACK, **change)))
                 self.assertEqual(expected, field_session.crack_place(reading))
-
-    def test_a_stop_without_a_recorded_pause_does_not_say_that_the_game_is_paused(self):
-        # Review of TEST163 (reading and app, P1-3a): the run can end without the PAUSE screen.
-        for paused in (0, None, True, 2, '1'):
-            with self.subTest(paused=paused):
-                reading = field_session.crack_reading(self.archive(CRACK, paused=paused))
-                self.assertIs(False, reading['paused'])
-        self.assertIs(True, field_session.crack_reading(self.archive(CRACK, paused=1))['paused'])
-        text = self.stopped(paused=0)
-        self.assertIn('    割れた壁を見つけて止めました: 1番硬い壁（自分のマスから右へ3マス・上へ1マス）', self.said)
-        self.assertIn('    ポーズ画面にできたかを記録から確認できませんでした（ゲームが動いている場合があります）。', self.said)
-        self.assertIn('    この判定が合っているかを教えてください。', self.said)
-        self.assertNotIn('ポーズ画面で止めています', text)
-
-    def archive(self, crack, **zipped):
-        path = self.root / 'one.zip'
-        path.write_bytes(run_zip(identifier('one'), reason=21, crack=crack, **zipped))
-        return path
 
     def one_entry(self, method, damage):
         """A ZIP whose only entry is a terminal record, stored with ``method`` and then damaged."""
         name = 'test-126/cycle-%s/records/record-0002-terminal.json' % identifier('one')
         body = io.BytesIO()
         with zipfile.ZipFile(body, 'w', method) as archive:
-            archive.writestr(name, json.dumps({'payload': {'controller': {'crack': CRACK, 'paused': 1}}}))
+            archive.writestr(name, json.dumps({'payload': {'controller': {'crack': cracks(CRACK)}}}))
         path = self.root / 'damaged.zip'
         path.write_bytes(damage(bytearray(body.getvalue()), len(name)))
         return path
 
     def test_a_record_that_is_not_a_proper_reading_is_not_shown_as_one(self):
-        cases = {'absent': None, 'another schema': dict(CRACK, schema='ngg2-crack-v2'),
-                 'not valid': dict(CRACK, valid=False), 'a stone-mixed wall': dict(CRACK, kind='cobble'),
-                 'no kind': dict(CRACK, kind=None), 'the player\'s cell': dict(CRACK, x=0, y=0),
-                 'outside the view': dict(CRACK, x=12), 'outside the view below': dict(CRACK, y=5),
-                 'a boolean cell': dict(CRACK, x=True), 'a text cell': dict(CRACK, y='-1'),
-                 'no capture': dict(CRACK, capture_id=0), 'a boolean capture': dict(CRACK, capture_id=True),
-                 'a score above one': dict(CRACK, score=1001), 'a score below zero': dict(CRACK, score=-1),
-                 'left of the view': dict(CRACK, x=-12), 'above the view': dict(CRACK, y=-6),
+        self.assertEqual([], self.readings(None), 'an app from before the record')
+        self.assertEqual([], self.readings(cracks()))
+        self.assertEqual(12, len(self.readings(cracks(*[CRACK] * 12))))
+        cases = {'another schema': dict(cracks(CRACK), schema='ngg2-crack-v1'),
+                 'no records': {'schema': 'ngg2-crack-v2'}, 'records not a list': dict(cracks(), records={}),
+                 'more than the restarts of a run': cracks(*[CRACK] * 13), 'a record not an object': cracks([1]),
                  'not an object': [1, 2]}
+        for name, change in {'a stone-mixed wall': dict(kind='cobble'), 'no kind': dict(kind=None),
+                             'the player\'s cell': dict(x=0, y=0), 'right of the view': dict(x=12),
+                             'below the view': dict(y=5), 'a boolean cell': dict(x=True), 'a text cell': dict(y='-1'),
+                             'no capture': dict(capture_id=0), 'a boolean capture': dict(capture_id=True),
+                             'a score above one': dict(score=1001), 'a score below zero': dict(score=-1),
+                             'left of the view': dict(x=-12), 'above the view': dict(y=-6)}.items():
+            cases[name] = cracks(CRACK, dict(CRACK, **change))
         for name, crack in cases.items():
             with self.subTest(case=name):
-                self.assertIsNone(field_session.crack_reading(self.archive(crack)))
+                self.assertIsNone(self.readings(crack))
         with self.subTest(case='two terminal records'):
-            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminals=2)))
+            self.assertIsNone(self.readings(cracks(CRACK), terminals=2))
         with self.subTest(case='no terminal record'):
-            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminals=0)))
+            self.assertIsNone(self.readings(cracks(CRACK), terminals=0))
         for name, text in (('not JSON', '{"payload": '), ('not UTF-8', b'\xff\xfe{}'), ('a list', '[]'),
-                           ('no controller', '{"payload": {}}'), ('nested too deep', '[' * 100000)):
+                           ('no controller', '{"payload": {}}'), ('a controller that is a list', '{"payload": {"controller": []}}'),
+                           ('nested too deep', '[' * 100000)):
             with self.subTest(case=name):
-                self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminal=text)))
+                self.assertIsNone(self.readings(cracks(CRACK), terminal=text))
         with self.subTest(case='a record above 16 MiB'):
-            self.assertIsNotNone(field_session.crack_reading(self.archive(CRACK, pad=1024)))
-            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, pad=field_session.MAX_TERMINAL)))
+            self.assertIsNotNone(self.readings(cracks(CRACK), pad=1024))
+            self.assertIsNone(self.readings(cracks(CRACK), pad=field_session.MAX_TERMINAL))
 
         def unsupported(raw, name):
             central = raw.index(b'PK\x01\x02')
@@ -322,36 +326,37 @@ class CrackStop(Folder):
 
         # Review of TEST163 (reading and app, P2-3): these two escaped as RuntimeError and zlib.error.
         with self.subTest(case='a compression method that cannot be read'):
-            self.assertIsNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_STORED, unsupported)))
+            self.assertIsNone(field_session.crack_readings(self.one_entry(zipfile.ZIP_STORED, unsupported)))
         with self.subTest(case='a damaged compressed stream'):
-            self.assertIsNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_DEFLATED, broken_stream)))
+            self.assertIsNone(field_session.crack_readings(self.one_entry(zipfile.ZIP_DEFLATED, broken_stream)))
         with self.subTest(case='the undamaged one-entry ZIP is read'):
-            self.assertIsNotNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_STORED, lambda raw, name: bytes(raw))))
+            self.assertIsNotNone(field_session.crack_readings(self.one_entry(zipfile.ZIP_STORED, lambda raw, name: bytes(raw))))
         with self.subTest(case='not a ZIP'):
             path = self.root / 'broken.zip'
             path.write_bytes(b'not a zip')
-            self.assertIsNone(field_session.crack_reading(path))
-            self.assertIsNone(field_session.crack_reading(self.root / 'absent.zip'))
+            self.assertIsNone(field_session.crack_readings(path))
+            self.assertIsNone(field_session.crack_readings(self.root / 'absent.zip'))
         with self.subTest(case='the image is not in the ZIP'):
-            reading = field_session.crack_reading(self.archive(dict(CRACK, capture_id=7)))
+            reading, = self.readings(cracks(dict(CRACK, capture_id=7)))
             self.assertEqual((7, None), (reading['capture_id'], reading['image']))
 
-    def test_an_unreadable_reading_says_so_and_the_zip_is_still_returned(self):
-        text = self.stopped(crack=dict(CRACK, kind='cobble'))
-        self.assertIn('2回目: 停止（理由 crack）', text)
-        self.assertIn('    割れた壁の判定の記録を読めませんでした（ZIPはそのまま返却します）。', self.said)
-        self.assertNotIn('割れた壁を見つけて止めました', text)
+    def test_an_unreadable_record_says_so_and_the_zip_is_still_returned(self):
+        text = self.lap(cracks(dict(CRACK, kind='cobble')))
+        self.assertIn('    割れた壁の記録を読めませんでした（ZIPはそのまま返却します）。', self.said)
+        self.assertNotIn('割れた壁を見つけました', text)
         self.assertTrue((self.returned() / ('test-126-%s.zip' % identifier('a-1'))).is_file())
 
-    def test_the_image_missing_from_the_zip_is_said(self):
-        self.stopped(crack=dict(CRACK, capture_id=9))
-        self.assertIn('    判定に使った画像（撮影番号 9）は ZIP にありません。', self.said)
-
-    def test_another_stop_shows_no_reading(self):
-        self.campaign(1, 'a', ['negative', 'unknown'], last_zip=dict(reason=17, crack=CRACK))
-        self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
-        self.assertEqual(0, self.session(['3', 'q']).run())
-        self.assertNotIn('割れた壁', self.text())
+    def test_the_judged_images_of_a_run_returned_as_records_are_kept(self):
+        """Only the last run of a lap is returned whole; the judged image of an earlier run is still needed."""
+        raw = run_zip(identifier('b'), images=3, crack=cracks(CRACK))
+        source = self.root / 'whole.zip'
+        source.write_bytes(raw)
+        whole = zipfile.ZipFile(io.BytesIO(raw))
+        copy = zipfile.ZipFile(io.BytesIO(field_session.records_only(source)))
+        judged = 'test-126/cycle-%s/images/capture-000001.png' % identifier('b')
+        self.assertEqual([name for name in whole.namelist() if not name.endswith('.png') or name == judged],
+                         copy.namelist())
+        self.assertEqual(whole.read(judged), copy.read(judged))
 
 
 class Rounds(Folder):

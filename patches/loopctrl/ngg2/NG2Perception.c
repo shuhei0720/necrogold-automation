@@ -441,22 +441,13 @@ static int ng2_merchandise(const unsigned char *rgba,size_t stride,const unsigne
                     item_count+=bright>=24;
                 }
                 for(k=0;k<12;++k){int count=0;for(slot=0;slot<3;++slot)count+=prices[slot][k]>=18;if(count>price_count)price_count=count;}
-                if(price_count==3&&item_count==3&&ng2_goods_row_seen(rgba,stride,left,sy)){
+                if(item_count==3&&(price_count==3||ng2_goods_price_row(rgba,stride,left,sy))
+                    &&ng2_goods_row_seen(rgba,stride,left,sy)){
                     out->goods=NG2_GOODS_VISIBLE;ng2_protect(out,visible);return 0;}
             }
         }
     }
     if(any){
-        NG2ShopPriceGeometry price_row;
-        if(ng2_shop_lower_price_geometry(rgba,(size_t)W*H*4,stride,&price_row)){
-            memset(visible,0,sizeof(visible));
-            for(int slot=0;slot<3;++slot){
-                int tx=ng2_even_round((price_row.left+36*slot-448)/36.0);
-                int ty=ng2_even_round((price_row.sy+48-207)/36.0);
-                visible[(ty+6)*27+tx+13]=1;
-            }
-            out->goods=NG2_GOODS_VISIBLE;ng2_protect(out,visible);return 0;
-        }
         out->goods=NG2_GOODS_PARTIAL;ng2_protect(out,partial);
     }
     return 0;

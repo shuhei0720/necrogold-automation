@@ -1,4 +1,4 @@
-"""TEST163 (FR-163-CRACK-STOP): the app side of the cracked-wall stop, checked on the source.
+"""TEST163/TEST164 (FR-163-CRACK-STOP): the app side of the cracked walls, checked on the source.
 
 The Swift runtime is compiled and host-tested only on macOS (the release
 rehearsal).  These checks read ``NG2Runtime.swift`` and pin the wiring the
@@ -8,10 +8,11 @@ Python and C tests rely on, so that a change on one side fails here first:
   and only for the cycle profile;
 * a found crack is reported right after the controller was given that frame,
   with that frame's capture and prefix, and the judged image is pinned;
-* the terminal record carries ``ngg2-crack-v1`` with the fields
-  ``necroprobe.field_session.crack_reading`` reads, and the wall kinds in the
-  order of the C constants;
-* the judged image is kept right after the terminal image.
+* the terminal record carries every report that was taken (TEST164,
+  ``ngg2-crack-v2``) with the fields ``necroprobe.field_session.crack_readings``
+  reads, and the wall kinds in the order of the C constants;
+* the judged images are kept after the stop and goods evidence and before the
+  per-restart sources.
 
 A host case that drives the Swift path itself is not written yet (review of
 TEST163, reading and app P2-5: recorded as remaining).
@@ -64,17 +65,23 @@ class CrackWiring163Tests(unittest.TestCase):
                         'the frame is among the recent images when it is pinned')
 
     def test_the_terminal_record_matches_the_reader(self):
-        self.assertIn('var crack = NG2ControllerCrack(); ng2_controller_crack(core, &crack)', self.flat)
-        record = re.search(r'result\["crack"\] = \.object\(\[(.*?)\]\)', self.flat)
+        self.assertIn('var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack() while cracks.count < %d, '
+                      'ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }'
+                      % field_session.MAX_CRACKS, self.flat)
+        self.assertIn('#define CRACK_CAP %d\n' % field_session.MAX_CRACKS,
+                      (CORE/'NG2Controller.c').read_text(encoding='utf-8'))
+        record = re.search(r'result\["crack"\] = \.object\(\["schema": \.string\("([^"]+)"\), "records": '
+                           r'\.array\(snapshot\.cracks\.map \{ \(crack: NG2ControllerCrack\) -> JSONValue in '
+                           r'(.*?)\]\) \}\)\]\)', self.flat)
         self.assertIsNotNone(record)
-        fields = dict(re.findall(r'"([a-z_]+)": ([^,\]]+(?:\([^)]*\))?)', record.group(1)))
-        self.assertEqual({'schema': '.string("ngg2-crack-v1")', 'valid': '.bool(crack.valid == 1)',
-                          'x': 'integer(crack.x)', 'y': 'integer(crack.y)', 'score': 'integer(crack.score)',
+        self.assertEqual(field_session.CRACK_SCHEMA, record.group(1))
+        fields = dict(re.findall(r'"([a-z_]+)": ([^,\]]+(?:\([^)]*\))?)', record.group(2)))
+        self.assertEqual({'x': 'integer(crack.x)', 'y': 'integer(crack.y)', 'score': 'integer(crack.score)',
                           'phase': 'integer(crack.phase)', 'capture_id': 'number(crack.capture_id)',
                           'prefix': 'number(crack.prefix)', 'at_ns': 'number(crack.at_ns)'},
                          {key: value for key, value in fields.items() if key != 'kind'})
         self.assertIn('"kind": .string(crackKinds.indices.contains(crackKind) ? crackKinds[crackKind] : "none")',
-                      record.group(1))
+                      record.group(2))
         kinds = re.search(r'let crackKinds = \[([^\]]*)\]', self.flat).group(1)
         kinds = [name.strip().strip('"') for name in kinds.split(',')]
         constants = {name.lower(): int(value) for name, value in
@@ -84,16 +91,15 @@ class CrackWiring163Tests(unittest.TestCase):
         self.assertEqual(['none', 'dirt', 'brick', 'cobble'], kinds)
         self.assertEqual(constants, {name: index for index, name in enumerate(kinds) if index})
         self.assertEqual({'dirt', 'brick'}, set(field_session.CRACK_WALLS),
-                         'the reader shows the two kinds a stop can name')
-        self.assertIn('"paused": integer(s.paused)', self.flat)
+                         'the reader shows the two kinds a report can name')
         self.assertIn('String(format: "capture-%06llu.png", frame.id)', self.flat)
 
-    def test_the_judged_image_is_kept_right_after_the_terminal_image(self):
-        self.assertIn('for id in [run.terminalCaptureID, run.crackCaptureID, run.found?.id].compactMap({ $0 }) '
-                      '+ initial', self.flat)
-        self.assertIn('run.crackCaptureID = snapshot.crack.valid == 1 && snapshot.crack.capture_id != 0 ? '
-                      'snapshot.crack.capture_id : nil', self.flat)
-        self.assertIn('snapshot.crack.valid == 1 ? snapshot.crack.capture_id : 0]', self.flat)
+    def test_the_judged_images_are_kept_before_the_restart_sources(self):
+        self.assertIn('for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial '
+                      '+ run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 }) '
+                      '+ run.crackCaptureIDs + decisions', self.flat)
+        self.assertIn('run.crackCaptureIDs = snapshot.cracks.map { $0.capture_id }.filter { $0 != 0 } '
+                      'required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)', self.flat)
 
 
 if __name__ == '__main__':

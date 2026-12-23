@@ -11,8 +11,10 @@ candidate), the stop reason and stage, restarts and moves, the time from the
 start to the first move and to the end, seconds per move while walking, the
 time from sending a move to its ACK (the last controller events only), the
 captures and discarded captures, whether the phone's state
-(controller.environment) and the controller trace were recorded, and the build
-of the IPA.  Warnings name runs whose build, client revision or native profile
+(controller.environment) and the controller trace were recorded, the build of
+the IPA, and the cracked walls a level was left for (wall kind, cell relative
+to the player, capture; necroprobe/field_session.py checks the same record
+strictly).  Warnings name runs whose build, client revision or native profile
 differ from the others, so a mixed return is noticed before it is analysed.
 
 Exit status: 0, or 1 when a run could not be read (it is listed with the reason).
@@ -34,7 +36,7 @@ REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h
 FIELDS = ('run_id', 'path', 'error', 'outcome', 'reason', 'stage', 'reached', 'restarts', 'moves', 'seconds',
           'to_first_move', 'seconds_per_move', 'move_ack_mean', 'move_ack_max', 'captures', 'discarded',
-          'build', 'revision', 'profile', 'environment', 'trace', 'whole')
+          'build', 'revision', 'profile', 'environment', 'trace', 'whole', 'cracks')
 TERMINAL = re.compile(r'(^|/)records/record-\d+-terminal\.json$')
 MAX_RECORD = 64 * 1024 * 1024
 
@@ -57,6 +59,14 @@ def whole_run(summary):
     if summary.get('failure'):
         reasons.append(str(summary['failure']))
     return '不完全(%s)' % ('・'.join(reasons) or '理由なし')
+
+
+def cracked_walls(value):
+    """The crack reports of a terminal record: a list (TEST164) or the single one of TEST163."""
+    value = value if isinstance(value, dict) else {}
+    records = value.get('records') if 'records' in value else [value] if value.get('valid') is True else []
+    return ['%s(%s,%s)@%s' % tuple(crack.get(key) for key in ('kind', 'x', 'y', 'capture_id'))
+            for crack in (records if isinstance(records, list) else []) if isinstance(crack, dict)]
 
 
 def from_records(row, record, journal):
@@ -89,6 +99,7 @@ def from_records(row, record, journal):
     row['build'] = (row['environment'] or {}).get('bundle_version')
     row['trace'] = isinstance(controller.get('trace'), dict)
     row['whole'] = whole_run(controller.get('trace_parts'))
+    row['cracks'] = cracked_walls(controller.get('crack'))
     row['revision'] = journal.get('revision')
     row['profile'] = journal.get('profile')
     return row
@@ -181,7 +192,8 @@ def text(rows):
                       number(None if row['move_ack_mean'] is None else row['move_ack_mean'] * 1000, 0),
                       number(None if row['move_ack_max'] is None else row['move_ack_max'] * 1000, 0),
                       row['captures'], row['discarded'], row['build'] or '-', 'あり' if row['trace'] else 'なし',
-                      row['whole'] or 'なし', machine))
+                      row['whole'] or 'なし', machine)
+                   + ('  割れ目=%s' % ' '.join(row['cracks']) if row['cracks'] else ''))
     total = summary(rows)
     out.append('商品確認まで %d/%d回、リスタート計%d、停止理由 %s%s'
                % (total['reached'], total['runs'], total['restarts'],
