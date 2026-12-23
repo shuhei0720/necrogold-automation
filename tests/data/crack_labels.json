@@ -1,5 +1,5 @@
 {
- "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls on the received images. The four screenshots of 2026-12-23 (IMG_8885, IMG_8886, IMG_8888: restart; IMG_8887: a stone-mixed wall, continue) are the user's own judgement. Every other entry was labelled by Claude by eye on the saved captures of TEST139-162 and is not confirmed by the user: every reading that ends the level (kind dirt or brick, the hardest wall) and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
+ "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls on the received images. The four screenshots of 2026-12-23 (IMG_8885, IMG_8886, IMG_8888: restart; IMG_8887: a stone-mixed wall, continue) are the user's own judgement. The three TEST163 stops (254f111b capture 24 and 33ddc7ac capture 124: the hardest wall; c339f7fc capture 123: a dirt wall) are the user's own judgement too (typed in iSH at each stop, 2026-12-23). Every other entry was labelled by Claude by eye on the saved captures of TEST139-163 and is not confirmed by the user: every reading that ends the level (kind dirt or brick, the hardest wall) and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
  "cracks": [
   {"capture": 1, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},
   {"capture": 25, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},
@@ -35,7 +35,12 @@
   {"capture": 92, "kind": "dirt", "run_id": "1794fe19df504deabc22ac559a6ff2f2", "x": 1, "y": -1},
   {"capture": 93, "kind": "dirt", "run_id": "1794fe19df504deabc22ac559a6ff2f2", "x": 1, "y": -1},
   {"capture": 94, "kind": "dirt", "run_id": "1794fe19df504deabc22ac559a6ff2f2", "x": 1, "y": -1},
+  {"capture": 24, "kind": "brick", "run_id": "254f111be6de4a86bcc5cabe93ca7aa3", "x": -3, "y": -1},
+  {"capture": 76, "kind": "cobble", "run_id": "2b501479675b453eb0920e7bfcac39e0", "x": 5, "y": 1},
+  {"capture": 78, "kind": "cobble", "run_id": "2b501479675b453eb0920e7bfcac39e0", "x": 5, "y": 1},
+  {"capture": 122, "kind": "cobble", "run_id": "2b501479675b453eb0920e7bfcac39e0", "x": 5, "y": 4},
   {"capture": 265, "kind": "brick", "run_id": "2c25f7d1c18948d4b41d6d12459b22b8", "x": -3, "y": 2},
+  {"capture": 124, "kind": "brick", "run_id": "33ddc7ac528b45b2ab75a0916a9ca6dd", "x": 1, "y": 3},
   {"capture": 113, "kind": "dirt", "run_id": "3a66132dd9ba48af909a0fd7637cc744", "x": 1, "y": -2},
   {"capture": 115, "kind": "dirt", "run_id": "3a66132dd9ba48af909a0fd7637cc744", "x": 1, "y": -2},
   {"capture": 123, "kind": "dirt", "run_id": "3a66132dd9ba48af909a0fd7637cc744", "x": 1, "y": -1},
@@ -76,6 +81,8 @@
   {"capture": 381, "kind": "brick", "run_id": "9a0bbc9938444aee97810d0e91592801", "x": 3, "y": 4},
   {"capture": 81, "kind": "dirt", "run_id": "9c97445dcf8f477987384f9645a9449f", "x": 1, "y": 3},
   {"capture": 71, "kind": "brick", "run_id": "bd314a8e538049ae989c28a8cf33ecdc", "x": 3, "y": -1},
+  {"capture": 75, "kind": "cobble", "run_id": "c339f7fcdc614bc3abdd51daadb3fa7a", "x": 0, "y": -3},
+  {"capture": 123, "kind": "dirt", "run_id": "c339f7fcdc614bc3abdd51daadb3fa7a", "x": -3, "y": 0},
   {"capture": 212, "kind": "cobble", "run_id": "fa33baea597642fa8095aa0a8ea0ecc1", "x": -3, "y": 0},
   {"file": "20261223-cracked-dirt-wall-IMG_8886.jpg", "kind": "dirt", "sha256": "647e4e4386e12b9e6d79ba3accbd32665eafcd5ea4fe6509b614272809a62588", "x": -1, "y": 3},
   {"file": "20261223-cracked-hard-wall-torch-below-IMG_8885.jpg", "kind": "brick", "sha256": "143251a7f73dbaab3756a5ab77aa0657762e0576a7b4ac7b48ba469e93d3e92e", "x": 0, "y": 3},
