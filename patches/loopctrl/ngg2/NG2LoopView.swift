@@ -17,7 +17,7 @@ private struct Panel<Content: View>: View {
     }
 }
 
-private struct ValueRow: View {
+private struct NG2LoopValueRow: View {
     let name: String, value: String
     var color: Color = .primary
     var body: some View {
@@ -123,7 +123,7 @@ struct NG2LoopHome<Settings: View>: View {
         .onChange(of: phase) { model.watch(visible && $0 == .active) }
         .sheet(isPresented: Binding(get: { model.share != nil }, set: { if !$0 { model.share = nil } })) {
             if let share = model.share {
-                ShareSheet(files: share.files) { model.finishShare(share, completed: $0) }
+                NG2LoopShareSheet(files: share.files) { model.finishShare(share, completed: $0) }
             }
         }
     }
@@ -138,8 +138,8 @@ struct NG2LoopHome<Settings: View>: View {
                     Text(model.stopping ? "止めています" : (model.starting ? "始めています" : model.state?.note ?? "")).font(.headline)
                 }
                 if let state = model.state, model.active {
-                    ValueRow(name: "店を確認", value: "\(state.counts.shops)回")
-                    ValueRow(name: "読めずにやり直し", value: "\(state.counts.unreadable)回")
+                    NG2LoopValueRow(name: "店を確認", value: "\(state.counts.shops)回")
+                    NG2LoopValueRow(name: "読めずにやり直し", value: "\(state.counts.unreadable)回")
                 }
                 Text("ゲームへ切り替わったら、触らずに待ってください。").font(.subheadline).foregroundColor(.secondary)
             }
@@ -170,10 +170,10 @@ struct NG2LoopHome<Settings: View>: View {
         }
         if let state = model.state {
             Panel {
-                ValueRow(name: "店を確認", value: "\(state.counts.shops)回")
-                ValueRow(name: "かかった時間", value: NG2LoopWords.time(state.elapsed))
-                ValueRow(name: "読めずにやり直し", value: "\(state.counts.unreadable)回")
-                if state.counts.undecided > 0 { ValueRow(name: "判定できなかった店", value: "\(state.counts.undecided)回") }
+                NG2LoopValueRow(name: "店を確認", value: "\(state.counts.shops)回")
+                NG2LoopValueRow(name: "かかった時間", value: NG2LoopWords.time(state.elapsed))
+                NG2LoopValueRow(name: "読めずにやり直し", value: "\(state.counts.unreadable)回")
+                if state.counts.undecided > 0 { NG2LoopValueRow(name: "判定できなかった店", value: "\(state.counts.undecided)回") }
             }
         }
         Text(hit.target ? "ゲームは店の前でポーズしています。購入は自分で行ってください。"
@@ -205,9 +205,9 @@ struct NG2LoopHome<Settings: View>: View {
     private var statusPart: some View {
         let space = NG2LoopWords.space(model.freeBytes)
         return Panel {
-            ValueRow(name: "サーバー", value: model.serverRunning ? "動作中" : "停止中（開始すると動きます）",
+            NG2LoopValueRow(name: "サーバー", value: model.serverRunning ? "動作中" : "停止中（開始すると動きます）",
                      color: model.serverRunning ? found : .secondary)
-            ValueRow(name: "空き容量", value: space.text, color: space.enough ? found : .red)
+            NG2LoopValueRow(name: "空き容量", value: space.text, color: space.enough ? found : .red)
         }
     }
 
@@ -230,7 +230,7 @@ struct NG2LoopHome<Settings: View>: View {
                     number("\(state.counts.unreadable)", "読めずに\nやり直し")
                 }
                 if state.counts.undecided > 0 {
-                    ValueRow(name: "判定できなかった店（やり直し）", value: "\(state.counts.undecided)回")
+                    NG2LoopValueRow(name: "判定できなかった店（やり直し）", value: "\(state.counts.undecided)回")
                 }
             }
         }
@@ -331,7 +331,7 @@ struct NG2LoopResults: View {
     }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
+private struct NG2LoopShareSheet: UIViewControllerRepresentable {
     let files: [URL]
     let done: (Bool) -> Void
     func makeUIViewController(context: Context) -> UIActivityViewController {
