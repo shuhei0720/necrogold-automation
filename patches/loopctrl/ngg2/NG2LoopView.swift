@@ -157,7 +157,7 @@ struct NG2LoopHome<Settings: View>: View {
     // MARK: The find
 
     @ViewBuilder private func foundPart(_ hit: NG2LoopState.Found) -> some View {
-        Text(hit.target ? "のろいのゆびわ を発見" : "のろいのゆびわかもしれない商品")
+        Text(hit.target ? "のろいのゆびわを発見" : "のろいのゆびわかもしれない商品")
             .font(.title3.bold()).foregroundColor(.white)
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             .background(hit.target ? found : Color(red: 0.68, green: 0.33, blue: 0.0),

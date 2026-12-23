@@ -139,10 +139,18 @@ class SecondView165Tests(unittest.TestCase):
         after.signature = bytes(consensus.shifted(bytearray(clear), 0, 9))
         return before, after, clear, command, max(self.now + 2, command.target_ns + 80_000_000)
 
+    def looks(self, scene, start):
+        """The seven looks before the last one: the first picture alone decides, as before."""
+        for look in range(7):
+            self.frame(scene, start + look * (cadence.PERIOD // 8))
+            self.assertEqual((look + 1, 0, 0, 0, 3), (self.motion_wait().attempts, self.motion_wait().last_motion,
+                             self.status().moves, self.status().reason, self.status().input_state))
+
     def test_TEST165_the_newest_picture_before_the_input_proves_the_step(self):
         before, after, clear, command, start = self.step(lambda clear: clear)
-        self.frame(after, start)
-        self.assertEqual((1, 1, 1, 0, 0, 0, -1),
+        self.looks(after, start)
+        self.frame(after, start + cadence.PERIOD)
+        self.assertEqual((8, 1, 1, 0, 0, 0, -1),
             (self.motion_wait().attempts, self.motion_wait().last_motion, self.status().moves, self.status().reason,
              self.status().input_state, self.status().x, self.status().y))
         self.assertEqual(1, len([e for e in self.events() if e.command.kind == 4]), 'one input, one step')
@@ -189,7 +197,9 @@ class SecondView165Tests(unittest.TestCase):
         self.ack(command)
         opened = native.nav.Scene(dict(before.tiles), set(before.gold), before.goods, set(), clear)
         opened.tiles[(0, -1)] = 'floor'
-        self.frame(opened, max(self.now + 2, command.target_ns + 80_000_000))
+        start = max(self.now + 2, command.target_ns + 80_000_000)
+        self.looks(opened, start)
+        self.frame(opened, start + cadence.PERIOD)
         self.assertEqual((DOOR_OPENED, 1, 0, 0), (self.motion_wait().last_motion, self.status().door_changes,
                                                   self.status().moves, self.status().reason))
 

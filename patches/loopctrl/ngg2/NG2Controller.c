@@ -4452,12 +4452,15 @@ static int credit_unit_move(NG2Controller *p,const NG2Scene *before,const NG2Sce
  * shows the same place from the same prefix, so what it proves about the
  * sent step (the move, or the door or wall it opened) is as good.  It never
  * proves BLOCKED: that answer may allow another input and stays with the
- * picture the step was planned on. */
+ * picture the step was planned on.  Only at the last look, like the settled
+ * reading above: a step whose first picture is good is confirmed on the same
+ * frame as before, not on an earlier one while the camera still moves. */
 static void second_view_motion165(NG2Controller *p,const NG2Scene *scene,int direction,NG2Motion *motion){
-    NG2Motion seen;int last=p->motion_wait.attempts==MOTION_ASSESSMENTS-1;
-    if(!TEST165_RULES||motion->kind!=NG2_MOTION_UNKNOWN||p->input_scene_command165!=p->command.id)return;
+    NG2Motion seen;
+    if(!TEST165_RULES||motion->kind!=NG2_MOTION_UNKNOWN||p->motion_wait.attempts!=MOTION_ASSESSMENTS-1
+        ||p->input_scene_command165!=p->command.id)return;
     if(!ng2_motion(&p->input_scene165,scene,direction,&seen))return;
-    if(seen.kind==NG2_MOTION_UNKNOWN&&last&&!ng2_motion_settled(&p->input_scene165,scene,direction,&seen))return;
+    if(seen.kind==NG2_MOTION_UNKNOWN&&!ng2_motion_settled(&p->input_scene165,scene,direction,&seen))return;
     if((seen.kind==NG2_MOVED&&seen.dx==dx[direction]&&seen.dy==dy[direction])
         ||seen.kind==NG2_DOOR_OPENED||seen.kind==NG2_TERRAIN_OPENED)*motion=seen;
 }

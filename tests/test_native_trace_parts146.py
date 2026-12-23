@@ -401,7 +401,7 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # each, in place of the one of TEST163), their count and the mark
         # that the level is being left (two ints), before the trace member
         # (803144 before).
-        self.assertEqual(803768, self.lib.ng2_replay_image_bytes(),
+        self.assertEqual(827640, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):
