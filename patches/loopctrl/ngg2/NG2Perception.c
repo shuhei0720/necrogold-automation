@@ -611,6 +611,186 @@ size_t ng2_orient_rgba(const uint8_t *source,size_t source_length,
     }
     return copied;
 }
+/* ---- TEST163 (FR-163-CRACK-STOP, the user 2026-12-23): cracked walls ----
+ * A crack is a fixed dark drawing on the top face of a wall (36x36 px from
+ * (cx-18,cy-23)); each of the three wall kinds has its own drawing.  The
+ * user wants a crack on the hardest wall (brick look) or on a dirt wall to
+ * end the level, and a crack on a stone-mixed wall (cobble look) to go on.
+ *   The three drawings below are the dark pixels ("ink": max channel at most
+ * 18% of the face's 75th percentile, floor 10) of one received face each:
+ * dirt TEST161 17947f09 capture 94 cell (1,-1), brick TEST140 574d capture
+ * 70 cell (5,-1), cobble TEST153 95ba capture 105 cell (1,0).  Bit x of row
+ * y; the outer 3 px of the face belong to the neighbours and are not used.
+ *   A face is scored against a drawing by the smaller of two shares: the
+ * drawing's visible ink that the face shows within 1 px, and the face's ink
+ * that the drawing explains within 1 px.  A torch hides part of a face: its
+ * flame colour, and the holder that hangs up to 10 rows below the flame.
+ * Hidden pixels count on neither side, and a drawing must keep a quarter of
+ * its ink and 14 px in view.  The face may sit 1 px off.
+ *   The wall kind is read a second, independent way: from the wall's own
+ * colour away from the crack and the torch, as the share of neutral pixels
+ * (100*b >= 55*r).  On the 26,726 lit wall faces of the 2,166 received
+ * images (TEST139-162 and the user's 4 screenshots) dirt walls peak at
+ * 0-5%, stone-mixed walls at 50-60% and the hardest wall at 95-100%.
+ *   A crack ends the level (restart 1) only when both readings name the
+ * same kind: the colour says dirt (at most 25% neutral) or hardest (at
+ * least 80%), that kind's drawing scores at least 0.8, and no other drawing
+ * scores as high.  On those faces a wall without a crack never scored above
+ * 0.39 (dirt) or 0.30 (hardest) and every confirmed crack scored at least
+ * 0.93 (dirt) or 0.86 (hardest, two of them half under a torch).  A cracked
+ * stone-mixed wall scores up to 0.84 on the hardest wall's drawing: its
+ * colour (at most 61% neutral) and its own drawing (0.95 or more) keep it
+ * a stone-mixed reading, which never ends the level.
+ *   Only a lit wall cell (DIRT or STONE reading, 75th percentile >= 60) of a
+ * FLOOR scene is judged: a dark wall whose pattern cannot be seen is not a
+ * crack reading either way.  This is a separate, copied observation; it
+ * does not change the Scene. */
+static const uint64_t ng2_crack_ink[3][36]={
+    /* dirt */
+    {0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000103800ULL,0x0003e0000ULL,0x000064000ULL,
+     0x000024000ULL,0x000004000ULL,0x00000c000ULL,0x000038000ULL,
+     0x00001c000ULL,0x000000000ULL,0x000000000ULL,0x0000c0000ULL,
+     0x0000e0000ULL,0x0000c0000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL},
+    /* brick (the hardest wall) */
+    {0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x004000000ULL,
+     0x006000000ULL,0x000000000ULL,0x000300100ULL,0x000100000ULL,
+     0x000100000ULL,0x000183800ULL,0x0003fa000ULL,0x00003c000ULL,
+     0x00002c000ULL,0x00003c000ULL,0x00003c000ULL,0x00003e000ULL,
+     0x00001e000ULL,0x000002000ULL,0x000001800ULL,0x0000e0000ULL,
+     0x0001e0000ULL,0x0000c0100ULL,0x000400000ULL,0x000000200ULL,
+     0x004000200ULL,0x004000100ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL},
+    /* cobble (the stone-mixed wall) */
+    {0x000000000ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL,
+     0x000000000ULL,0x000000000ULL,0x000000010ULL,0x000000030ULL,
+     0x0040001e0ULL,0x000000180ULL,0x000000700ULL,0x000000f00ULL,
+     0x000181800ULL,0x000103800ULL,0x0003f0000ULL,0x00027c000ULL,
+     0x00003c000ULL,0x00001c000ULL,0x00003c000ULL,0x000038000ULL,
+     0x0001fe000ULL,0x000087000ULL,0x000003800ULL,0x0000c0000ULL,
+     0x0001c0000ULL,0x0007c0000ULL,0x003403800ULL,0x000000f00ULL,
+     0x004008f00ULL,0x000008300ULL,0x000000000ULL,0x000000000ULL,
+     0x000000020ULL,0x000000000ULL,0x000000000ULL,0x000000000ULL}};
+#define NG2_CRACK_KEEP 0x1FFFFFFF8ULL /* columns 3..32 */
+static int ng2_bits(uint64_t v){int n=0;while(v){v&=v-1;++n;}return n;}
+static uint64_t ng2_wide(uint64_t v){return v|v<<1|v>>1;}
+static int ng2_flame_pixel(const unsigned char *p){
+    return p[0]>=170&&p[2]<=110&&p[0]-p[2]>=90&&1000*p[1]<=685*p[0];
+}
+/* The dark pixels and the torch cover of the 38x38 window around a face
+ * (one spare pixel on each side for the 1 px placements).  Returns the 75th
+ * percentile of the max channel over the face itself. */
+static int ng2_crack_window(const unsigned char *rgba,size_t stride,int x0,int y0,
+    uint64_t ink[38],uint64_t hidden[38]){
+    unsigned hist[256];uint64_t flame[51];int x,y,v,count=0,limit,p75=255;
+    memset(hist,0,sizeof(hist));memset(flame,0,sizeof(flame));
+    for(y=0;y<36;++y)for(x=0;x<36;++x){const unsigned char *p=rgba+(size_t)(y0+y)*stride+4*(x0+x);
+        ++hist[ng2_max(p[0],ng2_max(p[1],p[2]))];}
+    for(v=0;v<256;++v){count+=(int)hist[v];if(count>=972){p75=v;break;}}
+    limit=ng2_max(10,18*p75/100);
+    for(y=0;y<38;++y){ink[y]=0;
+        for(x=0;x<38;++x){const unsigned char *p=rgba+(size_t)(y0-1+y)*stride+4*(x0-1+x);
+            if(ng2_max(p[0],ng2_max(p[1],p[2]))<=limit)ink[y]|=1ULL<<x;}}
+    /* Flame rows y0-13..y0+37 (window rows -12..38), columns x0-5..x0+40
+     * kept at bit x+4 so that +-4 px of spread stays in the word. */
+    for(y=0;y<51;++y){int sy=y0-13+y;
+        if(sy<0||sy>=H)continue;
+        for(x=0;x<46;++x){int sx=x0-5+x;
+            if(sx<0||sx>=W)continue;
+            if(ng2_flame_pixel(rgba+(size_t)sy*stride+4*sx))flame[y]|=1ULL<<x;}}
+    for(y=0;y<38;++y){uint64_t row=0;
+        /* window row y is flame row y+12; the holder hangs below the flame. */
+        for(v=y+12-10;v<=y+12+2;++v)if(v>=0&&v<51)row|=flame[v];
+        row|=row<<1|row>>1;row|=row<<2|row>>2;row|=row<<1|row>>1; /* +-4 */
+        hidden[y]=(row>>4)&0x3FFFFFFFFFULL;}
+    return p75;
+}
+#define NG2_CRACK_VISIBLE_MIN 250   /* per mille of a drawing's ink in view */
+#define NG2_CRACK_VISIBLE_PIXELS 14 /* and at least this many of its pixels */
+#define NG2_CRACK_LIST_MIN 500      /* per mille: listed for the audit */
+#define NG2_CRACK_SCORE_MIN 800     /* per mille: a crack of the wall's kind */
+#define NG2_CRACK_DIRT_MAX 250      /* per mille neutral pixels: a dirt wall */
+#define NG2_CRACK_BRICK_MIN 800     /* per mille neutral pixels: the hardest wall */
+static int ng2_crack_restart(const NG2CrackMatch *m){
+    int k=m->stone<=NG2_CRACK_DIRT_MAX?0:m->stone>=NG2_CRACK_BRICK_MIN?1:-1,i;
+    if(k<0||m->scores[k]<NG2_CRACK_SCORE_MIN)return 0;
+    for(i=0;i<3;++i)if(i!=k&&m->scores[i]>=m->scores[k])return 0;
+    return 1;
+}
+int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,const NG2Scene *scene,NG2CrackScan *out){
+    uint64_t wide[3][36];int total[3],i,j,k,y;
+    if(!out)return -1;
+    memset(out,0,sizeof(*out));out->abi_version=NG2_CRACK_ABI_VERSION;out->struct_size=sizeof(*out);
+    if(!rgba||!scene||stride<W*4u||stride>7680u||length!=stride*H
+        ||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene))return -1;
+    if(scene->state!=NG2_FLOOR)return 0;
+    for(k=0;k<3;++k){total[k]=0;
+        for(y=0;y<36;++y){
+            uint64_t row=ng2_wide(ng2_crack_ink[k][y]);
+            if(y)row|=ng2_wide(ng2_crack_ink[k][y-1]);
+            if(y<35)row|=ng2_wide(ng2_crack_ink[k][y+1]);
+            wide[k][y]=row;total[k]+=ng2_bits(ng2_crack_ink[k][y]);}}
+    for(j=-5;j<5;++j)for(i=-11;i<12;++i){
+        int idx=ng2_index(i,j),t=scene->tiles[idx],x0=448+36*i-18,y0=207+36*j-23,p75,dx,dy;
+        int best[3]={0,0,0},seen[3]={0,0,0},top,kind,second,stone=0,plain=0;
+        uint64_t ink[38],hidden[38];NG2CrackMatch match;
+        if((!i&&!j)||(t!=NG2_TILE_DIRT&&t!=NG2_TILE_STONE)
+            ||x0<1||y0<1||x0+37>W||y0+37>H||ng2_hud_overlap(x0,y0,x0+36,y0+36))continue;
+        p75=ng2_crack_window(rgba,stride,x0,y0,ink,hidden);
+        if(p75<60)continue;
+        for(dy=-1;dy<=1;++dy)for(dx=-1;dx<=1;++dx){
+            uint64_t face[36],grown[36],free_[36];int amount=0;
+            for(y=0;y<36;++y){
+                free_[y]=y<3||y>32?0:NG2_CRACK_KEEP&~(hidden[y+1+dy]>>(1+dx));
+                face[y]=(ink[y+1+dy]>>(1+dx))&free_[y];amount+=ng2_bits(face[y]);}
+            if(!amount)continue;
+            for(y=0;y<36;++y){
+                grown[y]=ng2_wide(face[y]);
+                if(y)grown[y]|=ng2_wide(face[y-1]);
+                if(y<35)grown[y]|=ng2_wide(face[y+1]);}
+            for(k=0;k<3;++k){int visible=0,found=0,explained=0,score;
+                for(y=0;y<36;++y){uint64_t shown=ng2_crack_ink[k][y]&free_[y];
+                    visible+=ng2_bits(shown);found+=ng2_bits(shown&grown[y]);
+                    explained+=ng2_bits(face[y]&wide[k][y]);}
+                if(1000*visible<NG2_CRACK_VISIBLE_MIN*total[k]||visible<NG2_CRACK_VISIBLE_PIXELS)continue;
+                score=ng2_min(1000*found/visible,1000*explained/amount);
+                if(score>best[k]){best[k]=score;seen[k]=1000*visible/total[k];}
+            }
+        }
+        top=best[0]>=best[1]?(best[0]>=best[2]?0:2):(best[1]>=best[2]?1:2);
+        if(best[top]<NG2_CRACK_LIST_MIN)continue;
+        second=0;for(k=0;k<3;++k)if(k!=top&&best[k]>second)second=best[k];
+        /* The wall's own colour away from the crack and the torch: the share
+         * of neutral (stone-coloured) pixels among the lit ones. */
+        for(y=3;y<33;++y)for(dx=3;dx<33;++dx){
+            const unsigned char *p=rgba+(size_t)(y0+y)*stride+4*(x0+dx);
+            if((ink[y+1]>>(dx+1)&1)||(hidden[y+1]>>(dx+1)&1))continue;
+            ++plain;if(100*p[2]>=55*p[0])++stone;}
+        kind=top+1;
+        memset(&match,0,sizeof(match));match.x=i;match.y=j;match.kind=kind;match.score=best[top];
+        match.second=second;match.visible=seen[top];match.tile=t;match.brightness=p75;
+        match.stone=plain?1000*stone/plain:0;
+        match.scores[0]=best[0];match.scores[1]=best[1];match.scores[2]=best[2];
+        match.restart=ng2_crack_restart(&match);
+        ++out->seen;
+        if(match.restart&&(!out->found||match.score>out->score)){
+            out->found=1;out->kind=kind;out->x=i;out->y=j;out->score=match.score;out->visible=match.visible;}
+        /* Keep the strongest matches, restart-class first. */
+        for(k=0;k<out->count;++k)
+            if(match.restart>out->matches[k].restart
+                ||(match.restart==out->matches[k].restart&&match.score>out->matches[k].score))break;
+        if(k<NG2_CRACK_MATCHES){
+            int last=out->count<NG2_CRACK_MATCHES?out->count:NG2_CRACK_MATCHES-1;
+            for(y=last;y>k;--y)out->matches[y]=out->matches[y-1];
+            out->matches[k]=match;if(out->count<NG2_CRACK_MATCHES)++out->count;}
+    }
+    return 0;
+}
 int ng2_fingerprint_changed(const uint8_t *before,const uint8_t *after){
     int k,count=0;unsigned cols=0,rows=0;if(!before||!after)return 0;
     for(k=0;k<48;++k)if(abs((int)before[k]-after[k])>=12){++count;cols|=1u<<(k%8);rows|=1u<<(k/8);}

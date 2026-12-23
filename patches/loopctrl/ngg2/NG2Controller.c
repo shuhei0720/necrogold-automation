@@ -474,6 +474,10 @@ struct NG2Controller {
      * the same reason. */
     const NG2Scene *observing162;
     uint32_t mouth_pressed162;uint64_t mouth_press162;
+    /* TEST163 (FR-163-LATE-RETAKE): a late judgement waits to be taken again
+     * (1), and the bridge argument of the owning route's last bind.
+     * Appended for the same reason. */
+    int late163,late_bridge163;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1603,6 +1607,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     memset(&p->upper_partial_refresh,0,sizeof(p->upper_partial_refresh));
     memset(&p->upper_projection124,0,sizeof(p->upper_projection124));
     p->cycle_retry_only=p->cycle_retry_waiting=p->cycle_retry_used=p->cycle_retry_blocked=p->cycle_late_worker=0;
+    p->late163=p->late_bridge163=0;
     p->cycle_retry_data=p->cycle_up_history=0;
     p->cycle_current_used=p->cycle_current_active=p->cycle_current_invalid=p->cycle_current_proofs=0;
     p->cycle_current_partial=0;memset(p->cycle_current_potential,0,NG2_TILE_COUNT);
@@ -4474,6 +4479,7 @@ static void cycle_failure(NG2Controller *p,uint64_t now,int status,int reason){
     restart_yield_invalidate(p);
     if(p->cycle_current_active){p->cycle_current_invalid=1;p->cycle_current_active=0;}
     if(p->cycle.pending&&p->cycle.state==NG2_CYCLE_ASSESS&&!p->cycle_assessing)p->cycle_late_worker=1;
+    p->late163=0;
     freeze_stop_detail(p,now,reason,NULL);p->handoff_fault=1;
     if(p->entry.active){p->entry.stage=6;p->entry.valid=0;}
     if(p->lower.active)p->lower.stage=6;
@@ -6427,7 +6433,7 @@ static void cycle_latch(NG2Controller *p,const NG2Scene *scene,uint64_t now){
     p->cycle.hold_started_ns=now;p->cycle_pause_attempted=p->cycle_storage_error=0;
     p->cycle_partial_credit=p->cycle_framing_credit=p->cycle_queued_valid=p->cycle_choice_valid=p->cycle_refresh_safe=0;
     p->cycle_rejection_recorded=0;p->cycle_full_framing=0;
-    p->cycle_up_history=0;
+    p->cycle_up_history=0;p->late163=0;
     p->cycle_search_restart=search_restart;p->cycle_restart_unproved=0;
     not_sent(p,now,NG2_REASON_GOODS);clear_slots(p);
     clear_stationary_wait(p);p->gate_refresh_state=NG2_GATE_REFRESH_NONE;
@@ -7919,7 +7925,7 @@ static void entry_bind(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
     not_sent(p,now,NG2_REASON_GOODS);clear_slots(p);
     cycle_latch(p,scene,now);cycle_bind(p,scene,id,start,prefix);
     p->entry.job=p->cycle.job_id;p->entry.capture=id;p->entry.prefix=prefix;
-    p->entry.stage=5;
+    p->entry.stage=5;p->late_bridge163=bridge;
     if(p->entry.valid)p->entry.reference=*scene;
 }
 static int entry_assess(NG2Controller *p,const NG2RingResult *result,uint64_t now){
@@ -8116,7 +8122,7 @@ static void lower_bind(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
     }
     cycle_latch(p,scene,now);cycle_bind(p,scene,id,start,prefix);
     p->cycle.continuation_deadline_ns=minimum(p->cycle.continuation_deadline_ns,p->lower.parent);
-    p->lower.stage=5;
+    p->lower.stage=5;p->late_bridge163=bridge;
 }
 static int lower_assess(NG2Controller *p,const NG2RingResult *result,uint64_t now){
     NG2Decision ordinary;int box[4],remaining;
@@ -8653,7 +8659,7 @@ static void upper_bind(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
             p->upper.first_worker=p->upper.first_assessment=p->upper.first_proof=0;
         }
     }
-    p->upper.stage=5;
+    p->upper.stage=5;p->late_bridge163=bridge;
 }
 static int upper_assess(NG2Controller *p,const NG2RingResult *result,uint64_t now){
     if(!p->upper.active)return upper_admit(p,result,now);
@@ -9358,6 +9364,89 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
     if(cycle_holding(p))p->s.phase=NG2_PHASE_FINISH;
     return 1;
 }
+/* TEST163 (FR-163-LATE-RETAKE, received 05f98c7a call 2054, the user
+ * 2026-12-23): a judgement that only ran out of time is no answer about the
+ * picture.  FR-111's retake (cycle_retry_wait) leaves out every hold that a
+ * shop route or the framing step owns; there the judgement after the upper
+ * route's last step returned 0.66 ms past the capture budget and the run
+ * ended with LATE while 2.2 s of the route's parent remained.  The general
+ * rule: such a judgement is taken again on the next frame of the same still
+ * view by repeating the owner's own bind.  The owner keeps its state (stage,
+ * parent, inputs); only the job is new.
+ *   Owners: the judgement stage (5) of exactly one route (upper, lower,
+ * entry), the framing data stage, and the judgement after the framing step.
+ *   Unchanged: the budgets (CYCLE_CAPTURE_BUDGET from the capture,
+ * CYCLE_WORKER_BUDGET for the worker), the owner's parent (the continuation
+ * deadline, which also ends the wait), the two retakes of a level
+ * (cycle_retry_used), and a late result's positive hint, which is latched as
+ * a candidate before this is asked.
+ *   Out of scope: a partial row's judgement (its hold is released into a
+ * walk step), the restart-yield veto and the irregular stages. */
+static int late_owner163(const NG2Controller *p){
+    int routes=!!p->upper.active+!!p->lower.active+!!p->entry.active;
+    if(routes>1)return 0;
+    if(p->upper.active)return p->upper.stage==5?1:0;
+    if(p->lower.active)return p->lower.stage==5?2:0;
+    if(p->entry.active)return p->entry.stage==5?3:0;
+    if(p->cycle_full_data_active)return 4;
+    return p->cycle_full_spent&&!p->cycle_full_framing&&!p->cycle_retry_only?5:0;
+}
+static int late_retake163(NG2Controller *p,uint64_t now,int drained){
+    if(!TEST163_RULES||!late_owner163(p)||p->restart_yield.s.pending||!p->cycle.capture_id
+        ||p->cycle.candidate_latched||p->cycle_restart_unproved||p->cycle_pause_attempted
+        ||p->cycle_storage_error||p->cycle.durable_ns||p->cycle.intent_ns||p->cycle.pause_capture_id
+        ||p->s.input_state||p->finish_requested||p->s.terminal
+        ||(p->irregular.enabled&&p->irregular.stage!=NG2_IRREGULAR_IDLE)
+        ||p->cycle_retry_used>=2||now>p->cycle.continuation_deadline_ns
+        ||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
+        ||p->cycle_anchor.state!=NG2_FLOOR||p->cycle_anchor.goods==NG2_GOODS_UNKNOWN
+        ||tile(&p->cycle_anchor,0,0)!=NG2_TILE_FLOOR)return 0;
+    p->late163=1;
+    if(!drained)return 1; /* The running worker keeps its source until it returns. */
+    p->cycle.pending=0;p->cycle.status=NG2_RING_DEADLINE;p->cycle.outcome=NG2_RING_UNKNOWN;
+    p->cycle.assessment_ns=now;p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;
+    return 1;
+}
+/* The same still view as the judged frame: both on the floor with the same
+ * goods and gold state, the one still-view cell rule, and no image motion. */
+static int late_same_view163(const NG2Controller *p,const NG2Scene *scene){
+    const NG2Scene *a=&p->cycle_anchor;NG2Motion still;
+    if(a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR||a->goods==NG2_GOODS_UNKNOWN
+        ||scene->goods!=a->goods||scene->gold_state!=a->gold_state
+        ||tile(scene,0,0)!=NG2_TILE_FLOOR||protected_at(scene,0,0)
+        ||!still_view_tiles(p,a,scene,0))return 0;
+    memset(&still,0,sizeof(still));
+    return ng2_motion(a,scene,NG2_LEFT,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+}
+/* While a late judgement waits and no worker holds a source, this owns the
+ * frame: an older or unreadable frame waits, the same still view repeats the
+ * owner's bind, and any other frame ends the run as the late judgement did. */
+static int late_retake_observe163(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,uint64_t now){
+    int owner,bridge=p->late_bridge163;
+    uint64_t hold=p->cycle.hold_started_ns,sync=p->cycle_sync_deadline,horizon=p->cycle.continuation_deadline_ns;
+    if(!p->late163||p->cycle.pending)return 0;
+    owner=late_owner163(p);
+    cycle_scene(p,scene,id,start,end,prefix);
+    if(!owner||p->cycle.state!=NG2_CYCLE_OBSERVE_MORE||p->s.input_state||p->cycle_retry_used>=2
+        ||prefix!=p->cycle.prefix||now>horizon){
+        cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 1;
+    }
+    if(id<=p->cycle.capture_id||start<=p->cycle.capture_start_ns
+        ||scene->state==NG2_UNKNOWN||now>start+CYCLE_CAPTURE_BUDGET)return 1;
+    if(!late_same_view163(p,scene)){
+        cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 1;
+    }
+    p->late163=0;
+    if(owner==1)upper_bind(p,scene,id,start,prefix,now,bridge);
+    else if(owner==2)lower_bind(p,scene,id,start,prefix,now,bridge);
+    else if(owner==3)entry_bind(p,scene,id,start,prefix,now,bridge);
+    else if(owner==4)cycle_full_data_bind(p,scene,id,start,prefix,now);
+    else cycle_full_moved_bind155(p,scene,id,start,prefix,now,hold,sync,horizon);
+    /* The entered data bind counts itself; a failed bind counts nothing. */
+    if(p->cycle.pending&&!(owner==4&&p->cycle_entered.active))++p->cycle_retry_used;
+    return 1;
+}
 static int impl_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     if(p&&p->irregular.enabled&&p->irregular.stage!=NG2_IRREGULAR_IDLE
         &&!(p->irregular.stage==NG2_IRREGULAR_OUTCOME&&p->irregular.outcome_ns))return 0;
@@ -9365,7 +9454,8 @@ static int impl_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t captur
         ||!capture||capture!=p->cycle.capture_id||prefix!=p->cycle.prefix)return 0;
     p->last_now=now;
     if(now>p->cycle.deadline_ns){
-        if(!cycle_retry_wait(p,now,1))cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(!cycle_retry_wait(p,now,1)&&!late_retake163(p,now,1))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     p->cycle.worker_started_ns=now;p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,now+CYCLE_WORKER_BUDGET);
@@ -9431,10 +9521,11 @@ static int cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t 
             return 1;
         }
         if(result->status==NG2_RING_OK||result->status==NG2_RING_DEADLINE){
-            if(cycle_retry_wait(p,now,1))return 1;
+            if(cycle_retry_wait(p,now,1)||late_retake163(p,now,1))return 1;
         }
         cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 1;
     }
+    p->late163=0;
     if(result->status!=NG2_RING_OK){cycle_failure(p,now,(int)result->status,NG2_REASON_CAPTURE);return 1;}
     if(result->outcome==NG2_RING_NEGATIVE&&!cycle_negative_witness(p,result)){
         cycle_failure(p,now,NG2_RING_INVALID,NG2_REASON_GEOMETRY);return 1;
@@ -10237,6 +10328,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         ++p->s.discarded_frames;return 0;}
     p->diagnostic_observed_id=id;
     revoke_clear_handoff(p,scene,commit);
+    if(!p->finish_requested&&late_retake_observe163(p,scene,id,start,end,prefix,commit))return 1;
     if(!p->finish_requested&&upper_observe(p,scene,id,start,end,prefix,commit))return 1;
     if(!p->finish_requested&&lower_observe(p,scene,id,start,end,prefix,commit))return 1;
     if(!p->finish_requested&&entry_observe(p,scene,id,start,end,prefix,commit))return 1;
@@ -11178,7 +11270,8 @@ static int upper_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(!p->upper.active||p->upper.stage>=6)return -2;
     /* The frozen parent bounds MOVE, not the normal worker's data budget. */
     if(p->cycle.pending){
-        if(now>p->cycle.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(now>p->cycle.deadline_ns&&!late_retake163(p,now,p->cycle.worker_started_ns==0))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     if(p->upper.level!=p->cycle.level_id||now>p->upper.parent){
@@ -11221,7 +11314,8 @@ static int upper_tick(NG2Controller *p,uint64_t now,NG2Command *out){
 static int lower_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(!p->lower.active||p->lower.stage>=6)return -2;
     if(p->cycle.pending){
-        if(now>p->cycle.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(now>p->cycle.deadline_ns&&!late_retake163(p,now,p->cycle.worker_started_ns==0))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     if(p->lower.level!=p->cycle.level_id||now>p->lower.parent){
@@ -11258,7 +11352,8 @@ static int entry_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     /* The parent bounds observational inputs, not the current normal
      * worker's immutable data budget or its possible positive result. */
     if(p->cycle.pending){
-        if(now>p->cycle.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
+        if(now>p->cycle.deadline_ns&&!late_retake163(p,now,p->cycle.worker_started_ns==0))
+            cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
     if(now>p->entry.parent){
@@ -11310,7 +11405,8 @@ static int restart_yield_tick(NG2Controller *p,uint64_t now,NG2Command *out){
 static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(p->cycle.pending&&((p->cycle.capture_id&&now>p->cycle.deadline_ns)
         ||(!p->cycle.capture_id&&now-p->cycle.hold_started_ns>=TRANSITION))){
-        if(p->cycle.capture_id&&cycle_retry_wait(p,now,p->cycle.worker_started_ns==0))return 0;
+        if(p->cycle.capture_id&&(cycle_retry_wait(p,now,p->cycle.worker_started_ns==0)
+            ||late_retake163(p,now,p->cycle.worker_started_ns==0)))return 0;
         if(p->cycle.worker_started_ns&&p->cycle.state==NG2_CYCLE_ASSESS&&p->cycle.full_seen&&!p->cycle.partial
             &&!p->s.input_state&&!p->cycle_full_spent&&!p->entry.active&&!p->lower.active
             &&cycle_retry_source_qualified(&p->cycle_anchor)

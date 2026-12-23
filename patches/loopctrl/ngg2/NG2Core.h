@@ -75,6 +75,28 @@ int ng2_analyze_rgba(const uint8_t *rgba, size_t length, size_t stride, NG2Scene
  * Invalid input/allocation returns-1 with a copied NONE observation. */
 int ng2_analyze_irregular_rgba(const uint8_t *rgba,size_t length,size_t stride,
                               uint32_t flags,NG2IrregularObservation *out);
+/* TEST163 (FR-163-CRACK-STOP): the cracked walls of a FLOOR scene, read from
+ * the same pixels the scene was read from.  A separate, copied observation:
+ * it does not change the Scene.  kind is 1 dirt wall, 2 the hardest wall
+ * (brick look), 3 the stone-mixed wall (cobble look); restart is 1 for a
+ * dirt or hardest-wall crack that passed every bound.  Scores are per mille.
+ * found/kind/x/y/score/visible give the strongest restart-class crack;
+ * matches lists the strongest readings of every kind for the audit.
+ * Returns -1 on invalid input (out is zeroed), else 0. */
+#define NG2_CRACK_ABI_VERSION 1u
+#define NG2_CRACK_MATCHES 8
+enum { NG2_CRACK_NONE=0, NG2_CRACK_DIRT=1, NG2_CRACK_BRICK=2, NG2_CRACK_COBBLE=3 };
+typedef struct {
+    int32_t x,y,kind,restart,score,second,visible,tile,brightness,stone;
+    int32_t scores[3];
+} NG2CrackMatch;
+typedef struct {
+    uint32_t abi_version,struct_size;
+    int32_t found,kind,x,y,score,visible,seen,count;
+    NG2CrackMatch matches[NG2_CRACK_MATCHES];
+} NG2CrackScan;
+int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,
+                        const NG2Scene *scene,NG2CrackScan *out);
 int ng2_fingerprint_changed(const uint8_t *before, const uint8_t *after);
 /* tiles index = (y+5)*23+x+11; visits world index = (y+16)*33+x+16. */
 int ng2_choose(const NG2Scene *scene, int32_t x, int32_t y,
