@@ -264,6 +264,91 @@ class UpperProductLateRetake163Tests(still155.reuse(cadence.NativeUpperCadence14
             self.assertEqual((0, job.job_id), (self.q.cycle().pending, self.q.cycle().job_id))
 
 
+    # Review of TEST163 (coverage, P1-1 to P1-5): the conditions of the wait and of "the same still view".
+
+    def frame(self, scene, start=None):
+        """One phone frame of a ready-made Scene (no tick)."""
+        h = self.h
+        start = h.now-cadence.CAPTURE_START_BEFORE_COMMIT if start is None else start
+        return h.observe_actual(scene, start=start, end=max(start+1, h.now-cadence.CAPTURE_END_BEFORE_COMMIT))
+
+    def test_TEST163_a_frame_while_the_overdue_worker_still_runs_does_not_end_the_run(self):
+        source, job = self.final_view()
+        h = self.h
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(h.engine, job.job_id, job.capture_id,
+                                                                    job.prefix, h.now))
+        h.now = job.deadline_ns+100_000
+        h.tick()
+        self.assertEqual((1, 1), (h.status().reason, self.q.cycle().pending))
+        self.next_frame(source)
+        self.assertEqual((1, 1, job.job_id, 0), (h.status().reason, self.q.cycle().pending, self.q.cycle().job_id,
+                                                 h.status().terminal), 'the worker keeps its source')
+        self.late(job, past=60_000_000, begin=False)
+        self.assertEqual((1, 0), (h.status().reason, self.q.cycle().pending))
+        self.next_frame(source)
+        self.assertEqual((1, job.job_id+1), (self.q.cycle().pending, self.q.cycle().job_id))
+
+    def test_TEST163_only_the_same_still_view_is_taken_again(self):
+        def moved_picture(source, _scene):
+            shifted = deepcopy(source)
+            shifted.signature = native.translated(source, 4).signature
+            return self.h.scene(2, 2, shifted, beat=True)
+
+        def other_goods(source, scene):
+            scene.goods = 2 if scene.goods == 1 else 1
+            return scene
+
+        def other_gold(source, scene):
+            scene.gold_state = 1 if scene.gold_state == 2 else 2
+            return scene
+
+        def pause_screen(source, _scene):
+            return self.h.scene(state=1)
+
+        def same_cells_not_the_floor(source, scene):
+            scene.state = 1
+            return scene
+
+        def protected_player(source, scene):
+            scene.protected_cells[5*23+11] = 1  # the player's cell (0,0), nothing else changed
+            return scene
+
+        for name, change in (('only the picture moved', moved_picture), ('the goods state', other_goods),
+                             ('the gold state', other_gold), ('the pause screen', pause_screen),
+                             ('the same cells on another screen', same_cells_not_the_floor),
+                             ('the player cell is covered', protected_player)):
+            with self.subTest(change=name):
+                self.setUp()
+                source, job = self.final_view()
+                self.late(job)
+                self.assertEqual((1, 0), (self.h.status().reason, self.q.cycle().pending))
+                self.h.now += cadence.FRAME_INTERVAL
+                self.frame(change(source, self.h.scene(2, 2, source, beat=True)))
+                self.assertEqual((9, job.job_id), (self.h.status().reason, self.q.cycle().job_id))
+
+    def test_TEST163_a_stale_frame_waits_and_a_frame_past_the_parent_ends(self):
+        source, job = self.final_view()
+        h = self.h
+        self.late(job)
+        h.now += cadence.FRAME_INTERVAL
+        self.frame(h.scene(2, 2, source, beat=True), start=h.now-150_000_001)
+        self.assertEqual((1, 0, job.job_id), (h.status().reason, self.q.cycle().pending, self.q.cycle().job_id),
+                         'a frame older than the capture budget is not bound and does not end the run')
+        self.next_frame(source)
+        retaken = self.q.cycle()
+        self.assertEqual((1, job.job_id+1), (retaken.pending, retaken.job_id))
+        self.late(retaken)
+        self.assertEqual((1, 0), (h.status().reason, self.q.cycle().pending))
+        h.now = job.continuation_deadline_ns+1
+        self.frame(h.scene(2, 2, source, beat=True))
+        self.assertEqual(9, h.status().reason, 'a frame past the route\'s parent ends the wait')
+
+    def test_TEST163_a_late_result_after_the_parent_ends_at_once(self):
+        source, job = self.final_view()
+        self.late(job, past=job.continuation_deadline_ns-job.deadline_ns+1)
+        self.assertEqual((9, job.job_id, 0), (self.h.status().reason, self.q.cycle().job_id, self.q.cycle().pending))
+
+
 class ArmedProjectionLate163Tests(type('Projection124', (projection.NativeUpperProjection124Tests,),
         {name: None for name in dir(projection.NativeUpperProjection124Tests) if name.startswith('test')})):
     """Review of TEST163 (safety, F4): the first-step judgement that proves TEST124's projection is not retaken.

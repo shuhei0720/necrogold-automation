@@ -17,6 +17,7 @@ frame, a reserved step and a begun input keep their existing handling, and
 the time bounds are neither reset nor extended.
 """
 from copy import deepcopy
+import ctypes as C
 import unittest
 
 from tests import test_native_controller as native
@@ -71,6 +72,15 @@ class NativeIdleBand163Tests(unittest.TestCase):
                 self.moved(terrain, command)
                 self.quiet(1, 1)
 
+    def public_state(self):
+        """Every public value of the status, the recovery record and the event list."""
+        status = self.status()
+        fields = {name: getattr(status, name) for name, _ in status._fields_
+                  if not hasattr(getattr(status, name), '_length_')}
+        arrays = {name: bytes(getattr(status, name)) for name, _ in status._fields_
+                  if hasattr(getattr(status, name), '_length_')}
+        return fields, arrays, bytes(self.recovery()), [bytes(event) for event in self.events()]
+
     def test_TEST163_between_steps_with_nothing_reserved(self):
         for name, cell, kind in (('near', (0, 1), 'stone'), ('far door', (2, -2), 'door')):
             with self.subTest(change=name):
@@ -80,8 +90,14 @@ class NativeIdleBand163Tests(unittest.TestCase):
                 terrain = self.moved(terrain, first)
                 self.assertEqual((0, 0), (self.status().input_state, self.status().current_command_id))
                 discarded = self.status().discarded_frames
+                before = self.public_state()
                 self.assertEqual(0, self.later(self.uncertain(self.changed(terrain, cell, kind)),
                     amount=2_000_000))
+                after = self.public_state()
+                # Review of TEST163 (coverage, P1-9): the frame is counted and nothing else changes.
+                self.assertEqual({'capture_count': 1, 'discarded_frames': 1},
+                    {key: after[0][key]-before[0][key] for key in before[0] if after[0][key] != before[0][key]})
+                self.assertEqual(before[1:], after[1:], 'the accepted scene, the recovery record and the events stay')
                 self.quiet(1, 1)
                 self.assertEqual(discarded+1, self.status().discarded_frames)
                 following = self.next_move(terrain)
@@ -128,6 +144,23 @@ class NativeIdleBand163Tests(unittest.TestCase):
         self.assertEqual(17, self.status().reason)
         self.assertEqual(following.id, self.events()[-1].command.id)
 
+    def test_TEST163_a_far_flicker_in_a_band_frame_stays_no_news(self):
+        # Review of TEST163 (coverage, P2-1): the two "far flicker" cases of TEST152's P2-3 test
+        # (tests.test_native_gold_band152, now on the copy without this rule) on the product.
+        for reserved in (False, True):
+            with self.subTest(reserved=reserved):
+                self.fresh_engine()
+                terrain = self.fit_clear(passage.passage_room((-3, 0)))
+                first = self.next_move(terrain)
+                terrain = self.moved(terrain, first)
+                if reserved:
+                    self.assertEqual(1, self.next_move(terrain).direction)
+                discarded = self.status().discarded_frames
+                self.later(self.uncertain(self.changed(terrain, (2, -2), 'dirt')), amount=2_000_000)
+                self.assertEqual((0, 1, 1, int(reserved), discarded+1),
+                    (self.status().reason, self.status().inputs, self.status().moves, self.status().input_state,
+                     self.status().discarded_frames))
+
     def test_TEST163_band_frames_that_never_end_meet_the_existing_bound(self):
         # Discarded frames are not the scene: as under TEST152's rule, the
         # accepted scene goes stale after 3 s (FRESH) and the run ends there.
@@ -149,6 +182,50 @@ class NativeIdleBand163Tests(unittest.TestCase):
             'the bound is the one TEST152\'s band rule already meets; nothing is reset or extended')
         self.assertEqual((7, 0, 0), (ends[1][0],)+ends[1][2:])
         self.assertLessEqual(ends[1][1], 3_200_000_000)
+
+
+class CycleProfileIdleBand163Tests(NativeIdleBand163Tests):
+    """Review of TEST163 (coverage, P1-7): the rule on the controller the app runs
+    (the cycle profile).  A band frame that shows an item, a protected cell or a gold
+    tile is not dropped there either; the same frame without them is."""
+
+    def fresh_engine(self):
+        self.now = native.SECOND+100_000_000
+        self.number = self.prefix = 0
+        create = self.lib.ng2_controller_create_cycle
+        create.argtypes, create.restype = [C.c_uint64], C.c_void_p
+        self.engine = create(native.SECOND)
+        self.assertTrue(self.engine)
+        self.addCleanup(self.lib.ng2_controller_destroy, self.engine)
+
+    def setUp(self):
+        self.fresh_engine()
+
+    def test_TEST163_items_protection_and_gold_are_not_dropped_on_the_cycle_profile(self):
+        for fault, dropped in (('none', 1), ('item', 0), ('protected', 0), ('gold_tile', 0)):
+            with self.subTest(fault=fault):
+                self.fresh_engine()
+                terrain = self.fit_clear(passage.passage_room((-3, 0)))
+                first = self.next_move(terrain)
+                terrain = self.moved(terrain, first)
+                frame = self.changed(terrain, (0, 1), 'stone')
+                if fault == 'item':
+                    frame.tiles[(1, 1)] = 'item'
+                elif fault == 'protected':
+                    frame.protected.add((1, 1))
+                elif fault == 'gold_tile':
+                    frame.tiles[(1, 1)] = 'gold'
+                discarded = self.status().discarded_frames
+                self.later(self.uncertain(frame), amount=2_000_000)
+                self.assertEqual((0 if dropped else 17, dropped, 1, 1),
+                    (self.status().reason, self.status().discarded_frames-discarded,
+                     self.status().inputs, self.status().moves))
+
+
+for _name in dir(NativeIdleBand163Tests):
+    if _name.startswith('test_TEST163') and _name in vars(NativeIdleBand163Tests):
+        setattr(CycleProfileIdleBand163Tests, _name, None)
+del _name
 
 
 class WithdrawnStepIdleBand163Tests(reissue.Reissued):

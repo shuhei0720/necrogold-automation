@@ -1,5 +1,5 @@
 {
- "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls confirmed by eye on the received images: every reading that ends the level (kind dirt or brick, the hardest wall) on the saved captures of TEST139-162 and on the user's screenshots of 2026-12-23, and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
+ "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls on the received images. The four screenshots of 2026-12-23 (IMG_8885, IMG_8886, IMG_8888: restart; IMG_8887: a stone-mixed wall, continue) are the user's own judgement. Every other entry was labelled by Claude by eye on the saved captures of TEST139-162 and is not confirmed by the user: every reading that ends the level (kind dirt or brick, the hardest wall) and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
  "cracks": [
   {"capture": 1, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},
   {"capture": 25, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},

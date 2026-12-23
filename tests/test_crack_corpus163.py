@@ -5,10 +5,15 @@ measured locally with ``tools/crack_corpus.py``.  A release needs that
 measurement to report no unlabelled restart-class reading (a false stop), no
 labelled crack read as another kind and no labelled crack lost.
 """
+import contextlib
+import io
 import json
 from pathlib import Path
+import re
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -53,9 +58,12 @@ class LabelFileTests(unittest.TestCase):
     def test_the_users_four_screenshots_and_every_kind_are_labelled(self):
         # The user, 2026-12-23: IMG_8888 and IMG_8885 (the hardest wall, one under a torch),
         # IMG_8886 (a dirt wall) end the level; IMG_8887 (a stone-mixed wall) goes on.
-        shots = {item['file']: item['kind'] for item in self.book['cracks'] if 'file' in item}
-        self.assertEqual({'brick', 'dirt', 'cobble'}, set(shots.values()))
-        self.assertEqual(4, len(shots))
+        shots = {item['file']: (item['kind'], item['x'], item['y']) for item in self.book['cracks'] if 'file' in item}
+        self.assertEqual({'IMG_8885': ('brick', 0, 3), 'IMG_8886': ('dirt', -1, 3), 'IMG_8888': ('brick', 1, 1),
+                          'IMG_8887': ('cobble', 3, 1)},
+                         {re.search(r'IMG_\d+', name).group(0): value for name, value in shots.items()})
+        self.assertIn('not confirmed by the user', self.book['note'],
+                      'labels set by Claude by eye are marked as such (development flow)')
         kinds = [item['kind'] for item in self.book['cracks']]
         self.assertGreaterEqual(kinds.count('dirt'), 50)
         self.assertGreaterEqual(kinds.count('brick'), 15)
@@ -111,6 +119,39 @@ class CompareTests(unittest.TestCase):
         rows = [image(match('brick', 0, 3, 1), file='shot.png', sha256='c' * 64)]
         report = self.report(rows, [label('brick', 0, 3, file='shot.png', sha256='b' * 64)])
         self.assertEqual([dict(file='shot.png', reason='the file differs from its label')], report['wrong'])
+
+
+class MainTests(unittest.TestCase):
+    """The exit code a release check relies on (review of TEST163, coverage P2-7)."""
+
+    def run_main(self, rows, labels):
+        with tempfile.TemporaryDirectory() as folder:
+            book = Path(folder)/'labels.json'
+            book.write_text(json.dumps({'cracks': labels}))
+            with mock.patch.object(cc, 'judge', return_value=rows) as judged, \
+                    contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = cc.main(['--core', 'core', '--labels', str(book), '--rows', str(Path(folder)/'rows.json'),
+                                'first', 'second'])
+            judged.assert_called_once_with('core', ['first', 'second'])
+            self.assertEqual(rows, json.loads((Path(folder)/'rows.json').read_text()))
+            return code, json.loads(printed.getvalue())
+
+    def test_a_clean_comparison_exits_zero(self):
+        code, report = self.run_main([image(match('dirt', 3, -1, 1))], [label('dirt', 3, -1)])
+        self.assertEqual((0, [], []), (code, report['unlabelled'], report['wrong']))
+
+    def test_each_kind_of_difference_exits_one(self):
+        cases = {
+            'unlabelled': ([image(match('dirt', 3, -1, 1))], []),
+            'wrong': ([image(match('brick', 3, -1, 1))], [label('dirt', 3, -1)]),
+            'missed': ([image()], [label('dirt', 3, -1)]),
+            'absent_sources': ([image(capture=6)], [label('dirt', 3, -1)]),
+        }
+        for name, (rows, labels) in cases.items():
+            with self.subTest(difference=name):
+                code, report = self.run_main(rows, labels)
+                self.assertEqual(1, code)
+                self.assertTrue(report[name])
 
 
 if __name__ == '__main__':

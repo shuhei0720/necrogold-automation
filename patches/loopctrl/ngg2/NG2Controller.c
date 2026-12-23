@@ -55,7 +55,8 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #endif
 /* TEST163's general rules (a band frame of a still picture with nothing
  * reserved is discarded, and a goods judgement that only ran out of time is
- * taken again under a shop route or the framing data stage).  Suites of
+ * taken again under a shop route, the framing data stage or the judgement
+ * after the framing step).  Suites of
  * earlier rules whose premise is the stop these rules replace build with
  * NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE (tests/native_layers.py). */
 #ifdef NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE

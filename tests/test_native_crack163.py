@@ -931,8 +931,7 @@ class NativeCrackStop163Tests(unittest.TestCase):
                 shown.goods = goods
                 self.now += 100_000_000
                 self.observe(shown)
-                self.assertEqual(0, self.report())
-                self.assertEqual(0, self.record().valid)
+                self.refused()
                 self.assertNotEqual(CRACK, self.status().reason)
 
     def test_TEST163_a_pause_screen_and_a_menu_input_take_no_report(self):
@@ -940,8 +939,7 @@ class NativeCrackStop163Tests(unittest.TestCase):
         self.now += 100_000_000
         self.observe(self.scene(terrain, state=1))
         with self.subTest(case='the accepted scene is the pause screen'):
-            self.assertEqual(0, self.report())
-            self.assertEqual(0, self.record().valid)
+            self.refused()
         self.fresh_engine()
         terrain = self.fit_clear(passage.passage_room(mouth=None))
         operation = self.next_operation(terrain)
@@ -956,9 +954,19 @@ class NativeCrackStop163Tests(unittest.TestCase):
         terrain = self.walking()
         self.lib.ng2_controller_cancel(self.engine, self.now, 2)
         self.assertEqual(2, self.status().reason)
-        self.assertEqual(0, self.report())
-        self.assertEqual((0, 2), (self.record().valid, self.status().reason))
+        self.refused()
+        self.assertEqual(2, self.status().reason)
         del terrain
+
+    def test_TEST163_only_a_report_ends_a_run_with_the_crack_reason(self):
+        # Review of TEST163 (coverage, P2-3): a caller cannot name reason 21 itself.
+        # cancel keeps its limit of 20 (geometry) and falls back to "cancelled".
+        for reason, expected in ((20, 20), (CRACK, 2), (22, 2)):
+            with self.subTest(reason=reason):
+                self.fresh_engine()
+                self.walking()
+                self.lib.ng2_controller_cancel(self.engine, self.now, reason)
+                self.assertEqual((expected, 0), (self.status().reason, self.record().valid))
 
 
 if __name__ == '__main__':

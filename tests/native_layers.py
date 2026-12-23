@@ -97,7 +97,8 @@ FR-163-LATE-RETAKE, the user 2026-12-23): on the passage walk a band frame of
 a picture that has not moved is discarded while nothing is reserved, whatever
 its cells read; and a goods judgement that only ran out of time is taken
 again on the next frame of the same still view under a shop route's
-judgement stage or the framing data stage.  Earlier suites that test their
+judgement stage, the framing data stage or the judgement after the framing
+step.  Earlier suites that test their
 own rule's guard by the stop these rules replace (SCREEN on a band frame
 with a reading change and nothing reserved; LATE on a late judgement under a
 route) compile a copy whose NG2Controller.c defines
