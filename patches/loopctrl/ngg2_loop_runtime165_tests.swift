@@ -1,0 +1,113 @@
+// TEST165: the production loop (NG2LoopDriver, NG2LoopStore) on the production
+// Runtime, spool and exporter, with the fake screen of ngg2_runtime_fakes.
+// TEST116 and TEST131 helpers precede it.  It proves that the in-app owner is
+// accepted, that every run is collected, acknowledged and dropped, and that a
+// run that ended without a result is followed by the next one.  It is not a
+// model of the game and not an iPhone.
+private let loop165Case = CommandLine.arguments.dropFirst().first ?? ""
+private func check165(_ value: Bool, _ what: String, line: Int = #line) {
+    if value { return }
+    print("FAIL loop165 \(loop165Case):\(line) \(what)"); exit(1)
+}
+private final class HostPort165: NG2LoopPort {
+    var notices: [String] = []
+    var refused: [String] = []
+    func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
+        var owned = params; owned[NG2Runtime.ownerParam] = .string(NG2Runtime.appOwner)
+        let answer = NG2Runtime.shared.handle(method: method, params: owned)
+        if let error = answer.1, error.code != -32094 { refused.append("\(method) \(params["mode"]?.stringValue ?? "") \(error.code) \(error.message)") }
+        return answer
+    }
+    func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+    func date() -> Double { Date().timeIntervalSince1970 }
+    func sleep(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+    func identifier() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+    func gameInFront() -> Bool { ForegroundApp.frontmostPID() == 42 }
+    func notify(title: String, body: String) { notices.append(title + " " + body) }
+    var build: String { "5050" }
+}
+private let store165 = try NG2LoopStore(root: root116.appendingPathComponent("NecroLoop"))
+private let port165 = HostPort165()
+private func directories165() -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: root116.appendingPathComponent("NGG2Cycles").path)) ?? [])
+        .filter { $0.count == 32 }.sorted()
+}
+private func play165(until limit: Double = 200, _ during: ((NG2LoopDriver, NG2LoopState) -> Void)? = nil) -> NG2LoopState {
+    let driver = NG2LoopDriver(port: port165, store: store165, resume: false)
+    var done = false
+    let thread = Thread { driver.run(); DispatchQueue.main.async { done = true } }
+    thread.start()
+    let end = Date().addingTimeInterval(limit)
+    while !done && Date() < end {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01)); during?(driver, driver.snapshot)
+    }
+    let state = driver.snapshot
+    print("EVIDENCE loop165 \(loop165Case) phase=\(state.phase) end=\(state.end?.code ?? "none") counts=\(state.counts) runs=\(store165.runs().map { "\($0.kind):\($0.reasonName):\($0.campaignReason)" }) refused=\(port165.refused)")
+    check165(done, "the loop did not end")
+    check165(store165.loadState() == state, "the written state is the last state")
+    return state
+}
+/// Every recording opens, and nothing of the native side is left behind.
+private func stored165(_ count: Int) {
+    let runs = store165.runs()
+    check165(runs.count == count, "\(runs.count) runs kept, \(count) expected")
+    for run in runs {
+        let url = store165.archiveURL(run.archive ?? "none")
+        guard let hash = try? NG2LoopHash.sha256(file: url) else { check165(false, "no recording of \(run.runID)"); return }
+        check165(hash.digest == run.sha256 && hash.bytes == run.bytes, "the recording is the acknowledged one")
+    }
+    check165(directories165().isEmpty, "left on the native side: \(directories165())")
+}
+
+NG2RuntimeCycleTestHooks.spoolRoot = root116
+NG2CycleSpoolTestHooks.availableBytes = 64 * 1024 * 1024 * 1024
+switch loop165Case {
+case "goes_on_until_the_guard":
+    // The fake screen stays on the pause menu: no restart is ever confirmed.
+    NG2Fake.reset(.pause)
+    let state = play165()
+    check165(state.end?.code == "noProgress" && state.counts.campaigns == NG2LoopPolicy.idleCampaigns, "three campaigns, then the guard")
+    check165(state.counts.runs == state.counts.campaigns && state.counts.shops == 0, "one run each")
+    check165(port165.notices.count == 1, "says that it stopped")
+    check165(store165.runs().allSatisfy { $0.whole && $0.picture != nil }, "with their pictures")
+    stored165(state.counts.runs)
+    let share = try store165.makeShare(build: "5050")
+    check165(share.files.count == state.counts.runs + 1, "files to send")
+    let copy = URL(fileURLWithPath: CommandLine.arguments[3]).appendingPathComponent("share")
+    try? FileManager.default.removeItem(at: copy)
+    try FileManager.default.copyItem(at: store165.root.appendingPathComponent("share"), to: copy)
+case "leaves_with_the_game":
+    NG2Fake.reset(.pause)
+    let state = play165 { _, state in
+        if state.phase == .playing && NG2Fake.requests > 3 { NG2Fake.lock.lock(); NG2Fake.frontPID = 7; NG2Fake.lock.unlock() }
+    }
+    check165(["leftGame", "gameNotOpened"].contains(state.end?.code ?? "") && state.counts.campaigns == 1, "ends with the game")
+    stored165(1)
+case "user_stop":
+    NG2Fake.reset(.pause)
+    let state = play165 { driver, state in if state.phase == .playing && NG2Fake.requests > 3 { driver.requestStop() } }
+    check165(state.end?.code == "user" && port165.notices.isEmpty && state.counts.campaigns == 1, "ends quietly")
+    stored165(1)
+case "left_over_of_another_client":
+    // A run an iSH client started and never collected.
+    let old = try t131Create(root116, id: t131ID(165), published: false)
+    NG2Fake.reset(.pause)
+    let state = play165 { driver, state in if state.phase == .playing { driver.requestStop() } }
+    check165(state.counts.campaigns == 1, "starts after the old run is collected")
+    check165(store165.runs().first?.runID == old.id && store165.runs().first?.kind == .interrupted, "the old run comes first")
+    stored165(2)
+case "owner_boundary":
+    NG2Fake.reset(.pause)
+    let id = port165.identifier()
+    func prepare165(_ owner: String) -> JSONRPCError? {
+        NG2Runtime.shared.handle(method: "necro_native_irregular", params: ["run_id": .string(id), "mode": .string("prepare"),
+            "request_authorization": .bool(false), "_necro_owner": .string(owner)]).1
+    }
+    check165(prepare165(NG2Runtime.appOwner) == nil && prepare165("fixture-owner") == nil, "the loop and a paired client")
+    check165(prepare165("necro-app-loop2") != nil && prepare165("") != nil, "nobody else")
+    RemoteSession.shared.paused = true
+    check165(prepare165(NG2Runtime.appOwner) != nil, "the user's pause also stops the loop")
+    RemoteSession.shared.paused = false
+default: check165(false, "unknown case")
+}
+print("PASS loop165 \(loop165Case)")

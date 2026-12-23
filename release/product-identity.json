@@ -2,7 +2,7 @@
  "schema": "necrogold-product-identity-v1",
  "upstream_repository": "Souitou-iop/LoopCtrl",
  "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
- "native_sources": 37,
+ "native_sources": 43,
  "ring_sources": 15,
  "r12_files": 40,
  "macho_files": 9,

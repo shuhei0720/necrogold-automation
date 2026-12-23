@@ -4,7 +4,7 @@
   "api_version": "1.98.16-ngg2",
   "capability": "necrogold_native_v1",
   "client_capability": "necrogold_native_v15",
-  "patch_sha256": "e6906f7e88071be6ff19676ac811abf721744558d064865cf5421c44c8b9b004",
+  "patch_sha256": "69130369416f1bf818ccd1904c2900ba69431340b4276d6244f5c033caa33c1e",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
@@ -50,6 +50,11 @@
       "sha256": "40e609c6f1ace07e4a7500e404e70d3e1f5aab4714d9e1f672f633e5442a613b",
       "blob": "bbfaad425fb9f6f81fd5dd1a60bd377e16db0a46",
       "patched_sha256": "e9f499a3258e80fb4721866a094393bc5544027f5f3ad0ec4f7fd16506b34fd5"
+    },
+    "LoopCtrlApp/LoopCtrlApp.swift": {
+      "sha256": "e5d71cb6bb640dff6a77d451f6ead3257ba5a166e796cebffaf0306d1ed255bc",
+      "blob": "cb4ec36d81edcf7455be6db313271b535fbbd442",
+      "patched_sha256": "c22354bdf32eef46546c86490932c176d4ea8b902cf4f0a23ec2d192b7eebcc2"
     }
   },
   "additions": {
@@ -67,7 +72,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "809df2208ddfc0c06189309ac9632890ea87401f738f6a9eed70847e83da2df0"
+      "sha256": "7190dfbbff7a87da6ad8e899c26b6db4179f7001682155228ea1e8bacb26d312"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -89,9 +94,29 @@
       "source": "NG2CycleWire.swift",
       "sha256": "9014b1cfee11bf4b01f81b2b83c469381794e87889306bcf9ddd7805a29079a8"
     },
+    "LoopCtrlUITests/NG2LoopBridge.swift": {
+      "source": "NG2LoopBridge.swift",
+      "sha256": "01bc9a3966e6e4d2939efd52dd5804ad571bc91e420496a49096313f80256911"
+    },
+    "LoopCtrlUITests/NG2LoopDriver.swift": {
+      "source": "NG2LoopDriver.swift",
+      "sha256": "dbd1be66e734a6baf9a01aa1fc37ad71273b2f97cc93241fc3cc3fe612b6be00"
+    },
+    "LoopCtrlApp/NG2LoopModel.swift": {
+      "source": "NG2LoopModel.swift",
+      "sha256": "62aeb7fc04ee836a922663705ace52cdfdef84774a92a9e4a30d43c87de78f85"
+    },
+    "LoopCtrlKit/NG2LoopStore.swift": {
+      "source": "NG2LoopStore.swift",
+      "sha256": "73729f2c14d497e8a0af400ef4a2f49e7d3a8c909c5de5dc271a631198849838"
+    },
+    "LoopCtrlApp/NG2LoopView.swift": {
+      "source": "NG2LoopView.swift",
+      "sha256": "08d9520ca582dc445807adf4d5174d3a88f9c067409748864faa306b33aad5ef"
+    },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "454a94a72f8419779ab0e8ed30af0fe468c19cb03a8bc85c4aae9517fd8e53de"
+      "sha256": "eda061b4789673fd6fb95b708cbaf1f6d7437cdd41fcaa3142e1c32d71249654"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
@@ -123,7 +148,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "ecf7a5bf9bc49baa771f347a83da3a8083a2f2eb2e917709a8fbc2d72f82db89"
+      "sha256": "25e962c29bc642eeed7f7c0973a8cbcd20fd645d95ec67a012d65fe71b3129a2"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",

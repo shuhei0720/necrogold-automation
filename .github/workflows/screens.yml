@@ -1,0 +1,59 @@
+# Pictures of the リセマラ screen (patches/loopctrl/check_screens.py), for a
+# person to look at before a release.  It decides nothing.
+name: Screens
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - patches/loopctrl/ngg2/NG2LoopView.swift
+      - patches/loopctrl/ngg2/NG2LoopModel.swift
+      - patches/loopctrl/screens/**
+      - patches/loopctrl/check_screens.py
+      - .github/workflows/screens.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  screens:
+    name: Screens
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The upstream that release/product-identity.json names
+        id: upstream
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          repository=$(python3 tools/release.py upstream repository)
+          commit=$(python3 tools/release.py upstream commit)
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.upstream.outputs.repository }}
+          ref: ${{ steps.upstream.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - name: Photograph every state
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/apply_patch.py upstream
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream
+          python3 driver/patches/loopctrl/check_screens.py upstream "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens/
+          if-no-files-found: error
+          retention-days: 30

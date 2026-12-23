@@ -122,6 +122,14 @@ still view below a just-opened door with changed goods evidence.  They
 compile a copy whose NG2Controller.c defines WITHOUT_DOORWAY_WAIT, with
 fixtures and assertions unchanged (without_doorway_wait, as above);
 tests/test_native_doorway_wait164.py tests the rule on the product.
+
+TEST165 judges a sent step also from the last floor picture before the press
+and lets a wall reading of the entered cell give way to the picture's own
+displacement (FR-165-SECOND-VIEW and FR-165-ENTERED-READING).  A test that
+shows an earlier rule by a step these rules now resolve compiles a copy whose
+NG2Controller.c and NG2Navigation.c define WITHOUT_STEP_PROOF, with fixtures
+and assertions unchanged (without_step_proof, as above);
+tests/test_native_step_proof165.py tests the rules on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -139,6 +147,7 @@ WITHOUT_UNSENT_REPLAN = 'NG2_TEST_WITHOUT_UNSENT_REPLAN'
 WITHOUT_IDLE_BAND_LATE_RETAKE = 'NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE'
 WITHOUT_CRACK_RESTART = 'NG2_TEST_WITHOUT_CRACK_RESTART'
 WITHOUT_DOORWAY_WAIT = 'NG2_TEST_WITHOUT_DOORWAY_WAIT'
+WITHOUT_STEP_PROOF = 'NG2_TEST_WITHOUT_STEP_PROOF'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -251,6 +260,13 @@ def without_doorway_wait_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_DOORWAY_WAIT.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_WAIT)
+
+
+def without_step_proof_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c and NG2Navigation.c
+    define WITHOUT_STEP_PROOF.  It composes with the other switches."""
+    return _switched_copy(_switched_copy(core, 'NG2Controller.c', WITHOUT_STEP_PROOF),
+                          'NG2Navigation.c', WITHOUT_STEP_PROOF)
 
 
 _MISSING = object()
@@ -437,6 +453,8 @@ crack_restart_layer, without_crack_restart = _rule_layer(
     without_crack_restart_core, 'WITHOUT_CRACK_RESTART', 'without_crack_restart', 'TEST164')
 doorway_wait_layer, without_doorway_wait = _rule_layer(
     without_doorway_wait_core, 'WITHOUT_DOORWAY_WAIT', 'without_doorway_wait', 'TEST164')
+step_proof_layer, without_step_proof = _rule_layer(
+    without_step_proof_core, 'WITHOUT_STEP_PROOF', 'without_step_proof', 'TEST165')
 
 
 _still_frame_chosen = []

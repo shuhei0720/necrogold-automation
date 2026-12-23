@@ -218,6 +218,40 @@
     "retired_profiles",
     "retired_corruption"
    ]
+  },
+  {
+   "checker": "check_loop165.py",
+   "evidence": "loop165-evidence.json",
+   "cases": [
+    "loop/ring_after_negative",
+    "loop/unreadable_goes_on",
+    "loop/every_unreadable_reason_goes_on",
+    "loop/undecided_goods_go_on",
+    "loop/possible_ring_is_held",
+    "loop/ring_wins_over_stop",
+    "loop/user_stop",
+    "loop/leaving_the_game",
+    "loop/other_stops",
+    "loop/no_progress",
+    "loop/left_over_runs_first",
+    "loop/start_refused",
+    "loop/damaged_record_is_not_acknowledged",
+    "loop/cleanup_problems_do_not_stop",
+    "loop/notification_permission",
+    "loop/resume_keeps_the_counts",
+    "loop/share",
+    "loop/share_limit",
+    "loop/old_recordings_go",
+    "loop/retired_run_is_passed",
+    "loop/words",
+    "loop/zip_and_hash",
+    "runtime/goes_on_until_the_guard",
+    "runtime/leaves_with_the_game",
+    "runtime/user_stop",
+    "runtime/left_over_of_another_client",
+    "runtime/owner_boundary",
+    "runtime/files_to_send"
+   ]
   }
  ]
 }

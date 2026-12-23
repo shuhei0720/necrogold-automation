@@ -11,6 +11,7 @@ import CryptoKit
 #if NG2_RUNTIME_HOST_TEST
 enum NG2RuntimeTestHooks {
     static var clock: (() -> UInt64)?
+    static var processRunLimit = 128
     static var beforeCaptureAdmission: (() -> Void)?
     static var beforeMainAdmission: (() -> Void)?
     static var beforeMainAuthority: (() -> Void)?
@@ -672,7 +673,23 @@ final class NG2Runtime {
     static let irregularProfile = "normal-1-1-irregular-v1"
     static func isCycleProfile(_ profile: String) -> Bool { profile == cycleProfile || profile == irregularProfile }
     private static let cycleEvidencePinLimit = 24
-    private static let game = "jp.co.spike-chunsoft.necrodancerjp"
+    static let game = "jp.co.spike-chunsoft.necrodancerjp"
+    /// TEST165: the loop inside LoopCtrl.  It has no pairing token, because it
+    /// is this process.  An outside caller cannot take this name: the server
+    /// overwrites the owner with the identifier of the token that signed the
+    /// request, eight hexadecimal digits.
+    static let appOwner = "necro-app-loop"
+    /// Run identities one launch may use.  The set only refuses a second use of
+    /// an identity; the storage has its own limits.  128 ended an unattended
+    /// loop after about two hours.
+    #if NG2_RUNTIME_HOST_TEST
+    private static var processRunLimit: Int { NG2RuntimeTestHooks.processRunLimit }
+    #else
+    private static let processRunLimit = 4096
+    #endif
+    private static func ownerPresent(_ owner: String) -> Bool {
+        owner == appOwner || AuthManager.shared.clientName(forTokenId: owner) != nil
+    }
     private let lock = NSLock()
     private let controlQueue = DispatchQueue(label: "necro.native.control", qos: .userInteractive)
     private let watchdogQueue = DispatchQueue(label: "necro.native.watchdog", qos: .userInteractive)
@@ -730,7 +747,7 @@ final class NG2Runtime {
         return DispatchTime.now().uptimeNanoseconds
     }
     private func ownerActive(_ run: NG2Run) -> Bool {
-        !RemoteSession.shared.paused && AuthManager.shared.clientName(forTokenId: run.owner) != nil
+        !RemoteSession.shared.paused && Self.ownerPresent(run.owner)
     }
 
     private func beginStorageRequest(allowRecoveryBlocked: Bool = false) -> Bool {
@@ -892,7 +909,7 @@ final class NG2Runtime {
     }
     private func handoverEnvelope(id: String, status: [String: JSONValue]) -> [String: JSONValue] {
         var value = status
-        value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= 128 || handoverRecoveryBlocked })
+        value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= Self.processRunLimit || handoverRecoveryBlocked })
         return NG2CycleWire.envelope(runID: id, mode: "storage_handover", payload: value, spec: .irregular)
     }
     private func handoverStoredStatus(owner: String, id: String) throws -> [String: JSONValue] {
@@ -975,7 +992,7 @@ final class NG2Runtime {
         let base: Set<String> = ["run_id", "mode", "action", Self.ownerParam]
         guard let action = params["action"]?.stringValue,
               ["preview", "status", "inventory", "chunk", "compressed_chunk", "retire"].contains(action),
-              AuthManager.shared.clientName(forTokenId: owner) != nil, !RemoteSession.shared.paused else {
+              Self.ownerPresent(owner), !RemoteSession.shared.paused else {
             return failure("Invalid or inactive handover request.", -32602)
         }
         let artifactRead = action == "chunk" || action == "compressed_chunk"
@@ -1141,7 +1158,7 @@ final class NG2Runtime {
             return
         }
         let cancelled: () -> Bool = {
-            Self.now() >= work.deadline || RemoteSession.shared.paused || AuthManager.shared.clientName(forTokenId: work.owner) == nil
+            Self.now() >= work.deadline || RemoteSession.shared.paused || !Self.ownerPresent(work.owner)
         }
         let progress: ([String: Any]) -> Void = { raw in
             guard let value = try? self.handoverStatusValue(raw, id: work.id),
@@ -1295,7 +1312,7 @@ final class NG2Runtime {
     }
     private func retentionEnvelope(id: String, status: [String: JSONValue]) -> [String: JSONValue] {
         var value = status
-        value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= 128 || handoverRecoveryBlocked })
+        value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= Self.processRunLimit || handoverRecoveryBlocked })
         return NG2CycleWire.envelope(runID: id, mode: "storage_retention", payload: value, spec: .irregular)
     }
     private func retentionStoredStatus(owner: String, id: String, keepRunID: String?) throws -> [String: JSONValue] {
@@ -1335,7 +1352,7 @@ final class NG2Runtime {
         guard Set(params.keys) == ["run_id", "mode", "action", "keep_run_id", Self.ownerParam],
               let action = params["action"]?.stringValue, ["cleanup", "status", "resolve"].contains(action),
               params["keep_run_id"] == .null || params["keep_run_id"]?.stringValue.map({ lowerHexIdentity($0) }) == true,
-              AuthManager.shared.clientName(forTokenId: owner) != nil, !RemoteSession.shared.paused else {
+              Self.ownerPresent(owner), !RemoteSession.shared.paused else {
             return failure("Invalid or inactive retention request.", -32602)
         }
         let keepRunID = params["keep_run_id"]?.stringValue
@@ -1425,7 +1442,7 @@ final class NG2Runtime {
             return
         }
         let cancelled: () -> Bool = {
-            Self.now() >= work.deadline || RemoteSession.shared.paused || AuthManager.shared.clientName(forTokenId: work.owner) == nil
+            Self.now() >= work.deadline || RemoteSession.shared.paused || !Self.ownerPresent(work.owner)
         }
         let progress: ([String: Any]) -> Void = { raw in
             guard let value = try? self.retentionStatusValue(raw, id: work.id, keepRunID: work.keepRunID),
@@ -1835,7 +1852,7 @@ final class NG2Runtime {
                     return continuous ? cycleNotStarted("Previous capture prevents campaign admission.")
                         : failure("Previous daemon capture is still outstanding.")
                 }
-                if seen.contains(id) || seen.count >= 128 {
+                if seen.contains(id) || seen.count >= Self.processRunLimit {
                     return continuous ? cycleNotStarted("Run identity or process limit prevents campaign admission.")
                         : failure("Run identity was already consumed or process run limit reached.")
                 }
@@ -3115,7 +3132,7 @@ final class NG2Runtime {
                 if let root = run.campaign, root.gate.ng2Locked({ root.next == nil }) {
                     let nextID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
                     let namespaceCount = self.lock.ng2Locked { self.seen.count }
-                    guard namespaceCount < 128, root.permits(Self.now()) else {
+                    guard namespaceCount < Self.processRunLimit, root.permits(Self.now()) else {
                         campaignFailure = "run_limit"; throw NG2CycleSpool.Failure.limit("campaign-identities")
                     }
                     let reservation: NG2CycleSpool.Reservation
@@ -3427,6 +3444,9 @@ final class NG2Runtime {
             let positive = run.controllerSnapshot?.status.paused == 1 && run.cancelReason == 0
                 && (cycle.companion.outcome == 1 || cycle.companion.outcome == 2)
             let hintHeld = run.irregular?.companion.stage == 9 && run.irregular?.companion.held_reason == 4
+            // The loop inside LoopCtrl goes on after most ends and says itself
+            // when it has stopped; only a find is said here, at once.
+            guard positive || hintHeld || run.owner != Self.appOwner else { return nil }
             guard positive || (run.terminal && cycleWorkersDrainedLocked(run, cycle)) else { return nil }
             cycle.notificationRequested = true; cycle.notificationState = "pending"
             return positive ? cycle.companion.outcome : (hintHeld ? 3 : -1)
@@ -3442,7 +3462,8 @@ final class NG2Runtime {
             content.body = "iSHで保存を確認してください。"
         } else {
             content.title = outcome == 2 ? "のろいのゆびわを確認" : "のろいのゆびわの候補を保持"
-            content.body = outcome == 3 ? "未採用の解析結果に候補があるため停止しました。iSHで記録を確認してください。"
+            content.body = outcome == 3 ? "未採用の解析結果に候補があるため停止しました。"
+                    + (run.owner == Self.appOwner ? "商品を確認してください。" : "iSHで記録を確認してください。")
                 : "ゲームをポーズしました。商品を確認してください。"
         }
         content.sound = .default
@@ -3925,7 +3946,7 @@ final class NG2Runtime {
         default: return failure("Unsupported cycle query mode.", -32602)
         }
         guard Set(params.keys).isSubset(of: base.union(extra)),
-              AuthManager.shared.clientName(forTokenId: owner) != nil, !RemoteSession.shared.paused else {
+              Self.ownerPresent(owner), !RemoteSession.shared.paused else {
             return failure("Invalid or inactive cycle request.", -32602)
         }
         if mode == "campaign_status" {

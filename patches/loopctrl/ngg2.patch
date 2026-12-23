@@ -573,3 +573,28 @@
        - path: LoopCtrlKit/PairRequestLedger.swift
        - path: LoopCtrlKit/RemoteInvite.swift
        - path: LoopCtrlKit/RemoteService.swift
+--- a/LoopCtrlApp/LoopCtrlApp.swift
++++ b/LoopCtrlApp/LoopCtrlApp.swift
+@@ -8,6 +8,9 @@
+     @StateObject private var runnerAdmin = RunnerAdmin()
+     /// 远程服务 connections (relay enrolment), shared by the home card and Settings.
+     @StateObject private var remote = RemoteServiceStore()
++    #if LOOPCTRL_ALL_IN_ONE
++    @StateObject private var loop = NG2LoopModel(host: NG2LoopAppHost())
++    #endif
+     @State private var showPermissionAlert = false
+     /// Outcome of a pairing file shared to the app, shown as an alert.
+     @State private var sharedPairing: SharedPairingResult?
+@@ -28,8 +31,12 @@
+     var body: some Scene {
+         WindowGroup {
+             NavigationStack {
++                #if LOOPCTRL_ALL_IN_ONE
++                NG2LoopHome(model: loop) { SettingsView().environmentObject(appState) }
++                #else
+                 SettingsView()
+                     .environmentObject(appState)
++                #endif
+             }
+             .environmentObject(appState)
+             .environmentObject(runnerAdmin)

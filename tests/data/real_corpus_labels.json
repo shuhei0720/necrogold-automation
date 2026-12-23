@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-real-corpus-v1",
- "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。 2026-12-23（TEST164）: TEST163の1周目（82e9c2f7）で8回とも移動不明だった一歩の3組を足した。最後の判定の規則（FR-164-SETTLED-STEP）の確認用。",
+ "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。 2026-12-23（TEST164）: TEST163の1周目（82e9c2f7）で8回とも移動不明だった一歩の3組を足した。最後の判定の規則（FR-164-SETTLED-STEP）の確認用。 2026-12-24（TEST165）: TEST164の2周目（9fb29766）と5周目（ccf0d9e0）で止まった一歩の各3組を足した。押す直前の絵との比較（FR-165-SECOND-VIEW）と、入った先のマスの読みの扱い（FR-165-ENTERED-READING）の確認用。",
  "labels": [
   {
    "kind": "motion",
@@ -3922,6 +3922,102 @@
    },
    "source": "image",
    "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST163 1周目の停止した一歩。壁・商店の扉・床が1マス下へずれる。移動前の画像では消えかけの説明文の帯と敵が残りの区画に重なる（20区画のうち8区画が実際のずれ）。136は実機が基準にした画像、157は8回目（最後）の判定の画像"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c4a21b5193eb02c00c35f8bbec1eb1efb5e8b7d1025d788ded5c1a8827d48cb7",
+   "run_id": "9fb297665a614811b7377014f591657a",
+   "before": 199,
+   "after": 205,
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 2周目の停止した一歩。実機が基準にした196はカメラがまだ動いている途中の絵で、押す直前に受け取った199と比べると壁・床が1マス下へずれている（FR-165-SECOND-VIEW）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c4a21b5193eb02c00c35f8bbec1eb1efb5e8b7d1025d788ded5c1a8827d48cb7",
+   "run_id": "9fb297665a614811b7377014f591657a",
+   "before": 199,
+   "after": 209,
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 2周目の停止した一歩。実機が基準にした196はカメラがまだ動いている途中の絵で、押す直前に受け取った199と比べると壁・床が1マス下へずれている（FR-165-SECOND-VIEW）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "c4a21b5193eb02c00c35f8bbec1eb1efb5e8b7d1025d788ded5c1a8827d48cb7",
+   "run_id": "9fb297665a614811b7377014f591657a",
+   "before": 199,
+   "after": 217,
+   "command_id": 15,
+   "direction": 3,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": -1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 2周目の停止した一歩。実機が基準にした196はカメラがまだ動いている途中の絵で、押す直前に受け取った199と比べると壁・床が1マス下へずれている（FR-165-SECOND-VIEW）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2ed372a81e6e9128cc43713714577b069b5a7511a10b15cd2f195eaebb7059c2",
+   "run_id": "ccf0d9e0a8284ba8996e791cf6e452dc",
+   "before": 213,
+   "after": 225,
+   "command_id": 17,
+   "direction": 4,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": 1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 5周目の停止した一歩。22区画中17区画と地形の対応が1マス上へのずれで一致するが、入った先のマスがトーチの炎の色で土壁に読まれ、移動が否定されていた（FR-165-ENTERED-READING）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2ed372a81e6e9128cc43713714577b069b5a7511a10b15cd2f195eaebb7059c2",
+   "run_id": "ccf0d9e0a8284ba8996e791cf6e452dc",
+   "before": 213,
+   "after": 229,
+   "command_id": 17,
+   "direction": 4,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": 1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 5周目の停止した一歩。22区画中17区画と地形の対応が1マス上へのずれで一致するが、入った先のマスがトーチの炎の色で土壁に読まれ、移動が否定されていた（FR-165-ENTERED-READING）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "2ed372a81e6e9128cc43713714577b069b5a7511a10b15cd2f195eaebb7059c2",
+   "run_id": "ccf0d9e0a8284ba8996e791cf6e452dc",
+   "before": 213,
+   "after": 233,
+   "command_id": 17,
+   "direction": 4,
+   "expect": {
+    "motion": "moved",
+    "dx": 0,
+    "dy": 1
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 5周目の停止した一歩。22区画中17区画と地形の対応が1マス上へのずれで一致するが、入った先のマスがトーチの炎の色で土壁に読まれ、移動が否定されていた（FR-165-ENTERED-READING）"
   }
  ]
 }

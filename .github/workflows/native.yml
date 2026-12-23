@@ -78,6 +78,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_handover_runtime128.py upstream "$RUNNER_TEMP/test128-handover-runtime" --include-legacy --retired-bridge "$RUNNER_TEMP/test128-handover-spool/runtime-retired-bridge.json" 2>&1 | tee "$RUNNER_TEMP/swift/handover128-runtime.txt"
+      - name: 'Swift: the one-tap loop, alone and on the production Runtime'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_loop165.py upstream "$RUNNER_TEMP/test165-loop" 2>&1 | tee "$RUNNER_TEMP/swift/loop165.txt"
       - name: Every Swift checker ran exactly its declared cases
         working-directory: driver
         run: |
@@ -87,11 +92,12 @@ jobs:
           python3 tools/release.py mac-cases check_retention_runtime_gates131.py "$RUNNER_TEMP/test131-retention-runtime-gates"
           python3 tools/release.py mac-cases check_handover_spool128.py "$RUNNER_TEMP/test128-handover-spool"
           python3 tools/release.py mac-cases check_handover_runtime128.py "$RUNNER_TEMP/test128-handover-runtime"
+          python3 tools/release.py mac-cases check_loop165.py "$RUNNER_TEMP/test165-loop"
       - name: List the result files
         if: ${{ !cancelled() }}
         working-directory: driver
         run: |
-          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* \
+          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* "$RUNNER_TEMP"/test165-* \
             --artifact swift --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/swift/artifact-files.json"
       - name: Keep the Swift results
         if: ${{ !cancelled() }}
@@ -106,5 +112,6 @@ jobs:
             ${{ runner.temp }}/test131-retention-runtime-gates/
             ${{ runner.temp }}/test128-handover-spool/
             ${{ runner.temp }}/test128-handover-runtime/
+            ${{ runner.temp }}/test165-loop/
           if-no-files-found: error
           retention-days: 30

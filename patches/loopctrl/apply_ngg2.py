@@ -26,8 +26,22 @@ ALLOWED_TARGETS = {
     'LoopCtrlUITests/XCTestPrivate-Bridging-Header.h',
     'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlKit/JSONRPCServer.swift',
     'LoopCtrlKit/RemoteSession.swift',
+    'LoopCtrlApp/LoopCtrlApp.swift',
     'project.yml',
 }
+# Where an added source goes when it is not part of the test bundle alone:
+# LoopCtrlKit is compiled into the app and the test bundle, LoopCtrlApp into
+# the app (TEST165).
+DESTINATIONS = {
+    'NG2RPCContractsTests.swift': 'Tests/LoopCtrlKitTests/',
+    'NG2LoopStore.swift': 'LoopCtrlKit/',
+    'NG2LoopModel.swift': 'LoopCtrlApp/',
+    'NG2LoopView.swift': 'LoopCtrlApp/',
+}
+
+
+def destination_directory(source):
+    return DESTINATIONS.get(source, 'LoopCtrlUITests/')
 DEVICE_FIXES118_CAPABILITY = b'necrogold_native_device_fixes118_v1'
 DEVICE_FIXES119_CAPABILITY = b'necrogold_native_device_fixes119_v1'
 DEVICE_FIXES120_CAPABILITY = b'necrogold_native_device_fixes120_v1'
@@ -349,9 +363,7 @@ def valid_addition(name, source, source_root='ngg2'):
         return source in RING_SHARED_SOURCES and name == RING_DESTINATION + source
     if source_root != 'ngg2':
         return False
-    if source == 'NG2RPCContractsTests.swift':
-        return name == 'Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift'
-    return (path.parent.as_posix() == 'LoopCtrlUITests' and path.name == source
+    return (name == destination_directory(source) + source and path.name == source
             and path.name.startswith('NG2') and path.suffix in ('.swift', '.c', '.h', '.m'))
 
 
@@ -512,9 +524,7 @@ def seal(root):
     for source in sorted(ASSETS_ROOT.iterdir()):
         if source.name.startswith('NG2') and source.suffix in ('.swift', '.c', '.h', '.m'):
             raw = safe_path(ASSETS_ROOT, source.name).read_bytes()
-            directory = ('Tests/LoopCtrlKitTests/' if source.name == 'NG2RPCContractsTests.swift'
-                         else 'LoopCtrlUITests/')
-            additions[directory + source.name] = {'source': source.name, 'sha256': digest(raw)}
+            additions[destination_directory(source.name) + source.name] = {'source': source.name, 'sha256': digest(raw)}
     if not additions:
         raise ValueError('no_native_sources')
     if RING_ASSETS_ROOT.is_symlink() or not RING_ASSETS_ROOT.is_dir():

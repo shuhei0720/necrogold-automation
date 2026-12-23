@@ -22,6 +22,15 @@
 #else
 #define TEST142_RULES 1
 #endif
+/* TEST165: one cell's wall reading does not outweigh the camera's own proof
+ * of the sent step.  Tests of the earlier rule (a move needs a FLOOR reading
+ * of its destination) build with NG2_TEST_WITHOUT_STEP_PROOF
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_STEP_PROOF
+#define TEST165_RULES 0
+#else
+#define TEST165_RULES 1
+#endif
 static const int ddx[5] = {0,-1,1,0,0};
 static const int ddy[5] = {0,0,0,-1,1};
 /* Python min(tuple) compares direction names, not DIRECTIONS insertion order. */
@@ -2862,7 +2871,8 @@ static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene 
  * other shift stays UNKNOWN.  The scene must also allow what the pixels
  * say: the player stands on an unprotected floor in both frames, and a move
  * enters an unprotected floor (a player never walks into a wall, a door or
- * an item).  Tile kinds themselves are not compared: lighting changes them
+ * an item; TEST165: a wall reading of that one cell gives way to the camera
+ * and the tile map, entered_wall_reading).  Tile kinds themselves are not compared: lighting changes them
  * between frames far more often than the camera is wrong. */
 /* The 9x9 consensus blocks: x0 40..175 and y0 20..74 in steps of 9. The
  * count follows from the ranges that block_votes walks (16 x 7 = 112). */
@@ -2927,6 +2937,20 @@ static int tile_map_refutes(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
     int known,disagree;
     terrain_registration(a,b,tx,ty,&known,&disagree);
     return known>=16 && 4*disagree>known;
+}
+/* TEST165 (TEST164 lap 5 ccf0d9e0: a torch flame drawn over the destination
+ * read as DIRT; 17 of 22 blocks and the tile map, 2 of 53 cells different,
+ * showed the step): the destination's own reading is one cell of the picture
+ * before the input.  A player never walks into a wall, so when the camera
+ * shows the step, that reading was wrong.  The blocks have shown the shift
+ * here; the walls and floors must agree with it (16 known, at most a tenth
+ * different) and refute that the camera stayed.  Gold, goods and protected
+ * cells are never entered and keep their veto. */
+static int entered_wall_reading(const NG2Scene *before,const NG2Scene *after,int direction) {
+    int known,disagree,kind=tile(before,ddx[direction],ddy[direction]);
+    if (!TEST165_RULES || kind==NG2_TILE_GOLD || kind==NG2_TILE_ITEM) return 0;
+    terrain_registration(before,after,-ddx[direction],-ddy[direction],&known,&disagree);
+    return known>=16 && 10*disagree<=known && tile_map_refutes(before,after,0,0);
 }
 static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,int direction,
                                    const View views[2],NG2Motion *out,int settled) {
@@ -3002,8 +3026,9 @@ static void block_consensus_motion(const NG2Scene *before,const NG2Scene *after,
     if (2*best_votes<half_of) return;
     if (sx==0 && sy==0) out->kind=still_kind(before,after,direction);
     else if (sx==-9*ddx[direction] && sy==-9*ddy[direction] &&
-             tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR &&
-             !protected_at(before,ddx[direction],ddy[direction])) {
+             !protected_at(before,ddx[direction],ddy[direction]) &&
+             (tile(before,ddx[direction],ddy[direction])==NG2_TILE_FLOOR ||
+              entered_wall_reading(before,after,direction))) {
         out->kind=NG2_MOVED;out->dx=ddx[direction];out->dy=ddy[direction];
     }
 }

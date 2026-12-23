@@ -81,6 +81,14 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define DOORWAY_WAIT_RULES 1
 #endif
+/* TEST165: the newest still view accepted before BEGIN is a second picture
+ * of the place the step leaves.  Tests of the step check with one picture
+ * build with NG2_TEST_WITHOUT_STEP_PROOF (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_STEP_PROOF
+#define TEST165_RULES 0
+#else
+#define TEST165_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define CRACK_CAP 12
 #define SECOND UINT64_C(1000000000)
@@ -273,6 +281,7 @@ struct NG2Controller {
     NG2ControllerStatus s;
     NG2Scene scene,before,retune_anchor,initial_scene_previous;
     NG2Scene motion_reference_scene;
+    NG2Scene input_scene165;   /* TEST165: the last view accepted before the step's BEGIN. */
     NG2Scene gate_refresh_anchor,gate_refresh_previous;
     NG2StationarySupport stationary_support;
     NG2StationaryQualification stationary_qualification;
@@ -302,6 +311,7 @@ struct NG2Controller {
     uint64_t seen_id,seen_start,seen_end,last_now,transition_ns,sync_ns;
     uint64_t ack_ns,command_period,next_nominal,next_deadline,next_period,last_observed_prefix;
     uint64_t motion_retry_start_ns,motion_retry_last_ns;
+    uint64_t input_scene_command165;
     uint64_t stationary_gate_retry_proof_id;
     uint64_t edge_validated_capture_id;
     uint64_t latest_verified_ns;
@@ -4436,6 +4446,21 @@ static int credit_unit_move(NG2Controller *p,const NG2Scene *before,const NG2Sce
     if(!p->s.first_move_ns&&e)p->s.first_move_ns=e->begin_ns;
     return 1;
 }
+/* TEST165 (TEST164 lap 2 9fb29766): the step was planned on a picture taken
+ * while the camera still settled from the step before it, and no frame after
+ * the input matched that picture.  The newest view accepted before BEGIN
+ * shows the same place from the same prefix, so what it proves about the
+ * sent step (the move, or the door or wall it opened) is as good.  It never
+ * proves BLOCKED: that answer may allow another input and stays with the
+ * picture the step was planned on. */
+static void second_view_motion165(NG2Controller *p,const NG2Scene *scene,int direction,NG2Motion *motion){
+    NG2Motion seen;int last=p->motion_wait.attempts==MOTION_ASSESSMENTS-1;
+    if(!TEST165_RULES||motion->kind!=NG2_MOTION_UNKNOWN||p->input_scene_command165!=p->command.id)return;
+    if(!ng2_motion(&p->input_scene165,scene,direction,&seen))return;
+    if(seen.kind==NG2_MOTION_UNKNOWN&&last&&!ng2_motion_settled(&p->input_scene165,scene,direction,&seen))return;
+    if((seen.kind==NG2_MOVED&&seen.dx==dx[direction]&&seen.dy==dy[direction])
+        ||seen.kind==NG2_DOOR_OPENED||seen.kind==NG2_TERRAIN_OPENED)*motion=seen;
+}
 static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start,uint64_t end){
     NG2Motion motion;NG2Decision decision;NG2ControllerEvent *e=event(p);
     NG2ControllerMotionReference *reference=motion_reference_row(p);
@@ -4482,6 +4507,7 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         if(ng2_motion_settled(&p->before,scene,direction,&settled)&&settled.kind==NG2_MOVED
             &&settled.dx==dx[direction]&&settled.dy==dy[direction])motion=settled;
     }
+    second_view_motion165(p,scene,direction,&motion);
     if(!p->motion_wait.attempts)p->motion_retry_start_ns=start;
     p->motion_retry_last_ns=start;
     ++p->motion_wait.attempts;p->motion_wait.last_capture_id=id;p->motion_wait.last_motion=motion.kind;
@@ -12093,6 +12119,10 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     p->last_now=maximum(p->last_now,now);p->s.input_state=2;e=event(p);e->begin_ns=now;e->outcome=1;
     if(TEST155_STILL_FRAME&&p->command.kind==NG2_ACTION_MOVE)p->step_unsettled155=id;
     p->still_wait155=0;
+    if(p->command.kind==NG2_ACTION_MOVE&&p->have_scene&&p->scene.state==NG2_FLOOR
+        &&p->s.last_capture_id!=p->command.source_capture_id){
+        p->input_scene165=p->scene;p->input_scene_command165=id;
+    }
     return 1;
 }
 static int impl_complete(NG2Controller *p,uint64_t id,uint64_t now,int32_t outcome){

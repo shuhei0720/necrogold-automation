@@ -1,0 +1,515 @@
+// TEST165: the loop behind the one-tap 「開始」.
+//
+// It drives the same necro_native_* requests an outside client sends, in the
+// same order: prepare, start a campaign, keep it alive, collect every run,
+// acknowledge it, clean up, start the next one.  It decides nothing about the
+// game: the controller plays, restarts and pauses as before.  What is new is
+// what happens after a campaign ends.  A picture that could not be read used
+// to end the session; here the run is written down with its pictures and the
+// level is restarted.  It stops for the ring or anything that may be it, for
+// the user, and when it cannot go on.
+import Foundation
+
+protocol NG2LoopPort: AnyObject {
+    /// One native request; the port adds the in-app owner.
+    func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?)
+    func now() -> Double                 // monotonic seconds
+    func date() -> Double                // seconds since 1970
+    func sleep(_ seconds: Double)
+    func identifier() -> String          // 32 lower-case hexadecimal digits, never used before
+    func gameInFront() -> Bool
+    func notify(title: String, body: String)
+    var build: String { get }
+}
+
+/// How one campaign ended, from the campaign status and its runs' own records.
+struct NG2LoopCampaignEnd {
+    var stopReason: String
+    var inputUnknown: Bool               // an input whose result is not known, or a frozen screen
+    var runs: [NG2LoopRunFacts]
+}
+
+struct NG2LoopRunFacts: Equatable {
+    var runID = ""
+    var index = 0
+    var reason = 0
+    var reasonName = "none"
+    var goods = 0
+    var restarts = 0, moves = 0, inputs = 0, shops = 0
+    var outcome = "unknown"              // of the shop: unknown, negative, candidate, target
+    var assessed = ""                    // the outcome of the check on the stored pictures, "" when there was none
+    var candidate = false                // latched, or a hint held by the irregular handling
+    var fullSeen = false
+    var shopCapture = 0
+    var interrupted = false
+
+    init() {}
+    /// `terminal` is the payload of the run's terminal record.
+    init(runID: String, index: Int, terminal: [String: Any]) {
+        self.runID = runID; self.index = index
+        func number(_ value: Any?) -> Int { (value as? NSNumber)?.intValue ?? 0 }
+        let controller = terminal["controller"] as? [String: Any] ?? [:]
+        let cycle = terminal["cycle"] as? [String: Any] ?? [:]
+        let irregular = terminal["irregular"] as? [String: Any] ?? [:]
+        reason = number(controller["reason"]); reasonName = controller["reason_name"] as? String ?? "none"
+        goods = number(controller["goods"]); restarts = number(controller["restarts"])
+        moves = number(controller["moves"]); inputs = number(controller["inputs"])
+        shops = number(cycle["completed_shops"]); outcome = cycle["outcome"] as? String ?? "unknown"
+        assessed = (terminal["assessment"] as? [String: Any])?["outcome"] as? String ?? ""
+        candidate = (cycle["candidate_latched"] as? Bool ?? false) || irregular["held_reason"] as? String == "candidate"
+        fullSeen = cycle["full_seen"] as? Bool ?? false
+        shopCapture = number(cycle["capture_id"])
+    }
+    /// Either check saying so is enough: a possible ring is never restarted away.
+    var target: Bool { outcome == "target" || assessed == "target" }
+    var held: Bool { target || candidate || outcome == "candidate" || assessed == "candidate" }
+    /// A shop was in front of the player and nobody could say what was in it.
+    var undecided: Bool {
+        !held && outcome != "negative" && (fullSeen || !assessed.isEmpty || NG2LoopPolicy.goodsReasons.contains(reason))
+    }
+    func kind(stopped: Bool) -> NG2LoopRun.Kind {
+        if target { return .target }
+        if held { return .candidate }
+        if interrupted { return .interrupted }
+        if outcome == "negative" && NG2LoopPolicy.boundaryReasons.contains(reason) { return .confirmed }
+        if stopped || NG2LoopPolicy.boundaryReasons.contains(reason) { return .ended }
+        return undecided ? .undecided : .unreadable
+    }
+}
+
+enum NG2LoopPolicy {
+    // Reason numbers of the controller (NG2Controller.h).
+    static let goodsReasons: Set<Int> = [1, 13]
+    static let boundaryReasons = NG2LoopRun.boundaryReasons
+    /// Campaign ends that are a budget, not a fault.
+    static let boundaries: Set<String> = ["native_limit", "run_limit", "escrow_quota", "session"]
+    enum Step: Equatable { case proceed, hold(target: Bool), stop(Stop) }
+    enum Stop: String {
+        case user, leftGame, gameNotOpened, locked, paused, inputUnknown, storage, notStarted, noProgress
+        case notifications, records
+    }
+    /// Three campaigns in a row that could not restart even once: the game is
+    /// not on the pause screen of 1-1, or does not take the input.
+    static let idleCampaigns = 3
+    /// The picture is never readable: a setting of the game is different.
+    static let unreadableCampaigns = 10
+
+    static func decide(_ end: NG2LoopCampaignEnd, stopRequested: Bool, first: Bool,
+                       idle: Int, unreadable: Int) -> Step {
+        // The ring comes before everything else, also before the user's stop:
+        // the shop is on the screen and the next restart would throw it away.
+        if let hit = end.runs.last(where: { $0.held }) { return .hold(target: hit.target) }
+        if end.stopReason == "target" || end.stopReason == "candidate" { return .hold(target: end.stopReason == "target") }
+        if stopRequested || end.stopReason == "cancelled" { return .stop(.user) }
+        if end.inputUnknown { return .stop(.inputUnknown) }
+        let last = end.runs.last ?? NG2LoopRunFacts()
+        switch last.reason {
+        case 2: return .stop(.user)
+        case 3: return .stop(first && last.inputs == 0 && last.restarts == 0 ? .gameNotOpened : .leftGame)
+        case 4: return .stop(.locked)
+        case 5: return .stop(.paused)
+        case 11: return .stop(.inputUnknown)
+        default: break
+        }
+        if end.stopReason == "locked" { return .stop(.locked) }
+        if idle >= idleCampaigns || unreadable >= unreadableCampaigns { return .stop(.noProgress) }
+        return .proceed
+    }
+
+    static func words(_ stop: Stop) -> (title: String, detail: String, relaunch: Bool) {
+        switch stop {
+        case .user: return ("止めました", "ゲームを1-1のポーズ画面にして「開始」を押すと、また始まります。", false)
+        case .leftGame: return ("ゲームから離れたので止めました", "ゲームを1-1のポーズ画面にして「開始」を押すと、また始まります。", false)
+        case .gameNotOpened: return ("ゲームを開けませんでした", "ゲームを起動し、1-1のポーズ画面にしてから「開始」を押してください。", false)
+        case .locked: return ("画面がロックされたので止めました", "ロックを外し、ゲームを1-1のポーズ画面にしてから「開始」を押してください。", false)
+        case .paused: return ("リモート操作が一時停止中です", "LoopCtrlの通知から一時停止を解除して、「開始」を押してください。", false)
+        case .inputUnknown: return ("操作の結果を確かめられず止めました", "LoopCtrlを完全に終了して開き直してから、「開始」を押してください。", true)
+        case .storage: return ("iPhoneの空き容量が足りません", "空き容量を4GB以上にしてから「開始」を押してください。", false)
+        case .notStarted: return ("始められませんでした", "LoopCtrlを完全に終了して開き直してから、「開始」を押してください。", true)
+        case .noProgress: return ("ゲームを進められませんでした", "ゲームが通常オールゾーン1-1のポーズ画面か確かめて、「開始」を押してください。", false)
+        case .notifications: return ("通知が許可されていません", "設定アプリ→通知→LoopCtrlで通知を許可してから、「開始」を押してください。", false)
+        case .records: return ("前回の記録を取り出せませんでした", "LoopCtrlを完全に終了して開き直してから、「開始」を押してください。", true)
+        }
+    }
+}
+
+final class NG2LoopDriver {
+    private struct Halt: Error { let stop: NG2LoopPolicy.Stop }
+    private enum Collect: Error { case retired, refused(String) }
+    private static let query = "necro_native_irregular"
+    private static let pending = -32094, notStarted = -32095, unavailable = -32096, retired = -32098
+    private static let chunk = 64 * 1024
+
+    private let port: NG2LoopPort
+    private let store: NG2LoopStore
+    private let gate = NSLock()
+    private var state: NG2LoopState
+    private var stopping = false
+    private var startedAt = 0.0
+    private var before = 0.0
+
+    /// `resume` goes on with the counters of the last session (「見送って続ける」).
+    init(port: NG2LoopPort, store: NG2LoopStore, resume: Bool) {
+        self.port = port; self.store = store
+        let date = port.date()
+        var value = NG2LoopState(session: NG2LoopStore.stamp(Date(timeIntervalSince1970: date)), phase: .preparing, startedAt: date)
+        if resume, let last = store.loadState() {
+            value.session = last.session; value.startedAt = last.startedAt; value.counts = last.counts
+            before = last.elapsed
+        }
+        value.note = "準備しています"; value.build = port.build
+        state = value; startedAt = port.now(); state.elapsed = before
+        store.save(state)
+    }
+    var snapshot: NG2LoopState { gate.lock(); defer { gate.unlock() }; return state }
+    func requestStop() { gate.lock(); stopping = true; gate.unlock() }
+    private var stopRequested: Bool { gate.lock(); defer { gate.unlock() }; return stopping }
+    private func update(_ body: (inout NG2LoopState) -> Void) {
+        gate.lock()
+        body(&state); state.elapsed = before + max(0, port.now() - startedAt)
+        let copy = state
+        gate.unlock()
+        store.save(copy)
+    }
+
+    // MARK: The loop
+
+    /// Returns when the loop has ended.  Runs on its own thread.
+    func run() {
+        do { try loop() }
+        catch let halt as Halt { finish(halt.stop) }
+        catch { finish(.notStarted) }
+    }
+    private func finish(_ stop: NG2LoopPolicy.Stop) {
+        let words = NG2LoopPolicy.words(stop)
+        update {
+            $0.phase = .finished; $0.note = ""
+            $0.end = NG2LoopState.End(code: stop.rawValue, title: words.title, detail: words.detail, relaunch: words.relaunch)
+        }
+        // The user who stopped it knows; everything else has to be said.
+        if stop != .user && stop != .leftGame { port.notify(title: "リセマラを止めました", body: words.title + "。" + words.detail) }
+    }
+    private func loop() throws {
+        if let held = try prepare() { hold(held, root: held.runID, target: held.target); return }
+        var first = true, idle = 0, unreadable = 0
+        while true {
+            if stopRequested { throw Halt(stop: .user) }
+            // The user leaves by going to the home screen or another app.  The
+            // next campaign would open the game again over it.
+            if !first && !port.gameInFront() { throw Halt(stop: .leftGame) }
+            let root = try start()
+            update { $0.phase = .playing; $0.note = "ゲームを進めています"; $0.counts.campaigns += 1 }
+            let status = try watch(root)
+            let hit = ["target", "candidate"].contains(status["stop_reason"]?.stringValue ?? "")
+            update { $0.phase = .collecting; $0.note = hit ? "見つけました。記録をまとめています" : "記録をまとめています" }
+            let end = try collect(root, status)
+            idle = end.runs.reduce(0) { $0 + $1.restarts } == 0 && !end.runs.contains { $0.shops > 0 } ? idle + 1 : 0
+            unreadable = NG2LoopPolicy.boundaries.contains(end.stopReason) || end.runs.contains { $0.shops > 0 } ? 0 : unreadable + 1
+            switch NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle, unreadable: unreadable) {
+            case .hold(let target):
+                cleanup()
+                hold(end.runs.last { $0.held } ?? end.runs.last, root: root, target: target)
+                return
+            case .stop(let stop):
+                cleanup()
+                throw Halt(stop: stop)
+            case .proceed:
+                cleanup()
+            }
+            first = false
+        }
+    }
+
+    /// The game stays paused in front of the shop; the user decides.
+    private func hold(_ run: NG2LoopRunFacts?, root: String, target: Bool) {
+        let id = run?.runID ?? root
+        let picture = store.runs().last { $0.runID == id }?.picture
+        update {
+            $0.phase = .found; $0.note = ""
+            $0.found = NG2LoopState.Found(runID: id, target: target, picture: picture)
+        }
+    }
+
+    // MARK: Requests
+
+    private func query(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:],
+                       method: String = NG2LoopDriver.query) -> ([String: JSONValue]?, JSONRPCError?) {
+        var params: [String: JSONValue] = ["run_id": .string(id), "mode": .string(mode)]
+        for (key, value) in extra { params[key] = value }
+        let answer = port.call(method, params)
+        return (answer.0?["payload"]?.objectValue, answer.1)
+    }
+
+    /// Until the native side may start: the notification is allowed, the scan
+    /// of the storage is done, and nothing of an earlier session is left.  A
+    /// run left in the middle that held the ring is returned: the game may
+    /// still be paused in front of it.
+    private func prepare() throws -> NG2LoopRunFacts? {
+        let began = port.now()
+        var failures: [String: Int] = [:], held: NG2LoopRunFacts?
+        while true {
+            if stopRequested { throw Halt(stop: .user) }
+            let (value, _) = query(port.identifier(), "prepare", ["request_authorization": .bool(true)])
+            if let value {
+                if value["ready"] == .bool(true) { return held }
+                let permission = value["notification_authorization"]?.stringValue ?? ""
+                if value["reason"]?.stringValue == "unpublished_cycle", case .array(let ids)? = value["unpublished_run_ids"] {
+                    update { $0.note = "前回の記録を取り出しています" }
+                    for id in ids.compactMap({ $0.stringValue }) {
+                        do {
+                            let facts = try keep(id, root: id, index: 0, campaignReason: "interrupted", leftOver: true)
+                            if facts.held { held = facts }
+                        } catch Collect.retired { continue
+                        } catch {
+                            failures[id, default: 0] += 1
+                            if failures[id]! >= 3 { throw Halt(stop: .records) }
+                        }
+                    }
+                // The first answers are the ones of the last look: the setting
+                // may have been changed since.
+                } else if ["denied", "unavailable"].contains(permission) && port.now() - began > 2 {
+                    throw Halt(stop: .notifications)
+                } else if value["recovery_scan"]?.stringValue == "failed" { throw Halt(stop: .records) }
+            }
+            guard port.now() - began < 300 else { throw Halt(stop: .notStarted) }
+            port.sleep(0.25)
+        }
+    }
+
+    private func start() throws -> String {
+        var refusals = 0
+        while true {
+            if stopRequested { throw Halt(stop: .user) }
+            let root = port.identifier()
+            let (value, error) = port.call("necro_native_start", ["run_id": .string(root),
+                "profile": .string("normal-1-1-irregular-v1"), "continuous_campaign": .bool(true), "initial_restart": .bool(true)])
+            if value != nil { return root }
+            // Every refusal is an answer of the same process: nothing was
+            // started, so a new identity may be tried after a moment.
+            refusals += 1
+            if refusals >= 40 {
+                let storage = error?.data?["storage_admission"] != nil
+                throw Halt(stop: storage ? .storage : .notStarted)
+            }
+            if refusals % 10 == 0 { cleanup(); _ = try prepare() }
+            port.sleep(0.5)
+        }
+    }
+
+    /// Keeps the campaign alive until every worker has returned.
+    private func watch(_ root: String) throws -> [String: JSONValue] {
+        var cancelled = false, lost = 0
+        var ended: Double?
+        while true {
+            let wanted = stopRequested
+            if wanted && !cancelled {
+                cancelled = true
+                _ = port.call("necro_native_cancel", ["run_id": .string(root)])
+            }
+            let (value, _) = query(root, "campaign_status", ["keepalive": .bool(!wanted)])
+            if let value {
+                lost = 0
+                if value["terminal"] == .bool(true) {
+                    if value["workers_drained"] == .bool(true) && value["native_inflight"] != .bool(true) { return value }
+                    if ended == nil { ended = port.now() }
+                }
+            } else { lost += 1; if lost > 240 { throw Halt(stop: .notStarted) } }
+            if let ended, port.now() - ended > 60 { throw Halt(stop: .inputUnknown) }
+            port.sleep(0.25)
+        }
+    }
+
+    // MARK: Records
+
+    private func collect(_ root: String, _ status: [String: JSONValue]) throws -> NG2LoopCampaignEnd {
+        guard case .array(let rows)? = status["children"] else { throw Halt(stop: .records) }
+        let reason = status["stop_reason"]?.stringValue ?? "unknown"
+        // 0 none, 1 reserved and never sent; everything else was sent (NG2Controller.h).
+        let input = status["input_state"]?.intValue ?? 4
+        var end = NG2LoopCampaignEnd(stopReason: reason,
+            inputUnknown: input > 1 || status["ui_frozen"] == .bool(true), runs: [])
+        let children = rows.compactMap { $0.objectValue }
+        for (position, row) in children.enumerated() {
+            guard let id = row["run_id"]?.stringValue else { throw Halt(stop: .records) }
+            let last = position == children.count - 1
+            var attempt = 0
+            while true {
+                do {
+                    end.runs.append(try keep(id, root: root, index: row["index"]?.intValue ?? position,
+                                             campaignReason: last ? reason : "continued", leftOver: false,
+                                             last: last, stopped: stopRequested || ["cancelled", "locked", "owner"].contains(reason)))
+                    break
+                } catch Collect.retired { break      // published and dropped already
+                } catch {
+                    attempt += 1
+                    if attempt >= 3 { throw Halt(stop: .records) }
+                    port.sleep(1)
+                }
+            }
+        }
+        return end
+    }
+
+    /// Retries while the native side is still preparing the answer.
+    private func fetch(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:], method: String) throws -> [String: JSONValue] {
+        let deadline = port.now() + 180
+        var wait = 0.002
+        while true {
+            let (value, error) = query(id, mode, extra, method: method)
+            if let value { return value }
+            guard let error else { throw Collect.refused("empty") }
+            if error.code == Self.retired { throw Collect.retired }
+            guard error.code == Self.pending else { throw Collect.refused(error.message) }
+            guard port.now() < deadline else { throw Collect.refused("deadline") }
+            port.sleep(wait); wait = min(wait * 1.5, 0.1)
+        }
+    }
+
+    /// Stores one run, acknowledges it, and says how it ended.
+    @discardableResult
+    private func keep(_ id: String, root: String, index: Int, campaignReason: String, leftOver: Bool,
+                      last: Bool = true, stopped: Bool = false) throws -> NG2LoopRunFacts {
+        var method = Self.query
+        var answer: [String: JSONValue]
+        do { answer = try fetch(id, "manifest", method: method) }
+        catch Collect.refused(let reason) where leftOver && reason.contains("profile") {
+            method = "necro_native_cycle"          // a run of an earlier, plain profile
+            answer = try fetch(id, "manifest", method: method)
+        }
+        guard let export = answer["export_id"]?.stringValue, let digest = answer["manifest_sha256"]?.stringValue,
+              let text = answer["manifest_json"]?.stringValue, NG2LoopHash.sha256(Data(text.utf8)) == digest,
+              let manifest = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              manifest["run_id"] as? String == id,
+              let records = manifest["records"] as? [[String: Any]], let images = manifest["images"] as? [[String: Any]] else {
+            throw Collect.refused("manifest")
+        }
+        func number(_ row: [String: Any], _ key: String) -> Int { (row[key] as? NSNumber)?.intValue ?? -1 }
+        var facts = NG2LoopRunFacts(); facts.runID = id; facts.index = index
+        facts.interrupted = leftOver || (manifest["interrupted"] as? Bool ?? false)
+        let part = store.archiveURL("test-126-" + id + ".part"), folder = "test-126/cycle-" + id + "/"
+        defer { try? FileManager.default.removeItem(at: part) }
+        let zip = try NG2LoopZip(part)
+        for row in records {
+            let sequence = number(row, "sequence"), size = number(row, "bytes")
+            guard sequence >= 0, size > 0, size <= 8 * 1024 * 1024, let kind = row["kind"] as? String,
+                  let sha = row["sha256"] as? String, kind.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else {
+                throw Collect.refused("record")
+            }
+            let data = try bytes(id, mode: "record", key: ["sequence": .int(sequence)], export: export, size: size, sha: sha, method: method)
+            if kind == "terminal", let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let payload = object["payload"] as? [String: Any] {
+                let left = facts.interrupted
+                facts = NG2LoopRunFacts(runID: id, index: index, terminal: payload)
+                facts.interrupted = left
+            }
+            try zip.add(folder + String(format: "records/record-%04d-", sequence) + kind + ".json", data)
+        }
+        let kind = facts.kind(stopped: stopped)
+        // Everything a fix is made from is kept with its pictures; of the
+        // ordinary runs only the last of each campaign, the others as records.
+        let whole = kind != .confirmed || last
+        var picture: String?
+        let captures = images.map { number($0, "capture_id") }
+        let chosen = captures.contains(facts.shopCapture) && facts.shopCapture > 0 && kind != .unreadable
+            ? facts.shopCapture : (captures.max() ?? 0)
+        for row in images where whole || number(row, "capture_id") == chosen {
+            let capture = number(row, "capture_id"), size = number(row, "bytes")
+            guard capture > 0, size > 0, size <= 8 * 1024 * 1024, let sha = row["sha256"] as? String else { throw Collect.refused("image") }
+            let data = try bytes(id, mode: "batch", key: ["capture_id": .int(capture)], export: export, size: size, sha: sha, method: method)
+            if whole { try zip.add(folder + String(format: "images/capture-%06d.png", capture), data) }
+            if capture == chosen {
+                let name = id + ".png"
+                if (try? data.write(to: store.pictureURL(name), options: .atomic)) != nil { picture = name }
+            }
+        }
+        let name = "test-126-" + id + (whole ? ".zip" : ".records.zip")
+        let url = store.archiveURL(name)
+        try zip.add(folder + "archive-journal.json", try Self.journal(id, manifest: manifest, export: export, digest: digest,
+            completed: NG2LoopPolicy.boundaryReasons.contains(facts.reason), whole: whole))
+        try zip.add(folder + "native-manifest.json", Data(text.utf8))
+        try zip.close()
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        try FileManager.default.moveItem(at: part, to: url)
+        let (size, sha) = try NG2LoopHash.sha256(file: url)
+        try store.append(NG2LoopRun(runID: id, campaign: root, index: index, session: snapshot.session, at: port.date(),
+            kind: kind, reason: facts.reason, reasonName: facts.reasonName, campaignReason: campaignReason, shops: facts.shops,
+            restarts: facts.restarts, moves: facts.moves, outcome: facts.outcome, picture: picture, archive: name,
+            whole: whole, bytes: size, sha256: sha))
+        // Only now may the native side drop its originals.
+        let receipt = try fetch(id, "published", ["export_id": .string(export), "manifest_sha256": .string(digest),
+                                                  "archive_sha256": .string(sha)], method: method)
+        guard receipt["accepted"] == .bool(true) else { throw Collect.refused("receipt") }
+        if !leftOver {
+            update {
+                $0.counts.runs += 1; $0.counts.shops += facts.shops; $0.counts.restarts += facts.restarts
+                if kind == .unreadable { $0.counts.unreadable += 1 }
+                if kind == .undecided { $0.counts.undecided += 1 }
+                if (kind == .target || kind == .candidate) && facts.shops == 0 { $0.counts.shops += 1 }
+            }
+        }
+        return facts
+    }
+    private func bytes(_ id: String, mode: String, key: [String: JSONValue], export: String, size: Int, sha: String,
+                       method: String) throws -> Data {
+        var data = Data(capacity: size)
+        while data.count < size {
+            var extra = key
+            extra["export_id"] = .string(export); extra["offset"] = .int(data.count)
+            if mode == "batch" { extra["count"] = .int(4) }
+            let answer = try fetch(id, mode, extra, method: method)
+            var parts = [answer]
+            if case .array(let chunks)? = answer["chunks"] { parts = chunks.compactMap { $0.objectValue } }
+            guard !parts.isEmpty else { throw Collect.refused("chunk") }
+            for part in parts {
+                guard part["offset"]?.intValue == data.count, let text = part["data_base64"]?.stringValue,
+                      let piece = Data(base64Encoded: text), !piece.isEmpty, piece.count <= Self.chunk,
+                      data.count + piece.count <= size else { throw Collect.refused("chunk") }
+                data += piece
+            }
+        }
+        guard NG2LoopHash.sha256(data) == sha else { throw Collect.refused("sha256") }
+        return data
+    }
+    /// The same journal an iSH client writes beside the manifest, so that the
+    /// tools read both the same way.
+    private static func journal(_ id: String, manifest: [String: Any], export: String, digest: String,
+                                completed: Bool, whole: Bool) throws -> Data {
+        func rows(_ key: String) -> [[String: Any]] {
+            (manifest[key] as? [[String: Any]] ?? []).map { row in
+                var value = row
+                value["offset"] = row["bytes"]; value["prefix_sha256"] = row["sha256"]; return value
+            }
+        }
+        let value: [String: Any] = ["schema": "ngg2-cycle-client-v1", "run_id": id,
+            "profile": manifest["profile"] ?? "normal-1-1-irregular-v1", "revision": "native-irregular-v1",
+            "source": "loopctrl-app", "start_intent": true, "cancel_intent": false, "resolved": true, "published": false,
+            "state": completed ? "completed" : "stopped", "last_error": NSNull(), "archive_sha256": NSNull(),
+            "manifest_sha256": digest, "export_id": export, "records": rows("records"), "images": whole ? rows("images") : []]
+        return try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// Lets the native side drop what this store has acknowledged.  A failure
+    /// is not a reason to stop: the next start says when the space is short.
+    private func cleanup() {
+        store.prune()
+        let id = port.identifier(), deadline = port.now() + 120
+        func ask(_ action: String) -> String {
+            let (value, _) = query(id, "storage_retention", ["action": .string(action), "keep_run_id": .null])
+            return value?["state"]?.stringValue ?? "none"
+        }
+        var state = ask("cleanup"), blocked = 0, resolved = false
+        while port.now() < deadline {
+            switch state {
+            case "queued", "running": port.sleep(0.1); state = ask("status")
+            case "blocked", "none":            // a last callback is still returning
+                blocked += 1
+                if blocked > 40 { return }
+                port.sleep(0.25); state = ask("cleanup")
+            case "failed":
+                if resolved { return }
+                resolved = true; state = ask("resolve")
+            default: return
+            }
+        }
+    }
+}
