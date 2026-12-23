@@ -132,7 +132,7 @@ class NativeCrackRestart164Tests(unittest.TestCase):
 
     def test_TEST164_nothing_seen_while_waiting_brings_the_level_back(self):
         """Gold and a passage cancel a restart of a level with no candidate; a cracked level is left all the same."""
-        for change in ('gold', 'gold in doubt', 'passage closed', 'another wall reading'):
+        for change in ('gold', 'gold in doubt', 'gold not located', 'passage closed', 'another wall reading'):
             with self.subTest(change=change):
                 self.fresh_engine()
                 terrain = self.walking()
@@ -148,10 +148,57 @@ class NativeCrackRestart164Tests(unittest.TestCase):
                 frame = self.scene(later)
                 if change == 'gold in doubt':
                     frame.gold_state = 0
+                elif change == 'gold not located':
+                    # Gold colour with no cell to put it on: a walk stops there with NO_PATH.
+                    frame.gold_state, frame.gold_peak = 2, 200
                 self.now += 10_000_000
                 self.observe(frame)
                 self.assertEqual((0, 0), (self.status().reason, self.status().terminal))
                 self.leave(later, passage.passage_room((-3, 0)))
+
+    def test_TEST164_the_beat_is_not_waited_for_on_a_level_being_left(self):
+        with self.subTest('reported at the end of the wait for a beat'):
+            terrain = passage.passage_room((-3, 0))
+            for step in range(1, 121):  # 12 s with no beat bar to read
+                self.now += 99_900_000
+                frame = self.scene(terrain)
+                frame.beat_valid = 0
+                self.observe(frame)
+            self.assertEqual((0, 0), (self.status().reason, self.status().terminal))
+            self.assertEqual(1, self.report())
+            self.now += 50_000_000
+            self.observe(self.scene(terrain))
+            self.leave(terrain, terrain)
+        with self.subTest('reported at the end of the wait after a step'):
+            self.fresh_engine()
+            terrain = self.walking()
+            terrain = self.moved(terrain, self.next_move(terrain))
+            for step in range(1, 121):  # the beat is lost: 12 s from the step itself
+                self.now += 99_900_000
+                frame = self.scene(terrain)
+                frame.beat_valid = 0
+                self.observe(frame)
+                if step <= 6:
+                    self.tick()
+            self.assertEqual((2, 0, 0, 0), (self.recovery().mode, self.status().input_state,
+                                            self.status().reason, self.status().terminal))
+            wall = next(cell for cell, kind in sorted(terrain.tiles.items()) if kind == 'dirt' and cell != (0, 0))
+            self.assertEqual(1, self.report(cell=wall))
+            self.now += 1_000_000_000
+            self.observe(self.scene(terrain))
+            self.leave(terrain, passage.passage_room((-3, 0)))
+        with self.subTest('a beat bar that jumps about'):
+            self.fresh_engine()
+            terrain = self.walking()
+            self.assertEqual(1, self.report())
+            for step in range(30):
+                self.now += 100_000_000
+                frame = self.scene(terrain)
+                if step > 14:
+                    frame.beat_remaining = frame.beat_spacing*(step*7 % 10)/10
+                self.observe(frame)
+            self.assertEqual((0, 0), (self.status().reason, self.status().terminal))
+            self.leave(terrain, terrain)
 
     def test_TEST164_one_report_per_level_and_every_level_may_be_reported(self):
         terrain = self.walking()
@@ -256,6 +303,17 @@ class CycleCrackRestart164Tests(unittest.TestCase):
         h.observe(floor)
         self.assertEqual((1, 0, 0, level+1),
             (h.status().restarts, h.status().reason, h.status().terminal, self.cycle().level_id))
+        # A crack and gold with no cell to put it on, both on the new level.
+        self.assertEqual(1, crack.report_at(self, (3, -1)))
+        unplaced = h.scene(state=2, gold=2, terrain=terrain, beat=True)
+        unplaced.gold_peak = 200
+        for k in (0, 1, 2, 8, 9, 10):
+            unplaced.fingerprint[k] = 12
+        h.now += 20_000_000
+        h.observe(unplaced)
+        ready, command = h.tick()
+        self.assertEqual((0, 0), (h.status().reason, h.status().terminal))
+        self.assertEqual((1, PAUSE), (ready, command.kind))
 
     def test_TEST164_goods_that_come_into_view_are_judged_first(self):
         h = self.h
@@ -269,6 +327,33 @@ class CycleCrackRestart164Tests(unittest.TestCase):
         self.assertFalse(ready and command.kind == RESTART)
         self.assertEqual(0, h.status().restarts)
         self.assertEqual(0, len([e for e in h.events() if e.command.kind == RESTART]))
+
+    def test_TEST164_a_walk_toward_goods_goes_on_as_usual_after_the_judgement(self):
+        """Goods partly in view end the leaving: the walk to see the rest reads the beat and steps again."""
+        h = self.h
+        terrain, retired = h.continuous_walk(moves=1, direction=1)
+        self.assertEqual(1, crack.report_at(self, (-3, -2)))
+        self.assertEqual(0, h.status().input_state)
+        terrain.goods = 'partial'
+        h.now += 2
+        self.assertEqual(1, h.observe(h.scene(state=2, gold=2, terrain=terrain, beat=True)))
+
+        def safe(value):
+            value.partial_safe_no_positive = value.partial_count = 1
+            value.partial[0].icon_score = value.partial[0].icon_upper_bound = .1
+            value.partial[0].icon_score_exact = 1
+        self.assess(0, 1, safe)
+        self.assertEqual(3, self.cycle().state)
+        ready = 0
+        for _ in range(28):  # the walk toward the goods has 3 s
+            h.now += 100_000_000
+            h.observe(h.scene(state=2, gold=2, terrain=terrain, beat=True))
+            ready, command = h.tick()
+            self.assertEqual((0, 0), (h.status().reason, h.status().terminal))
+            if ready:
+                break
+        self.assertEqual((1, MOVE, 0), (ready, command.kind, h.status().restarts))
+        self.assertNotEqual(retired.id, command.id)
 
 
 if __name__ == '__main__':

@@ -475,9 +475,8 @@ private final class NG2Run {
     // each coherent snapshot; rasters share the bounded existing pin store.
     var cycleDiagnosticCaptureIDs: [UInt64] = []
     // TEST164: the captures the cracked-wall restarts were judged on, in
-    // order (at most one per restart). They are checked after the run, so
-    // they are kept after the stop and goods evidence and before the
-    // per-restart sources.
+    // order (at most one per restart). They are checked after the run and
+    // never take a place from the stop, goods or restart evidence.
     var crackCaptureIDs: [UInt64] = []
     // Profile2 uses its existing twentieth slot for one original initial
     // rejection raster. Replacements do not grow the pin/export budgets.
@@ -1989,8 +1988,7 @@ final class NG2Runtime {
         // per-restart set. Its initial strong frame is already in that set.
         for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial
             + run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 })
-            + run.crackCaptureIDs + decisions
-            + run.cycleDiagnosticCaptureIDs {
+            + decisions + run.cycleDiagnosticCaptureIDs + run.crackCaptureIDs {
             if id != 0 && !ids.contains(id) { ids.append(id) }
         }
         if includingInitialSource, Self.isCycleProfile(run.profile),

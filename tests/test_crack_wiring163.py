@@ -94,10 +94,10 @@ class CrackWiring163Tests(unittest.TestCase):
                          'the reader shows the two kinds a report can name')
         self.assertIn('String(format: "capture-%06llu.png", frame.id)', self.flat)
 
-    def test_the_judged_images_are_kept_before_the_restart_sources(self):
+    def test_the_judged_images_are_kept_after_the_evidence_of_the_stop(self):
         self.assertIn('for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial '
                       '+ run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 }) '
-                      '+ run.crackCaptureIDs + decisions', self.flat)
+                      '+ decisions + run.cycleDiagnosticCaptureIDs + run.crackCaptureIDs {', self.flat)
         self.assertIn('run.crackCaptureIDs = snapshot.cracks.map { $0.capture_id }.filter { $0 != 0 } '
                       'required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)', self.flat)
 

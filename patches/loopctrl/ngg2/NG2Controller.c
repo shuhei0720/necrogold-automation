@@ -948,7 +948,6 @@ static void finish(NG2Controller *p,uint64_t now,int reason){
     p->terrain_refresh_active=0;
     p->observation_refresh_active=0;p->passage_release_proof_id=0;
     if(p->s.terminal)return;
-    p->crack_leave164=0;
     if(!p->finish_requested){p->finish_requested=1;p->finish_ns=now;p->s.reason=reason;}
     if(reason==NG2_REASON_GOODS){p->s.reason=reason;p->s.goods=1;}
     if(p->command.kind==NG2_ACTION_MOVE)p->motion_wait.active=0;
@@ -11746,8 +11745,9 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         return 0;
     }
     if(p->s.phase==NG2_PHASE_FLOOR&&(p->scene.gold_state==NG2_GOLD_CLEAR||p->crack_leave164)){
-        /* TEST164: a cracked level is left whatever its gold or passages. */
-        if(p->passage_unlocalized_gold){finish(p,now,NG2_REASON_NO_PATH);return 0;}
+        /* TEST164: a cracked level is left whatever its gold or passages,
+         * gold that no cell explains included. */
+        if(p->passage_unlocalized_gold&&!p->crack_leave164){finish(p,now,NG2_REASON_NO_PATH);return 0;}
         if(p->scene.goods!=NG2_GOODS_UNKNOWN){finish(p,now,NG2_REASON_PARTIAL_GOODS);return 0;}
         if(!p->crack_leave164&&!clear_gold_floor(&p->scene)){finish(p,now,NG2_REASON_SCREEN);return 0;}
         if(p->s.restarts>=12){mint_clear_handoff(p,now);finish(p,now,NG2_REASON_LIMIT);return 0;}

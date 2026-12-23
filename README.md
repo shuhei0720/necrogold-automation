@@ -6,21 +6,23 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST163　待ちの1枚で止まらない・遅れた判定の取り直し・割れ目のある壁で停止して判定を表示
+## TEST164　割れ目のある壁は即リスタート・宝箱のある店・扉の前後で止まらない
 
-[実機試験用IPA（build5048）](https://github.com/shuhei0720/necrogold-automation/releases/download/test163-build5048/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test163-build5048/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test163-build5048/SHA256SUMS.txt)
+[実機試験用IPA（build5049）](https://github.com/shuhei0720/necrogold-automation/releases/download/test164-build5049/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test164-build5049/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test164-build5049/SHA256SUMS.txt)
 
-TEST162（build5047）の記録と修正はそのままに、TEST162の実機で止まった2回（`screen` 1・`late` 1）を2つの一般の規則で直し、追加の要望「割れ目のある壁」の判定を入れました。
+TEST163（build5048）の実機で確かめていただいた割れ目の判定を「即リスタート」へ切り替え、止まった3回（`movement` 1・`goods` 1・`screen` 1）を一般の規則で直しました。
 
-- **一歩も予約していない待ちの、揺れた1枚で止まらない**（5周目の4回目）: 左の通路へ向かう前の拍待ちで、壁の松明の炎が黄色のコマの1枚だけ金の読みが決まらず、同じ1枚で自分の右下のマスの読みが床から土へ揺れて止まっていた。何も予約・送信していない待ちでは、絵が動いていない（画像の移動0）金の読みが決まらない画面は、マスの読みに関係なく捨てる。捨てた後は、次の画面が来るまで一歩を出さない（前の画面だけを根拠に進まない）。金・商品が見えた画面、絵が動いた画面、予約がある時の扱いと各期限は変えていない。
-- **遅れた商品の判定は次の画面で取り直す**（7周目の4回目）: 上の扉から入り商品3つが見えた後、判定が撮影から150.66ミリ秒で戻り、上限を0.66ミリ秒越えて止まっていた（受領の全451回で越えたのはこの1回）。時間切れは絵についての答えではないので、店の中の経路の判定と位置合わせの一歩の後の判定が遅れただけの時は、絵が同じ次の画面で取り直す。上限の値（撮影から150ミリ秒・計算100ミリ秒）、経路の期限、階ごとの取り直し2回は変えていない。
-- **割れ目のある壁（1番硬い壁・土壁）を読んだら、止めて判定を表示する**（追加の要望）: ゲームをポーズ画面で止め、iSH に壁の種類と自分のマスからの位置を表示する。判定に使った画像は返却のZIPに入る。**この版は止めて判定を見せるだけで、リスタートはしない**（判定が合っていることを確かめていただいた後の版で、即リスタートへ切り替える）。石が混ざった壁の割れ目は続行する。松明が重なっていても、割れ目の4分の1以上が見えていれば読む。暗くて模様が見えない壁は判定しない。商品が既に見えている時は商品の判定を優先する。
-- 受領の全画像2,166枚で割れ目の判定を行い、対象と読んだ75件は全部が目で確かめた本物（未確認0・読み違い0・読み落とし0）。床・壁・金・商品の読みは全画像で前の版と完全に同じ。受領の再生できる全262本の記録を前の版と比べ、動きが変わるのはTEST162の止まった2回だけ（止まらない）。
+- **割れ目のある壁（1番硬い壁・土壁）を見つけたら、止まらずにすぐリスタートする**: 金壁や通路が見えていても、その階を離れて次の階へ進む。石が混ざった壁の割れ目は今までどおり続ける。商品が見えている時は商品の判定が先。どの壁を割れ目と読んだか（壁の種類・自分のマスからの位置・画像の名前）は、周の結果に毎回表示し、判定に使った画像は返却に入る。
+- **1マス動いたのに「動いたか分からない」で止まらない**（1周目の3回目）: 消えかけの説明の文字と敵が前の画像に重なり、比べられる場所の半分以上が「その場で絵が変わった」場所になっていた。一歩の確認の最後の1回（最初の確認から1拍以上後で、画面は落ち着いている）に限り、その場で変わった場所を数に入れず、壁と床の並びも同じ1マスの移動で合うことを条件に、動いたと認める。
+- **宝箱のある店で、商品が3つ見えているのに止まらない**（6周目の3回目）: 宝箱の値段だけ少し低く描かれるため「一部だけ見えている」と読んでいた。3つ全部見えたかの判定にも、指輪を探す側と同じ値段の並びの決まりを使う。看板が1枚だけ見える店のための特別な規則は、この決まりで足りるので外した。
+- **扉を開けた直後に止まらない**（7周目の2回目）: 上端で切れた看板の読みがコマごとに変わり、判定を待つ間に「画面が変わった」として止まっていた。「扉を開けた後は、読みが揺れても扉のマスへ1歩入る」規則を、判定を待つ間にも使う。
 
-iPhone上では未確認です。割れ目の判定は、受領した画像に無い見え方で読み違える可能性があり、実機で確かめていただく段階です。[計画と根拠](docs/plans/test163-idle-band-late-retake-crack.md)・[レビュー](docs/reviews/test163-idle-band-late-retake-crack-review.md)
+受領の全画像2,324枚で、読みが前の版と変わるのは宝箱のある店の3枚だけ（一部→全部見えた）で、3枚とも目で確かめた答えと一致。割れ目の判定は画面写真を含む2,329枚で対象78件が全部本物（未確認0・読み違い0・読み落とし0）。受領の再生できる292本の記録のうち動きが変わるのは14本だけ（割れ目の3回、周1・周7、扉のマスへの一歩が0.07〜0.35秒早くなる9回）。
+
+iPhone上では未確認です。[計画と根拠](docs/plans/test164-crack-restart-settled-goods-doorway.md)・[レビュー](docs/reviews/test164-crack-restart-settled-goods-doorway-review.md)
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します。[実機台帳](docs/device-tests/README.md)のTEST144の導入時の障害）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直し、**Start Server** を押します。
-2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のまま（2026-12-14に変えた設定）にしてください。ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test163-build5048/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
+2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のまま（2026-12-14に変えた設定）にしてください。ゲームをいつもの通常1-1のポーズ画面にし、iSHで次のコマンドを貼り付けて実行します。今回のReleaseからソースを取得してSHA-256を確認し、新しいフォルダ `~/necro-test164-build5049/` に展開してそのまま開始します。同じ名前のフォルダがすでにある場合は何も変更せずに止まります。
 
 ```sh
 python3 -B - <<'PY'
@@ -28,9 +30,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test163-build5048/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test164-build5049/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test163-build5048/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test164-build5049/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -40,7 +42,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test163-build5048'
+    dst = Path.home()/'necro-test164-build5049'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -61,18 +63,18 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test163-build5048/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test164-build5049/necrogold-automation && sh run.sh
 ```
 
-3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。止まると、iSHがその周の結果を表示し、止まった場面を番号で聞きます。割れ目のある壁で止めた時は、iSH に「割れた壁を見つけて止めました: 1番硬い壁（自分のマスから右へ1マス・下へ1マス）」のように壁の種類とマスが出ます。ゲームはポーズ画面で止まっているので、ポーズを解いて見比べても構いません（次の周の前にポーズ画面へ戻してください）。その判定が合っていたかを教えてください。記録の保存・リスタートの回数などの区切りで止まった周は、「周回は…で止まりました」と区切りの名前と回収の回数を表示し、回収（1回あたり1〜2分）の後、全部の回を確かめられれば質問なしで「自動で次の周を始めます」と表示して続きます。そのときは触らずに待ってください。当てはまる番号を入力してEnterを押してください（Enterだけで省略、番号に無ければ文章でも構いません）。ゲームが落ちた回は「ゲームが落ちた・画面が固まった」の番号を選んでください。
+3. 触らずに、候補の配置までのリスタート→金壁/通路→商店→全商品の確認→対象なしなら次のリスタート、の流れを見てください。止まると、iSHがその周の結果を表示し、止まった場面を番号で聞きます。割れ目のある壁を見つけた階は、止まらずにすぐリスタートします。周の結果に「割れた壁を見つけました（すぐリスタートする壁）: 1番硬い壁（自分のマスから右へ1マス・下へ1マス）、画像 …」のように出ますが、答える必要はありません。記録の保存・リスタートの回数などの区切りで止まった周は、「周回は…で止まりました」と区切りの名前と回収の回数を表示し、回収（1回あたり1〜2分）の後、全部の回を確かめられれば質問なしで「自動で次の周を始めます」と表示して続きます。そのときは触らずに待ってください。当てはまる番号を入力してEnterを押してください（Enterだけで省略、番号に無ければ文章でも構いません）。ゲームが落ちた回は「ゲームが落ちた・画面が固まった」の番号を選んでください。
 4. 続ける場合は、ゲームを通常1-1のポーズ画面に戻してからEnterを押すと次の周が始まります。終わる場合は `q` とEnterです（Ctrl-Cでも終われます）。
-5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test163-build5048」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
+5. 終了時に表示される返却フォルダ（`runtime/return/<日時>/`）の中身を全部返してください。返すのはこのフォルダだけです。場所は「ファイル」→「ブラウズ」→「iSH」→「root」→「necro-test164-build5049」→「necrogold-automation」→「runtime」→「return」です。途中でiSHを閉じた場合は、次に `sh run.sh` を実行したときに前回分の返却フォルダが作られます。
 
 返却フォルダの `test-126-*.zip` などの「126」は、TEST126から使っているiSH側のプログラムと記録の保存場所の名前で、試験の回の番号ではありません。
 
-**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test162-build5047` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
+**開始前の注意**: `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test163-build5048` までの全部、TEST124のころのフォルダも含む）を自動で消します。対象の指輪（のろいのゆびわ）が写った回のZIPを古いフォルダから探す場合は、先にそのZIPを「ファイル」アプリで別の場所へコピーしてから開始してください。
 
-TEST162（build5047、止めずに計画し直す・入口の奥の床・壁のすぐ下の床）は[計画](docs/plans/test162-unsent-replan-mouth-wall-face.md)、TEST161（build5046、最初の一歩の前の遠い揺れ・行き先が読めない1枚）は[計画](docs/plans/test161-initial-still-view-unreadable-dest.md)、TEST160（build5045、商品の隣のマスの揺れ・通った扉のマス）は[計画](docs/plans/test160-item-neighbour-passed-door.md)、TEST159（build5044、送る間際の一歩・拍を逃した後の文字・見直しの途中）は[計画](docs/plans/test159-late-reissue-beat-skip-relook.md)、TEST158（build5043、上の経路の待ちも同じ見え方・時間は1歩目から）は[計画](docs/plans/test158-upper-wait-and-time.md)、TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
+TEST163（build5048、待ちの1枚・遅れた判定の取り直し・割れ目の壁の判定）は[計画](docs/plans/test163-idle-band-late-retake-crack.md)、TEST162（build5047、止めずに計画し直す・入口の奥の床・壁のすぐ下の床）は[計画](docs/plans/test162-unsent-replan-mouth-wall-face.md)、TEST161（build5046、最初の一歩の前の遠い揺れ・行き先が読めない1枚）は[計画](docs/plans/test161-initial-still-view-unreadable-dest.md)、TEST160（build5045、商品の隣のマスの揺れ・通った扉のマス）は[計画](docs/plans/test160-item-neighbour-passed-door.md)、TEST159（build5044、送る間際の一歩・拍を逃した後の文字・見直しの途中）は[計画](docs/plans/test159-late-reissue-beat-skip-relook.md)、TEST158（build5043、上の経路の待ちも同じ見え方・時間は1歩目から）は[計画](docs/plans/test158-upper-wait-and-time.md)、TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
 
 ## 旧TEST126 build4003: 圧縮まとめ読み
 
