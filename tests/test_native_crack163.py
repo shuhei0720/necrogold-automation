@@ -352,6 +352,23 @@ class NativeCrackReading163Tests(unittest.TestCase):
         self.assertIsNone(self.found(picture))
         self.assertTrue(all(not restart for _k, _x, _y, restart in self.listed(picture)))
 
+    def test_TEST163_the_stone_mixed_drawing_is_compared_where_the_selected_drawing_scored(self):
+        # Review of TEST163, round 2 (reading, P1): "compared" was collected over all nine
+        # placements.  Under this torch the stone-mixed drawing has too little in view where
+        # the hardest wall's drawing scores best (22 of the 24 pixels it needs) and enough only
+        # one pixel to the right, where it scores low: the crack read as the hardest wall's.
+        ink = drawings()
+        cell = (3, -1)
+        picture = Picture().wall(cell, (205, 195, 170), 3).crack(cell, ink[COBBLE], dx=-1, dy=-1)
+        picture.torch(cell, 2, 15, 6, 28)
+        match = self.reading(picture)
+        self.assertEqual((BRICK, 866, 1000), (match.kind, match.score, match.stone),
+            'the stone-coloured wall left in view and the strokes left in view fit the hardest wall')
+        self.assertEqual(0, match.compared & 4,
+            'the stone-mixed drawing was not comparable at the placement of that score')
+        self.assertEqual(0, match.restart)
+        self.assertIsNone(self.found(picture))
+
     def reading(self, picture):
         _result, out = self.scan_of(picture)
         self.assertEqual(1, out.count)
@@ -503,8 +520,9 @@ class NativeCrackReading163Tests(unittest.TestCase):
                 self.assertEqual(count, in_view(points(ink[kind]), box))
                 picture = Picture().wall(cell, wall, 4).crack(cell, ink[kind]).cover_all_but(cell, box)
                 _result, out = self.scan_of(picture)
-                compared = [bool(m.compared >> (kind-1) & 1) for m in out.matches[:out.count]]
-                self.assertEqual([True] if expected else [False] * out.count, compared)
+                # A drawing with too little in view is not scored at any placement.
+                scored = [m.scores[kind-1] > 0 for m in out.matches[:out.count]]
+                self.assertEqual([True] if expected else [False] * out.count, scored)
                 self.assertEqual(0, out.found, 'too little of the wall is in view to read its colour')
 
     def test_TEST163_the_strongest_restart_class_crack_whatever_the_scan_order(self):

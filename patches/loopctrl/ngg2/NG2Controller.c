@@ -479,6 +479,9 @@ struct NG2Controller {
      * (1), and the bridge argument of the owning route's last bind.
      * Appended for the same reason. */
     int late163,late_bridge163;
+    /* TEST163 (FR-163-IDLE-BAND): the accepted capture that the newest
+     * dropped band frame disagreed with (idle_band_hold163). */
+    int idle_band_held163;uint64_t idle_band_held_id163;
     /* TEST163 (FR-163-CRACK-STOP): the crack report that was taken. */
     NG2ControllerCrack crack163;
     /* TEST142 replay trace. Last member: every saved state image is the
@@ -1257,7 +1260,10 @@ static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
  * player on FLOOR and goods UNKNOWN) is no evidence whatever its cells read:
  * there, (1,1) beside the player read DIRT for one frame.  It is discarded
  * like the frame above; the next frame decides under every normal rule, and
- * a change of the world is still there on it.  A reserved step keeps the
+ * a change of the world is still there on it.  Until that frame comes no
+ * step is reserved (idle_band_hold163 below): the accepted scene, the beat
+ * fit and the planned slot stay, but the newest picture disagrees with the
+ * scene a step would be planned from.  A reserved step keeps the
  * still-view cells above and TEST162's withdrawal; a withdrawn judgement that
  * waits for its replacement (below), a picture that moved, gold, items,
  * protection, an overlap and a begun input keep their handling.  No time
@@ -1273,8 +1279,9 @@ static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
  * "nothing reserved" (review of TEST163, F1: after the presend refresh the
  * next tick issued the step from the older frame although the dropped frame
  * read its destination as a wall).  The proof of a completed step
- * (proof_deadline) is not one of them: the tick issues nothing until an
- * accepted frame completes it. */
+ * (proof_deadline) is not one of them: the frame that completed the step
+ * set it and the next tick clears it, so nothing waits under it; the step
+ * after it is held by idle_band_hold163 like any other. */
 static int withdrawn_wait163(const NG2Controller *p){
     return p->replan_pending||p->continuous_pending||p->stationary_wait_active
         ||p->stationary_gate_retry_waiting||p->gate_refresh_state||p->terrain_refresh_active
@@ -1291,6 +1298,22 @@ static int idle_band_frame163(const NG2Controller *p,const NG2Scene *scene,
         ||tile(&p->scene,0,0)!=NG2_TILE_FLOOR)return 0;
     memset(&still,0,sizeof(still));
     return ng2_motion(&p->scene,scene,NG2_LEFT,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
+}
+/* Review of TEST163, round 2 (safety, finding 1): after the frame above was
+ * dropped, the next tick reserved the step from the accepted frame before
+ * it, and BEGIN, which re-checks the accepted scene only, sent it although
+ * the dropped frame read its destination as a wall.  "The next frame
+ * decides" therefore holds the reservation: while the newest proper band
+ * frame since the accepted scene failed the still-view rule against it, no
+ * step is reserved.  A later accepted frame ends the hold (the scene it
+ * disagreed with is no longer the one a step is planned from), and so does
+ * a later band frame that keeps the still-view rule (uncertain_gold_frame:
+ * the newest picture agrees again).  The slot, its deadlines and the beat
+ * fit are untouched, so a slot that passes meanwhile meets its own rule:
+ * the first step's re-acquisition (initial_recover), LATE between steps,
+ * as when no recent frame was there to reserve from. */
+static int idle_band_hold163(const NG2Controller *p){
+    return p->idle_band_held163&&p->idle_band_held_id163==p->s.last_capture_id;
 }
 static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene){
     return (p->initial_view_pending||p->initial_candidate_waiting)
@@ -10398,8 +10421,11 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         &&!(p->s.input_state==3&&p->command.kind==NG2_ACTION_RESTART)){
         /* An uncertain floor cannot keep old skip authority. A PAUSE UI's
          * UNKNOWN gold is normal; an ACK-known RESTART keeps its own proof. */
-        if(uncertain_gold_frame(p,scene,id,start,end,commit)
-            ||idle_band_frame163(p,scene,id,start,end,commit)){++p->s.discarded_frames;return 0;}
+        if(uncertain_gold_frame(p,scene,id,start,end,commit)){
+            p->idle_band_held163=0;++p->s.discarded_frames;return 0;}
+        if(idle_band_frame163(p,scene,id,start,end,commit)){
+            p->idle_band_held163=1;p->idle_band_held_id163=p->s.last_capture_id;
+            ++p->s.discarded_frames;return 0;}
         if(start_initial_scene_reacquisition(p,scene,id,start,end,prefix,commit))initial_wait=1;
         else finish(p,end,NG2_REASON_SCREEN);
         mask=0;
@@ -11827,6 +11853,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         if(p->initial_slot_not_before-now>INITIAL_PUBLICATION)return 0;
     }else p->s.next_target_ns=ng2_next_target(&p->model,now,p->s.lead_ns);
     if(!p->s.next_target_ns){finish(p,now,NG2_REASON_BEAT);return 0;}
+    if(idle_band_hold163(p))return 0;  /* TEST163: the next frame decides. */
     p->s.phase=NG2_PHASE_WALK;
     p->command_choice=choice;
     return reserve(p,now,NG2_ACTION_MOVE,choice.direction,p->s.next_target_ns,out);

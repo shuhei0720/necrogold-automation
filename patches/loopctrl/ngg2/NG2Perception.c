@@ -649,8 +649,9 @@ size_t ng2_orient_rgba(const uint8_t *source,size_t source_length,
  * covers and "explains" a thin drawing, but has many pixels whose four
  * neighbours are dark too (a 4x10 px blob 16; the confirmed cracks at most
  * 2 more than their drawing, bound 5).  And the stone-mixed drawing, the
- * one that must never end the level, has enough in view to be compared:
- * under a torch that hides it the level goes on.  The wall colour is read
+ * one that must never end the level, has enough in view to be compared at
+ * the very placement where the wall's own drawing scored best: under a
+ * torch that hides it there the level goes on.  The wall colour is read
  * on at least a third of the face (the confirmed cracks: 549 px or more of
  * 900), else it is unknown.
  *   Only a lit wall cell (DIRT or STONE reading, 75th percentile >= 60) of a
@@ -762,7 +763,7 @@ int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,const NG
             wide[k][y]=row;total[k]+=ng2_bits(ng2_crack_ink[k][y]);}}
     for(j=-5;j<5;++j)for(i=-11;i<12;++i){
         int idx=ng2_index(i,j),t=scene->tiles[idx],x0=448+36*i-18,y0=207+36*j-23,p75,dx,dy;
-        int best[3]={0,0,0},seen[3]={0,0,0},amounts[3]={0,0,0},thick[3]={0,0,0},compared=0;
+        int best[3]={0,0,0},seen[3]={0,0,0},amounts[3]={0,0,0},thick[3]={0,0,0},with[3]={0,0,0};
         int top,kind,second,stone=0,plain=0;
         uint64_t ink[38],hidden[38];NG2CrackMatch match;
         if((!i&&!j)||(t!=NG2_TILE_DIRT&&t!=NG2_TILE_STONE)
@@ -770,7 +771,7 @@ int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,const NG
         p75=ng2_crack_window(rgba,stride,x0,y0,ink,hidden);
         if(p75<60)continue;
         for(dy=-1;dy<=1;++dy)for(dx=-1;dx<=1;++dx){
-            uint64_t face[36],grown[36],free_[36],shown[36];int amount=0,solid;
+            uint64_t face[36],grown[36],free_[36],shown[36];int amount=0,solid,here=0;
             for(y=0;y<36;++y){
                 free_[y]=y<3||y>32?0:NG2_CRACK_KEEP&~(hidden[y+1+dy]>>(1+dx));
                 face[y]=(ink[y+1+dy]>>(1+dx))&free_[y];amount+=ng2_bits(face[y]);}
@@ -780,14 +781,17 @@ int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,const NG
                 grown[y]=ng2_wide(face[y]);
                 if(y)grown[y]|=ng2_wide(face[y-1]);
                 if(y<35)grown[y]|=ng2_wide(face[y+1]);}
+            /* The drawings with enough in view at this placement. */
+            for(k=0;k<3;++k){int visible=0;
+                for(y=0;y<36;++y)visible+=ng2_bits(ng2_crack_ink[k][y]&free_[y]);
+                if(1000*visible>=NG2_CRACK_VISIBLE_MIN*total[k]&&visible>=NG2_CRACK_VISIBLE_PIXELS)here|=1<<k;}
             for(k=0;k<3;++k){int visible=0,found=0,explained=0,score;
+                if(!(here>>k&1))continue;
                 for(y=0;y<36;++y){shown[y]=ng2_crack_ink[k][y]&free_[y];
                     visible+=ng2_bits(shown[y]);found+=ng2_bits(shown[y]&grown[y]);
                     explained+=ng2_bits(face[y]&wide[k][y]);}
-                if(1000*visible<NG2_CRACK_VISIBLE_MIN*total[k]||visible<NG2_CRACK_VISIBLE_PIXELS)continue;
-                compared|=1<<k;
                 score=ng2_min(1000*found/visible,1000*explained/amount);
-                if(score>best[k]){best[k]=score;seen[k]=1000*visible/total[k];
+                if(score>best[k]){best[k]=score;seen[k]=1000*visible/total[k];with[k]=here;
                     amounts[k]=1000*amount/visible;thick[k]=ng2_max(0,solid-ng2_crack_solid(shown));}
             }
         }
@@ -805,7 +809,7 @@ int ng2_crack_scan_rgba(const uint8_t *rgba,size_t length,size_t stride,const NG
         match.second=second;match.visible=seen[top];match.tile=t;match.brightness=p75;
         match.stone=plain>=NG2_CRACK_COLOUR_PIXELS?1000*stone/plain:-1;
         match.scores[0]=best[0];match.scores[1]=best[1];match.scores[2]=best[2];
-        match.ink=amounts[top];match.thick=thick[top];match.compared=compared;
+        match.ink=amounts[top];match.thick=thick[top];match.compared=with[top];
         match.restart=ng2_crack_restart(&match);
         ++out->seen;
         if(match.restart&&(!out->found||match.score>out->score)){

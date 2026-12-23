@@ -105,6 +105,110 @@ class NativeIdleBand163Tests(unittest.TestCase):
                 self.moved(terrain, following)
                 self.quiet(2, 2)
 
+    def begin(self, command, now):
+        return self.lib.ng2_controller_begin(self.engine, command.id, now, 1, 0, 1)
+
+    def waiting_for_the_slot(self, first, lead=130_000_000):
+        """Nothing reserved, clear frames until `lead` before the step's send time."""
+        terrain = self.fit_clear(passage.passage_room((-3, 0)))
+        if not first:
+            terrain = self.moved(terrain, self.next_move(terrain))
+        for _ in range(200):
+            self.assertEqual(0, self.tick()[0], 'no step is reserved this early')
+            status = self.status()
+            if status.next_target_ns:
+                not_before = status.next_target_ns-status.lead_ns
+                if not_before-self.now <= lead+10_000_000:
+                    break
+                self.now = min(self.now+30_000_000, not_before-lead)
+            else:
+                self.now += 30_000_000
+            self.assertEqual(1, self.observe(terrain))
+        else:
+            self.fail('the slot was not planned')
+        self.assertEqual((0, 0, 0), (self.status().reason, self.status().input_state,
+                                     self.status().current_command_id))
+        return terrain, not_before
+
+    def reserved_step(self, until):
+        """The first MOVE the ticks up to `until` return, or None."""
+        while self.now <= until and not self.status().reason:
+            ready, command = self.tick()
+            if ready:
+                return command
+            self.now += 5_000_000
+        return None
+
+    def test_TEST163_no_step_is_reserved_from_the_older_frame_after_a_dropped_frame(self):
+        # Review of TEST163, round 2 (safety, finding 1): the dropped frame read the step's
+        # destination as a wall, and the next tick reserved the step from the frame before it,
+        # which BEGIN then accepted.  "The next frame decides": until a later frame is accepted
+        # or agrees, no step is reserved; the slot's own rule decides when it passes.
+        for first in (True, False):
+            with self.subTest(first=first):
+                self.fresh_engine()
+                terrain, not_before = self.waiting_for_the_slot(first)
+                accepted = self.status().last_capture_id
+                discarded = self.status().discarded_frames
+                self.now += 10_000_000
+                self.assertEqual(0, self.observe(self.uncertain(self.changed(terrain, (-1, 0), 'stone'))))
+                self.assertEqual((0, discarded+1, accepted), (self.status().reason,
+                    self.status().discarded_frames, self.status().last_capture_id))
+                self.assertEqual(0, self.tick()[0])
+                # Inside the window in which the step would be reserved.
+                self.now = not_before-95_000_000
+                before = self.public_state()
+                ready, command = self.tick()
+                self.assertEqual((0, 0), (ready, command.kind), 'the step waits for the next frame')
+                self.assertEqual(before, self.public_state(), 'the tick that waits changes nothing')
+                command = self.reserved_step(not_before+20_000_000)
+                self.assertIsNone(command, 'no frame came: nothing is sent from the frame before the dropped one')
+                self.assertEqual((0, 0), (self.status().inputs, self.status().input_state) if first
+                    else (self.status().inputs-1, self.status().input_state))
+                if first:
+                    # The first step's slot passed unreserved: the existing re-acquisition.
+                    self.assertEqual((0, 4, 0), (self.status().reason, self.status().phase,
+                                                 self.status().beat_period_ns))
+                    self.assertEqual(1, self.recovery().initial_reacquisitions)
+                else:
+                    # Between steps the existing rule of an unreserved slot ends the run.
+                    self.assertEqual(9, self.status().reason)
+
+    def test_TEST163_the_next_frame_decides_the_step_after_a_dropped_frame(self):
+        for first in (True, False):
+            for following in ('clear same', 'clear wall', 'band same', 'band wall again'):
+                with self.subTest(first=first, following=following):
+                    self.fresh_engine()
+                    terrain, not_before = self.waiting_for_the_slot(first)
+                    accepted = self.status().last_capture_id
+                    wall = self.changed(terrain, (-1, 0), 'stone')
+                    self.now += 10_000_000
+                    self.assertEqual(0, self.observe(self.uncertain(wall)))
+                    self.assertEqual(0, self.tick()[0])
+                    self.now += 30_000_000
+                    frame = wall if 'wall' in following else terrain
+                    scene = self.uncertain(frame) if following.startswith('band') else self.scene(frame)
+                    self.assertEqual(int(following.startswith('clear')), self.observe(scene))
+                    command = self.reserved_step(not_before-60_000_000)
+                    if following.endswith('same'):
+                        self.assertIsNotNone(command, 'the newest frame agrees: the step is reserved')
+                    if following == 'clear same':
+                        self.assertEqual((4, 1, self.number), (command.kind, command.direction,
+                                                               command.source_capture_id))
+                        self.assertEqual(1, self.begin(command, command.not_before_ns))
+                    elif following == 'band same':
+                        # A band frame that keeps the still-view cells is no news (TEST152):
+                        # the newest frame agrees with the accepted scene again.
+                        self.assertEqual((4, 1, accepted), (command.kind, command.direction,
+                                                            command.source_capture_id))
+                        self.assertEqual(1, self.begin(command, command.not_before_ns))
+                    elif following == 'clear wall':
+                        self.assertTrue(command is None or (command.kind, command.direction) != (4, 1),
+                            'the accepted frame shows the wall: no step into it')
+                    else:
+                        self.assertIsNone(command, 'the newest frame still disagrees')
+                        self.assertEqual(0, self.status().reason)
+
     def test_TEST163_a_picture_that_moved_keeps_its_handling(self):
         terrain = self.fit_clear(passage.passage_room((-3, 0)))
         first = self.next_move(terrain)
@@ -222,8 +326,11 @@ class CycleProfileIdleBand163Tests(NativeIdleBand163Tests):
                      self.status().inputs, self.status().moves))
 
 
+# The wait for the next frame runs on both controllers; the other cases above run on the plain one.
+_ON_BOTH = ('test_TEST163_no_step_is_reserved_from_the_older_frame_after_a_dropped_frame',
+            'test_TEST163_the_next_frame_decides_the_step_after_a_dropped_frame')
 for _name in dir(NativeIdleBand163Tests):
-    if _name.startswith('test_TEST163') and _name in vars(NativeIdleBand163Tests):
+    if _name.startswith('test_TEST163') and _name in vars(NativeIdleBand163Tests) and _name not in _ON_BOTH:
         setattr(CycleProfileIdleBand163Tests, _name, None)
 del _name
 

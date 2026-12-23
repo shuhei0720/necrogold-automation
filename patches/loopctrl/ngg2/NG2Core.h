@@ -85,8 +85,9 @@ int ng2_analyze_irregular_rgba(const uint8_t *rgba,size_t length,size_t stride,
  * the face's dark pixels per mille of the drawing's pixels in view, thick
  * how many more solid (4-neighbour) dark pixels the face has than the
  * drawing, compared a bit per drawing (1,2,4) that had enough in view to be
- * scored, and stone the wall colour's neutral share (-1: too little of the
- * wall in view to read its colour).
+ * scored at the placement where the listed drawing scored best, and stone
+ * the wall colour's neutral share (-1: too little of the wall in view to
+ * read its colour).
  * Returns -1 on invalid input (out is zeroed), else 0. */
 #define NG2_CRACK_ABI_VERSION 1u
 #define NG2_CRACK_MATCHES 8
