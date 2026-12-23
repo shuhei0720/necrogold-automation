@@ -14,7 +14,7 @@ from .validation import ProbeError
 
 REASONS = ('none','goods','cancelled','foreground','locked','owner_paused','capture','stale',
            'beat','late','movement','unknown_input','no_path','partial_goods','limit','session',
-           'restart','screen','generation','heartbeat','geometry')
+           'restart','screen','generation','heartbeat','geometry','crack')
 
 
 def main(argv=None, *, test_number='099', protocol_spec=cycle.STANDARD_PROTOCOL, client_class=None):

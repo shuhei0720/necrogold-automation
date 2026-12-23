@@ -128,6 +128,7 @@ class ReplayTraceRecordTests(unittest.TestCase):
             (26, lambda: l.ng2_controller_enable_continuous(e, 2, 86), (2, 86)),
             (27, lambda: l.ng2_controller_enable_initial_restart(e), ()),
             (28, lambda: l.ng2_controller_continuous_finish(e, 87, 88, 89, 90), (87, 88, 89, 90)),
+            (29, lambda: l.ng2_controller_crack_at(e, 91, 92, 2, -3, 4, 950, 93), (91, 92, 2, -3, 4, 950, 93)),
             (9, lambda: l.ng2_controller_cancel(e, T0 + 9 * SECOND, 17), (T0 + 9 * SECOND, 17)),
         ]
         results, afters = [], {}

@@ -62,7 +62,7 @@ TERMINAL = frozenset(('completed', 'stopped'))
 REASONS = frozenset(('none', 'goods', 'cancelled', 'foreground', 'locked', 'owner_paused',
                      'capture', 'stale', 'beat', 'late', 'movement', 'unknown_input',
                      'no_path', 'partial_goods', 'limit', 'session', 'restart', 'screen',
-                     'generation', 'heartbeat', 'geometry', 'unclassified'))
+                     'generation', 'heartbeat', 'geometry', 'crack', 'unclassified'))
 NUMERIC_KEYS = frozenset(('abi_version', 'struct_size', 'phase', 'reason', 'terminal', 'goods',
     'paused', 'input_state', 'inputs', 'moves', 'door_changes', 'terrain_changes', 'restarts',
     'x', 'y', 'lead_confirmed', 'started_ns', 'walk_started_ns', 'ended_ns', 'first_move_ns',

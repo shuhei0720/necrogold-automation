@@ -43,6 +43,8 @@ CHILD_KEYS = frozenset(('index','run_id','predecessor_id','state','escrow_sealed
     'escrow_sha256','terminal_reason'))
 STOP_REASONS = frozenset(('none','target','candidate','unknown','cancelled','owner','locked',
     'storage','escrow_quota','run_limit','native_limit','session'))
+# The largest stop reason of the controller (NG2Controller.h; TEST163 added 21, crack).
+MAX_REASON = 21
 UNUSED_QUALIFIED_STOPS = frozenset(('cancelled','owner','locked','session','native_limit'))
 # TEST153: ``sh run.sh`` (field_session) starts the next lap by itself after a
 # boundary stop when its checks after collection hold (``field_session.boundary``).
@@ -127,7 +129,7 @@ def status_payload(value, root):
             and row['predecessor_id']==previous and (index!=0 or row['run_id']==root)
             and type(row['state']) is str and row['state'] in cycle.STATES and type(row['escrow_sealed']) is bool
             and (cycle.digest(row['escrow_sha256']) if row['escrow_sealed'] else row['escrow_sha256'] is None)
-            and type(row['terminal_reason']) is int and 0<=row['terminal_reason']<=20)
+            and type(row['terminal_reason']) is int and 0<=row['terminal_reason']<=MAX_REASON)
         if index<len(p['children'])-1:
             cycle.require(row['state'] in cycle.TERMINAL and row['escrow_sealed'])
         if row['escrow_sealed']:
@@ -572,7 +574,7 @@ def _recovered_native(base, ledger, collected):
         seal,_body=_record_body(base,record,'continuation_seal')
         _terminal_row,terminal=_record_body(base,record,'terminal')
         reason=terminal.get('payload',{}).get('controller',{}).get('reason')
-        cycle.require(type(reason) is int and 0<=reason<=20,'campaign_child_seal')
+        cycle.require(type(reason) is int and 0<=reason<=MAX_REASON,'campaign_child_seal')
         indexed.append(dict(index=header['index'],run_id=run_id,predecessor_id=header['predecessor_id'],
             state='stopped',escrow_sealed=True,escrow_sha256=seal['sha256'],terminal_reason=reason))
     indexed.sort(key=lambda r:r['index'])

@@ -78,7 +78,7 @@ def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def run_zip(run_id, *, images=2, reason=17, trace=True):
+def run_zip(run_id, *, images=2, reason=17, trace=True, crack=None, terminals=1):
     """Bytes of a run ZIP shaped like the ones the client publishes."""
     base = 'test-126/cycle-%s/' % run_id
     body = io.BytesIO()
@@ -87,8 +87,12 @@ def run_zip(run_id, *, images=2, reason=17, trace=True):
         archive.writestr(base + 'native-manifest.json', json.dumps({'input_state': 0}))
         archive.writestr(base + 'records/record-0000-session.json',
                          json.dumps({'run_id': run_id, 'provenance': {'clock_id': 'c'}}))
-        archive.writestr(base + 'records/record-0002-terminal.json', json.dumps(
-            {'payload': {'controller': {'reason': reason, 'trace': {'calls': list(range(50))} if trace else None}}}))
+        controller = {'reason': reason, 'trace': {'calls': list(range(50))} if trace else None}
+        if crack is not None:
+            controller['crack'] = crack
+        for number in range(terminals):
+            archive.writestr(base + 'records/record-%04d-terminal.json' % (2 + number),
+                             json.dumps({'payload': {'controller': controller}}))
         for number in range(images):
             archive.writestr(base + 'records/record-%04d-frame.json' % (513 + number), json.dumps({'capture_id': number}))
             archive.writestr(base + 'images/capture-%06d.png' % number, PNG + bytes([number]))
@@ -144,7 +148,7 @@ class Folder(unittest.TestCase):
         (target / 'continuous-campaign.json').write_text(json.dumps(ledger, sort_keys=True))
 
     def campaign(self, call, name, outcomes, *, revision=30, stop='unknown', place_runs=True, recovery_ids=(),
-                 index_source='live', native=None, last=None, collection_complete=True):
+                 index_source='live', native=None, last=None, collection_complete=True, last_zip=None):
         """Stage a collected campaign for the child's call: run ZIPs, the bundle and the ledger it leaves."""
         campaign_id = identifier(name)
         staged = self.root / 'staged' / str(call) / 'runtime'
@@ -152,9 +156,14 @@ class Folder(unittest.TestCase):
         rows, bodies = [], {}
         for index, outcome in enumerate(outcomes):
             run_id = campaign_id if index == 0 else identifier('%s-%d' % (name, index))
-            raw = run_zip(run_id, reason=14 if outcome == 'negative' else 17)
+            reason = 14 if outcome == 'negative' else 17
+            if last_zip is not None and index == len(outcomes) - 1:
+                reason = last_zip.get('reason', reason)
+                raw = run_zip(run_id, **last_zip)
+            else:
+                raw = run_zip(run_id, reason=reason)
             bodies[run_id] = raw
-            rows.append(row(run_id, index, raw, outcome, reason=14 if outcome == 'negative' else 17,
+            rows.append(row(run_id, index, raw, outcome, reason=reason,
                             stop='handoff_unavailable' if outcome == 'negative' else stop))
             if place_runs:
                 (staged / ('test-126-%s.zip' % run_id)).write_bytes(raw)
@@ -208,6 +217,86 @@ class Folder(unittest.TestCase):
 
     def session_zip(self):
         return zipfile.ZipFile(self.returned() / 'session-20261212T113000Z.zip')
+
+
+CRACK = {'schema': 'ngg2-crack-v1', 'valid': True, 'kind': 'brick', 'x': 3, 'y': -1, 'score': 968,
+         'capture_id': 1, 'prefix': 4, 'at_ns': 123456789, 'phase': 5}
+
+
+class CrackStop(Folder):
+    """TEST163: a stop for a cracked wall shows the reading, so that it can be checked on the paused game."""
+
+    def stopped(self, crack=CRACK, **zipped):
+        self.campaign(1, 'a', ['negative', 'unknown'], last_zip=dict(reason=21, crack=crack, **zipped))
+        self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
+        self.assertEqual(0, self.session(['3', 'q']).run())
+        return self.text()
+
+    def test_the_wall_kind_the_cell_and_the_image_are_shown(self):
+        text = self.stopped()
+        self.assertIn('2回目: 停止（理由 crack）', text)
+        run_id = identifier('a-1')
+        for line in ('    割れた壁を見つけて止めました: 1番硬い壁（自分のマスから右へ3マス・上へ1マス）',
+                     '    判定に使った画像: test-126-%s.zip の中の images/capture-000001.png' % run_id,
+                     '    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。'):
+            self.assertIn(line, self.said)
+        self.assertNotIn('割れた壁', self.said[self.said.index('  1回目: 商品を確認（対象なし）→ 次の回へ（歩数5・リスタート1）')])
+        self.assertTrue((self.returned() / ('test-126-%s.zip' % run_id)).is_file(),
+                        'the stopped run is the last of its lap: its whole ZIP, the image included, is returned')
+
+    def test_every_direction_and_both_wall_kinds(self):
+        cases = ((dict(kind='dirt', x=-1, y=3), '土壁（自分のマスから左へ1マス・下へ3マス）'),
+                 (dict(kind='brick', x=0, y=3), '1番硬い壁（自分のマスから下へ3マス）'),
+                 (dict(kind='dirt', x=-11, y=0), '土壁（自分のマスから左へ11マス）'),
+                 (dict(kind='brick', x=11, y=-5), '1番硬い壁（自分のマスから右へ11マス・上へ5マス）'))
+        for change, expected in cases:
+            with self.subTest(change=change):
+                reading = field_session.crack_reading(self.archive(dict(CRACK, **change)))
+                self.assertEqual(expected, field_session.crack_place(reading))
+
+    def archive(self, crack, **zipped):
+        path = self.root / 'one.zip'
+        path.write_bytes(run_zip(identifier('one'), reason=21, crack=crack, **zipped))
+        return path
+
+    def test_a_record_that_is_not_a_proper_reading_is_not_shown_as_one(self):
+        cases = {'absent': None, 'another schema': dict(CRACK, schema='ngg2-crack-v2'),
+                 'not valid': dict(CRACK, valid=False), 'a stone-mixed wall': dict(CRACK, kind='cobble'),
+                 'no kind': dict(CRACK, kind=None), 'the player\'s cell': dict(CRACK, x=0, y=0),
+                 'outside the view': dict(CRACK, x=12), 'outside the view below': dict(CRACK, y=5),
+                 'a boolean cell': dict(CRACK, x=True), 'a text cell': dict(CRACK, y='-1'),
+                 'no capture': dict(CRACK, capture_id=0), 'a boolean capture': dict(CRACK, capture_id=True),
+                 'a score above one': dict(CRACK, score=1001), 'not an object': [1, 2]}
+        for name, crack in cases.items():
+            with self.subTest(case=name):
+                self.assertIsNone(field_session.crack_reading(self.archive(crack)))
+        with self.subTest(case='two terminal records'):
+            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminals=2)))
+        with self.subTest(case='not a ZIP'):
+            path = self.root / 'broken.zip'
+            path.write_bytes(b'not a zip')
+            self.assertIsNone(field_session.crack_reading(path))
+            self.assertIsNone(field_session.crack_reading(self.root / 'absent.zip'))
+        with self.subTest(case='the image is not in the ZIP'):
+            reading = field_session.crack_reading(self.archive(dict(CRACK, capture_id=7)))
+            self.assertEqual((7, None), (reading['capture_id'], reading['image']))
+
+    def test_an_unreadable_reading_says_so_and_the_zip_is_still_returned(self):
+        text = self.stopped(crack=dict(CRACK, kind='cobble'))
+        self.assertIn('2回目: 停止（理由 crack）', text)
+        self.assertIn('    割れた壁の判定の記録を読めませんでした（ZIPはそのまま返却します）。', self.said)
+        self.assertNotIn('割れた壁を見つけて止めました', text)
+        self.assertTrue((self.returned() / ('test-126-%s.zip' % identifier('a-1'))).is_file())
+
+    def test_the_image_missing_from_the_zip_is_said(self):
+        self.stopped(crack=dict(CRACK, capture_id=9))
+        self.assertIn('    判定に使った画像（撮影番号 9）は ZIP にありません。', self.said)
+
+    def test_another_stop_shows_no_reading(self):
+        self.campaign(1, 'a', ['negative', 'unknown'], last_zip=dict(reason=17, crack=CRACK))
+        self.plan.append({'print': ['TEST-126: 全周の保存・照合が完了しました。', '停止理由: unknown。']})
+        self.assertEqual(0, self.session(['3', 'q']).run())
+        self.assertNotIn('割れた壁', self.text())
 
 
 class Rounds(Folder):

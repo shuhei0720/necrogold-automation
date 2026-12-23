@@ -80,7 +80,8 @@ KINDS = {1: 'CREATE', 2: 'CREATE_CYCLE', 3: 'OBSERVE', 4: 'OBSERVE_AT', 5: 'OBSE
          17: 'IRREGULAR_RING_SETTLED', 18: 'IRREGULAR_DURABLE', 19: 'IRREGULAR_INTENT_COMMIT',
          20: 'IRREGULAR_OUTCOME_COMMIT', 21: 'IRREGULAR_STORAGE_FAILED', 22: 'ENABLE_IRREGULAR',
          23: 'ENABLE_RESTART_YIELD', 24: 'RESTART_YIELD_GOODS', 25: 'RESTART_YIELD_PERMIT',
-         26: 'ENABLE_CONTINUOUS', 27: 'ENABLE_INITIAL_RESTART', 28: 'CONTINUOUS_FINISH'}
+         26: 'ENABLE_CONTINUOUS', 27: 'ENABLE_INITIAL_RESTART', 28: 'CONTINUOUS_FINISH',
+         29: 'CRACK_AT'}
 SCENE_KINDS = (3, 4, 5, 24)
 VOID_KINDS = (5, 9)
 LAYOUT_FIELDS = ('image_bytes', 'scene_bytes', 'signature_offset', 'signature_bytes', 'status_bytes',
@@ -515,6 +516,8 @@ def bind(lib):
         signatures.update({'trace_part_take': ([p, ptr, C.c_size_t], C.c_size_t),
                            'trace_part_close': ([p], None), 'trace_part_waiting': ([p], C.c_uint32),
                            'trace_part_state': ([p, C.POINTER(C.c_uint32 * 3)], None)})
+    if hasattr(lib, 'ng2_controller_crack_at'):  # TEST163 and later
+        signatures['crack_at'] = ([p, u64, u64, i32, i32, i32, i32, u64], i32)
     for name, (argtypes, restype) in signatures.items():
         function = getattr(lib, 'ng2_controller_' + name)
         function.argtypes, function.restype = argtypes, restype
@@ -614,7 +617,8 @@ def apply(lib, engine, trace, call, buffers):
              24: ('restart_yield_goods', lambda: (scene(), a[0], a[1], a[2], a[3], a[4])),
              25: ('restart_yield_permit', lambda: (a[0], a[1], a[2], a[3])),
              26: ('enable_continuous', lambda: (i[0], a[1])), 27: ('enable_initial_restart', lambda: ()),
-             28: ('continuous_finish', lambda: (a[0], a[1], a[2], a[3]))}
+             28: ('continuous_finish', lambda: (a[0], a[1], a[2], a[3])),
+             29: ('crack_at', lambda: (a[0], a[1], i[2], i[3], i[4], i[5], a[6]))}
     require(k in table, 'call %d: kind %d cannot be replayed' % (call['sequence'], k))
     name, arguments = table[k]
     return f(name)(engine, *arguments()), None

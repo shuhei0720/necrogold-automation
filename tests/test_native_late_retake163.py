@@ -16,10 +16,13 @@ is kept as a candidate as before, and a picture that changed ends as before.
 """
 import ctypes as C
 from copy import deepcopy
+import types
 import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
+from tests import test_native_full_data110 as full_data
+from tests import test_native_still_frame155 as still155
 from tests import test_native_upper_cadence141 as cadence
 from tests import test_native_upper_wait_time158 as wait158
 
@@ -151,6 +154,168 @@ class UpperLateRetake163Tests(wait158.UpperPhoneTime158Tests):
         self.assertEqual((1, 0), (h.status().reason, self.q.cycle().pending))
         self.next_frame(source)
         self.assertEqual((1, job.job_id+1), (self.q.cycle().pending, self.q.cycle().job_id))
+
+
+class OtherOwnersLateRetake163Tests(unittest.TestCase):
+    """The same rule under the other owners of a judgement after a step.
+
+    The set-ups are the product-core ones of tests.test_native_still_frame155:
+    the entry episode's UP step, the lower observation's local DOWN and the
+    framing step, each with its goods bound on the still frame after the step.
+    """
+
+    def late(self, job, past=660_000):
+        h = self.h
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(h.engine, job.job_id,
+            job.capture_id, job.prefix, h.now))
+        value = cycle.Result(abi=1, size=C.sizeof(cycle.Result), outcome=0, coverage=1,
+                             selected_row=-1, selected_partial=-1, started_ns=h.now,
+                             finished_ns=job.deadline_ns+past-1)
+        h.now = job.deadline_ns+past
+        return self.lib.ng2_controller_cycle_assess(h.engine, job.job_id, job.capture_id,
+            job.prefix, h.now, C.byref(value))
+
+    def retaken(self, case, job, latest):
+        """A late judgement of ``job`` is taken again on the next still frame of ``latest``."""
+        h, q = self.h, self.q
+        before = h.status()
+        parent = job.continuation_deadline_ns
+        self.late(job)
+        waiting = q.cycle()
+        self.assertEqual((0, 0, 0, job.job_id), (h.status().terminal, waiting.pending, waiting.candidate_latched,
+                                                waiting.job_id), 'a judgement that only ran out of time does not end the run')
+        self.assertNotEqual(9, h.status().reason)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        again = q.cycle()
+        self.assertEqual((1, job.job_id+1, h.number, job.prefix),
+                         (again.pending, again.job_id, again.capture_id, again.prefix))
+        self.assertLessEqual(again.deadline_ns, again.capture_start_ns+150_000_000)
+        self.assertLessEqual(again.continuation_deadline_ns, parent, 'the parent is not extended')
+        self.assertEqual((before.inputs, before.moves, 0), (h.status().inputs, h.status().moves, h.status().terminal),
+                         'no input is added')
+        # The second retake is the last of the level: a third late judgement ends as before.
+        self.late(again)
+        self.assertNotEqual(9, h.status().reason)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        last = q.cycle()
+        self.assertEqual((1, again.job_id+1), (last.pending, last.job_id))
+        self.late(last)
+        self.assertEqual((9, case), (h.status().reason, case))
+        return again
+
+
+class EntryLateRetake163Tests(OtherOwnersLateRetake163Tests):
+    S = still155.EntryStillFrame155Tests
+    setUpClass = classmethod(S.setUpClass.__func__)
+    tearDownClass = classmethod(S.tearDownClass.__func__)
+    setUp = S.setUp
+    fresh, origin, ticket, waiting, bounded = S.fresh, S.origin, S.ticket, S.waiting, S.bounded
+
+    def test_TEST163_the_entry_step_judgement_is_taken_again(self):
+        h, q = self.h, self.q
+        single = still155.still_results(h)
+        terrain = self.origin()
+        command = self.ticket(terrain)
+        h.observed_result = single
+        h.ack(command)
+        latest = native.translated(terrain, 3)
+        latest.goods = 'partial'
+        h.observed_result(command, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        job = q.cycle()
+        self.assertEqual((1, h.number, command.id), (job.pending, job.capture_id, job.prefix))
+        self.retaken('entry', job, latest)
+
+
+class LowerLateRetake163Tests(OtherOwnersLateRetake163Tests):
+    S = still155.LowerStillFrame155Tests
+    setUpClass = classmethod(S.setUpClass.__func__)
+    tearDownClass = classmethod(S.tearDownClass.__func__)
+    setUp = S.setUp
+    exact_mask, lower_source, assess_partial, move = S.exact_mask, S.lower_source, S.assess_partial, S.move
+
+    def test_TEST163_the_lower_step_judgement_is_taken_again(self):
+        h, q, f = self.h, self.q, self.f
+        single = still155.still_results(h)
+        source, _opening = self.lower_source()
+        self.assertEqual(1, f.p.observe(source))
+        at_gate = f.actual_move(source, h.next_move(source))
+        self.assess_partial(at_gate)
+        self.assertEqual(1, f.p.observe(at_gate))
+        interior = f.actual_move(at_gate, h.next_move(at_gate))
+        self.assess_partial(interior)
+        self.assertEqual(1, f.p.observe(interior))
+        lower_view = self.move(interior, h.next_move(interior))
+        self.assess_partial(lower_view)
+        self.assertEqual(1, f.p.observe(lower_view))
+        further = h.next_move(lower_view)
+        h.observed_result = single
+        latest = native.translated(lower_view, further.direction)
+        latest.protected = self.exact_mask({p for p, k in latest.tiles.items() if k == 'item'})
+        latest.goods = 'visible'
+        h.ack(further)
+        h.observed_result(further, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        job = q.cycle()
+        self.assertEqual((1, h.number, further.id), (job.pending, job.capture_id, job.prefix))
+        self.retaken('lower', job, latest)
+
+
+class FramingLateRetake163Tests(OtherOwnersLateRetake163Tests):
+    S = still155.FullFramingStillFrame155Tests
+    setUpClass = classmethod(S.setUpClass.__func__)
+    tearDownClass = classmethod(S.tearDownClass.__func__)
+    setUp = S.setUp
+    full_source, result = staticmethod(S.full_source), staticmethod(S.result)
+    admitted, ticket, pending = S.admitted, S.ticket, S.pending
+
+    def test_TEST163_the_judgement_after_the_framing_step_is_taken_again(self):
+        source, _old, _state, moves, command = self.ticket()
+        h, q = self.h, self.q
+        h.ack(command)
+        latest = native.translated(source, command.direction)
+        latest.goods = 'visible'
+        h.observed_result(command, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        job = q.cycle()
+        self.assertEqual((1, h.number, moves+1), (job.pending, job.capture_id, h.status().moves))
+        self.retaken('framing', job, latest)
+
+
+class DataStageLateRetake163Tests(OtherOwnersLateRetake163Tests):
+    """The framing data stage (TEST110): a remote change starts a data-only job.
+
+    The set-up of tests.test_native_full_data110 on the product core, with the
+    framing set-up's still frame (tests.test_native_still_frame155).
+    """
+    D = still155.reuse(full_data.NativeFullData110Tests)
+    setUpClass = classmethod(D.setUpClass.__func__)
+    tearDownClass = classmethod(D.tearDownClass.__func__)
+    admitted, observe, begin = D.admitted, D.observe, D.begin
+    changed = staticmethod(D.changed)
+
+    def setUp(self):
+        self.D.setUp(self)
+        self.f.pending = types.MethodType(still155.FullFramingStillFrame155Tests.pending, self.f)
+
+    def test_TEST163_a_late_data_stage_judgement_is_taken_again(self):
+        source, _opening, original, moves = self.admitted()
+        latest = self.changed(source)
+        self.observe(latest)
+        job = self.q.cycle()
+        self.assertEqual((1, original.job_id+1, self.h.number), (job.pending, job.job_id, job.capture_id),
+                         'the remote change started a data-only job')
+        again = self.retaken('data stage', job, latest)
+        self.assertLessEqual(again.continuation_deadline_ns, original.continuation_deadline_ns)
+        self.assertEqual(moves, self.h.status().moves)
+
+
+del OtherOwnersLateRetake163Tests
 
 
 if __name__ == '__main__':

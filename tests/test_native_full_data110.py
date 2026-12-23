@@ -21,11 +21,17 @@ from tests import test_native_offer_coverage104 as offer
 from tests import test_native_single_offer108 as single
 from tests.test_native_ring094 import Result
 from tests.test_native_stop099 import stop_detail
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_idle_band_late_retake, without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# TEST163 (FR-163-LATE-RETAKE) takes a late judgement of the data stage again
+# from the next still frame (at most twice in all, inside the parent deadline);
+# the budget test below keeps testing the earlier rule, a late judgement ends
+# the run, on the copy without it.  tests.test_native_late_retake163 pins the
+# new rule on the product core.
+@without_idle_band_late_retake('test_queued_source_capture_budget_worker_budget_cancel_and_stale_result')
 @without_still_frame
 class NativeFullData110Tests(unittest.TestCase):
     @classmethod

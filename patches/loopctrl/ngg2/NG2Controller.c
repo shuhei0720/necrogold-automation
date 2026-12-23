@@ -478,6 +478,8 @@ struct NG2Controller {
      * (1), and the bridge argument of the owning route's last bind.
      * Appended for the same reason. */
     int late163,late_bridge163;
+    /* TEST163 (FR-163-CRACK-STOP): the crack report that was taken. */
+    NG2ControllerCrack crack163;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -12132,8 +12134,8 @@ size_t ng2_controller_motion_references(const NG2Controller *p,NG2ControllerMoti
 const char *ng2_reason_name(int32_t reason){
     static const char *const names[]={"none","goods","cancelled","foreground","locked","owner_paused","capture",
         "stale","beat","late","movement","unknown_input","no_path","partial_goods",
-        "limit","session","restart","screen","generation","heartbeat","geometry"};
-    return reason>=0&&reason<=NG2_REASON_GEOMETRY?names[reason]:"unknown";
+        "limit","session","restart","screen","generation","heartbeat","geometry","crack"};
+    return reason>=0&&reason<=NG2_REASON_CRACK?names[reason]:"unknown";
 }
 /* TEST142 replay trace: public entries. Each runs the unchanged body first and
  * then records the outermost call; nested public calls are not recorded. */
@@ -12242,6 +12244,51 @@ int ng2_controller_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t 
     c=trace_leave(&g,NG2_TRACE_CONTINUOUS_FINISH,r);
     if(c){c->a[0]=capture;c->a[1]=start;c->a[2]=prefix;c->a[3]=now;}
     return r;
+}
+/* TEST163 (FR-163-CRACK-STOP): see NG2Controller.h.  The report is about the
+ * accepted scene only; a frame the controller did not take (a discarded or
+ * unstable one) is not that scene, and the next accepted frame is reported
+ * again by the caller.  Everything after acceptance is the ordinary finish:
+ * a reserved step that was never sent is retired, an input in flight keeps
+ * its acknowledgement rules, the game is held with PAUSE and the run ends
+ * with NG2_REASON_CRACK. */
+static int impl_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,int kind,int x,int y,int score,uint64_t now){
+    int t;
+    if(!p||p->s.terminal||p->finish_requested||p->crack163.valid
+        ||(kind!=NG2_CRACK_DIRT&&kind!=NG2_CRACK_BRICK)
+        ||x<-11||x>11||y<-5||y>4||(!x&&!y)||score<0||score>1000
+        ||!p->have_scene||!capture||capture!=p->s.last_capture_id
+        ||prefix!=p->last_observed_prefix||prefix!=p->s.last_completed_id
+        ||p->scene.state!=NG2_FLOOR||p->scene.goods!=NG2_GOODS_UNKNOWN
+        ||!valid_time(now)||now<p->s.last_capture_end_ns)return 0;
+    t=tile(&p->scene,x,y);
+    if(t!=NG2_TILE_DIRT&&t!=NG2_TILE_STONE)return 0;
+    if(p->s.phase!=NG2_PHASE_SEARCH&&p->s.phase!=NG2_PHASE_FLOOR
+        &&p->s.phase!=NG2_PHASE_SYNC&&p->s.phase!=NG2_PHASE_WALK)return 0;
+    if(p->s.input_state&&p->command.kind!=NG2_ACTION_MOVE)return 0;
+    if(p->s.goods||cycle_holding(p)||p->cycle.pending||p->cycle.candidate_latched
+        ||p->upper.active||p->lower.active||p->entry.active||p->cycle_entered.active
+        ||p->cycle_full_framing||p->cycle_framing_credit||p->cycle_partial_credit||p->cycle_full_data_active
+        ||p->restart_yield.s.pending||irregular_active(p)||(p->irregular.enabled&&p->irregular_death_wait))return 0;
+    memset(&p->crack163,0,sizeof(p->crack163));
+    p->crack163.valid=1;p->crack163.kind=kind;p->crack163.x=x;p->crack163.y=y;p->crack163.score=score;
+    p->crack163.phase=p->s.phase;p->crack163.capture_id=capture;p->crack163.prefix=prefix;p->crack163.at_ns=now;
+    finish(p,now,NG2_REASON_CRACK);
+    return 1;
+}
+int ng2_controller_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,
+    int32_t kind,int32_t x,int32_t y,int32_t score,uint64_t now){
+    NG2TraceGate g;NG2TraceCall *c;int r;
+    trace_enter(p,&g,0);r=impl_crack_at(p,capture,prefix,kind,x,y,score,now);
+    c=trace_leave(&g,NG2_TRACE_CRACK_AT,r);
+    if(c){c->a[0]=capture;c->a[1]=prefix;c->a[2]=(uint64_t)(int64_t)kind;c->a[3]=(uint64_t)(int64_t)x;
+        c->a[4]=(uint64_t)(int64_t)y;c->a[5]=(uint64_t)(int64_t)score;c->a[6]=now;}
+    return r;
+}
+void ng2_controller_crack(const NG2Controller *p,NG2ControllerCrack *out){
+    if(!out)return;
+    memset(out,0,sizeof(*out));out->abi_version=1;out->struct_size=sizeof(*out);
+    if(p&&p->crack163.valid){*out=p->crack163;out->abi_version=1;out->struct_size=sizeof(*out);}
 }
 int ng2_controller_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t prefix,uint64_t now){
     NG2TraceGate g;NG2TraceCall *c;int r;

@@ -17,7 +17,8 @@ enum { NG2_REASON_NONE=0, NG2_REASON_GOODS=1, NG2_REASON_CANCELLED=2,
        NG2_REASON_LATE=9, NG2_REASON_MOVEMENT=10, NG2_REASON_UNKNOWN_INPUT=11,
        NG2_REASON_NO_PATH=12, NG2_REASON_PARTIAL_GOODS=13, NG2_REASON_LIMIT=14,
        NG2_REASON_SESSION=15, NG2_REASON_RESTART=16, NG2_REASON_SCREEN=17,
-       NG2_REASON_GENERATION=18, NG2_REASON_HEARTBEAT=19, NG2_REASON_GEOMETRY=20 };
+       NG2_REASON_GENERATION=18, NG2_REASON_HEARTBEAT=19, NG2_REASON_GEOMETRY=20,
+       NG2_REASON_CRACK=21 };
 typedef struct {
     uint64_t id, ordinal, target_ns, not_before_ns, deadline_ns;
     uint64_t source_capture_id, source_start_ns, phase_sample_ns;
@@ -307,6 +308,31 @@ size_t ng2_controller_recovery_samples(const NG2Controller *, size_t record_inde
 size_t ng2_controller_motion_references(const NG2Controller *, NG2ControllerMotionReference *out, size_t capacity);
 const char *ng2_reason_name(int32_t reason);
 
+/* TEST163 (FR-163-CRACK-STOP, the user 2026-12-23): a cracked dirt wall or a
+ * cracked hardest wall ends the level.  In this version the run stops with
+ * NG2_REASON_CRACK (holding the game with PAUSE, as every stop does) so that
+ * the reading can be checked; it sends no input of its own.
+ *   The caller reads the crack from the pixels of a frame
+ * (ng2_crack_scan_rgba) and reports a restart-class reading right after that
+ * frame's observe call.  The report is taken (1) only when that frame is the
+ * accepted scene: the same capture and prefix, a FLOOR with no goods in
+ * view, a wall reading at the cell, the level in play (SEARCH, FLOOR, SYNC
+ * or WALK) with no input in flight other than a MOVE, and no goods
+ * judgement, shop route, held candidate or irregular handling.  Goods in
+ * view keep their priority: the goods judgement is not interrupted.
+ * Otherwise 0 and nothing changes; a later frame may be reported again.
+ * kind is NG2_CRACK_DIRT or NG2_CRACK_BRICK; x,y is the cell relative to
+ * the player; score is per mille.  ng2_controller_crack is the read-only
+ * record of the report that was taken (valid 0 when none). */
+typedef struct {
+    uint32_t abi_version, struct_size;
+    int32_t valid, kind, x, y, score, phase;
+    uint64_t capture_id, prefix, at_ns;
+} NG2ControllerCrack;
+int ng2_controller_crack_at(NG2Controller *, uint64_t capture_id, uint64_t prefix,
+    int32_t kind, int32_t x, int32_t y, int32_t score, uint64_t now);
+void ng2_controller_crack(const NG2Controller *, NG2ControllerCrack *out);
+
 /* TEST142 replay trace (diagnostic only; the controller never reads it).
  * Every call that may change the controller is recorded once, at its
  * outermost entry; the arguments are kept in declaration order in a[0..6]
@@ -345,7 +371,7 @@ enum { NG2_TRACE_CREATE=1, NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE=3, NG2_TR
        NG2_TRACE_IRREGULAR_OUTCOME_COMMIT=20, NG2_TRACE_IRREGULAR_STORAGE_FAILED=21,
        NG2_TRACE_ENABLE_IRREGULAR=22, NG2_TRACE_ENABLE_RESTART_YIELD=23, NG2_TRACE_RESTART_YIELD_GOODS=24,
        NG2_TRACE_RESTART_YIELD_PERMIT=25, NG2_TRACE_ENABLE_CONTINUOUS=26,
-       NG2_TRACE_ENABLE_INITIAL_RESTART=27, NG2_TRACE_CONTINUOUS_FINISH=28 };
+       NG2_TRACE_ENABLE_INITIAL_RESTART=27, NG2_TRACE_CONTINUOUS_FINISH=28, NG2_TRACE_CRACK_AT=29 };
 size_t ng2_controller_trace_export(const NG2Controller *, int32_t level, uint8_t *out, size_t capacity);
 /* TEST146: the whole run in numbered parts, from the creation call (every
  * 4096 calls or once a part holds 1 MiB, about 43 Scenes). take returns the next closed part's size and

@@ -390,7 +390,11 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # mouths pressed once on this level with that press's command ID
         # (one uint32 and one uint64), appended before the trace member
         # (803040 before).
-        self.assertEqual(803064, self.lib.ng2_replay_image_bytes(),
+        # TEST163 premise change: the late goods judgement that is being
+        # retaken and its route's bridge (two ints), and the one accepted
+        # cracked-wall report (NG2ControllerCrack, 56 bytes), appended before
+        # the trace member (803064 before).
+        self.assertEqual(803128, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

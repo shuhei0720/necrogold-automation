@@ -60,7 +60,7 @@ MAX_ARCHIVE = 192 * 1024 * 1024  # native_cycle.MAX_ARCHIVE_BYTES
 # patches/loopctrl/ngg2/NG2Controller.c ng2_reason_name（試験が同一を確かめる）
 REASONS = ('none', 'goods', 'cancelled', 'foreground', 'locked', 'owner_paused', 'capture',
            'stale', 'beat', 'late', 'movement', 'unknown_input', 'no_path', 'partial_goods',
-           'limit', 'session', 'restart', 'screen', 'generation', 'heartbeat', 'geometry')
+           'limit', 'session', 'restart', 'screen', 'generation', 'heartbeat', 'geometry', 'crack')
 SCENES = (
     ('start', '開幕から動かない・リスタートを繰り返す'),
     ('approach', '金壁・通路の候補へ歩いている途中で止まった'),
@@ -383,6 +383,52 @@ def read_index(path):
     return raw, value
 
 
+CRACK_WALLS = {'dirt': '土壁', 'brick': '1番硬い壁'}
+MAX_TERMINAL = 16 * 1024 * 1024
+TERMINAL_RECORD = re.compile(r'(test-126/cycle-[0-9a-f]{32})/records/record-[0-9]+-terminal\.json')
+
+
+def crack_reading(path):
+    """run ZIP の終了記録にある割れた壁の判定（TEST163）。無い・読めない・形が違う場合は None。
+
+    返す辞書: kind（'dirt' / 'brick'）、x・y（自分のマスから見たマス。右と下が正）、score（千分率）、
+    capture_id、image（ZIP の中の画像の名前。ZIP に無ければ None）。
+    """
+    try:
+        with zipfile.ZipFile(str(path)) as archive:
+            found = [(item, TERMINAL_RECORD.fullmatch(item.filename)) for item in archive.infolist()]
+            found = [(item, match.group(1)) for item, match in found if match]
+            if len(found) != 1 or found[0][0].file_size > MAX_TERMINAL:
+                return None
+            value = json.loads(archive.read(found[0][0]).decode('utf-8'))
+            names = set(archive.namelist())
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+    try:
+        crack = value['payload']['controller']['crack']
+    except (KeyError, TypeError):
+        return None
+    if type(crack) is not dict or crack.get('schema') != 'ngg2-crack-v1' or crack.get('valid') is not True:
+        return None
+    kind, x, y, score, capture = (crack.get(key) for key in ('kind', 'x', 'y', 'score', 'capture_id'))
+    if (type(kind) is not str or kind not in CRACK_WALLS or any(type(n) is not int for n in (x, y, score, capture))
+            or not (-11 <= x <= 11 and -5 <= y <= 4 and (x or y) and 0 <= score <= 1000 and capture > 0)):
+        return None
+    image = '%s/images/capture-%06d.png' % (found[0][1], capture)
+    return {'kind': kind, 'x': x, 'y': y, 'score': score, 'capture_id': capture,
+            'image': image.split('/', 2)[2] if image in names else None}
+
+
+def crack_place(reading):
+    """判定した壁の種類と、自分のマスから見た場所。"""
+    steps = []
+    if reading['x']:
+        steps.append('%sへ%dマス' % ('右' if reading['x'] > 0 else '左', abs(reading['x'])))
+    if reading['y']:
+        steps.append('%sへ%dマス' % ('下' if reading['y'] > 0 else '上', abs(reading['y'])))
+    return '%s（自分のマスから%s）' % (CRACK_WALLS[reading['kind']], '・'.join(steps))
+
+
 def run_line(position, run):
     outcome = run.get('outcome')
     if run.get('diagnostic_only'):
@@ -520,6 +566,8 @@ class Session:
                 self.say('まとめZIPの索引を読めません: %s' % campaign['file'])
             for position, run in enumerate(campaign['runs'], 1):
                 self.say(run_line(position, run))
+                if run['archive'] == 'same' and run.get('controller_reason') == REASONS.index('crack'):
+                    self.show_crack(run)
                 if run['archive'] == 'changed':
                     self.say('    test-126-%s.zip は索引と一致しません（そのまま返却します）。' % run['run_id'])
                 elif run['archive'] == 'absent':
@@ -530,6 +578,20 @@ class Session:
             self.say('%d周目の記録はまだ回収できていません。' % entry['number'])
         if not shown:
             self.say('この実行では新しい周回の記録がありません（ゲームは新しく開始していません）。')
+
+    def show_crack(self, run):
+        """TEST163: 割れた壁で止めた回の判定を表示する（どの壁の、どのマスか。正しいかを人が確かめる）。"""
+        name = 'test-126-%s.zip' % run['run_id']
+        reading = crack_reading(self.runtime / name)
+        if reading is None:
+            self.say('    割れた壁の判定の記録を読めませんでした（ZIPはそのまま返却します）。')
+            return
+        self.say('    割れた壁を見つけて止めました: %s' % crack_place(reading))
+        if reading['image'] is None:
+            self.say('    判定に使った画像（撮影番号 %d）は ZIP にありません。' % reading['capture_id'])
+        else:
+            self.say('    判定に使った画像: %s の中の %s' % (name, reading['image']))
+        self.say('    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。')
 
     def rate(self):
         reached = total = 0

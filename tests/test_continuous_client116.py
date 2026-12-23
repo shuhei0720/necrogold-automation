@@ -128,6 +128,16 @@ class ContinuousClientWire116Tests(unittest.TestCase):
                     'the new mode must parse its own schema rather than old cycle status')
                 self.assertEqual(value['payload'],parsed)
 
+    def test_TEST163_a_child_stopped_for_a_cracked_wall_is_a_proper_status_row(self):
+        from necroprobe import campaign116, field_session
+        self.assertEqual(len(field_session.REASONS)-1,campaign116.MAX_REASON,
+            'the campaign takes every stop reason the controller can name')
+        for reason,accepted in ((21,True),(22,False),(-1,False),(True,False)):
+            with self.subTest(reason=reason):
+                value=status_wire(terminal=True,second=True)
+                value['payload']['children'][1]['terminal_reason']=reason
+                self.assertEqual(accepted,self.parsed(value) is not None)
+
     def test_root_status_rejects_duplicate_out_of_order_missing_and_mistyped_children(self):
         modifications = (
             lambda p:p.update(stop_reason=[]),
