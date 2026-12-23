@@ -55,8 +55,8 @@ private struct Script {
 }
 private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown", goods: Int = 0, restarts: Int = 3,
                       shops: Int? = nil, latched: Bool = false, full: Bool? = nil, assessed: String? = nil,
-                      held: String = "none", inputs: Int = 5) -> [String: Any] {
-    ["controller": ["reason": reason, "reason_name": name, "goods": goods, "restarts": restarts, "moves": 4, "inputs": inputs],
+                      held: String = "none", inputs: Int = 5, paused: Int = 1) -> [String: Any] {
+    ["controller": ["reason": reason, "reason_name": name, "goods": goods, "restarts": restarts, "moves": 4, "inputs": inputs, "paused": paused],
      "cycle": ["completed_shops": shops ?? (outcome == "negative" ? 1 : 0), "outcome": outcome, "candidate_latched": latched,
                "full_seen": full ?? (outcome == "negative"), "capture_id": outcome == "unknown" && assessed == nil ? 0 : 2],
      "assessment": assessed.map { ["outcome": $0] as Any } ?? NSNull(),
@@ -65,6 +65,10 @@ private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown"
 private let negative = terminal(14, "limit", outcome: "negative", goods: 1)
 private let ring = terminal(1, "goods", outcome: "target", goods: 2)
 private let unread = terminal(10, "movement")
+/// A run whose terminal record was never written, with the records it has.
+private func unfinished(_ rows: [(String, [String: Any])]) -> [String: Any] {
+    ["without_end": rows.map { ["kind": $0.0, "payload": $0.1] as [String: Any] }]
+}
 
 private final class FakePort: NG2LoopPort {
     var clock = 100.0
@@ -77,6 +81,13 @@ private final class FakePort: NG2LoopPort {
     var permissionAfter: (Double, String)?
     var leftOver: [String: [String: Any]] = [:]
     var corrupt = false
+    var damaged = Set<String>()        // runs whose bytes do not match
+    var pause = false
+    var neverPublished = false
+    var receiptLooks = 1               // answers "not yet" before the receipt is written
+    var collected: [String: Int] = [:] // how often a run's manifest was given out
+    var onPublished: ((String) -> Void)?
+    var onRefused: (() -> Void)?
     var retentionStates = ["queued", "running", "completed"]
     var onPlay: (() -> Void)?
     var stopAfterStart: (() -> Void)?
@@ -95,6 +106,7 @@ private final class FakePort: NG2LoopPort {
     func sleep(_ seconds: Double) { clock += seconds }
     func identifier() -> String { Self.made += 1; return String(format: "%032x", Self.made) }
     func gameInFront() -> Bool { front }
+    func paused() -> Bool { pause }
     func notify(title: String, body: String) { notices.append(title + " " + body) }
 
     private func failure(_ code: Int, _ message: String = "x", data: [String: JSONValue]? = nil) -> ([String: JSONValue]?, JSONRPCError?) {
@@ -109,7 +121,7 @@ private final class FakePort: NG2LoopPort {
         if method == "necro_native_start" {
             check(Set(params.keys) == ["run_id", "profile", "continuous_campaign", "initial_restart"], "start parameters")
             check(params["initial_restart"] == .bool(true) && params["continuous_campaign"] == .bool(true), "start mode")
-            if !refuse.isEmpty { let first = refuse.removeFirst(); log.append("refused"); return (nil, first) }
+            if !refuse.isEmpty { let first = refuse.removeFirst(); log.append("refused"); onRefused?(); return (nil, first) }
             check(unpublished.isEmpty, "a start with a run that was not collected")
             check(!scripts.isEmpty, "one campaign more than scripted")
             log.append("start")
@@ -134,13 +146,15 @@ private final class FakePort: NG2LoopPort {
             row.2 += 1; live[id] = row
             let done = row.2 >= 3 || cancelled > 0
             if row.2 == 1 { onPlay?() }
+            if pause { return failure(-32602, "paused") }
             if cancelled == 0 { check(params["keepalive"] == .bool(true), "keepalive while playing") }
             let children: [JSONValue] = row.1.enumerated().map { index, run in
                 .object(["index": .int(index), "run_id": .string(run), "state": .string("sealed")])
             }
             return reply(["terminal": .bool(done), "workers_drained": .bool(done && row.2 >= 4 || cancelled > 0),
                 "native_inflight": .bool(false), "stop_reason": .string(cancelled > 0 ? "cancelled" : row.0.stop),
-                "input_state": .int(row.0.input), "ui_frozen": .bool(row.0.frozen), "children": .array(children)])
+                "input_state": .int(row.0.input), "ui_frozen": .bool(row.0.frozen), "active_run_id": .string(row.1.last!),
+                "children": .array(children)])
         case "storage_retention":
             let action = params["action"]!.stringValue!
             check(params["keep_run_id"] == .null, "retention keeps nothing")
@@ -159,11 +173,11 @@ private final class FakePort: NG2LoopPort {
         guard let payload = runs[id]?.payload ?? leftOver[id] else { return failure(-32097, "unknown run") }
         if manifests[id] == nil {
             let session = try! JSONSerialization.data(withJSONObject: ["run_id": id, "provenance": ["accepted_started_ns": 5]], options: [.sortedKeys])
-            let end = try! JSONSerialization.data(withJSONObject: ["kind": "terminal", "payload": payload], options: [.sortedKeys])
+            let ends = payload["without_end"] as? [[String: Any]] ?? [["kind": "terminal", "payload": payload]]
             let trace = Data((0..<140_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-            let records = [session, trace, end]
+            let records = [session, trace] + ends.map { try! JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
             let images = (1...3).map { index in Data((0..<(70_000 + index)).map { UInt8(truncatingIfNeeded: $0 &* index) }) }
-            let kinds = ["session", "trace_part", "terminal"]
+            let kinds = ["session", "trace_part"] + ends.map { $0["kind"] as! String }
             let object: [String: Any] = ["run_id": id, "profile": "normal-1-1-irregular-v1", "interrupted": false,
                 "records": records.enumerated().map { ["sequence": $0, "kind": kinds[$0], "cycle": 0, "bytes": $1.count,
                                                        "sha256": NG2LoopHash.sha256($1)] as [String: Any] },
@@ -173,6 +187,7 @@ private final class FakePort: NG2LoopPort {
         }
         let stored = manifests[id]!, export = "e" + String(id.dropFirst())
         if mode == "manifest" {
+            collected[id, default: 0] += 1
             return reply(["export_id": .string(export), "manifest_sha256": .string(NG2LoopHash.sha256(Data(stored.text.utf8))),
                           "manifest_json": .string(stored.text)])
         }
@@ -184,14 +199,17 @@ private final class FakePort: NG2LoopPort {
             check(name != nil, "acknowledged before the archive was stored")
             let archive = try! Data(contentsOf: storeRoot.appendingPathComponent("archives").appendingPathComponent(name!))
             check(params["archive_sha256"] == .string(NG2LoopHash.sha256(archive)), "acknowledged another archive")
+            waits["receipt " + id, default: 0] += 1
+            if waits["receipt " + id]! <= receiptLooks { return reply(["accepted": .bool(false)]) }
             log.append("published")
             if runs[id] != nil { runs[id]!.published = true } else { leftOver.removeValue(forKey: id) }
+            onPublished?(id)
             return reply(["accepted": .bool(true)])
         }
         let offset = params["offset"]!.intValue!
         check(offset % 65536 == 0, "chunk offset")
         var data = mode == "record" ? stored.records[params["sequence"]!.intValue!] : stored.images[params["capture_id"]!.intValue! - 1]
-        if corrupt { data[data.count - 1] ^= 1 }
+        if corrupt || damaged.contains(id) { data[data.count - 1] ^= 1 }
         func part(_ at: Int) -> [String: JSONValue] {
             let end = min(data.count, at + 65536)
             return ["offset": .int(at), "data_base64": .string(Data(data[at..<end]).base64EncodedString()),
@@ -221,6 +239,7 @@ private func play(_ scripts: [Script], resume: Bool = false, store: NG2LoopStore
     driver.run()
     check(store.loadState() == driver.snapshot, "the written state is the last state")
     check(port.scripts.isEmpty, "the loop ended before the last scripted campaign")
+    if !port.corrupt && !port.neverPublished { check(port.collected.allSatisfy { $0.value == 1 || port.damaged.contains($0.key) }, "a run is fetched once") }
     return (port, store, driver.snapshot)
 }
 private var current: NG2LoopDriver?
@@ -271,9 +290,12 @@ private let cases: [(String, () -> Void)] = [
             let (port, _, state) = play([Script(stop: "unknown", runs: [payload])])
             check(state.phase == .found && port.starts == 1, "a possible ring is never restarted away")
             check(state.found?.picture != nil, "with its picture")
+            check(port.notices.count == 1, "only the loop knows it, so the loop says it")
         }
-        let (_, _, state) = play([Script(stop: "candidate", runs: [terminal(1, "goods", outcome: "candidate", latched: true)])])
-        check(state.found?.target == false, "a candidate is not called the ring")
+        let (port, _, open) = play([Script(stop: "target", runs: [terminal(9, "late", outcome: "target", paused: 0)])])
+        check(open.found?.target == true && port.notices.count == 1, "the native side speaks only when the game is paused")
+        let (told, _, state) = play([Script(stop: "candidate", runs: [terminal(1, "goods", outcome: "candidate", latched: true)])])
+        check(state.found?.target == false && told.notices.isEmpty, "a candidate is not called the ring")
     }),
     ("ring_wins_over_stop", {
         let end = NG2LoopCampaignEnd(stopReason: "cancelled", inputUnknown: true, runs: [NG2LoopRunFacts(runID: "a", index: 0, terminal: ring)])
@@ -324,6 +346,53 @@ private let cases: [(String, () -> Void)] = [
         check(store.runs()[0].kind == .interrupted && state.counts.runs == 1, "not one of this session's runs")
         let (held, _, found) = play([]) { $0.leftOver = [old: ring] }
         check(held.starts == 0 && found.phase == .found, "a ring left by an ended LoopCtrl is not restarted away")
+    }),
+    ("a_find_outlasts_everything", {
+        let old = String(repeating: "a", count: 32), other = String(repeating: "b", count: 32)
+        let (stopped, _, first) = play([]) { port in port.leftOver = [old: ring]; port.onPublished = { _ in current?.requestStop() } }
+        check(first.phase == .found && first.found?.runID == old && first.found?.picture != nil && stopped.starts == 0, "the stop came after the find")
+        let (_, _, second) = play([]) { $0.leftOver = [old: ring, other: unread]; $0.damaged = [other] }
+        check(second.phase == .found && second.found?.runID == old, "another run could not be collected")
+        let busy = JSONRPCError(code: -32095, message: "draining", data: ["outcome": .string("definitive_not_started")])
+        let (refused, _, third) = play([]) { port in
+            port.refuse = Array(repeating: busy, count: 12); port.onRefused = { port.leftOver = [old: ring] }
+        }
+        check(third.phase == .found && refused.starts == 0, "found while the start was refused: \(refused.log)")
+        let store = freshStore()
+        let (failed, _, fourth) = play([Script(stop: "target", runs: [negative, ring])], store: store) { $0.corrupt = true }
+        check(fourth.phase == .found && fourth.found?.target == true && failed.starts == 1 && failed.notices.count == 1 && !failed.log.contains("published"), "its records could not be collected")
+        // Let go by the user: the same run is collected and not shown again.
+        let (next, _, fifth) = play([Script(stop: "target", runs: [ring])], resume: true, store: store) { $0.leftOver = [fourth.found!.runID: ring] }
+        check(next.starts == 1 && fifth.phase == .found && fifth.found?.runID != fourth.found?.runID, "goes on after 「見送って続ける」")
+    }),
+    ("a_run_without_its_end", {
+        let old = String(repeating: "a", count: 32), hint = ["irregular": ["held_reason": "none"], "assessment_hint": ["outcome": "candidate"]] as [String: Any]
+        for rows in [[("checkpoint", ring)], [("checkpoint", ring), ("checkpoint", unread)], [("checkpoint", terminal(0, "none", latched: true)), ("checkpoint", unread)],
+                     [("irregular_checkpoint", hint)], [("irregular_checkpoint", ["irregular": ["held_reason": "candidate"]])],
+                     [("checkpoint", negative), ("checkpoint", terminal(0, "none", assessed: "target"))]] as [[(String, [String: Any])]] {
+            let (port, _, state) = play([]) { $0.leftOver = [old: unfinished(rows)] }
+            check(state.phase == .found && port.starts == 0, "its checkpoints say that the ring may be there")
+        }
+        let (_, store, state) = play([Script(stop: "target", runs: [ring])]) { $0.leftOver = [old: unfinished([("checkpoint", negative)])] }
+        check(state.phase == .found && store.runs()[0].kind == .interrupted, "a judged shop is passed")
+        let (port, _, full) = play([Script(stop: "storage", runs: [negative, unfinished([])])])
+        check(full.end?.code == "storage" && port.starts == 1, "nobody can say what the last shop had")
+        let (_, _, held) = play([Script(stop: "storage", runs: [unfinished([("checkpoint", ring)])])])
+        check(held.phase == .found, "the end could not be written, the find could")
+        let (_, _, whole) = play([Script(stop: "storage", runs: [negative]), Script(stop: "target", runs: [ring])])
+        check(whole.phase == .found && whole.counts.campaigns == 2, "the run has its end: goes on")
+    }),
+    ("receipt_takes_a_moment", {
+        let (port, _, state) = play([Script(stop: "escrow_quota", runs: [negative, negative]), Script(stop: "target", runs: [ring])]) { $0.receiptLooks = 8 }
+        check(state.phase == .found && port.collected.count == 3, "waits for the receipt, does not fetch the run again")
+        let (_, _, never) = play([Script(stop: "unknown", runs: [unread])]) { $0.receiptLooks = .max; $0.neverPublished = true }
+        check(never.end?.code == "records", "but not for ever")
+    }),
+    ("remote_pause", {
+        let (port, _, state) = play([Script(stop: "owner", runs: [unread])]) { port in port.onPlay = { port.pause = true } }
+        check(state.end?.code == "paused" && port.starts == 1 && state.elapsed < 30, "says so at once: \(String(describing: state.end))")
+        let (before, _, idle) = play([]) { $0.pause = true }
+        check(idle.end?.code == "paused" && before.starts == 0, "nothing is started")
     }),
     ("start_refused", {
         let busy = JSONRPCError(code: -32095, message: "draining", data: ["outcome": .string("definitive_not_started")])

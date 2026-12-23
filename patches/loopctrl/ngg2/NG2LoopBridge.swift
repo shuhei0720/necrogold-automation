@@ -20,6 +20,7 @@ private final class NG2LoopNative: NG2LoopPort {
             return game > 0 && ForegroundApp.frontmostPID() == game
         }
     }
+    func paused() -> Bool { RemoteSession.shared.paused }
     func notify(title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title; content.body = body; content.sound = .default

@@ -34,7 +34,7 @@ from tests import test_native_motion_consensus142 as consensus
 from tests import test_native_settled_move164 as settled
 from tests import test_native_tile_registration154 as registration
 
-UNKNOWN, MOVED, BLOCKED, DOOR_OPENED = 0, 1, 2, 3
+UNKNOWN, MOVED, BLOCKED, DOOR_OPENED, TERRAIN_OPENED = 0, 1, 2, 3, 4
 FLOOR, GOLD, STONE, DIRT, DOOR, ITEM = 1, 2, 3, 4, 5, 6
 DIRS = consensus.DIRS
 
@@ -202,6 +202,50 @@ class SecondView165Tests(unittest.TestCase):
         self.frame(opened, start + cadence.PERIOD)
         self.assertEqual((DOOR_OPENED, 1, 0, 0), (self.motion_wait().last_motion, self.status().door_changes,
                                                   self.status().moves, self.status().reason))
+
+    def test_TEST165_the_picture_of_an_earlier_step_proves_nothing(self):
+        """The second step runs into something: against the first step's picture that would look like one cell moved."""
+        before, after, clear, command, start = self.step(lambda clear: clear)
+        self.looks(after, start)
+        self.frame(after, start + cadence.PERIOD)
+        self.assertEqual((1, 0), (self.status().moves, self.status().reason))
+        moved = bytes(after.signature)
+        after.signature = bytes(settled.seen(self.UNSETTLED))
+        second = None
+        for _ in range(12):
+            self.frame(after, self.now + 40_000_000)
+            ready, second = self.tick()
+            if ready:
+                break
+        self.assertEqual((4, 3), (second.kind, second.direction))
+        self.assertNotEqual(command.id, second.id)
+        self.assertEqual(self.status().last_capture_id, second.source_capture_id, 'no newer picture')
+        self.ack(second)
+        after.signature = moved
+        start = max(self.now + 2, second.target_ns + 80_000_000)
+        for look in range(7):
+            self.frame(after, start + look * (cadence.PERIOD // 8))
+        self.frame(after, start + cadence.PERIOD)
+        self.assertEqual((8, 1, 10), (self.motion_wait().attempts, self.status().moves, self.status().reason))
+
+    def test_TEST165_a_dug_wall_is_proved_by_the_newer_picture_too(self):
+        clear = bytes(settled.seen(1711))
+        before = native.textured({(0, 0): 'floor', (0, -1): 'dirt', (-1, -1): 'gold', (1, -1): 'gold', (0, -2): 'floor'})
+        before.signature = bytes(settled.seen(self.UNSETTLED))
+        self.fit(before)
+        command = self.next_move()
+        self.assertEqual(3, command.direction)
+        again = native.nav.Scene(dict(before.tiles), set(before.gold), before.goods, set(), clear)
+        self.assertEqual(1, self.frame(again, self.now + 1))
+        self.assertEqual((1, command.id), (self.status().input_state, self.status().current_command_id))
+        self.ack(command)
+        dug = native.nav.Scene(dict(before.tiles), set(before.gold), before.goods, set(), clear)
+        dug.tiles[(0, -1)] = 'floor'
+        start = max(self.now + 2, command.target_ns + 80_000_000)
+        self.looks(dug, start)
+        self.frame(dug, start + cadence.PERIOD)
+        self.assertEqual((TERRAIN_OPENED, 1, 0, 0), (self.motion_wait().last_motion, self.status().terrain_changes,
+                                                     self.status().moves, self.status().reason))
 
 
 if __name__ == '__main__':

@@ -78,8 +78,9 @@ final class NG2LoopModel: ObservableObject {
     }
 
     /// The loop's last word, unless it ended without one.
-    var interrupted: Bool { state?.active == true && !active && !starting }
-    var found: NG2LoopState.Found? { active || starting ? nil : (state?.phase == .found ? state?.found : nil) }
+    var interrupted: Bool { state?.active == true && !active && !starting && found == nil }
+    /// Written the moment it was known, so it also stands when the loop ended without a last word.
+    var found: NG2LoopState.Found? { active || starting ? nil : state?.found }
 
     // MARK: While the screen is visible
 
@@ -120,7 +121,7 @@ final class NG2LoopModel: ObservableObject {
     // MARK: The buttons
 
     func start(resume: Bool = false) {
-        guard !starting, !active else { return }
+        guard !starting, !active, resume || found == nil else { return }
         starting = true; problem = nil; shareNote = ""
         Task {
             await begin(resume: resume)

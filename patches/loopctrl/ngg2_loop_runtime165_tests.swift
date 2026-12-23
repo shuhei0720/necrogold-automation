@@ -12,12 +12,15 @@ private func check165(_ value: Bool, _ what: String, line: Int = #line) {
 private final class HostPort165: NG2LoopPort {
     var notices: [String] = []
     var refused: [String] = []
+    var fetched: [String: Int] = [:]
     func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         var owned = params; owned[NG2Runtime.ownerParam] = .string(NG2Runtime.appOwner)
         let answer = NG2Runtime.shared.handle(method: method, params: owned)
         if let error = answer.1, error.code != -32094 { refused.append("\(method) \(params["mode"]?.stringValue ?? "") \(error.code) \(error.message)") }
+        if params["mode"]?.stringValue == "manifest", answer.0 != nil { fetched[params["run_id"]!.stringValue!, default: 0] += 1 }
         return answer
     }
+    func paused() -> Bool { RemoteSession.shared.paused }
     func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
     func date() -> Double { Date().timeIntervalSince1970 }
     func sleep(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
@@ -57,6 +60,7 @@ private func stored165(_ count: Int) {
         check165(hash.digest == run.sha256 && hash.bytes == run.bytes, "the recording is the acknowledged one")
     }
     check165(directories165().isEmpty, "left on the native side: \(directories165())")
+    check165(port165.fetched.count == count && port165.fetched.values.allSatisfy { $0 == 1 }, "each run is fetched once: \(port165.fetched)")
 }
 
 NG2RuntimeCycleTestHooks.spoolRoot = root116
@@ -95,6 +99,30 @@ case "left_over_of_another_client":
     let state = play165 { driver, state in if state.phase == .playing { driver.requestStop() } }
     check165(state.counts.campaigns == 1, "starts after the old run is collected")
     check165(store165.runs().first?.runID == old.id && store165.runs().first?.kind == .interrupted, "the old run comes first")
+    stored165(2)
+case "ring_left_over":
+    // LoopCtrl ended in front of the ring, before the loop had collected the run.
+    let id = t131ID(166)
+    let spool = try NG2CycleSpool.testCreate(rootURL: root116, runID: id, owner: "fixture-owner",
+        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7166)])
+    _ = try spool.commitFrame(captureID: 2, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
+    _ = try spool.commitRecord(kind: "terminal", cycle: 0, payload: ["cycle": ["outcome": "target", "capture_id": 2, "completed_shops": 1],
+        "controller": ["terminal": 1, "input_state": 0, "current_command_id": 0, "reason": 1, "goods": 2, "reason_name": "goods"]])
+    let frame = try spool.frames()[0]
+    _ = try spool.commitPNG(captureID: 2, bytes: NG2CycleSpool.storedPNG(rgba: raw116), metadata: ["raw_sha256": frame.rawSHA256])
+    NG2Fake.reset(.pause)
+    let state = play165()
+    check165(state.phase == .found && state.found?.runID == id && state.found?.target == true && state.found?.picture != nil, "held")
+    check165(state.counts.campaigns == 0 && store165.runs().map { $0.kind } == [.target], "nothing is started")
+    stored165(1)
+case "remote_pause":
+    NG2Fake.reset(.pause)
+    let paused = play165 { _, state in if state.phase == .playing && NG2Fake.requests > 3 { RemoteSession.shared.paused = true } }
+    check165(paused.end?.code == "paused" && paused.counts.campaigns == 1 && port165.notices.count == 1, "says that it was paused from outside")
+    RemoteSession.shared.paused = false
+    NG2Fake.reset(.pause)
+    let next = play165 { driver, state in if state.phase == .playing { driver.requestStop() } }
+    check165(next.end?.code == "user" && store165.runs().count == 2, "the next start collects what the pause left")
     stored165(2)
 case "owner_boundary":
     NG2Fake.reset(.pause)

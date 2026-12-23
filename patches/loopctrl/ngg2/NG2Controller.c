@@ -281,7 +281,6 @@ struct NG2Controller {
     NG2ControllerStatus s;
     NG2Scene scene,before,retune_anchor,initial_scene_previous;
     NG2Scene motion_reference_scene;
-    NG2Scene input_scene165;   /* TEST165: the last view accepted before the step's BEGIN. */
     NG2Scene gate_refresh_anchor,gate_refresh_previous;
     NG2StationarySupport stationary_support;
     NG2StationaryQualification stationary_qualification;
@@ -311,7 +310,6 @@ struct NG2Controller {
     uint64_t seen_id,seen_start,seen_end,last_now,transition_ns,sync_ns;
     uint64_t ack_ns,command_period,next_nominal,next_deadline,next_period,last_observed_prefix;
     uint64_t motion_retry_start_ns,motion_retry_last_ns;
-    uint64_t input_scene_command165;
     uint64_t stationary_gate_retry_proof_id;
     uint64_t edge_validated_capture_id;
     uint64_t latest_verified_ns;
@@ -515,6 +513,10 @@ struct NG2Controller {
      * level is being left for the last of them. */
     NG2ControllerCrack crack164[CRACK_CAP];
     int crack_count164,crack_leave164;
+    /* TEST165 (second_view_motion165): the last floor view accepted before the
+     * step's BEGIN, and that step.  Appended for the same reason. */
+    uint64_t input_scene_command165;
+    NG2Scene input_scene165;
     /* TEST142 replay trace. Last member: every saved state image is the
      * bytes before it, so the trace never records or restores itself. */
     NG2Trace *trace;
