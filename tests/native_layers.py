@@ -256,19 +256,18 @@ def without_doorway_wait_core(core):
 _MISSING = object()
 
 
-def _class_state():
-    """Every attribute of every class of the loaded test modules, by class and name.
+def _class_state(modules):
+    """Every attribute of every class of ``modules``, by class and name.
 
     A set-up often stores its library on a helper class of another module
     (test_native_cycle094.NativeCycle094Tests), which later tests read."""
     state = {}
-    for module_name, module in list(sys.modules.items()):
-        if module_name.startswith('tests.'):
-            for value in list(vars(module).values()):
-                if isinstance(value, type) and value.__module__ == module_name:
-                    for attribute, content in list(vars(value).items()):
-                        if not attribute.startswith('__'):
-                            state[value, attribute] = content
+    for module_name, module in modules.items():
+        for value in list(vars(module).values()):
+            if isinstance(value, type) and value.__module__ == module_name:
+                for attribute, content in list(vars(value).items()):
+                    if not attribute.startswith('__'):
+                        state[value, attribute] = content
     return state
 
 
@@ -280,21 +279,49 @@ def _put(state):
             delattr(cls, attribute)
 
 
+def _test_modules():
+    return {name: module for name, module in sys.modules.items() if name.startswith('tests.')}
+
+
+def _put_modules(modules):
+    """Make the loaded test modules exactly ``modules``, also as attributes of the package."""
+    package = vars(sys.modules['tests'])
+    for name, module in _test_modules().items():
+        if modules.get(name) is not module:
+            del sys.modules[name]
+            if package.get(name[len('tests.'):]) is module:
+                del package[name[len('tests.'):]]
+    for name, module in modules.items():
+        if sys.modules.get(name) is not module:
+            sys.modules[name] = module
+            if '.' not in name[len('tests.'):]:
+                package[name[len('tests.'):]] = module
+
+
 @contextmanager
 def _apart(kept):
-    """Run a block on the class state in ``kept`` (what earlier such blocks
-    changed), keep what it changes there, and put the state before it back
-    (TEST164): the copy of one named test must not serve the tests after it."""
-    before = _class_state()
-    _put(kept)
+    """Run a block on the state in ``kept`` (what earlier such blocks changed),
+    keep what it changes there, and put the state before it back (TEST164):
+    the copy of one named test must not serve the tests after it.
+
+    The state is the class attributes of the loaded test modules.  A module
+    first loaded in the block (a test may import one) belongs to the block as
+    a whole: outside it is loaded again when a test needs it."""
+    modules = _test_modules()
+    before = _class_state(modules)
+    _put_modules({**modules, **kept.get('modules', {})})
+    _put(kept.get('state', {}))
     try:
         yield
     finally:
-        now = _class_state()
-        changed = [key for key in set(before) | set(now)
-                   if before.get(key, _MISSING) is not now.get(key, _MISSING)]
-        kept.clear()
-        kept.update((key, now.get(key, _MISSING)) for key in changed)
+        now = _class_state(modules)
+        known = {cls for cls, _ in before}
+        changed = [key for key in set(before) | set(now) if key[0] in known
+                   and before.get(key, _MISSING) is not now.get(key, _MISSING)]
+        kept['modules'] = {name: module for name, module in _test_modules().items()
+                           if modules.get(name) is not module}
+        kept['state'] = {key: now.get(key, _MISSING) for key in changed}
+        _put_modules(modules)
         _put({key: before.get(key, _MISSING) for key in changed})
 
 
