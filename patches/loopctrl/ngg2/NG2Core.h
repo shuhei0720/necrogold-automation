@@ -81,7 +81,12 @@ int ng2_analyze_irregular_rgba(const uint8_t *rgba,size_t length,size_t stride,
  * (brick look), 3 the stone-mixed wall (cobble look); restart is 1 for a
  * dirt or hardest-wall crack that passed every bound.  Scores are per mille.
  * found/kind/x/y/score/visible give the strongest restart-class crack;
- * matches lists the strongest readings of every kind for the audit.
+ * matches lists the strongest readings of every kind for the audit: ink is
+ * the face's dark pixels per mille of the drawing's pixels in view, thick
+ * how many more solid (4-neighbour) dark pixels the face has than the
+ * drawing, compared a bit per drawing (1,2,4) that had enough in view to be
+ * scored, and stone the wall colour's neutral share (-1: too little of the
+ * wall in view to read its colour).
  * Returns -1 on invalid input (out is zeroed), else 0. */
 #define NG2_CRACK_ABI_VERSION 1u
 #define NG2_CRACK_MATCHES 8
@@ -89,6 +94,7 @@ enum { NG2_CRACK_NONE=0, NG2_CRACK_DIRT=1, NG2_CRACK_BRICK=2, NG2_CRACK_COBBLE=3
 typedef struct {
     int32_t x,y,kind,restart,score,second,visible,tile,brightness,stone;
     int32_t scores[3];
+    int32_t ink,thick,compared;
 } NG2CrackMatch;
 typedef struct {
     uint32_t abi_version,struct_size;

@@ -78,7 +78,7 @@ def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def run_zip(run_id, *, images=2, reason=17, trace=True, crack=None, terminals=1):
+def run_zip(run_id, *, images=2, reason=17, trace=True, crack=None, terminals=1, paused=1, terminal=None, pad=0):
     """Bytes of a run ZIP shaped like the ones the client publishes."""
     base = 'test-126/cycle-%s/' % run_id
     body = io.BytesIO()
@@ -90,9 +90,11 @@ def run_zip(run_id, *, images=2, reason=17, trace=True, crack=None, terminals=1)
         controller = {'reason': reason, 'trace': {'calls': list(range(50))} if trace else None}
         if crack is not None:
             controller['crack'] = crack
+        if paused is not None:
+            controller['paused'] = paused
+        text = json.dumps({'payload': {'controller': controller}, 'pad': ' ' * pad}) if terminal is None else terminal
         for number in range(terminals):
-            archive.writestr(base + 'records/record-%04d-terminal.json' % (2 + number),
-                             json.dumps({'payload': {'controller': controller}}))
+            archive.writestr(base + 'records/record-%04d-terminal.json' % (2 + number), text)
         for number in range(images):
             archive.writestr(base + 'records/record-%04d-frame.json' % (513 + number), json.dumps({'capture_id': number}))
             archive.writestr(base + 'images/capture-%06d.png' % number, PNG + bytes([number]))
@@ -240,6 +242,7 @@ class CrackStop(Folder):
                      '    判定に使った画像: test-126-%s.zip の中の images/capture-000001.png' % run_id,
                      '    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。'):
             self.assertIn(line, self.said)
+        self.assertNotIn('ポーズ画面にできたか', text)
         self.assertNotIn('割れた壁', self.said[self.said.index('  1回目: 商品を確認（対象なし）→ 次の回へ（歩数5・リスタート1）')])
         self.assertTrue((self.returned() / ('test-126-%s.zip' % run_id)).is_file(),
                         'the stopped run is the last of its lap: its whole ZIP, the image included, is returned')
@@ -254,9 +257,32 @@ class CrackStop(Folder):
                 reading = field_session.crack_reading(self.archive(dict(CRACK, **change)))
                 self.assertEqual(expected, field_session.crack_place(reading))
 
+    def test_a_stop_without_a_recorded_pause_does_not_say_that_the_game_is_paused(self):
+        # Review of TEST163 (reading and app, P1-3a): the run can end without the PAUSE screen.
+        for paused in (0, None, True, 2, '1'):
+            with self.subTest(paused=paused):
+                reading = field_session.crack_reading(self.archive(CRACK, paused=paused))
+                self.assertIs(False, reading['paused'])
+        self.assertIs(True, field_session.crack_reading(self.archive(CRACK, paused=1))['paused'])
+        text = self.stopped(paused=0)
+        self.assertIn('    割れた壁を見つけて止めました: 1番硬い壁（自分のマスから右へ3マス・上へ1マス）', self.said)
+        self.assertIn('    ポーズ画面にできたかを記録から確認できませんでした（ゲームが動いている場合があります）。', self.said)
+        self.assertIn('    この判定が合っているかを教えてください。', self.said)
+        self.assertNotIn('ポーズ画面で止めています', text)
+
     def archive(self, crack, **zipped):
         path = self.root / 'one.zip'
         path.write_bytes(run_zip(identifier('one'), reason=21, crack=crack, **zipped))
+        return path
+
+    def one_entry(self, method, damage):
+        """A ZIP whose only entry is a terminal record, stored with ``method`` and then damaged."""
+        name = 'test-126/cycle-%s/records/record-0002-terminal.json' % identifier('one')
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, 'w', method) as archive:
+            archive.writestr(name, json.dumps({'payload': {'controller': {'crack': CRACK, 'paused': 1}}}))
+        path = self.root / 'damaged.zip'
+        path.write_bytes(damage(bytearray(body.getvalue()), len(name)))
         return path
 
     def test_a_record_that_is_not_a_proper_reading_is_not_shown_as_one(self):
@@ -266,12 +292,41 @@ class CrackStop(Folder):
                  'outside the view': dict(CRACK, x=12), 'outside the view below': dict(CRACK, y=5),
                  'a boolean cell': dict(CRACK, x=True), 'a text cell': dict(CRACK, y='-1'),
                  'no capture': dict(CRACK, capture_id=0), 'a boolean capture': dict(CRACK, capture_id=True),
-                 'a score above one': dict(CRACK, score=1001), 'not an object': [1, 2]}
+                 'a score above one': dict(CRACK, score=1001), 'a score below zero': dict(CRACK, score=-1),
+                 'left of the view': dict(CRACK, x=-12), 'above the view': dict(CRACK, y=-6),
+                 'not an object': [1, 2]}
         for name, crack in cases.items():
             with self.subTest(case=name):
                 self.assertIsNone(field_session.crack_reading(self.archive(crack)))
         with self.subTest(case='two terminal records'):
             self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminals=2)))
+        with self.subTest(case='no terminal record'):
+            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminals=0)))
+        for name, text in (('not JSON', '{"payload": '), ('not UTF-8', b'\xff\xfe{}'), ('a list', '[]'),
+                           ('no controller', '{"payload": {}}'), ('nested too deep', '[' * 100000)):
+            with self.subTest(case=name):
+                self.assertIsNone(field_session.crack_reading(self.archive(CRACK, terminal=text)))
+        with self.subTest(case='a record above 16 MiB'):
+            self.assertIsNotNone(field_session.crack_reading(self.archive(CRACK, pad=1024)))
+            self.assertIsNone(field_session.crack_reading(self.archive(CRACK, pad=field_session.MAX_TERMINAL)))
+
+        def unsupported(raw, name):
+            central = raw.index(b'PK\x01\x02')
+            raw[8:10] = raw[central + 10:central + 12] = b'\x63\x00'
+            return bytes(raw)
+
+        def broken_stream(raw, name):
+            start = 30 + name
+            raw[start:start + 8] = b'\xff' * 8
+            return bytes(raw)
+
+        # Review of TEST163 (reading and app, P2-3): these two escaped as RuntimeError and zlib.error.
+        with self.subTest(case='a compression method that cannot be read'):
+            self.assertIsNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_STORED, unsupported)))
+        with self.subTest(case='a damaged compressed stream'):
+            self.assertIsNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_DEFLATED, broken_stream)))
+        with self.subTest(case='the undamaged one-entry ZIP is read'):
+            self.assertIsNotNone(field_session.crack_reading(self.one_entry(zipfile.ZIP_STORED, lambda raw, name: bytes(raw))))
         with self.subTest(case='not a ZIP'):
             path = self.root / 'broken.zip'
             path.write_bytes(b'not a zip')

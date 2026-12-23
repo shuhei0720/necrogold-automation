@@ -38,6 +38,7 @@ import sys
 import time
 import unicodedata
 import zipfile
+import zlib
 
 SCHEMA = 'necrogold-field-session-v1'
 COMMAND = ['sh', 'test_126_retained.sh', '--until-target']
@@ -392,7 +393,8 @@ def crack_reading(path):
     """run ZIP の終了記録にある割れた壁の判定（TEST163）。無い・読めない・形が違う場合は None。
 
     返す辞書: kind（'dirt' / 'brick'）、x・y（自分のマスから見たマス。右と下が正）、score（千分率）、
-    capture_id、image（ZIP の中の画像の名前。ZIP に無ければ None）。
+    capture_id、image（ZIP の中の画像の名前。ZIP に無ければ None）、paused（終了時にポーズ画面にできた記録が
+    あれば True）。
     """
     try:
         with zipfile.ZipFile(str(path)) as archive:
@@ -402,10 +404,13 @@ def crack_reading(path):
                 return None
             value = json.loads(archive.read(found[0][0]).decode('utf-8'))
             names = set(archive.namelist())
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+    except (OSError, KeyError, ValueError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile,
+            zipfile.LargeZipFile):
+        # RuntimeError: 暗号化・未対応の圧縮方式・深すぎる入れ子（RecursionError）も含む。
         return None
     try:
-        crack = value['payload']['controller']['crack']
+        controller = value['payload']['controller']
+        crack = controller['crack']
     except (KeyError, TypeError):
         return None
     if type(crack) is not dict or crack.get('schema') != 'ngg2-crack-v1' or crack.get('valid') is not True:
@@ -415,8 +420,10 @@ def crack_reading(path):
             or not (-11 <= x <= 11 and -5 <= y <= 4 and (x or y) and 0 <= score <= 1000 and capture > 0)):
         return None
     image = '%s/images/capture-%06d.png' % (found[0][1], capture)
+    paused = controller.get('paused')
     return {'kind': kind, 'x': x, 'y': y, 'score': score, 'capture_id': capture,
-            'image': image.split('/', 2)[2] if image in names else None}
+            'image': image.split('/', 2)[2] if image in names else None,
+            'paused': type(paused) is int and paused == 1}
 
 
 def crack_place(reading):
@@ -591,7 +598,11 @@ class Session:
             self.say('    判定に使った画像（撮影番号 %d）は ZIP にありません。' % reading['capture_id'])
         else:
             self.say('    判定に使った画像: %s の中の %s' % (name, reading['image']))
-        self.say('    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。')
+        if reading['paused']:
+            self.say('    ゲームはポーズ画面で止めています。この判定が合っているかを教えてください。')
+        else:
+            self.say('    ポーズ画面にできたかを記録から確認できませんでした（ゲームが動いている場合があります）。')
+            self.say('    この判定が合っているかを教えてください。')
 
     def rate(self):
         reached = total = 0

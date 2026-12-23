@@ -40,7 +40,7 @@ MATCHES = 8
 class Match(C.Structure):
     _fields_ = [(name, C.c_int32) for name in (
         'x', 'y', 'kind', 'restart', 'score', 'second', 'visible', 'tile', 'brightness', 'stone')] + [
-        ('scores', C.c_int32 * 3)]
+        ('scores', C.c_int32 * 3), ('ink', C.c_int32), ('thick', C.c_int32), ('compared', C.c_int32)]
 
 
 class Scan(C.Structure):
@@ -65,7 +65,8 @@ def read(lib, raw, stride):
         raise ValueError('the crack scan refused the image')
     matches = [dict(x=m.x, y=m.y, kind=KINDS[m.kind], restart=m.restart, score=m.score, second=m.second,
                     visible=m.visible, tile=m.tile, brightness=m.brightness, stone=m.stone,
-                    scores=list(m.scores)) for m in scan.matches[:scan.count]]
+                    scores=list(m.scores), ink=m.ink, thick=m.thick, compared=m.compared)
+               for m in scan.matches[:scan.count]]
     found = dict(kind=KINDS[scan.kind], x=scan.x, y=scan.y, score=scan.score) if scan.found else None
     return dict(state=scene.state, found=found, seen=scan.seen, matches=matches)
 
