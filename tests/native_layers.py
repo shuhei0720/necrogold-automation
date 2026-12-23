@@ -91,6 +91,20 @@ decorator without_unsent_replan; a class whose other tests must stay on the
 product names the tests to move, without_unsent_replan('test_a', 'test_b'):
 those run on a twin of the class that is set up on the copy, under the same
 test IDs.
+
+TEST163 added two general rules to the controller (FR-163-IDLE-BAND and
+FR-163-LATE-RETAKE, the user 2026-12-23): on the passage walk a band frame of
+a picture that has not moved is discarded while nothing is reserved, whatever
+its cells read; and a goods judgement that only ran out of time is taken
+again on the next frame of the same still view under a shop route's
+judgement stage or the framing data stage.  Earlier suites that test their
+own rule's guard by the stop these rules replace (SCREEN on a band frame
+with a reading change and nothing reserved; LATE on a late judgement under a
+route) compile a copy whose NG2Controller.c defines
+WITHOUT_IDLE_BAND_LATE_RETAKE, with fixtures and assertions unchanged:
+without_idle_band_late_retake marks a class or names its tests, as above.
+tests/test_native_idle_band163.py and tests/test_native_late_retake163.py
+test the new rules on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -105,6 +119,7 @@ WITHOUT_ONE_PRESS = 'NG2_TEST_WITHOUT_ONE_PRESS'
 WITHOUT_TEST154_PARTIAL = 'NG2_TEST_WITHOUT_TEST154_PARTIAL'
 WITHOUT_STILL_FRAME = 'NG2_TEST_WITHOUT_STILL_FRAME'
 WITHOUT_UNSENT_REPLAN = 'NG2_TEST_WITHOUT_UNSENT_REPLAN'
+WITHOUT_IDLE_BAND_LATE_RETAKE = 'NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -201,96 +216,115 @@ def without_unsent_replan_core(core):
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_UNSENT_REPLAN)
 
 
-@contextmanager
-def unsent_replan_layer():
-    """Point CORE of every loaded test module at its copy without the TEST162
-    rules, and restore it.  Whatever a set-up or a test compiles inside the
-    block (also lazily, also through another module's set-up) is that layer;
-    the copies compose with the other switches."""
-    changed = []
-    if os.environ.get(ON_PRODUCT) != '1':
-        for name, module in list(sys.modules.items()):
-            if name.startswith('tests.'):
-                core = vars(module).get('CORE')
-                if isinstance(core, Path) and (core / 'NG2Controller.c').is_file():
-                    module.CORE = without_unsent_replan_core(core)
-                    changed.append((module, core))
-    try:
-        yield
-    finally:
-        for module, core in changed:
-            module.CORE = core
+def without_idle_band_late_retake_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_IDLE_BAND_LATE_RETAKE.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_IDLE_BAND_LATE_RETAKE)
 
 
-def without_unsent_replan(*names):
-    """Class decorator (TEST162).  Bare, the whole class is set up and run on
-    the copy without the withdraw rules.  With test names, only those tests
-    are: each runs on a twin of its class (same module and name, so the same
-    test ID) that is set up on the copy when the first of them runs."""
-    def whole(cls):
-        cls.WITHOUT_UNSENT_REPLAN = True
-        inner = cls.setUpClass.__func__
-        run = cls.run
+def _rule_layer(core_of, tag, name, rule):
+    """The layer and the class decorator of one controller switch.
 
-        def setUpClass(klass, *args, **kwargs):
-            with unsent_replan_layer():
-                inner(klass, *args, **kwargs)
+    ``core_of`` returns the copy without the rule, ``tag`` names the class
+    attributes (TAG, TAG_TESTS, TAG_TWIN) and ``name`` the decorator."""
+    @contextmanager
+    def layer():
+        """Point CORE of every loaded test module at its copy without the
+        rule, and restore it.  Whatever a set-up or a test compiles inside the
+        block (also lazily, also through another module's set-up) is that
+        layer; the copies compose with the other switches."""
+        changed = []
+        if os.environ.get(ON_PRODUCT) != '1':
+            for module_name, module in list(sys.modules.items()):
+                if module_name.startswith('tests.'):
+                    core = vars(module).get('CORE')
+                    if isinstance(core, Path) and (core / 'NG2Controller.c').is_file():
+                        module.CORE = core_of(core)
+                        changed.append((module, core))
+        try:
+            yield
+        finally:
+            for module, core in changed:
+                module.CORE = core
 
-        def layered_run(self, result=None):
-            with unsent_replan_layer():
-                return run(self, result)
-        setUpClass.__wrapped__ = inner
-        cls.setUpClass = classmethod(setUpClass)
-        cls.run = layered_run
-        return cls
+    def decorator(*names):
+        def whole(cls):
+            setattr(cls, tag, True)
+            inner = cls.setUpClass.__func__
+            run = cls.run
 
-    def some(cls):
-        cls.WITHOUT_UNSENT_REPLAN_TESTS = frozenset(names) | frozenset(
-            getattr(cls, 'WITHOUT_UNSENT_REPLAN_TESTS', ()))
-        missing = sorted(name for name in names if not callable(getattr(cls, name, None)))
-        if missing:
-            raise RuntimeError('%s has no test %s' % (cls.__name__, ', '.join(missing)))
-        twins = {}
-        run = cls.run
-        teardown = cls.tearDownClass.__func__
+            def setUpClass(klass, *args, **kwargs):
+                with layer():
+                    inner(klass, *args, **kwargs)
 
-        def twin_of(klass):
-            if klass not in twins:
-                twin = type(klass.__name__, (klass,), {'__module__': klass.__module__,
-                                                       '__qualname__': klass.__qualname__,
-                                                       'WITHOUT_UNSENT_REPLAN_TWIN': True})
-                twin.setUpClass()
-                twins[klass] = twin
-            return twins[klass]
-
-        def layered_run(self, result=None):
-            # A class and its base may both name tests: the outermost run
-            # makes the twin, the inherited ones run it as it is.
-            klass = type(self)
-            if (self._testMethodName not in klass.WITHOUT_UNSENT_REPLAN_TESTS
-                    or os.environ.get(ON_PRODUCT) == '1'
-                    or getattr(klass, 'WITHOUT_UNSENT_REPLAN_TWIN', False)):
-                return run(self, result)
-            with unsent_replan_layer():
-                self.__class__ = twin_of(klass)
-                try:
+            def layered_run(self, result=None):
+                with layer():
                     return run(self, result)
-                finally:
-                    self.__class__ = klass
+            setUpClass.__wrapped__ = inner
+            cls.setUpClass = classmethod(setUpClass)
+            cls.run = layered_run
+            return cls
 
-        def tearDownClass(klass):
-            twin = twins.pop(klass, None)
-            if twin is not None:
-                teardown(twin)
-            teardown(klass)
-        cls.run = layered_run
-        cls.tearDownClass = classmethod(tearDownClass)
-        return cls
-    if len(names) == 1 and isinstance(names[0], type):
-        return whole(names[0])
-    if not names or not all(isinstance(name, str) for name in names):
-        raise TypeError('without_unsent_replan takes a class or test names')
-    return some
+        def some(cls):
+            setattr(cls, tag+'_TESTS', frozenset(names) | frozenset(getattr(cls, tag+'_TESTS', ())))
+            missing = sorted(test for test in names if not callable(getattr(cls, test, None)))
+            if missing:
+                raise RuntimeError('%s has no test %s' % (cls.__name__, ', '.join(missing)))
+            twins = {}
+            run = cls.run
+            teardown = cls.tearDownClass.__func__
+
+            def twin_of(klass):
+                if klass not in twins:
+                    twin = type(klass.__name__, (klass,), {'__module__': klass.__module__,
+                                                           '__qualname__': klass.__qualname__,
+                                                           tag+'_TWIN': True})
+                    twin.setUpClass()
+                    twins[klass] = twin
+                return twins[klass]
+
+            def layered_run(self, result=None):
+                # A class and its base may both name tests: the outermost run
+                # makes the twin, the inherited ones run it as it is.
+                klass = type(self)
+                if (self._testMethodName not in getattr(klass, tag+'_TESTS')
+                        or os.environ.get(ON_PRODUCT) == '1'
+                        or getattr(klass, tag+'_TWIN', False)):
+                    return run(self, result)
+                with layer():
+                    self.__class__ = twin_of(klass)
+                    try:
+                        return run(self, result)
+                    finally:
+                        self.__class__ = klass
+
+            def tearDownClass(klass):
+                twin = twins.pop(klass, None)
+                if twin is not None:
+                    teardown(twin)
+                teardown(klass)
+            cls.run = layered_run
+            cls.tearDownClass = classmethod(tearDownClass)
+            return cls
+        if len(names) == 1 and isinstance(names[0], type):
+            return whole(names[0])
+        if not names or not all(isinstance(test, str) for test in names):
+            raise TypeError('%s takes a class or test names' % name)
+        return some
+    layer.__name__ = name.replace('without_', '')+'_layer'
+    decorator.__name__ = name
+    decorator.__doc__ = """Class decorator (%s).  Bare, the whole class is set up and run on
+    the copy without the rules.  With test names, only those tests are: each
+    runs on a twin of its class (same module and name, so the same test ID)
+    that is set up on the copy when the first of them runs.""" % rule
+    return layer, decorator
+
+
+unsent_replan_layer, without_unsent_replan = _rule_layer(
+    without_unsent_replan_core, 'WITHOUT_UNSENT_REPLAN', 'without_unsent_replan', 'TEST162')
+idle_band_late_retake_layer, without_idle_band_late_retake = _rule_layer(
+    without_idle_band_late_retake_core, 'WITHOUT_IDLE_BAND_LATE_RETAKE',
+    'without_idle_band_late_retake', 'TEST163')
 
 
 _still_frame_chosen = []

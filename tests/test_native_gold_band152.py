@@ -24,8 +24,13 @@ from tests import test_native_controller as native
 from tests import test_native_initial_uncertain113 as initial113
 from tests import test_native_passage072 as passage
 from tests import test_native_view074 as view
+from tests.native_layers import without_idle_band_late_retake
 
 
+# TEST163 (FR-163-IDLE-BAND) discards a band frame of a still picture with
+# nothing reserved whatever its cells read; the two such cases of the P2-3
+# test below keep testing TEST152's own cell rule on the copy without it.
+@without_idle_band_late_retake('test_TEST152_a_band_frame_that_shows_news_is_not_discarded')
 class NativeGoldBand152Tests(unittest.TestCase):
     setUpClass = classmethod(view.NativeView074Tests.setUpClass.__func__)
     tearDownClass = classmethod(view.NativeView074Tests.tearDownClass.__func__)

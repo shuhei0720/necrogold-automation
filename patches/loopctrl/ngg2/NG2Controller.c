@@ -53,6 +53,16 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST162_RULES 1
 #endif
+/* TEST163's general rules (a band frame of a still picture with nothing
+ * reserved is discarded, and a goods judgement that only ran out of time is
+ * taken again under a shop route or the framing data stage).  Suites of
+ * earlier rules whose premise is the stop these rules replace build with
+ * NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE
+#define TEST163_RULES 0
+#else
+#define TEST163_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
@@ -1231,6 +1241,30 @@ static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
     return p->passage_active&&p->s.input_state<=1&&uncertain_passage_floor(scene)
         &&id>p->s.last_capture_id&&start>=p->s.last_capture_end_ns
         &&end>=start&&now>=end&&now-start<=FRESH&&still_view_tiles(p,&p->scene,scene,d);
+}
+/* TEST163 (FR-163-IDLE-BAND, received c8c92c89 call 1540, the user
+ * 2026-12-23): the band frame above is discarded only when its cells keep
+ * the still-view rule.  With nothing reserved or in flight the player cannot
+ * have moved, so a proper new band frame of a picture that has not moved
+ * (image motion zero against the accepted scene, both on the floor with the
+ * player on FLOOR and goods UNKNOWN) is no evidence whatever its cells read:
+ * there, (1,1) beside the player read DIRT for one frame.  It is discarded
+ * like the frame above; the next frame decides under every normal rule, and
+ * a change of the world is still there on it.  A reserved step keeps the
+ * still-view cells above and TEST162's withdrawal; a picture that moved,
+ * gold, items, protection, an overlap and a begun input keep their handling.
+ * No time bound is reset or extended. */
+static int idle_band_frame163(const NG2Controller *p,const NG2Scene *scene,
+    uint64_t id,uint64_t start,uint64_t end,uint64_t now){
+    NG2Motion still;
+    if(!TEST163_RULES||!p->passage_active||p->s.input_state||p->s.current_command_id
+        ||!p->have_scene||!uncertain_passage_floor(scene)
+        ||id<=p->s.last_capture_id||start<p->s.last_capture_end_ns
+        ||end<start||now<end||now-start>FRESH
+        ||p->scene.state!=NG2_FLOOR||p->scene.goods!=NG2_GOODS_UNKNOWN
+        ||tile(&p->scene,0,0)!=NG2_TILE_FLOOR)return 0;
+    memset(&still,0,sizeof(still));
+    return ng2_motion(&p->scene,scene,NG2_LEFT,&still)&&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
 static int initial_uncertain_floor(const NG2Controller *p,const NG2Scene *scene){
     return (p->initial_view_pending||p->initial_candidate_waiting)
@@ -10244,7 +10278,8 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         &&!(p->s.input_state==3&&p->command.kind==NG2_ACTION_RESTART)){
         /* An uncertain floor cannot keep old skip authority. A PAUSE UI's
          * UNKNOWN gold is normal; an ACK-known RESTART keeps its own proof. */
-        if(uncertain_gold_frame(p,scene,id,start,end,commit)){++p->s.discarded_frames;return 0;}
+        if(uncertain_gold_frame(p,scene,id,start,end,commit)
+            ||idle_band_frame163(p,scene,id,start,end,commit)){++p->s.discarded_frames;return 0;}
         if(start_initial_scene_reacquisition(p,scene,id,start,end,prefix,commit))initial_wait=1;
         else finish(p,end,NG2_REASON_SCREEN);
         mask=0;
