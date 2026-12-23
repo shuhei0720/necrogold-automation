@@ -25,7 +25,8 @@ from tests import test_native_cycle094 as cycle
 from tests import test_native_doorway_step154 as doorway
 from tests import test_native_partial_entry097 as entry
 
-OBSERVE_MORE, SEARCH = 3, 0
+OBSERVE_MORE, SEARCH, HELD = 3, 0, 7
+SCREEN = 17
 ROW = {(x, y) for x in (-1, 0, 1) for y in (-4, -5)}  # above the doorway, at the top edge
 
 
@@ -50,7 +51,7 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
         self.addCleanup(self.q.doCleanups)
         self.h = self.q.h
 
-    def waiting(self, opened=True):
+    def waiting(self, opened=True, extra=(), judged=None):
         """One step up, the door opened, a partial row bound on the next still frame and judged once."""
         h = self.h
         tiles = {(0, 0): 'floor', (0, -1): 'floor', (0, -2): 'door' if opened else 'floor',
@@ -68,6 +69,7 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
             terrain = deepcopy(terrain)
             terrain.tiles[(0, -1)] = 'floor'
         terrain.tiles.update({(1, -2): 'dirt', (8, 3): 'stone', (-2, 4): 'stone'})
+        terrain.tiles.update(dict(extra))
         terrain.protected.update(ROW)
         terrain.goods = 'partial'
         h.observed_result(last, terrain)
@@ -76,7 +78,7 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
         self.observe(terrain)
         self.assertNotEqual(0, self.q.cycle().capture_id)
 
-        self.judged_safe()
+        (judged or self.judged_safe)()
         self.assertEqual((OBSERVE_MORE, 0), (self.q.cycle().state, h.status().input_state))
         return terrain, self.q.cycle()
 
@@ -110,6 +112,64 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
                 later = self.cut_signs(terrain, turn)
                 self.observe(later)
                 self.released(later, original)
+
+    def goods_change(self, terrain, change):
+        later = deepcopy(terrain)
+        if change == 'an item appears beside the step': later.tiles[(1, -2)] = 'item'
+        elif change == 'an item appears in the row': later.tiles[(1, -4)] = 'item'
+        elif change == 'an item appears far away': later.tiles[(8, 3)] = 'item'
+        elif change == 'an item is no longer read': later.tiles[(1, -4)] = 'floor'
+        elif change == 'the top row is no longer read': later.protected -= {(x, -5) for x in (-1, 0, 1)}
+        else: later.protected.add((5, 0))
+        return later
+    GOODS_CHANGES = ('an item appears beside the step', 'an item appears in the row', 'an item appears far away',
+                     'an item is no longer read', 'the top row is no longer read', 'a far cell reads as goods')
+
+    def test_goods_that_read_differently_release_the_step_only_after_an_opening(self):
+        """The step follows the door and the ground; without the door the run ends as before."""
+        for change in self.GOODS_CHANGES:
+            extra = {(1, -4): 'item'} if change == 'an item is no longer read' else {}
+            for opened in (True, False):
+                with self.subTest(change=change, opened=opened):
+                    self.setUp()
+                    terrain, original = self.waiting(opened, extra)
+                    later = self.goods_change(terrain, change)
+                    self.observe(later)
+                    if opened:
+                        self.released(later, original)
+                    else:
+                        self.assertEqual((HELD, SCREEN), (self.q.cycle().state, self.h.status().reason))
+
+    def test_a_row_cut_by_the_edge_ends_the_run_without_an_opening(self):
+        terrain, _ = self.waiting(opened=False)
+        self.observe(self.cut_signs(terrain))
+        self.assertEqual((HELD, SCREEN), (self.q.cycle().state, self.h.status().reason))
+
+    def test_a_step_that_only_frames_the_goods_keeps_its_own_view(self):
+        """No goods were read at all: the one framing step (TEST101) needs the view it was admitted on.
+
+        A change far from the step is judged again (TEST144); one beside the
+        row's own cells ends the run as before."""
+        top = {(x, -5): 'item' for x in (-1, 0, 1)}
+        terrain, _ = self.waiting(extra=top, judged=lambda: self.q.assess(0, 1, lambda value: None))
+        later = self.goods_change(terrain, 'an item appears in the row')
+        self.observe(later)
+        self.assertEqual((HELD, SCREEN), (self.q.cycle().state, self.h.status().reason))
+
+    def test_a_change_that_can_be_waited_for_is_waited_for_first(self):
+        """TEST162: a still view that keeps the goods waits for an agreeing frame, then the step goes on."""
+        for reading in ('unknown', 'stone'):
+            with self.subTest(beside_the_step=reading):
+                self.setUp()
+                terrain, original = self.waiting()
+                later = deepcopy(terrain)
+                later.tiles[(1, -2)] = reading
+                self.observe(later)
+                self.assertEqual((OBSERVE_MORE, original.job_id, original.continuation_deadline_ns, 0),
+                    (self.q.cycle().state, self.q.cycle().job_id, self.q.cycle().continuation_deadline_ns,
+                     self.h.status().terminal))
+                self.observe(terrain)
+                self.released(terrain, original)
 
     def test_a_far_wall_that_reads_differently_is_judged_again_as_before(self):
         """The rule replaces a stop only: a view that can be judged afresh still is."""
