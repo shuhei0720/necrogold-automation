@@ -9,15 +9,12 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import controller_layer, without_doorway_wait, without_still_frame
+from tests.native_layers import controller_layer, without_still_frame
 from tests import test_native_observation072 as observation
 from tests import test_native_partial_entry097 as entry
 from tests.test_native_ring094 import Result
 
 
-# TEST164: this one shows its rule's guard by the stop of the judgement wait below a
-# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
-@without_doorway_wait('test_far_refresh_does_not_consume_or_restore_old_exposed_item_once_allowance')
 @without_still_frame
 class NativePartialRefresh104Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154

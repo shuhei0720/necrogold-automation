@@ -9449,7 +9449,8 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                  * changed row afresh or waits for it, the doorway step goes
                  * on as it does once reserved (FR-154-DOORWAY-STEP). */
                 if(!partial_wait162(p,scene,commit,validation)){
-                    if(DOORWAY_WAIT_RULES&&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
+                    if(TEST154_RULES&&DOORWAY_WAIT_RULES
+                        &&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
                         &&cycle_doorway_relation(p,scene))
                         cycle_partial_release(p,scene,id,start,end,prefix);
                     else cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);

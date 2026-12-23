@@ -22,14 +22,9 @@ from tests import test_native_ring_bank094 as bank
 from tests import test_native_partial_entry097 as entry
 from tests import test_native_current_view114 as runtime
 from tests import test_native_irregular110 as irregular
-from tests.native_layers import without_doorway_wait, without_still_frame
+from tests.native_layers import without_still_frame
 
 
-# TEST164: these show their rule's guard by the stop of the judgement wait below a
-# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
-@without_doorway_wait('test_contraction_keeps_support_lower_goods_masks_and_material_boundaries',
-                      'test_remote_permission_does_not_add_unknown_dirt_stone_or_local_floor',
-                      'test_release_prefix_candidate_word_deadline_and_owner_still_bound_both')
 @without_still_frame
 class NativePartialContinuation125Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154

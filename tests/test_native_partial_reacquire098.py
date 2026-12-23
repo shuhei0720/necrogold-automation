@@ -9,8 +9,7 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import (controller_layer, without_doorway_wait, without_still_frame,
-                                 without_unsent_replan)
+from tests.native_layers import controller_layer, without_still_frame, without_unsent_replan
 from tests import test_native_partial_entry097 as entry
 
 
@@ -21,9 +20,6 @@ from tests import test_native_partial_entry097 as entry
 # assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
 @without_unsent_replan(
     'test_floor_loss_does_not_expand_unopened_wrong_direction_near_or_protected_authority')
-# TEST164: this one shows its rule's guard by the stop of the judgement wait below a
-# just-opened door, which the product replaces by the doorway step.
-@without_doorway_wait('test_floor_loss_does_not_expand_unopened_wrong_direction_near_or_protected_authority')
 @without_still_frame
 class NativePartialReacquire098Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154

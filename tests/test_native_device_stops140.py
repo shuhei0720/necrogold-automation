@@ -41,7 +41,7 @@ from tests import test_native_partial_remote109 as remote
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import Motion
 from tests.test_native_passage_motion082 import cell, DIRS, pair as passage_pair
-from tests.native_layers import without_doorway_wait, without_still_frame
+from tests.native_layers import without_still_frame
 
 CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
 
@@ -411,9 +411,6 @@ class NativeMaterialUnit140Tests(unittest.TestCase):
                 self.assertEqual((initial, 0, 0), self.proof(lib, material_pair(direction), direction, initial=initial))
 
 
-# TEST164: this one shows its rule's guard by the stop of the judgement wait below a
-# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
-@without_doorway_wait('test_other_rows_materials_protection_and_unsafe_results_keep_the_old_stop')
 @without_still_frame
 class NativeBeatTrackPalette140Tests(remote.NativePartialRemote109Tests):
     """TEST109 side-opening fixtures with the TEST140 shield + bottom-row pair."""

@@ -25,19 +25,8 @@ MARK = 'WITHOUT_DOORWAY_WAIT'
 
 # module: {test: the cases (subTest descriptions) that the rule changes; '' is the test itself}
 CHANGED = {
-    'test_native_device_stops140': {
-        'test_other_rows_materials_protection_and_unsafe_results_keep_the_old_stop': {"(case='protected')"}},
     'test_native_hold_flicker148': {
         'test_the_shield_needs_its_gold_and_the_goods_stay_exact': {"(fault='item')", "(fault='protection')"}},
-    'test_native_partial_continuation125': {
-        'test_contraction_keeps_support_lower_goods_masks_and_material_boundaries': {
-            "(fault='source_rail')", "(fault='current_rail')", "(fault='lower_item')", "(fault='new_item')",
-            "(fault='mask_loss')", "(fault='mask_growth')", "(fault='margin_material')",
-            "(fault='unsupported_gold')"},
-        # An unclear word was never a stop: on an unchanged view the same step already went on.
-        'test_release_prefix_candidate_word_deadline_and_owner_still_bound_both': {"(empty=False, fault='word')"},
-        'test_remote_permission_does_not_add_unknown_dirt_stone_or_local_floor': {
-            "(empty=False, point=(7, 4), material='floor', protected=True)"}},
     'test_native_partial_entry097': {
         'test_nearby_or_protected_material_and_other_stone_destinations_are_not_quiet': {
             "(point=(1, -2), old='dirt', new='item', protected=False)",
@@ -45,19 +34,11 @@ CHANGED = {
             "(point=(8, 3), old='stone', new='dirt', protected=True)",
             "(point=(1, -2), old='dirt', new='floor', protected=True)"},
         'test_partial_relation_still_requires_same_decision_and_independent_strict_zero': {"(fault='protected')"}},
-    'test_native_partial_reacquire098': {
-        'test_floor_loss_does_not_expand_unopened_wrong_direction_near_or_protected_authority': {
-            "(fault='protected')", "(fault='item')"}},
     'test_native_partial_rebind100': {
         'test_reveal_requires_old_items_protection_and_remote_envelope': {
             "(fault='old_item')", "(fault='old_protection')", "(fault='extra_protection')",
             "(fault='other_material')"},
         'test_safe_new_result_uses_old_horizon_and_one_rebind_per_stationary_episode': {''}},
-    'test_native_partial_refresh104': {
-        'test_far_refresh_does_not_consume_or_restore_old_exposed_item_once_allowance': {''}},
-    'test_native_partial_remote109': {
-        'test_nearby_material_and_each_protected_role_cannot_use_remote_palette': {
-            "(fault='item')", "(fault='protection')", "(fault='new_item')"}},
     'test_native_still_neighbour160': {
         'test_TEST160_an_item_cell_or_structure_in_the_halo_still_stops': {
             "(changes={(-1, -4): 'unknown'})", "(changes={(-1, -4): 'dirt'})"}},
