@@ -34,7 +34,7 @@
    - 画像の中に、ゲームの何なのか分からない物があれば、推測を記録や判断の前提にせず、画像を示して利用者に聞く（2026-12-14の利用者の指示。TEST150の左のマスの暗い物を「何か分からない」と記録して聞かずに進め、上の土壁の側面が立体的に見えているものと後で教わった反省）。
 3. **手元で変えた部分を通す。** 回帰を回している間は、対象のファイルを編集しない（途中で変えると、その回の結果は無効。2026-12-13の反省）。回帰を裏で（`nohup … &`）起動すると、SIGINT が「無視」のまま子へ引き継がれて Ctrl-C を試す試験（`tests.test_field_session`）が必ず落ちる。その不合格は表で走らせ直して確かめ、裏の結果を基準へ記録しない（2026-12-23、TEST163で2回これを負荷の揺れと誤って読んだ反省）。 `python3 tools/regress.py --since <基点>`（または変えたモジュールを名指し）で、NEW・FIXEDが無いこと。基準で不合格の行の理由は[基準の監査](validation/test143-baseline-audit.md)にある。理由の分からない不合格は `python3 tools/first_bad.py <試験>` で、最初に不合格になったコミットを探す。試験を足した・消したモジュールは、同じコミットで `python3 tools/regress.py <モジュール> --update-baseline` を行う（基準の試験の組が変わると、CIの判定はINVENTORYで止まる）。
 4. **pushする。** [CI](../.github/workflows/ci.yml) が全試験を4分割で基準と比べる（`verdict`）。文書だけの変更では動かず、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を確かめる。CIはpushのたびに自動で動くので、通常の修正のために別の検査を手で起動しない。
-5. **SwiftのRed。** Swiftは手元で動かない。Swiftの試験を足すときは、先にcaseだけを足したコミット（checkerと `patches/loopctrl/mac-cases.json` の両方）をpushし、[native workflow](../.github/workflows/native.yml) を手動で実行して、そのcaseだけがassertで不合格になることを見る（compileの失敗はRedに数えない）。その後に製品を直し、同じworkflowで全caseの合格を見る。
+5. **SwiftのRed。** SwiftUI・UIKit・Runtimeに触れる部分は手元で動かない（Foundationだけの部分は、手元のSwiftでも試験できる。例: `patches/loopctrl/ngg2_loop165_tests.swift`）。Swiftの試験を足すときは、先にcaseだけを足したコミット（checkerと `patches/loopctrl/mac-cases.json` の両方）をpushし、[native workflow](../.github/workflows/native.yml) を手動で実行して、そのcaseだけがassertで不合格になることを見る（compileの失敗はRedに数えない）。その後に製品を直し、同じworkflowで全caseの合格を見る。
 6. **配布する。**
    1. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` が `release/request.json`（`publish: false`）を書く。ネイティブのソースを変えたら、先にそのSHA-256を `patches/loopctrl/ngg2-manifest.json` へ記録してcommitする（記録と違うソースがあると `prepare` が断る。2026-12-23追加。TEST159・161・162で試し運転のビルドまで気づかなかった反省）。製品の差は `python3 tools/release.py product --since <前版のタグ>` で一覧にする。
    2. pushすると[配布のworkflow](../.github/workflows/release.yml)が試し運転する。宣言の検査の後、全試験（CIと同じ）・Swiftの試験（native workflow）・macOSのビルド（未署名IPA、compilerとsealの照合、完全ソース）を並行して行う。全部が成功するまで直す。
@@ -42,6 +42,16 @@
    4. `main` で `python3 tools/release.py approve` を実行し、commitしてpushする。READMEがその版のIPAと完全ソースを指し、statusがその版を名指ししていなければ、`approve` は依頼を書かずに断る（2026-12-13、文書の検査で不合格の依頼を `main` へ出した反省。検査の終了コードをパイプで隠さない）。同じ手順が全部通った後にだけ、固定のRelease `testN-buildB` が作られ、IPA・完全ソース・SHA256SUMSが上がる。公開は `main` で、宣言が求めたときだけ起きる。
    5. 公開物を、READMEに書いたリンク（宣言したタグのURL）から認証なしで取得してSHA-256を照合し、記録する。jobの成功の表示だけで公開済みと扱わない（2026-12-13、build5027は成功と表示されたが別の名前で公開されていた。道具も宣言したタグで見つかることを確かめる）。公開が壊れたときは、同じ製品を次のbuild番号で宣言し直す（AIの作業環境からはReleaseを編集できない）。
    6. 実機試験を1回で依頼する。依頼は、受領した停止を全部直し、レビューと確認を終えてから（2026-12-14 ユーザー指示「実機テストの依頼は必ず全て治して終わってからにして」。直し方が契約に関わる停止も、計画を立てて直してから依頼する）。依頼には毎回、省略せずに次を書く: IPA・完全ソース・SHA-256のリンク、IPAと完全ソースの大きさとSHA-256、LoopCtrlの更新と再起動、iSHのコマンドの全文（新しいフォルダ）と2回目以降の `sh run.sh` の1行、止まったとき・続けるとき・終えるときの操作、返却フォルダとその場所、開始前の注意（2026-12-15、完全ソースのリンクと返却の場所を抜かしてユーザーに指摘された反省）。ダンジョンは毎回ランダムで、前回の場面は再現できない。利用者に特定の場面を見るよう頼まない。修正した場面が起きたか・どう動いたかは、返却された記録（トレースの再生・判断の画面）から開発側が調べる（2026-12-13、ユーザーの指摘）。
+
+## アプリの画面で回す試験とiSHの予備（2026-12-24）
+
+利用者の指示（2026-12-24）:「共通の仕組みを作るのはいいけど停止したところはこれまで通りちゃんと直せよ。共通の仕組みを入れた後のこれからも」「次の実機テストからは本番UIを実装してそれでやろう」「金かけないからやめてよそういうの」。
+
+1. **始め方と返却**: LoopCtrlアプリの「リセマラ」の「開始」で始め、「記録を送る」のファイルを全部受け取る（`session-<日時>.zip` 1つと、読めなかった回などの `test-126-<run>.zip`）。受け取りは今までどおり `tools/device_data.py add`。
+2. **続けた回を必ず直す**: 受領したら `session.json` の `kind` が `unread`（読めずにやり直し）・`undecided`（判定できなかった店）の回を全部挙げ、今までの「停止」と同じ手順（原因の特定 → 系統 → 一般規則 → Red → 修正記録表）で1件ずつ直す。続いたことを理由に後回しにしない。件数は版ごとに台帳へ書く。
+3. **費用をかけない**: App Storeの申請、有料のデベロッパー登録、課金サービスが要る作り方をしない。配布は固定Releaseの未署名IPAをSideStoreで上書きする。
+4. **画面の確認**: 画面のファイルを変えると [Screens](../.github/workflows/screens.yml) がシミュレータの写真を作る。写真は公開されるので、作り物のデータだけを使う（実機の画像を入れない）。
+5. **iSHの予備**: TEST069以降はiSH原本から全画像検証済みrun別ZIPを`runtime/test-NNN-<run_id>.zip`へ保存する。全照合前の終了表示/未公開runを残した次start/通常回収の手動再実行を既定にしない。返却は表示ZIP、複数回は全run分。TEST099の連続試運転は索引＋最後のrun全ZIPを返却し、全run原本を残して必要分を追加依頼する。2026-12-13以降の入口は `sh run.sh` で、返却は終了時に表示される `runtime/return/<session>/` の中身（各周の最後のrun全ZIP＋全runの記録）。アプリの「開始」と同時には使わない。
 
 ## モデルの使い分けと使用量（2026-12-13 日本時間）
 
