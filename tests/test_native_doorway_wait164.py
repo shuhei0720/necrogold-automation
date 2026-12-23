@@ -7,10 +7,11 @@ used once the step had been released.  On the device the door opened, the
 goods row was cut by the top edge of the screen, and while the first
 judgement waited for its next look (OBSERVE_MORE) the reading of the cut
 SHOP signs changed from frame to frame.  The step was never released and the
-run stopped with ``screen``.  The judgement wait now uses the same rule: a
-still view with the same decision releases the step.  A moved picture,
-another decision, a full row and a view without a just-opened door are
-handled as before.
+run stopped with ``screen``.  Where the judgement wait would end the run,
+it now uses the same rule: a still view with the same decision releases the
+step.  A change that is judged again or waited for, a moved picture, another
+decision, a full row and a view without a just-opened door are handled as
+before.
 
 The opening is TEST097's procedural UP entrance on the product controller:
 the goods are bound on the still frame after the opening's own frame
@@ -75,13 +76,16 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
         self.observe(terrain)
         self.assertNotEqual(0, self.q.cycle().capture_id)
 
+        self.judged_safe()
+        self.assertEqual((OBSERVE_MORE, 0), (self.q.cycle().state, h.status().input_state))
+        return terrain, self.q.cycle()
+
+    def judged_safe(self):
         def safe(value):
             value.partial_safe_no_positive = value.partial_count = 1
             value.partial[0].icon_score = value.partial[0].icon_upper_bound = .1
             value.partial[0].icon_score_exact = 1
         self.q.assess(0, 1, safe)
-        self.assertEqual((OBSERVE_MORE, 0), (self.q.cycle().state, h.status().input_state))
-        return terrain, self.q.cycle()
 
     @staticmethod
     def cut_signs(terrain, turn=0):
@@ -107,11 +111,26 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
                 self.observe(later)
                 self.released(later, original)
 
-    def test_a_far_wall_that_reads_differently_releases_the_step(self):
+    def test_a_far_wall_that_reads_differently_is_judged_again_as_before(self):
+        """The rule replaces a stop only: a view that can be judged afresh still is."""
         terrain, original = self.waiting()
         later = self.new_wall(terrain)
         self.observe(later)
-        self.released(later, original)
+        state = self.q.cycle()
+        self.assertEqual((original.job_id + 1, 1), (state.job_id, state.pending))
+        self.assertLessEqual(state.continuation_deadline_ns, original.continuation_deadline_ns)
+        self.assertEqual(0, self.h.status().terminal)
+
+    def test_a_second_far_change_after_the_new_judgement_releases_the_step(self):
+        """The one new judgement of a stand is spent: the run stopped here, now it steps in."""
+        terrain, _ = self.waiting()
+        later = self.new_wall(terrain)
+        self.observe(later)
+        fresh = self.q.cycle()
+        self.judged_safe()
+        self.assertEqual(OBSERVE_MORE, self.q.cycle().state)
+        self.observe(self.cut_signs(later))
+        self.released(self.cut_signs(later), fresh)
 
     def test_an_unchanged_view_releases_the_step_as_before(self):
         terrain, original = self.waiting()

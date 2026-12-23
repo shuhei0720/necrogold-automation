@@ -72,6 +72,15 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST164_RULES 1
 #endif
+/* TEST164: the doorway step (FR-154-DOORWAY-STEP) also while the judgement
+ * waits for its next frame.  Suites of earlier partial-goods rules whose
+ * premise is that this wait ends the run build with
+ * NG2_TEST_WITHOUT_DOORWAY_WAIT (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_DOORWAY_WAIT
+#define DOORWAY_WAIT_RULES 0
+#else
+#define DOORWAY_WAIT_RULES 1
+#endif
 #define NS_LIMIT (UINT64_C(1)<<63)
 #define CRACK_CAP 12
 #define SECOND UINT64_C(1000000000)
@@ -9122,6 +9131,24 @@ static void still_note155(NG2Controller *p,const NG2Scene *scene,uint64_t id,uin
         p->step_unsettled155=0;
     p->still_last155=*scene;p->still_last_id155=id;p->still_last_start155=start;p->still_last_valid155=1;
 }
+/* The judged goods were only partly in view: the walk toward them goes on
+ * from this frame, inside the judgement's own bounds. */
+static void cycle_partial_release(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix){
+    clear_slots(p);p->cycle_partial_credit=1;p->cycle_credit_prefix=prefix;
+    p->cycle.state=NG2_CYCLE_SEARCH;p->s.reason=NG2_REASON_NONE;p->s.goods=0;
+    p->s.phase=NG2_PHASE_SYNC;p->s.next_target_ns=0;
+    p->proof_capture_id=id;p->proof_deadline=0;p->proof_reacquire=0;
+    if(p->s.lead_confirmed){
+        if(p->recovery.mode!=NG2_RECOVERY_POST_MOVE){
+            ++p->recovery.episode_id;++p->recovery.post_move_reacquisitions;
+            p->recovery.mode=NG2_RECOVERY_POST_MOVE;p->sync_ns=p->latest_verified_ns;
+        }
+    }
+    if(p->cycle_sync_deadline>=12*SECOND)
+        p->sync_ns=minimum(p->sync_ns,p->cycle_sync_deadline-12*SECOND);
+    add_sample(p,scene,id,start,end);
+}
 static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint64_t commit){
     cycle_scene(p,scene,id,start,end,prefix);
@@ -9404,11 +9431,7 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
             diagnostic_comparison(p,id,commit>p->cycle.continuation_deadline_ns?
                 NG2_REVALIDATE_TIMING:NG2_REVALIDATE_STATE,NULL);
             cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
-        }else if((validation=cycle_partial_comparison(p,scene,&wait,&motion))!=NG2_REVALIDATE_NONE
-            /* TEST164 (TEST163 lap 7 4b912638): the doorway step waits for
-             * no agreeing row here either (FR-154-DOORWAY-STEP). */
-            &&!(TEST154_RULES&&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
-                &&cycle_doorway_relation(p,scene))){
+        }else if((validation=cycle_partial_comparison(p,scene,&wait,&motion))!=NG2_REVALIDATE_NONE){
             diagnostic_comparison(p,id,validation,&motion);
             cycle_record_rejection(p,scene,id,validation);
             /* Only an unproved zero with every fixed static guard intact may
@@ -9421,25 +9444,20 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                 if(cycle_rebind_top_wall123(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_framing144(p,scene,id,start,end,prefix,commit))return 1;
                 /* TEST162: a still frame that keeps the goods evidence waits
-                 * like the unproved zero above; nothing is refreshed. */
-                if(!partial_wait162(p,scene,commit,validation))
-                    cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
+                 * like the unproved zero above; nothing is refreshed.
+                 * TEST164 (TEST163 lap 7 4b912638): where no rule reads the
+                 * changed row afresh or waits for it, the doorway step goes
+                 * on as it does once reserved (FR-154-DOORWAY-STEP). */
+                if(!partial_wait162(p,scene,commit,validation)){
+                    if(DOORWAY_WAIT_RULES&&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
+                        &&cycle_doorway_relation(p,scene))
+                        cycle_partial_release(p,scene,id,start,end,prefix);
+                    else cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
+                }
             }
         }else{
             diagnostic_comparison(p,id,NG2_REVALIDATE_NONE,&motion);
-            clear_slots(p);p->cycle_partial_credit=1;p->cycle_credit_prefix=prefix;
-            p->cycle.state=NG2_CYCLE_SEARCH;p->s.reason=NG2_REASON_NONE;p->s.goods=0;
-            p->s.phase=NG2_PHASE_SYNC;p->s.next_target_ns=0;
-            p->proof_capture_id=id;p->proof_deadline=0;p->proof_reacquire=0;
-            if(p->s.lead_confirmed){
-                if(p->recovery.mode!=NG2_RECOVERY_POST_MOVE){
-                    ++p->recovery.episode_id;++p->recovery.post_move_reacquisitions;
-                    p->recovery.mode=NG2_RECOVERY_POST_MOVE;p->sync_ns=p->latest_verified_ns;
-                }
-            }
-            if(p->cycle_sync_deadline>=12*SECOND)
-                p->sync_ns=minimum(p->sync_ns,p->cycle_sync_deadline-12*SECOND);
-            add_sample(p,scene,id,start,end);
+            cycle_partial_release(p,scene,id,start,end,prefix);
         }
     }
     if(cycle_holding(p))p->s.phase=NG2_PHASE_FINISH;

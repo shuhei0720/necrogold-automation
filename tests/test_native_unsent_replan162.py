@@ -49,7 +49,8 @@ from tests import test_native_recovery as mechanics
 from tests import test_native_unsent_continuous as unsent
 from tests import test_native_unsent_still150 as still150
 from tests import test_native_upper_wait_time158 as upper158
-from tests.native_layers import without_still_frame, without_unsent_replan, without_unsent_replan_core
+from tests.native_layers import (without_doorway_wait, without_still_frame, without_unsent_replan,
+                                 without_unsent_replan_core)
 
 SCREEN, CAPTURE, BEAT, GOODS, PARTIAL_GOODS = 17, 6, 8, 1, 13
 SECOND = 1_000_000_000
@@ -823,6 +824,9 @@ class UpperRoute162Tests(upper158.UpperWaitStillView158Tests):
                 self.assert_ended(counts)
 
 
+# TEST164: these show their rule's guard by the stop of the judgement wait below a
+# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_wait('test_changed_goods_evidence_or_a_moved_picture_ends_the_observation_as_before')
 @shop
 class PartialGoodsStep162Tests(_Route162, unittest.TestCase):
     """The step under a partly visible goods row (TEST097/154)."""

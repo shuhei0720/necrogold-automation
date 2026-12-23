@@ -17,9 +17,12 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_partial_entry097 as entry
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_doorway_wait, without_still_frame
 
 
+# TEST164: these show their rule's guard by the stop of the judgement wait below a
+# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_wait('test_the_shield_needs_its_gold_and_the_goods_stay_exact')
 @without_still_frame
 class NativeRebindComposition148Tests(unittest.TestCase):
     @classmethod

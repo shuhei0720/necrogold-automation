@@ -10,7 +10,7 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_partial_entry097 as entry
 from tests.test_native_ring094 import Result
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_doorway_wait, without_still_frame
 
 
 def cross(point):
@@ -18,6 +18,10 @@ def cross(point):
     return {(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)}
 
 
+# TEST164: these show their rule's guard by the stop of the judgement wait below a
+# just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_wait('test_reveal_requires_old_items_protection_and_remote_envelope',
+                      'test_safe_new_result_uses_old_horizon_and_one_rebind_per_stationary_episode')
 @without_still_frame
 class NativePartialRebind100Tests(unittest.TestCase):
     @classmethod

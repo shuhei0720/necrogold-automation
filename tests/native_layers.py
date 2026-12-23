@@ -114,6 +114,14 @@ whose NG2Controller.c defines WITHOUT_CRACK_RESTART, with fixtures and
 assertions unchanged (without_crack_restart, as above).  What a report needs
 to be taken is the same in both versions and is tested on the product;
 tests/test_native_crack_restart164.py tests the restart.
+
+TEST164 also lets the step into a just-opened door go on where the judgement
+wait used to end the run (FR-154-DOORWAY-STEP, second place).  Seven tests of
+earlier partial-goods rules show their own rule's guard by that stop, on a
+still view below a just-opened door with changed goods evidence.  They
+compile a copy whose NG2Controller.c defines WITHOUT_DOORWAY_WAIT, with
+fixtures and assertions unchanged (without_doorway_wait, as above);
+tests/test_native_doorway_wait164.py tests the rule on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -130,6 +138,7 @@ WITHOUT_STILL_FRAME = 'NG2_TEST_WITHOUT_STILL_FRAME'
 WITHOUT_UNSENT_REPLAN = 'NG2_TEST_WITHOUT_UNSENT_REPLAN'
 WITHOUT_IDLE_BAND_LATE_RETAKE = 'NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE'
 WITHOUT_CRACK_RESTART = 'NG2_TEST_WITHOUT_CRACK_RESTART'
+WITHOUT_DOORWAY_WAIT = 'NG2_TEST_WITHOUT_DOORWAY_WAIT'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -238,6 +247,12 @@ def without_crack_restart_core(core):
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_CRACK_RESTART)
 
 
+def without_doorway_wait_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_DOORWAY_WAIT.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_WAIT)
+
+
 def _rule_layer(core_of, tag, name, rule):
     """The layer and the class decorator of one controller switch.
 
@@ -343,6 +358,8 @@ idle_band_late_retake_layer, without_idle_band_late_retake = _rule_layer(
     'without_idle_band_late_retake', 'TEST163')
 crack_restart_layer, without_crack_restart = _rule_layer(
     without_crack_restart_core, 'WITHOUT_CRACK_RESTART', 'without_crack_restart', 'TEST164')
+doorway_wait_layer, without_doorway_wait = _rule_layer(
+    without_doorway_wait_core, 'WITHOUT_DOORWAY_WAIT', 'without_doorway_wait', 'TEST164')
 
 
 _still_frame_chosen = []
