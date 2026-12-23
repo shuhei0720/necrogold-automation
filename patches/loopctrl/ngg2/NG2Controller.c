@@ -1257,14 +1257,33 @@ static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
  * there, (1,1) beside the player read DIRT for one frame.  It is discarded
  * like the frame above; the next frame decides under every normal rule, and
  * a change of the world is still there on it.  A reserved step keeps the
- * still-view cells above and TEST162's withdrawal; a picture that moved,
- * gold, items, protection, an overlap and a begun input keep their handling.
- * No time bound is reset or extended. */
+ * still-view cells above and TEST162's withdrawal; a withdrawn judgement that
+ * waits for its replacement (below), a picture that moved, gold, items,
+ * protection, an overlap and a begun input keep their handling.  No time
+ * bound is reset or extended. */
+/* States in which a withdrawn judgement waits for its replacement under a
+ * rule of its own: TEST115's presend refresh and TEST153's re-issue of a
+ * reserved, unsent step (replan/continuous pending: the next tick issues
+ * the step again on its kept ticket), the gate, terrain and observation
+ * refreshes and the stationary wait that retire such a step until "a later
+ * independent pair" of frames agrees, the start-floor gold wait with its
+ * second agreeing view, and the retired data judgement.  A frame that
+ * contradicts their anchor has to reach that rule, so none of them is
+ * "nothing reserved" (review of TEST163, F1: after the presend refresh the
+ * next tick issued the step from the older frame although the dropped frame
+ * read its destination as a wall).  The proof of a completed step
+ * (proof_deadline) is not one of them: the tick issues nothing until an
+ * accepted frame completes it. */
+static int withdrawn_wait163(const NG2Controller *p){
+    return p->replan_pending||p->continuous_pending||p->stationary_wait_active
+        ||p->stationary_gate_retry_waiting||p->gate_refresh_state||p->terrain_refresh_active
+        ||p->observation_refresh_active||p->passage_wait_kind||p->refined_data124.stage;
+}
 static int idle_band_frame163(const NG2Controller *p,const NG2Scene *scene,
     uint64_t id,uint64_t start,uint64_t end,uint64_t now){
     NG2Motion still;
     if(!TEST163_RULES||!p->passage_active||p->s.input_state||p->s.current_command_id
-        ||!p->have_scene||!uncertain_passage_floor(scene)
+        ||withdrawn_wait163(p)||!p->have_scene||!uncertain_passage_floor(scene)
         ||id<=p->s.last_capture_id||start<p->s.last_capture_end_ns
         ||end<start||now<end||now-start>FRESH
         ||p->scene.state!=NG2_FLOOR||p->scene.goods!=NG2_GOODS_UNKNOWN
@@ -9383,7 +9402,12 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
  * (cycle_retry_used), and a late result's positive hint, which is latched as
  * a candidate before this is asked.
  *   Out of scope: a partial row's judgement (its hold is released into a
- * walk step), the restart-yield veto and the irregular stages. */
+ * walk step), the restart-yield veto and the irregular stages; a judgement
+ * whose own job is another rule's proof identity (TEST124's armed
+ * projection) or whose data stage a frame has already invalidated (the
+ * retake's bind would clear that mark); and a judgement with an input
+ * reserved (goods in full view reserve the holding PAUSE on the first tick).
+ * These end with LATE as before. */
 static int late_owner163(const NG2Controller *p){
     int routes=!!p->upper.active+!!p->lower.active+!!p->entry.active;
     if(routes>1)return 0;
@@ -9400,6 +9424,7 @@ static int late_retake163(NG2Controller *p,uint64_t now,int drained){
         ||p->s.input_state||p->finish_requested||p->s.terminal
         ||(p->irregular.enabled&&p->irregular.stage!=NG2_IRREGULAR_IDLE)
         ||p->cycle_retry_used>=2||now>p->cycle.continuation_deadline_ns
+        ||p->upper_projection124.armed||p->cycle_full_data_blocked
         ||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
         ||p->cycle_anchor.state!=NG2_FLOOR||p->cycle_anchor.goods==NG2_GOODS_UNKNOWN
         ||tile(&p->cycle_anchor,0,0)!=NG2_TILE_FLOOR)return 0;
@@ -12260,12 +12285,17 @@ static int impl_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,int k
         ||!p->have_scene||!capture||capture!=p->s.last_capture_id
         ||prefix!=p->last_observed_prefix||prefix!=p->s.last_completed_id
         ||p->scene.state!=NG2_FLOOR||p->scene.goods!=NG2_GOODS_UNKNOWN
-        ||!valid_time(now)||now<p->s.last_capture_end_ns)return 0;
+        ||!valid_time(now)||now<p->s.last_capture_end_ns||now<p->last_now)return 0;
+    /* The floor a run starts on is left by the designated first restart. */
+    if(initial_restart_active(p))return 0;
     t=tile(&p->scene,x,y);
     if(t!=NG2_TILE_DIRT&&t!=NG2_TILE_STONE)return 0;
     if(p->s.phase!=NG2_PHASE_SEARCH&&p->s.phase!=NG2_PHASE_FLOOR
         &&p->s.phase!=NG2_PHASE_SYNC&&p->s.phase!=NG2_PHASE_WALK)return 0;
-    if(p->s.input_state&&p->command.kind!=NG2_ACTION_MOVE)return 0;
+    /* Only a step that was reserved and never sent is retired by the stop.
+     * An input that has begun is resolved first: the cell is reported for
+     * the frame it was read on, and the next frames report again. */
+    if(p->s.input_state>1||(p->s.input_state==1&&p->command.kind!=NG2_ACTION_MOVE))return 0;
     if(p->s.goods||cycle_holding(p)||p->cycle.pending||p->cycle.candidate_latched
         ||p->upper.active||p->lower.active||p->entry.active||p->cycle_entered.active
         ||p->cycle_full_framing||p->cycle_framing_credit||p->cycle_partial_credit||p->cycle_full_data_active

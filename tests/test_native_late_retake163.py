@@ -24,6 +24,7 @@ from tests import test_native_cycle094 as cycle
 from tests import test_native_full_data110 as full_data
 from tests import test_native_still_frame155 as still155
 from tests import test_native_upper_cadence141 as cadence
+from tests import test_native_upper_projection124 as projection
 from tests import test_native_upper_wait_time158 as wait158
 
 
@@ -156,6 +157,143 @@ class UpperLateRetake163Tests(wait158.UpperPhoneTime158Tests):
         self.assertEqual((1, job.job_id+1), (self.q.cycle().pending, self.q.cycle().job_id))
 
 
+class UpperProductLateRetake163Tests(still155.reuse(cadence.NativeUpperCadence141Tests)):
+    """Review of TEST163 (coverage, P0-1): the upper owner on the product core.
+
+    UpperLateRetake163Tests above borrows the TEST158 phone harness, whose
+    route binds the goods on each step's own frame (without_still_frame).  The
+    product, and lap 7, bind them on the still frame after the step.  Here the
+    whole route is walked that way (the walk of
+    tests.test_native_still_frame155.UpperCadenceStillFrame155Tests) and the
+    judgement after the last step is late.
+    """
+    late = UpperLateRetake163Tests.__dict__['late']
+
+    def final_view(self, direction=1):
+        h = self.h
+        single = still155.still_after_ack(h, self.u)
+        source, _base = self.u.pending(direction)
+        h.observe_actual = single
+        command = self.u.ticket(source)
+        for index, wanted in enumerate((direction, direction, 4, 4, 4)):
+            if index:
+                command = self.phone_ticket(source, target)
+            self.assertEqual(wanted, command.direction)
+            target = command.target_ns
+            self.phone_ack(command, source)
+            latest = native.translated(source, wanted)
+            if index < 4:
+                latest.tiles[native.DIRS[(direction, 4, 4, 4)[index]]] = 'floor'
+            latest.protected = self.u.cross({p for p, kind in latest.tiles.items() if kind == 'item'})
+            h.now = command.target_ns + cadence.MOVED_COMMIT_AFTER_TARGET
+            before = self.q.cycle()
+            self.phone_frame(latest)
+            self.assertEqual(before.job_id, self.q.cycle().job_id, 'the step\'s own frame is not the source')
+            h.now += cadence.FRAME_INTERVAL
+            self.phone_frame(latest)
+            source = latest
+            if index < 4:
+                self.u.assess(source)
+        job = self.q.cycle()
+        self.assertEqual((1, h.number, 7, 6), (job.pending, job.capture_id, h.status().inputs, h.status().moves))
+        return source, job
+
+    def next_frame(self, scene):
+        self.h.now += cadence.FRAME_INTERVAL
+        return self.phone_frame(scene)
+
+    def test_TEST163_the_judgement_after_the_last_step_is_taken_again_on_the_next_still_frame(self):
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.setUp()
+                source, job = self.final_view(direction)
+                parent = job.continuation_deadline_ns
+                self.late(job)
+                waiting = self.q.cycle()
+                self.assertEqual((1, 0, 0, 0), (self.h.status().reason, self.h.status().terminal, waiting.pending,
+                                                waiting.candidate_latched))
+                self.next_frame(source)
+                retaken = self.q.cycle()
+                self.assertEqual((1, job.job_id+1, self.h.number), (retaken.pending, retaken.job_id, retaken.capture_id))
+                self.assertLessEqual(retaken.deadline_ns, retaken.capture_start_ns+150_000_000)
+                self.assertLessEqual(retaken.continuation_deadline_ns, parent, 'the parent is not extended')
+                self.assertEqual((7, 6, 0), (self.h.status().inputs, self.h.status().moves, self.h.status().terminal),
+                                 'no input is added')
+                self.u.assess(source)
+                self.assertEqual((0, 1), (self.q.cycle().status, self.q.cycle().completed_shops),
+                                 'the retaken judgement is adopted as the route\'s own')
+
+    def test_TEST163_two_retakes_and_then_the_late_end(self):
+        source, job = self.final_view()
+        for expected in (1, 1, 9):
+            self.late(job)
+            self.assertEqual(expected, self.h.status().reason)
+            if expected == 9:
+                break
+            self.next_frame(source)
+            previous, job = job, self.q.cycle()
+            self.assertEqual((1, previous.job_id+1), (job.pending, job.job_id))
+
+    def test_TEST163_a_changed_picture_and_a_possible_target_end_as_before(self):
+        for name in ('moved', 'item', 'player cell'):
+            with self.subTest(change=name):
+                self.setUp()
+                source, job = self.final_view()
+                self.late(job)
+                changed = deepcopy(source)
+                if name == 'moved':
+                    changed = native.translated(source, 4)
+                elif name == 'item':
+                    point = sorted(p for p, kind in source.tiles.items() if kind == 'item')[0]
+                    changed.tiles[point] = 'floor'
+                    changed.protected = self.u.cross({p for p, kind in changed.tiles.items() if kind == 'item'})
+                else:
+                    changed.tiles[(0, 0)] = 'stone'
+                self.next_frame(changed)
+                self.assertEqual((9, job.job_id), (self.h.status().reason, self.q.cycle().job_id))
+        with self.subTest(change='a possible target in the late result'):
+            self.setUp()
+            source, job = self.final_view()
+
+            def hint(value):
+                value.partial_count = 1
+                value.partial[0].icon_score = value.partial[0].icon_upper_bound = .9
+            self.late(job, hint)
+            self.assertEqual(1, self.q.cycle().candidate_latched)
+            self.next_frame(source)
+            self.assertEqual((0, job.job_id), (self.q.cycle().pending, self.q.cycle().job_id))
+
+
+class ArmedProjectionLate163Tests(type('Projection124', (projection.NativeUpperProjection124Tests,),
+        {name: None for name in dir(projection.NativeUpperProjection124Tests) if name.startswith('test')})):
+    """Review of TEST163 (safety, F4): the first-step judgement that proves TEST124's projection is not retaken.
+
+    That judgement's job, capture and time are the projection's proof identity
+    (upper_projection_arm124).  A retake binds another job, the next on-time
+    undecided result then failed the proof, and the route ended held with a
+    counted shop: a stop for a candidate that was never seen.  While the
+    projection is armed a late judgement ends with LATE, as before TEST163.
+    The fixture is TEST124's own (a goods bind on the step's frame, its layer).
+    """
+
+    def test_TEST163_a_late_judgement_of_the_armed_projection_ends_as_before(self):
+        latest, _unit, _command = self.actual_H1_new_projection()
+        h, job = self.h, self.t.q.cycle()
+        self.assertEqual(1, job.pending)
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(h.engine, job.job_id, job.capture_id,
+                                                                    job.prefix, h.now))
+        value = cycle.Result(abi=1, size=C.sizeof(cycle.Result), outcome=0, coverage=1, selected_row=-1,
+                             selected_partial=-1, started_ns=h.now, finished_ns=job.deadline_ns+1)
+        h.now = job.deadline_ns+2
+        self.lib.ng2_controller_cycle_assess(h.engine, job.job_id, job.capture_id, job.prefix, h.now, C.byref(value))
+        self.assertEqual((9, 0, job.job_id), (h.status().reason, self.t.q.cycle().pending, self.t.q.cycle().job_id))
+        self.assertEqual(0, self.t.q.cycle().completed_shops)
+        h.now += 40_000_000
+        h.observe_actual(h.scene(2, 2, latest, beat=True))
+        self.assertEqual((9, job.job_id, 0), (h.status().reason, self.t.q.cycle().job_id,
+                                              self.t.q.cycle().completed_shops), 'nothing is bound again')
+
+
 class OtherOwnersLateRetake163Tests(unittest.TestCase):
     """The same rule under the other owners of a judgement after a step.
 
@@ -286,6 +424,26 @@ class FramingLateRetake163Tests(OtherOwnersLateRetake163Tests):
         self.assertEqual((1, h.number, moves+1), (job.pending, job.capture_id, h.status().moves))
         self.retaken('framing', job, latest)
 
+    def test_TEST163_with_the_holding_pause_reserved_a_late_judgement_ends_as_before(self):
+        # Review of TEST163 (safety, F3): goods in full view reserve the
+        # holding PAUSE on the first tick after the bind.  A retake with that
+        # PAUSE in flight would need another design, so the rule leaves this
+        # case out: it ends with LATE as before TEST163 (recorded as remaining;
+        # the one received late judgement was the upper route's).
+        source, _old, _state, moves, command = self.ticket()
+        h, q = self.h, self.q
+        h.ack(command)
+        latest = native.translated(source, command.direction)
+        latest.goods = 'visible'
+        h.observed_result(command, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        job = q.cycle()
+        ready, pause = h.tick()
+        self.assertEqual((1, 2), (ready, pause.kind), 'the holding PAUSE is reserved')
+        self.late(job)
+        self.assertEqual((9, job.job_id), (h.status().reason, q.cycle().job_id))
+
 
 class DataStageLateRetake163Tests(OtherOwnersLateRetake163Tests):
     """The framing data stage (TEST110): a remote change starts a data-only job.
@@ -313,6 +471,24 @@ class DataStageLateRetake163Tests(OtherOwnersLateRetake163Tests):
         again = self.retaken('data stage', job, latest)
         self.assertLessEqual(again.continuation_deadline_ns, original.continuation_deadline_ns)
         self.assertEqual(moves, self.h.status().moves)
+
+    def test_TEST163_a_data_stage_that_a_frame_has_invalidated_is_not_retaken(self):
+        # Review of TEST163 (safety, F5): a frame outside the data relation
+        # marks the stage (the bound worker may still return a target first).
+        # The retake's bind cleared that mark, so the invalidation was lost.
+        source, _opening, original, _moves = self.admitted()
+        latest = self.changed(source)
+        self.observe(latest)
+        job = self.q.cycle()
+        self.assertEqual((1, original.job_id+1), (job.pending, job.job_id))
+        self.observe(native.translated(latest, 1))
+        self.assertEqual((1, job.job_id), (self.q.cycle().pending, self.q.cycle().job_id),
+                         'the worker keeps its source; the stage is only marked')
+        self.late(job)
+        self.assertEqual((9, job.job_id), (self.h.status().reason, self.q.cycle().job_id))
+        self.h.now += 40_000_000
+        self.observe(latest)
+        self.assertEqual((9, job.job_id), (self.h.status().reason, self.q.cycle().job_id))
 
 
 del OtherOwnersLateRetake163Tests

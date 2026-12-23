@@ -22,6 +22,9 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_gold_band152 as band
 from tests import test_native_passage072 as passage
+from tests import test_native_passage_reissue_unsent153 as reissue
+from tests import test_native_passage_source119 as source
+from tests import test_native_route_observation120 as route
 from tests import test_native_view074 as view
 
 
@@ -146,6 +149,130 @@ class NativeIdleBand163Tests(unittest.TestCase):
             'the bound is the one TEST152\'s band rule already meets; nothing is reset or extended')
         self.assertEqual((7, 0, 0), (ends[1][0],)+ends[1][2:])
         self.assertLessEqual(ends[1][1], 3_200_000_000)
+
+
+class WithdrawnStepIdleBand163Tests(reissue.Reissued):
+    """Review of TEST163 (safety, F1): a withdrawn step that waits to be issued again is not "nothing".
+
+    TEST115's presend refresh retires a reserved, unsent passage step on a
+    changed still frame and issues it again on its ticket from that frame.
+    Between the two the input state is 0 and no command is current, so the
+    first version of the TEST163 rule dropped a band frame there as well: the
+    next tick then issued the step from the older frame although the dropped
+    frame read its destination as a wall.  The drop is for a wait in which no
+    step holds any authority; here the earlier rule decides as before TEST163.
+    """
+
+    def band(self, terrain):
+        scene = self.scene(2, 0, terrain, beat=True)
+        scene.gold_state, scene.gold_peak = 0, 100
+        return scene
+
+    def test_TEST163_a_band_frame_while_a_withdrawn_step_waits_is_not_dropped(self):
+        for name, cell in (('the destination reads a wall', None), ('a cell beside the player changed', (1, 1))):
+            with self.subTest(change=name):
+                self.fresh_engine()
+                _, changed, old = self.pending_refresh()
+                self.now += 2
+                self.assertEqual(1, self.observe(changed))
+                self.assertEqual((0, 0, 0), (self.status().input_state, self.status().current_command_id,
+                                             self.status().reason))
+                frame = deepcopy(changed)
+                cell = native.DIRS[old.direction] if cell is None else cell
+                self.assertEqual('floor', frame.tiles.get(cell))
+                frame.tiles[cell] = 'stone'
+                discarded, moves = self.status().discarded_frames, self.status().moves
+                self.now += 2
+                self.observe(self.band(frame))
+                self.assertEqual((17, discarded), (self.status().reason, self.status().discarded_frames),
+                                 'the frame is judged by the rule in force before TEST163')
+                ready, command = self.tick()
+                self.assertNotEqual(4, command.kind if ready else 0, 'no step is issued from the older frame')
+                self.assertEqual(moves, self.status().moves)
+
+    def test_TEST163_the_same_band_frame_with_unchanged_cells_keeps_the_withdrawn_step(self):
+        # TEST152's rule (still-view cells) is the one that stays in force here.
+        _, changed, old = self.pending_refresh()
+        self.now += 2
+        self.assertEqual(1, self.observe(changed))
+        discarded = self.status().discarded_frames
+        self.now += 2
+        self.observe(self.band(deepcopy(changed)))
+        self.assertEqual((0, discarded+1), (self.status().reason, self.status().discarded_frames))
+        ready, new = self.tick()
+        self.assertEqual((1, 4, old.direction, old.target_ns), (ready, new.kind, new.direction, new.target_ns))
+
+
+def fixture_of(base):
+    """base's set-up and helpers without its tests (they run in their own module)."""
+    return type(base.__name__, (base,), {name: None for name in dir(base) if name.startswith('test')})
+
+
+class WithdrawnWaitIdleBand163Tests:
+    """A wait in which a withdrawn step's replacement is being authorised is not "nothing" either.
+
+    A reserved, unsent step that a changed frame retired waits for "a later
+    independent pair" of frames (the bounded route wait of TEST119, the
+    stationary hand-off of TEST120).  Once that proof is in, a tick issues the
+    replacement, so a band frame that contradicts the wait's anchor has to
+    reach the wait's own rule, as before TEST163.  The same band frame with
+    unchanged cells is discarded by TEST152's rule, also as before.
+    """
+
+    def band_frame(self, terrain):
+        raise NotImplementedError
+
+    def waiting(self):
+        raise NotImplementedError
+
+    def test_TEST163_a_changed_band_frame_in_the_wait_is_judged_as_before(self):
+        anchor = self.waiting()
+        self.assertEqual((0, 0, 0), (self.status().input_state, self.status().current_command_id,
+                                     self.status().reason))
+        frame = deepcopy(anchor)
+        cell = next(c for c, kind in sorted(frame.tiles.items())
+                    if kind == 'floor' and abs(c[0])+abs(c[1]) == 1)
+        frame.tiles[cell] = 'stone'
+        discarded = self.status().discarded_frames
+        self.now += 40_000_000
+        native.NativeControllerTests.observe(self, self.band_frame(frame))
+        self.assertEqual((17, discarded), (self.status().reason, self.status().discarded_frames))
+        self.assertNotEqual(4, self.tick()[1].kind)
+
+    def test_TEST163_the_same_band_frame_with_unchanged_cells_is_discarded_as_before(self):
+        anchor = self.waiting()
+        discarded = self.status().discarded_frames
+        self.now += 40_000_000
+        native.NativeControllerTests.observe(self, self.band_frame(deepcopy(anchor)))
+        self.assertEqual((0, discarded+1), (self.status().reason, self.status().discarded_frames))
+        self.assertEqual(0, self.tick()[0])
+
+
+class RouteWaitIdleBand163Tests(WithdrawnWaitIdleBand163Tests, fixture_of(source.NativePassageSource119Tests)):
+    """TEST119's bounded route wait (passage_wait_kind)."""
+
+    def band_frame(self, terrain):
+        frame = self.scene(2, 0, terrain, beat=True)
+        frame.gold_state, frame.gold_peak = 0, 100
+        return frame
+
+    def waiting(self):
+        changed, _old, _new = self.enter_route_wait()
+        return changed
+
+
+class StationaryHandoffIdleBand163Tests(WithdrawnWaitIdleBand163Tests,
+                                        fixture_of(route.NativeRouteObservation120Tests)):
+    """TEST120's stationary hand-off (the stationary wait with its gate refresh)."""
+
+    def band_frame(self, terrain):
+        frame = self.frame(terrain)
+        frame.gold_state, frame.gold_peak = 0, 100
+        return frame
+
+    def waiting(self):
+        anchor, _old = self.route_wait('stationary')
+        return anchor
 
 
 for _name in ('setUp', 'status', 'events', 'tick', 'ack', 'fresh_engine', 'scene',

@@ -474,6 +474,9 @@ private final class NG2Run {
     // Cycle-only readonly wait/first-failure evidence. IDs are replaced from
     // each coherent snapshot; rasters share the bounded existing pin store.
     var cycleDiagnosticCaptureIDs: [UInt64] = []
+    // TEST163: the capture a cracked-wall stop was judged on. A person checks
+    // that image, so it is kept right after the terminal raster.
+    var crackCaptureID: UInt64?
     // Profile2 uses its existing twentieth slot for one original initial
     // rejection raster. Replacements do not grow the pin/export budgets.
     var initialRejectedCaptureID: UInt64?
@@ -1982,7 +1985,7 @@ final class NG2Runtime {
         let initial = decisions.isEmpty ? [run.initial?.id].compactMap({ $0 }) : []
         // Existing stop/goods/comparison evidence stays ahead of the bounded
         // per-restart set. Its initial strong frame is already in that set.
-        for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial
+        for id in [run.terminalCaptureID, run.crackCaptureID, run.found?.id].compactMap({ $0 }) + initial
             + run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 }) + decisions
             + run.cycleDiagnosticCaptureIDs {
             if id != 0 && !ids.contains(id) { ids.append(id) }
@@ -5615,6 +5618,8 @@ final class NG2Runtime {
                            snapshot.crack.valid == 1 ? snapshot.crack.capture_id : 0]
                     where id != 0 && !cycleIDs.contains(id) { cycleIDs.append(id) }
                 run.cycleDiagnosticCaptureIDs = cycleIDs
+                run.crackCaptureID = snapshot.crack.valid == 1 && snapshot.crack.capture_id != 0
+                    ? snapshot.crack.capture_id : nil
                 required.formUnion(cycleIDs)
             }
             run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil

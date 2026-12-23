@@ -23,7 +23,12 @@ from copy import deepcopy
 from pathlib import Path
 
 from tests import test_native_controller as native
+from tests import test_native_cycle094 as cycle
+from tests import test_native_initial_restart_controller117 as initial
 from tests import test_native_passage072 as passage
+from tests import test_native_restart_yield112 as restart_yield
+from tests import test_native_still_frame155 as still155
+from tests import test_native_upper_cadence141 as cadence
 from tests import test_native_view074 as view
 
 CORE = Path(__file__).resolve().parents[1] / 'patches' / 'loopctrl' / 'ngg2'
@@ -538,6 +543,210 @@ class NativeCrackReading163Tests(unittest.TestCase):
         self.assertEqual(-1, scan(buffer, len(raw), W*4, C.byref(wrong), C.byref(out)))
 
 
+class InitialRestartCrack163Tests(type('Initial117', (initial.NativeInitialRestartController117Tests,),
+        {name: None for name in dir(initial.NativeInitialRestartController117Tests) if name.startswith('test')})):
+    """Review of TEST163 (safety, F2): the floor before the designated first restart takes no report.
+
+    A run starts from the pause screen of a level in play and restarts it
+    first (the user, 2026-11-18).  That floor is left by the restart anyway; a
+    stop on it would end the run before the first level it was started for.
+    """
+
+    def test_TEST163_the_floor_before_the_first_restart_takes_no_report(self):
+        report = self.lib.ng2_controller_crack_at
+        report.argtypes = [C.c_void_p, C.c_uint64, C.c_uint64, C.c_int32, C.c_int32, C.c_int32, C.c_int32,
+                           C.c_uint64]
+        for candidate in (False, True):
+            with self.subTest(candidate=candidate):
+                self.setUp()
+                scene = self.floor(candidate=candidate)
+                self.assertEqual(1, self.observe(scene))
+                status = self.h.status()
+                walls = [(i % 23 - 11, i // 23 - 5) for i in range(230)
+                         if scene.tiles[i] in (3, 4) and i != 5*23+11]
+                self.assertTrue(walls)
+                for x, y in walls[:4]:
+                    self.assertEqual(0, report(self.h.engine, status.last_capture_id, status.last_completed_id,
+                                               DIRT, x, y, 900, self.h.now))
+                self.assertEqual((0, 0), (self.h.status().reason, self.h.status().terminal))
+
+
+def report_at(test, cell, kind=DIRT):
+    """Report a crack at ``cell`` for the scene the controller holds (h harness)."""
+    h, report = test.h, test.lib.ng2_controller_crack_at
+    report.argtypes = [C.c_void_p, C.c_uint64, C.c_uint64, C.c_int32, C.c_int32, C.c_int32, C.c_int32, C.c_uint64]
+    status = h.status()
+    return report(h.engine, status.last_capture_id, status.last_completed_id, kind, cell[0], cell[1], 900, h.now)
+
+
+def crack_record(test):
+    test.lib.ng2_controller_crack.argtypes = [C.c_void_p, C.POINTER(Crack)]
+    out = Crack()
+    test.lib.ng2_controller_crack(test.h.engine, C.byref(out))
+    return out
+
+
+class GoodsPriorityCrack163Tests(unittest.TestCase):
+    """Review of TEST163 (coverage, P0-2): goods in view keep their priority on the phone's profile.
+
+    The stop tests below use the plain controller, which ends a run itself as
+    soon as goods are read.  The phone runs the cycle profile: goods start a
+    judgement job and the run goes on.  With a job pending, on a frame whose
+    goods are partly or fully in view, a report is refused, changes nothing,
+    and the job is judged as usual.  The set-ups are the product-core ones of
+    tests.test_native_still_frame155 (goods bound on the still frame).
+    """
+
+
+    def refused_then_judged(self, latest, goods):
+        h, q = self.h, self.q
+        job = q.cycle()
+        self.assertEqual((1, h.number, goods), (job.pending, job.capture_id, h._last_fixture_scene.goods))
+        walls = [cell for cell, kind in sorted(latest.tiles.items()) if kind in ('dirt', 'stone') and cell != (0, 0)]
+        self.assertTrue(walls)
+        before = (bytes(h.status()), bytes(q.cycle()))
+        for cell in walls[:3]:
+            for kind in (DIRT, BRICK):
+                self.assertEqual(0, report_at(self, cell, kind))
+        self.assertEqual(before, (bytes(h.status()), bytes(q.cycle())), 'a refused report changes nothing')
+        self.assertEqual(0, crack_record(self).valid)
+        self.assertEqual(1, self.lib.ng2_controller_cycle_worker_begin(h.engine, job.job_id, job.capture_id,
+                                                                    job.prefix, h.now))
+        value = cycle.Result(abi=1, size=C.sizeof(cycle.Result), outcome=0, coverage=1, selected_row=-1,
+                             selected_partial=-1, started_ns=h.now, finished_ns=h.now+1)
+        h.now += 2
+        self.assertEqual(1, self.lib.ng2_controller_cycle_assess(h.engine, job.job_id, job.capture_id, job.prefix,
+                                                                h.now, C.byref(value)))
+        self.assertEqual((0, job.job_id), (q.cycle().pending, q.cycle().job_id), 'the job is judged as usual')
+        self.assertNotEqual(CRACK, h.status().reason)
+
+
+
+class PartialGoodsPriorityCrack163Tests(GoodsPriorityCrack163Tests):
+    S = still155.EntryStillFrame155Tests
+    setUpClass = classmethod(S.setUpClass.__func__)
+    tearDownClass = classmethod(S.tearDownClass.__func__)
+    setUp = S.setUp
+    fresh, origin, ticket, waiting, bounded = S.fresh, S.origin, S.ticket, S.waiting, S.bounded
+
+    def test_TEST163_goods_partly_in_view_under_a_pending_job(self):
+        h = self.h
+        single = still155.still_results(h)
+        terrain = self.origin()
+        command = self.ticket(terrain)
+        h.observed_result = single
+        h.ack(command)
+        latest = native.translated(terrain, 3)
+        latest.goods = 'partial'
+        h.observed_result(command, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        self.refused_then_judged(latest, 1)
+
+
+
+class FullGoodsPriorityCrack163Tests(GoodsPriorityCrack163Tests):
+    S = still155.LowerStillFrame155Tests
+    setUpClass = classmethod(S.setUpClass.__func__)
+    tearDownClass = classmethod(S.tearDownClass.__func__)
+    setUp = S.setUp
+    exact_mask, lower_source, assess_partial, move = S.exact_mask, S.lower_source, S.assess_partial, S.move
+
+    def test_TEST163_goods_fully_in_view_under_a_pending_job(self):
+        h, f = self.h, self.f
+        single = still155.still_results(h)
+        source, _opening = self.lower_source()
+        self.assertEqual(1, f.p.observe(source))
+        at_gate = f.actual_move(source, h.next_move(source))
+        self.assess_partial(at_gate)
+        self.assertEqual(1, f.p.observe(at_gate))
+        interior = f.actual_move(at_gate, h.next_move(at_gate))
+        self.assess_partial(interior)
+        self.assertEqual(1, f.p.observe(interior))
+        lower_view = self.move(interior, h.next_move(interior))
+        self.assess_partial(lower_view)
+        self.assertEqual(1, f.p.observe(lower_view))
+        further = h.next_move(lower_view)
+        h.observed_result = single
+        latest = native.translated(lower_view, further.direction)
+        latest.protected = self.exact_mask({p for p, k in latest.tiles.items() if k == 'item'})
+        latest.goods = 'visible'
+        # The shop views of the fixtures have gold walls only: one stone wall cell far from the goods.
+        far = next(cell for cell in ((10, 4), (-10, 4), (10, -4), (-10, -4)) if cell not in latest.tiles)
+        latest.tiles[far] = 'stone'
+        h.ack(further)
+        h.observed_result(further, latest)
+        h.now += 40_000_000
+        h.observe(h.scene(2, 2, latest, beat=True))
+        self.refused_then_judged(latest, 2)
+
+
+del GoodsPriorityCrack163Tests
+
+
+class ShopRouteCrack163Tests(still155.reuse(cadence.NativeUpperCadence141Tests)):
+    """Review of TEST163 (coverage, P0-3): a shop route between its steps takes no report.
+
+    Between two steps of the upper route the goods are partly in view and the
+    route owns the next step.  A report there would end the run in front of a
+    shop.  (The walk is the product-core one of
+    tests.test_native_still_frame155.UpperCadenceStillFrame155Tests.  In this
+    state and with a pending job the hold itself already refuses a report; the
+    goods and owner conditions of the report are a second guard behind it.
+    Only the restart yield below is refused by its owner condition alone.)
+    """
+
+    def test_TEST163_between_two_steps_of_the_upper_route(self):
+        h = self.h
+        single = still155.still_after_ack(h, self.u)
+        source, _base = self.u.pending(1)
+        h.observe_actual = single
+        command = self.u.ticket(source)
+        self.phone_ack(command, source)
+        latest = native.translated(source, 1)
+        latest.tiles[native.DIRS[1]] = 'floor'
+        latest.protected = self.u.cross({p for p, kind in latest.tiles.items() if kind == 'item'})
+        far = next(cell for cell in ((10, 4), (-10, 4), (10, -4), (-10, -4)) if cell not in latest.tiles)
+        latest.tiles[far] = 'stone'
+        h.now = command.target_ns + cadence.MOVED_COMMIT_AFTER_TARGET
+        self.phone_frame(latest)
+        h.now += cadence.FRAME_INTERVAL
+        self.phone_frame(latest)
+        self.u.assess(latest)
+        status = h.status()
+        self.assertEqual((0, 0, 0), (status.terminal, status.input_state, status.goods))
+        before = (bytes(status), bytes(self.q.cycle()))
+        for kind in (DIRT, BRICK):
+            self.assertEqual(0, report_at(self, far, kind))
+        self.assertEqual(before, (bytes(h.status()), bytes(self.q.cycle())))
+        self.assertEqual(0, crack_record(self).valid)
+        following = self.phone_ticket(latest, command.target_ns)
+        self.assertEqual((4, 1), (following.kind, following.direction), 'the route issues its next step')
+
+
+class RestartYieldCrack163Tests(type('Yield112', (restart_yield.NativeRestartYield112Tests,),
+        {name: None for name in dir(restart_yield.NativeRestartYield112Tests) if name.startswith('test')})):
+    """Review of TEST163 (coverage, P0-3): a pending restart yield owns the new floor.
+
+    After a restart the yield holds the first floor of the new level until
+    its permit is given or refused (TEST112).  That frame has no goods in
+    view, so only the owner clause of the report refuses here.  The fixture is
+    TEST112's own (its walk binds goods on a step's frame, its layer).
+    """
+
+    def test_TEST163_a_pending_restart_yield_takes_no_report(self):
+        _old, _restart, floor, _capture, _start = self.new_floor()
+        self.assertEqual((1, 0), (self.state().pending, floor.goods))
+        walls = [(i % 23 - 11, i // 23 - 5) for i in range(230) if floor.tiles[i] in (3, 4) and i != 5*23+11]
+        self.assertTrue(walls)
+        before = (bytes(self.h.status()), bytes(self.q.cycle()), bytes(self.state()))
+        for cell in walls[:3]:
+            self.assertEqual(0, report_at(self, cell))
+        self.assertEqual(before, (bytes(self.h.status()), bytes(self.q.cycle()), bytes(self.state())))
+        self.assertEqual(0, crack_record(self).valid)
+        self.assertEqual(1, self.permit(), 'the yield goes on as before')
+
+
 class NativeCrackStop163Tests(unittest.TestCase):
     setUpClass = classmethod(view.NativeView074Tests.setUpClass.__func__)
     tearDownClass = classmethod(view.NativeView074Tests.tearDownClass.__func__)
@@ -641,6 +850,43 @@ class NativeCrackStop163Tests(unittest.TestCase):
         self.assertEqual(3, self.events()[-1].outcome)
         self.stop(terrain)
         self.assertEqual(0, self.status().moves)
+
+    def test_TEST163_a_step_that_has_begun_takes_no_report_until_it_is_resolved(self):
+        # Review of TEST163 (reading and app, P1-3b): with a step under way the
+        # player stands one cell further on by the time the game is paused,
+        # and the cell shown would look wrong.  The next frames report again.
+        terrain = self.walking()
+        command = self.next_move(terrain)
+        self.now = max(self.now, command.not_before_ns)
+        self.assertEqual(1, self.lib.ng2_controller_begin(self.engine, command.id, self.now, 1, 0, 1))
+        self.assertEqual(2, self.status().input_state)
+        with self.subTest(case='the step is being sent'):
+            self.refused()
+        self.now += 1
+        self.assertEqual(1, self.lib.ng2_controller_complete(self.engine, command.id, self.now, 1))
+        self.prefix = command.id
+        self.assertEqual(3, self.status().input_state)
+        with self.subTest(case='the step is acknowledged and not yet seen'):
+            self.refused()
+            self.refused(prefix=command.id)
+        moved = native.translated(terrain, command.direction)
+        self.now = max(self.now+2, command.target_ns+80_000_002)
+        self.assertEqual(1, self.observe(moved))
+        self.assertEqual((0, 1), (self.status().input_state, self.status().moves))
+        wall = next(cell for cell, kind in sorted(moved.tiles.items()) if kind == 'dirt' and cell != (0, 0))
+        with self.subTest(case='the step is resolved'):
+            self.assertEqual(1, self.report(cell=wall))
+            self.assertEqual((wall[0], wall[1], self.status().last_capture_id),
+                             (self.record().x, self.record().y, self.record().capture_id))
+
+    def test_TEST163_a_report_is_not_dated_before_the_controller_clock(self):
+        # Review of TEST163 (safety, F7): every entry point refuses a time before the last one it saw.
+        self.walking()
+        self.now += 50_000_000
+        self.tick()
+        self.assertGreater(self.now-1, self.status().last_capture_end_ns)
+        self.refused(now=self.now-1)
+        self.assertEqual(1, self.report(now=self.now))
 
     def test_TEST163_between_steps_of_a_walk(self):
         terrain = self.walking()
