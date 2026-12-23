@@ -84,6 +84,7 @@ private final class FakePort: NG2LoopPort {
     var damaged = Set<String>()        // runs whose bytes do not match
     var pause = false
     var neverPublished = false
+    var neverDrained = false
     var receiptLooks = 1               // answers "not yet" before the receipt is written
     var collected: [String: Int] = [:] // how often a run's manifest was given out
     var onPublished: ((String) -> Void)?
@@ -151,7 +152,7 @@ private final class FakePort: NG2LoopPort {
             let children: [JSONValue] = row.1.enumerated().map { index, run in
                 .object(["index": .int(index), "run_id": .string(run), "state": .string("sealed")])
             }
-            return reply(["terminal": .bool(done), "workers_drained": .bool(done && row.2 >= 4 || cancelled > 0),
+            return reply(["terminal": .bool(done), "workers_drained": .bool(!neverDrained && (done && row.2 >= 4 || cancelled > 0)),
                 "native_inflight": .bool(false), "stop_reason": .string(cancelled > 0 ? "cancelled" : row.0.stop),
                 "input_state": .int(row.0.input), "ui_frozen": .bool(row.0.frozen), "active_run_id": .string(row.1.last!),
                 "children": .array(children)])
@@ -345,7 +346,7 @@ private let cases: [(String, () -> Void)] = [
         check(port.log.first == "published" && port.starts == 1, "collected before the start: \(port.log)")
         check(store.runs()[0].kind == .interrupted && state.counts.runs == 1, "not one of this session's runs")
         let (held, _, found) = play([]) { $0.leftOver = [old: ring] }
-        check(held.starts == 0 && found.phase == .found, "a ring left by an ended LoopCtrl is not restarted away")
+        check(held.log == ["published", "cleanup"] && found.phase == .found, "a ring left by an ended LoopCtrl is not restarted away: \(held.log)")
     }),
     ("a_find_outlasts_everything", {
         let old = String(repeating: "a", count: 32), other = String(repeating: "b", count: 32)
@@ -358,6 +359,8 @@ private let cases: [(String, () -> Void)] = [
             port.refuse = Array(repeating: busy, count: 12); port.onRefused = { port.leftOver = [old: ring] }
         }
         check(third.phase == .found && refused.starts == 0, "found while the start was refused: \(refused.log)")
+        let (late, _, sixth) = play([Script(stop: "target", runs: [ring])]) { $0.neverDrained = true }
+        check(sixth.phase == .found && sixth.found?.target == true && late.notices.count == 1, "its workers never came back")
         let store = freshStore()
         let (failed, _, fourth) = play([Script(stop: "target", runs: [negative, ring])], store: store) { $0.corrupt = true }
         check(fourth.phase == .found && fourth.found?.target == true && failed.starts == 1 && failed.notices.count == 1 && !failed.log.contains("published"), "its records could not be collected")
@@ -372,6 +375,8 @@ private let cases: [(String, () -> Void)] = [
                      [("checkpoint", negative), ("checkpoint", terminal(0, "none", assessed: "target"))]] as [[(String, [String: Any])]] {
             let (port, _, state) = play([]) { $0.leftOver = [old: unfinished(rows)] }
             check(state.phase == .found && port.starts == 0, "its checkpoints say that the ring may be there")
+            check(state.found?.target == rows.contains { $0.1["cycle"].map { ($0 as! [String: Any])["outcome"] as! String == "target" } ?? false
+                || (($0.1["assessment"] as? [String: Any])?["outcome"] as? String) == "target" }, "said as what it was called")
         }
         let (_, store, state) = play([Script(stop: "target", runs: [ring])]) { $0.leftOver = [old: unfinished([("checkpoint", negative)])] }
         check(state.phase == .found && store.runs()[0].kind == .interrupted, "a judged shop is passed")

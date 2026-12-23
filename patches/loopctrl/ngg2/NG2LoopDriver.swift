@@ -57,8 +57,9 @@ struct NG2LoopRunFacts: Equatable {
         if kind == "terminal" { note(payload); closed = true; return }
         guard !closed else { return }
         if kind == "checkpoint" {
-            let seen = held
+            let ring = target, seen = held
             note(payload); candidate = candidate || seen
+            if ring { outcome = "target" }
         }
         let hint = (payload["assessment_hint"] as? [String: Any])?["outcome"] as? String
         if (payload["irregular"] as? [String: Any])?["held_reason"] as? String == "candidate"
@@ -244,8 +245,7 @@ final class NG2LoopDriver {
             let root = try start()
             update { $0.phase = .playing; $0.note = "ゲームを進めています"; $0.counts.campaigns += 1 }
             let status = try watch(root)
-            let reason = status["stop_reason"]?.stringValue ?? "", hit = ["target", "candidate"].contains(reason)
-            if hit { found(status["active_run_id"]?.stringValue ?? root, target: reason == "target") }
+            let hit = ["target", "candidate"].contains(status["stop_reason"]?.stringValue ?? "")
             update { $0.phase = .collecting; $0.note = hit ? "見つけました。記録をまとめています" : "記録をまとめています" }
             let end = try collect(root, status)
             idle = end.runs.reduce(0) { $0 + $1.restarts } == 0 && !end.runs.contains { $0.shops > 0 } ? idle + 1 : 0
@@ -289,7 +289,7 @@ final class NG2LoopDriver {
             let (value, _) = query(port.identifier(), "prepare", ["request_authorization": .bool(true)])
             if let value {
                 if value["ready"] == .bool(true) {
-                    if snapshot.found != nil { throw Halt(stop: .user) }
+                    if snapshot.found != nil { cleanup(); throw Halt(stop: .user) }
                     return
                 }
                 let permission = value["notification_authorization"]?.stringValue ?? ""
@@ -349,6 +349,10 @@ final class NG2LoopDriver {
             if let value {
                 lost = 0
                 if value["terminal"] == .bool(true) {
+                    let reason = value["stop_reason"]?.stringValue ?? ""
+                    if ended == nil && ["target", "candidate"].contains(reason) {
+                        found(value["active_run_id"]?.stringValue ?? root, target: reason == "target")
+                    }
                     if value["workers_drained"] == .bool(true) && value["native_inflight"] != .bool(true) { return value }
                     if ended == nil { ended = port.now() }
                 }

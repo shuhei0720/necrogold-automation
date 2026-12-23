@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-163 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
+ "source": "TEST150-164 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -3176,6 +3176,237 @@
    "items": 3,
    "target": false,
    "why": "TEST163 lap 7 (the screen stop, 4b912638): below the upper door just opened; a scroll 100, a bag 13 and a sword 125 with all three prices near the top edge; the SHOP signs and the merchant are cut by the top edge and the pause button stands over the merchant above the middle item (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "6816b2211da94702a3d1f12ca6425b23",
+   "capture": 103,
+   "raw_sha256": "3989ae760e779537db2f88427492d3583ed7779313b29e0b2308cc2729c0eaf7",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 4's last shop (6816b221): the shop through the door at the bottom of its right wall; dagger 38, bag 13 and a throwing weapon 38 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "6816b2211da94702a3d1f12ca6425b23",
+   "capture": 104,
+   "raw_sha256": "0cbcd3298897afdaae4391cec0143ced7eae5b4cc0579e69145d1d9e20eb078b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 4's last shop (6816b221): the shop through the door at the bottom of its right wall; dagger 38, bag 13 and a throwing weapon 38 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "6816b2211da94702a3d1f12ca6425b23",
+   "capture": 105,
+   "raw_sha256": "a51a4bf72fdf49972e99816efe75c764d1c1c691a5c0900cc8e3b207682b2603",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 4's last shop (6816b221): the shop through the door at the bottom of its right wall; dagger 38, bag 13 and a throwing weapon 38 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "aef5ff11db024ea88dcbeff248866ef2",
+   "capture": 210,
+   "raw_sha256": "a4f45d1d06b00d960ca9849246ed0349a379c2846747391d24458ba506fa6832",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 1's last shop (aef5ff11): the shop through the door in its right wall; sword 125, spear 200 and torch 8 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "aef5ff11db024ea88dcbeff248866ef2",
+   "capture": 211,
+   "raw_sha256": "93664c33132bc0b2b834695a2110f0713307fae601fc17e6c9638724d528cbe3",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 1's last shop (aef5ff11): the shop through the door in its right wall; sword 125, spear 200 and torch 8 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "aef5ff11db024ea88dcbeff248866ef2",
+   "capture": 212,
+   "raw_sha256": "0fa7a778c37db9cf0e8a709d7876db4177cc3ff7d7c90275a23a599ef3948fe4",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 1's last shop (aef5ff11): the shop through the door in its right wall; sword 125, spear 200 and torch 8 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "aef5ff11db024ea88dcbeff248866ef2",
+   "capture": 213,
+   "raw_sha256": "6dcc12ed0decddd553a5f31f102eb3f3747988e9acfb1eb74f607996b5326150",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 1's last shop (aef5ff11): the shop through the door in its right wall; sword 125, spear 200 and torch 8 with all three prices (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 104,
+   "raw_sha256": "6b64862da1ecf9ac23b3968f98ed8fa6b7533a387abe39c1769ef5323f5d29b1",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): before entering at the top right corner; the merchant and one SHOP sign, no item seen yet (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 115,
+   "raw_sha256": "9d6b660dbac8394afd744e6061794b80a5681ac33f38c0dcc8c26eb21a9e3393",
+   "perception_goods": 1,
+   "full": false,
+   "items": 2,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): before entering at the top right corner; torch 8 and heart container 63, the right item is not seen yet (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 134,
+   "raw_sha256": "3d7205b119dac8d66e543a7f8c44552e6f7bcddb0c3153e4b45197a8ee5a1aad",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 143,
+   "raw_sha256": "8562cb71617731f03c5287171be71a7a71cdf3e0231b3c8c56573a1561a8dc79",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 144,
+   "raw_sha256": "2ea095dde3f5cf36a133117c5eae24082e6dc965bec2173cb166450e9f328c51",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 145,
+   "raw_sha256": "0a38d783397be16e3b1b840c8b8a1d17266b9eae3a811ae7c43b9301fd9b45be",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 146,
+   "raw_sha256": "fded05a4747f06ed15603424f5e126f2939bcb4825af542993174aca71c61560",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 147,
+   "raw_sha256": "abce929c7166eccb8238d1c69cfe62c777cab8585a0f1224c47a581da7312811",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 152,
+   "raw_sha256": "577fa4b772fd9d5b70921bc11a2a10a0774e193dfda983480eec1af535169400",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 153,
+   "raw_sha256": "c57100c3116c8cbdf125032b53b13f28d19ab761fdbb20f490353d019efdc59f",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 154,
+   "raw_sha256": "28855fea5e959ac1268c30b2f21622e8c22b01b37a915f34b1958e26f779febd",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 155,
+   "raw_sha256": "e0cd89309d6d9ee8bc448a0e2b7a967ea98ae7078942f3674e7c7fc5bd390e11",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 156,
+   "raw_sha256": "56af8d13ea540de3d0f2007457c93f0fc8c8701b4fa1ae68df134ab5a482f4ec",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test164",
+   "run_id": "d01203fb73f34a5b83e1c7f566f6184a",
+   "capture": 157,
+   "raw_sha256": "288969f9c099e17a8228494147eb3c212452b9ec6267d1b63e2e5c3ef9606088",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST164 lap 3's last shop (d01203fb): the shop entered at its top right corner; torch 8, heart container 63 and scroll 63 with all three prices; a beat bar may cross a price (AI label, not user-confirmed)"
   }
  ],
  "screenshots": [
