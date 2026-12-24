@@ -206,7 +206,11 @@ func testCycle094LateAndStorageHold(_ root: URL, storage: Bool) {
             }
         }
     } else {
-        NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(151_000_000) }
+        // Past every worker's 100 ms bound.  TEST111 retries a late judgement
+        // twice; a picture taken while a retry's worker ran must still be
+        // inside the 150 ms picture budget when it is read, or the run ends
+        // on the stale picture instead of on the third late judgement.
+        NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(101_000_000) }
     }
     cycleStart(id)
     pump("cycle094_fault_drained", timeout: 20) { cycleDrained(id) }
@@ -421,14 +425,23 @@ NG2RuntimeCycleTestHooks.spoolRoot = cycleRoot
 NG2RuntimeCycleTestHooks.notificationAuthorization = "authorized"
 pump("cycle094_prepare_ready") { cycleCall(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
 // TEST094 CASE CALLS BEGIN.
-testCycle094WorkerCancelAndDrain(cycleRoot)
-testCycle094InitialStorageRecovery(cycleRoot)
-testCycle094CandidateOneShot(cycleRoot)
-testCycle094LateAndStorageHold(cycleRoot, storage: false)
-testCycle094LateAndStorageHold(cycleRoot, storage: true)
-testCycle094TwoShopsAndIntentCancel(cycleRoot, cancelIntent: false)
-testCycle094SearchRestart(cycleRoot)
-testCycle094SearchRestart(cycleRoot, firstGoods: 1)
-testCycle094SearchRestart(cycleRoot, firstGoods: 2)
-testCycle094StartedUnknownCompletion(cycleRoot)
-print("PASS TEST094 production Runtime selected ten cycle worker/cancel/deadline/storage/recovery/intent/two-shop/search/unknown callbacks; procedural clock/pixels/classifier")
+// One case per process (check_runtime_cycle094.py): every case resets the
+// fixture and makes its own spool root, and none reads what another left.
+let cycle094Cases: [(String, () -> Void)] = [
+    ("worker_cancel_drain", { testCycle094WorkerCancelAndDrain(cycleRoot) }),
+    ("initial_storage_recovery", { testCycle094InitialStorageRecovery(cycleRoot) }),
+    ("candidate_one_shot", { testCycle094CandidateOneShot(cycleRoot) }),
+    ("late_result", { testCycle094LateAndStorageHold(cycleRoot, storage: false) }),
+    ("storage_fault", { testCycle094LateAndStorageHold(cycleRoot, storage: true) }),
+    ("two_shops", { testCycle094TwoShopsAndIntentCancel(cycleRoot, cancelIntent: false) }),
+    ("search_restart", { testCycle094SearchRestart(cycleRoot) }),
+    ("search_first_partial", { testCycle094SearchRestart(cycleRoot, firstGoods: 1) }),
+    ("search_first_visible", { testCycle094SearchRestart(cycleRoot, firstGoods: 2) }),
+    ("started_unknown_completion", { testCycle094StartedUnknownCompletion(cycleRoot) }),
+]
+guard CommandLine.arguments.count == 2,
+      let chosen = cycle094Cases.first(where: { $0.0 == CommandLine.arguments[1] }) else {
+    print("FAIL cycle094_unknown_case"); exit(1)
+}
+chosen.1()
+print("PASS TEST094 CASE " + chosen.0)

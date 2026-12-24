@@ -43,6 +43,40 @@ def fixture_source(selected=None):
 REISSUE_PASS = 'PASS TEST094 selected old preparation prefix/cancel callbacks'
 
 
+# The production Green cases, in the order the fixture declares them.
+CASES = ('worker_cancel_drain', 'initial_storage_recovery', 'candidate_one_shot', 'late_result',
+         'storage_fault', 'two_shops', 'search_restart', 'search_first_partial',
+         'search_first_visible', 'started_unknown_completion')
+
+
+def run_cases(binary, output):
+    """Each case in its own process, so that one run names every failing case."""
+    results = {}
+    for case in CASES:
+        try:
+            done = subprocess.run([str(binary), case], capture_output=True, text=True, timeout=180)
+            code, out, err = done.returncode, done.stdout, done.stderr
+        except subprocess.TimeoutExpired as error:
+            code = 'timeout'
+            out, err = ((value or b'').decode('utf-8', 'replace') for value in (error.stdout, error.stderr))
+        (output / ('cycle-case-' + case + '.txt')).write_text(out + err)
+        lines = out.splitlines()
+        good = (code == 0 and lines[-1:] == ['PASS TEST094 CASE ' + case]
+                and not any(line.startswith('FAIL ') for line in lines))
+        results[case] = {'qualified': good, 'exit': code,
+                         'fail': [line for line in lines if line.startswith('FAIL ')]}
+        for line in lines:
+            if line.startswith('EVIDENCE TEST170'):
+                print(line)
+        print('CASE %s %s exit %s %s' % (case, 'PASS' if good else 'FAIL', code,
+                                          ' '.join(results[case]['fail'])), flush=True)
+        if not good:
+            print('\n'.join(line[:2000] for line in lines[-12:]))
+            print(err[-3000:], flush=True)
+    (output / 'runtime-cycle094-cases.json').write_text(json.dumps(results, indent=2) + '\n')
+    return results
+
+
 def reissue_source():
     head = fixture_source('lease').split((HERE / 'ngg2_cycle_runtime_tests.swift').read_text()
                                          .split('// TEST094 CASE CALLS BEGIN.\n')[0])[0]
@@ -118,7 +152,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         sources = [stage / 'RPCTypes.swift', native / 'NG2Ticket.swift', native / 'NG2Raster.swift',
             *(native / name for name in HELPERS), HERE / 'ngg2_runtime_fakes.swift', runtime_path, stage / 'main.swift']
 
-        def execute(source, name, selected=None):
+        def execute(source, name, selected=None, run=True):
             runtime_path.write_text(source)
             fixture = reissue_source() if selected == 'reissue' else fixture_source(selected)
             (stage / 'main.swift').write_text(fixture)
@@ -131,6 +165,11 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             (output / (name + '-compile.txt')).write_text(result.stdout + result.stderr)
             if result.returncode:
                 raise SystemExit(result.stdout + result.stderr)
+            if not run:
+                (output / (name + '-result.json')).write_text(json.dumps({
+                    'selected': selected, 'fixture_sha256': hashlib.sha256(fixture.encode()).hexdigest(),
+                    'runtime_sha256': hashlib.sha256(source.encode()).hexdigest()}, indent=2) + '\n')
+                return stage / name
             result = subprocess.run([str(stage / name)], capture_output=True, text=True, timeout=180)
             (output / (name + '-tests.txt')).write_text(result.stdout + result.stderr)
             (output / (name + '-result.json')).write_text(json.dumps({
@@ -161,13 +200,12 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         if reissued.returncode or not reissued.stdout.strip().endswith(REISSUE_PASS):
             raise SystemExit('reissue Runtime Green failed (returncode=' + str(reissued.returncode) + '):\n'
                              + reissued.stdout[-4000:] + reissued.stderr)
-        green = execute(runtime, 'cycle-production-green')
-        print(green.stdout, end='')
-        if green.returncode:
-            raise SystemExit(green.stderr or green.returncode)
-        expected = 'PASS TEST094 production Runtime selected ten cycle worker/cancel/deadline/storage/recovery/intent/two-shop/search/unknown callbacks; procedural clock/pixels/classifier'
-        if not green.stdout.strip().endswith(expected):
-            raise SystemExit('selected Runtime fixture inventory differs')
+        results = run_cases(execute(runtime, 'cycle-production-green', run=False), output)
+        failed = [case for case in CASES if not results[case]['qualified']]
+        if failed:
+            raise SystemExit('production Runtime cases failed (%d of %d): %s'
+                             % (len(failed), len(CASES), ', '.join(failed)))
+        print('PASS TEST094 production Runtime selected ten cycle worker/cancel/deadline/storage/recovery/intent/two-shop/search/unknown callbacks; procedural clock/pixels/classifier')
         (output / 'runtime-cycle094-evidence.json').write_text(json.dumps({
             'scope': 'actual production Runtime/C callbacks with procedural clock/pixels/classifier; no phone accuracy or speed acceptance',
             'native_commands': commands, 'swift_optimization': '-Onone', 'fixture_sha256': hashlib.sha256(fixture_source().encode()).hexdigest(),
