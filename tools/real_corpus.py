@@ -29,6 +29,14 @@ a reach measure, not a release gate; it exits 1 only when some next result is
 decided and wrong (``lost`` and ``not_credited`` are reported only).
 
     real_corpus.py chain --core CORE [--baseline-core OTHER] [--report FILE] ZIPDIR...
+
+``scenes`` analyses every saved image of every run with two cores and compares
+the whole Scene bytes and the return value, without labels.  It lists each
+image that differs and exits 0 whether or not any does; it exits 1 when a
+folder yields no image.  Runs and images that cannot be read are named and
+counted.
+
+    real_corpus.py scenes --core NEW --baseline-core OLD ZIPDIR...
 """
 import argparse
 import ctypes as C
@@ -133,13 +141,17 @@ class Run:
         return sorted(c for c in self.images if c in self.frames)
 
 
+def run_zips(directory):
+    return [path for path in sorted(Path(directory).rglob('*.zip'))
+            if RUN_ZIP.search(path.name) and 'campaign' not in path.name]
+
+
 def load_runs(directories):
     runs = {}
     for directory in directories:
-        for path in sorted(Path(directory).rglob('*.zip')):
-            if RUN_ZIP.search(path.name) and 'campaign' not in path.name:
-                run = Run(path)
-                runs.setdefault(run.sha256, run)
+        for path in run_zips(directory):
+            run = Run(path)
+            runs.setdefault(run.sha256, run)
     return runs
 
 
@@ -406,6 +418,100 @@ def chain_report(run_count, chain_count, without_frames, current, baseline=None)
     return report, (1 if any(v == 'wrong' for v, _ in current.values()) else 0)
 
 
+SCENE_GROUPS = (('cells', ('tiles',)), ('protected', ('protected_cells',)), ('goods', ('goods',)),
+                ('state', ('state', 'restart_label', 'gold_state', 'gold_peak')))
+
+
+def scene_difference(old, new):
+    """None for equal Scene bytes; else what differs, nothing left out.
+
+    ``cells`` and ``protected`` count cells, ``goods`` and ``state`` count
+    fields, ``other`` counts the differing bytes of everything else (padding
+    too) and ``fields`` names where they are.
+    """
+    if old == new:
+        return None
+    report, grouped = {}, set()
+    for group, names in SCENE_GROUPS:
+        report[group] = 0
+        for name in names:
+            field = getattr(Scene, name)
+            grouped.update(range(field.offset, field.offset + field.size))
+            width = 1 if field.size == TILE_COUNT else field.size
+            report[group] += sum(old[at:at + width] != new[at:at + width]
+                                 for at in range(field.offset, field.offset + field.size, width))
+    other = [at for at in range(max(len(old), len(new))) if old[at:at + 1] != new[at:at + 1] and at not in grouped]
+    where = {}
+    for name, _ in Scene._fields_:
+        field = getattr(Scene, name)
+        where.update(dict.fromkeys(range(field.offset, field.offset + field.size), name))
+    report['other'] = len(other)
+    report['fields'] = list(dict.fromkeys(where.get(at, 'padding') for at in other))
+    return report
+
+
+def analyze(lib, raw, stride):
+    """(return value, Scene bytes) of one image."""
+    scene = Scene()
+    returned = lib.ng2_analyze_rgba(C.create_string_buffer(raw, len(raw)), len(raw), stride, C.byref(scene))
+    return returned, bytes(scene)
+
+
+def difference_line(run_id, capture, old, new):
+    """The line of one differing image, or None; old and new are results of analyze."""
+    if old == new:
+        return None
+    found = scene_difference(old[1], new[1]) or dict.fromkeys(('cells', 'protected', 'goods', 'state', 'other'), 0)
+    line = '%s capture %d: cells %d, protected %d, goods %d, state %d, other bytes %d' % (
+        run_id[:8], capture, found['cells'], found['protected'], found['goods'], found['state'], found['other'])
+    if found.get('fields'):
+        line += ' (%s)' % ', '.join(found['fields'])
+    if old[0] != new[0]:
+        line += ', return value %d -> %d' % (old[0], new[0])
+    return line
+
+
+def scenes(core, baseline_core, directories):
+    """Compare the two cores on every saved image; one run is in memory at a time."""
+    seen, images, differing, unreadable, empty = {}, 0, 0, 0, []
+    with tempfile.TemporaryDirectory() as new_dir, tempfile.TemporaryDirectory() as old_dir:
+        new, old = build_core(core, new_dir), build_core(baseline_core, old_dir)
+        for directory in directories:
+            read = 0
+            for path in run_zips(directory):
+                # Whatever a damaged download raises, it is named and counted, never dropped.
+                try:
+                    run = Run(path)
+                except Exception as error:
+                    unreadable += 1
+                    print('unreadable %s: %s' % (path.name, error))
+                    continue
+                if run.sha256 not in seen:
+                    seen[run.sha256] = 0
+                    for capture in sorted(run.images):
+                        try:
+                            raw, stride = run.rgba(capture)
+                        except Exception as error:
+                            unreadable += 1
+                            print('unreadable %s capture %d: %r' % (path.name, capture, error))
+                            continue
+                        seen[run.sha256] += 1
+                        images += 1
+                        line = difference_line(run.run_id, capture, analyze(old, raw, stride),
+                                               analyze(new, raw, stride))
+                        if line:
+                            differing += 1
+                            print(line, flush=True)
+                read += seen[run.sha256]
+            if not read:
+                empty.append(directory)
+    for directory in empty:
+        print('no image was read under %s' % directory)
+    print('runs %d, images %d, unreadable %d' % (len(seen), images, unreadable))
+    print('differing images: %d' % differing)
+    return 1 if empty or not images else 0
+
+
 def write_report(report, path):
     text = json.dumps(report, indent=1, ensure_ascii=False)
     if path:
@@ -440,7 +546,13 @@ def main(argv=None):
     h.add_argument('--baseline-core')
     h.add_argument('--report')
     h.add_argument('zipdirs', nargs='+')
+    s = sub.add_parser('scenes')
+    s.add_argument('--core', required=True)
+    s.add_argument('--baseline-core', required=True)
+    s.add_argument('zipdirs', nargs='+')
     args = parser.parse_args(argv)
+    if args.command == 'scenes':
+        return scenes(args.core, args.baseline_core, args.zipdirs)
     runs = load_runs(args.zipdirs)
     if args.command == 'derive':
         json.dump({'schema': 'necrogold-real-corpus-v1', 'labels': derive(runs)}, sys.stdout, indent=1)

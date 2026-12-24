@@ -69,6 +69,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -548,6 +549,10 @@ def gather(directories):
 
 
 def main():
+    # A background shell job starts with SIGINT ignored, and every process it
+    # starts inherits that: the tests that send Ctrl-C to their own children fail.
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     if len(sys.argv) == 4 and sys.argv[1] == '--child':
         child(sys.argv[2], sys.argv[3])
         return 0

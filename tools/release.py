@@ -31,6 +31,12 @@ Commands (run from the repository root):
     python3 tools/release.py package RELEASE_DIR          (the build job, after the IPA is built)
     python3 tools/release.py inventory DIR... --artifact NAME [--root DIR] [--out FILE]
     python3 tools/release.py publish PACKAGE_DIR          (the release workflow only)
+    python3 tools/release.py published [--from DIR]      (after the publication)
+
+``published`` checks the three public files of the declared release: fetched
+without any token (or read from --from DIR), they must agree with
+SHA256SUMS.txt, the declared build number and, file for file, the commit of the
+local tag, whose own request must ask for that publication.
 
 ``verify-sources`` takes a checkout of the pinned upstream LoopCtrl commit to
 which patches/loopctrl/apply_patch.py and apply_ngg2.py were applied.
@@ -38,15 +44,20 @@ which patches/loopctrl/apply_patch.py and apply_ngg2.py were applied.
 import argparse
 import base64
 import hashlib
+import http.client
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
+import urllib.request
 import zipfile
 
 ROOT = Path(os.environ.get('RELEASE_ROOT') or Path(__file__).resolve().parents[1]).resolve()
@@ -67,6 +78,8 @@ OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]
 MACHO_MAGICS = frozenset(bytes.fromhex(value) for value in (
     'feedface', 'cefaedfe', 'feedfacf', 'cffaedfe', 'cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca'))
 ASSETS = {'LoopCtrl.ipa': 'LoopCtrl.ipa', 'source.zip': 'code-source.zip'}
+PUBLISHED = (*ASSETS, 'SHA256SUMS.txt')
+SOURCE_PREFIX = 'necrogold-automation/'
 
 
 class Refused(Exception):
@@ -480,12 +493,8 @@ def _archive_mode(info, expected):
     raise Refused('a file mode in the source archive differs from Git: ' + info.filename)
 
 
-def source_archive(out):
-    """git archive of HEAD, checked byte for byte against the Git blobs."""
-    code = head_commit()
-    out = Path(out).resolve()
-    prefix = 'necrogold-automation/'
-    git('archive', '--format=zip', '--prefix=' + prefix, '--output=' + str(out), code)
+def commit_blobs(code):
+    """{path: (mode, object id, bytes)} of every file of a commit, which holds regular files only."""
     files = {}
     for record in git('ls-tree', '-r', '-z', code).split(b'\0'):
         if not record:
@@ -494,30 +503,42 @@ def source_archive(out):
         mode, kind, oid = meta.decode().split()
         require(kind == 'blob' and mode in ('100644', '100755'),
                 'the source must hold only regular files: ' + path.decode('utf-8', 'replace'))
-        files[path.decode()] = {'mode': mode, 'git_blob': oid}
+        files[path.decode()] = (mode, oid)
     process = subprocess.Popen(['git', 'cat-file', '--batch'], cwd=str(ROOT), stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE)
-    raw, _ = process.communicate(('\n'.join(row['git_blob'] for row in files.values()) + '\n').encode())
+    raw, _ = process.communicate(('\n'.join(oid for _, oid in files.values()) + '\n').encode())
     require(process.returncode == 0, 'reading the Git blobs failed')
-    cursor, modes = 0, {}
+    cursor = 0
+    for path, (mode, oid) in files.items():
+        end = raw.index(b'\n', cursor)
+        header = raw[cursor:end].decode().split()
+        require(header[:2] == [oid, 'blob'], 'reading the Git blobs failed: ' + path)
+        size = int(header[2])
+        files[path] = (mode, oid, raw[end + 1:end + 1 + size])
+        cursor = end + 2 + size
+    require(cursor == len(raw), 'unexpected data after the Git blobs')
+    return files
+
+
+def source_archive(out):
+    """git archive of HEAD, checked byte for byte against the Git blobs."""
+    code = head_commit()
+    out = Path(out).resolve()
+    git('archive', '--format=zip', '--prefix=' + SOURCE_PREFIX, '--output=' + str(out), code)
+    blobs = commit_blobs(code)
+    files, modes = {}, {}
     with zipfile.ZipFile(str(out)) as archive:
         require(archive.testzip() is None, 'the source archive has a CRC error')
         members = [item for item in archive.infolist() if not item.is_dir()]
-        require(len(members) == len(files) and {item.filename for item in members} == {prefix + p for p in files},
+        require(len(members) == len(blobs) and {item.filename for item in members}
+                == {SOURCE_PREFIX + p for p in blobs},
                 'the source archive does not hold exactly the files of the commit')
-        for path, row in files.items():
-            end = raw.index(b'\n', cursor)
-            header = raw[cursor:end].decode().split()
-            size = int(header[2])
-            original = raw[end + 1:end + 1 + size]
-            cursor = end + 2 + size
-            member = archive.getinfo(prefix + path)
-            require(header[:2] == [row['git_blob'], 'blob'] and archive.read(member) == original,
-                    'a file of the source archive differs from Git: ' + path)
-            kind = _archive_mode(member, row['mode'])
+        for path, (mode, oid, original) in blobs.items():
+            member = archive.getinfo(SOURCE_PREFIX + path)
+            require(archive.read(member) == original, 'a file of the source archive differs from Git: ' + path)
+            kind = _archive_mode(member, mode)
             modes[kind] = modes.get(kind, 0) + 1
-            row.update(bytes=size, sha256=sha256(original))
-    require(cursor == len(raw), 'unexpected data after the Git blobs')
+            files[path] = {'mode': mode, 'git_blob': oid, 'bytes': len(original), 'sha256': sha256(original)}
     return {'schema': 'necrogold-source-archive-v1', 'commit': code, 'archive': out.name,
             'sha256': sha256(out.read_bytes()), 'files': files, 'mode_representations': modes}
 
@@ -579,6 +600,145 @@ def package(directory):
                        'files': len(source['files'])},
             'macho': {row['path']: row['sha256'] for row in macho['files']},
             'package_files': sorted(listing['files'])}
+
+
+# ---------------------------------------------------------------- published
+
+def asset_request(tag, name):
+    """The anonymous request for one file of a public release: no token, no Authorization header."""
+    return urllib.request.Request('https://github.com/%s/releases/download/%s/%s' % (REPOSITORY, tag, name),
+                                  headers={'User-Agent': 'necrogold-release-check'})
+
+
+def fetch(request):
+    """The bytes a request answers, redirects followed."""
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return response.read()
+
+
+def check_sums(assets):
+    require('SHA256SUMS.txt' in assets, 'the SHA-256 of the files was not checked: no SHA256SUMS.txt')
+    lines = assets['SHA256SUMS.txt'].decode('ascii', 'replace').split('\n')
+    ended = lines.pop() == ''
+    rows = [re.fullmatch(r'([0-9a-f]{64})  (.+)', line) for line in lines]
+    require(ended and all(rows) and sorted(row.group(2) for row in rows) == sorted(ASSETS),
+            'SHA256SUMS.txt must hold exactly one line for LoopCtrl.ipa and one for source.zip, '
+            'it holds: %r' % lines)
+    differing = ['%s differs from its SHA-256 in SHA256SUMS.txt' % row.group(2) for row in rows
+                 if row.group(2) in assets and sha256(assets[row.group(2)]) != row.group(1)]
+    require(not differing, '; '.join(differing))
+    absent = sorted(set(ASSETS) - set(assets))
+    require(not absent, 'the SHA-256 of %s was not checked: not read' % ', '.join(absent))
+    return 'SHA256SUMS.txt: one line each for LoopCtrl.ipa and source.zip, both SHA-256 agree'
+
+
+def check_ipa(raw, build):
+    with tempfile.TemporaryDirectory(prefix='published-') as holder:
+        path = Path(holder) / 'LoopCtrl.ipa'
+        path.write_bytes(raw)
+        try:
+            versions = ipa_versions(path)
+        except Exception as error:  # whatever is wrong with the file, it is not the declared IPA
+            raise Refused('the build number of LoopCtrl.ipa cannot be read: %r' % error)
+    require(versions == [str(build)] * 2, 'LoopCtrl.ipa carries CFBundleVersion %s, the declaration says %d'
+            % (versions, build))
+    return 'LoopCtrl.ipa: CFBundleVersion %d (app and test runner)' % build
+
+
+def check_tagged_request(tag, commit, request):
+    """The request of the tagged commit declares this release and asks for its publication."""
+    try:
+        declared = load_request(commit)
+    except Refused as error:
+        raise Refused('at the tag %s: %s' % (tag, error))
+    problems = []
+    if (declared['test'], declared['build']) != (request['test'], request['build']):
+        problems.append('declares test %d build %d, not test %d build %d'
+                        % (declared['test'], declared['build'], request['test'], request['build']))
+    if declared['publish'] is not True:
+        problems.append('does not ask for publication')
+    require(not problems, 'the request at the tag %s %s' % (tag, ' and '.join(problems)))
+    return 'tag %s is commit %s: its request declares this release and asks for publication' % (tag, commit)
+
+
+def check_source(raw, commit):
+    """source.zip holds exactly the files of the commit, byte for byte and with Git's file modes, below one folder.
+
+    A folder entry is accepted only as an empty parent folder of a file of the commit.
+    """
+    blobs = commit_blobs(commit)
+    folders = {SOURCE_PREFIX + path[:cut + 1] for path in blobs for cut in range(len(path)) if path[cut] == '/'}
+    folders.add(SOURCE_PREFIX)
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            held, extra, different, modes = set(), [], [], []
+            for member in archive.infolist():
+                inside = member.filename.startswith(SOURCE_PREFIX)
+                path = member.filename[len(SOURCE_PREFIX):] if inside else member.filename
+                if member.is_dir():
+                    kind = stat.S_IFMT(member.external_attr >> 16)
+                    if (member.filename not in folders or member.file_size or archive.read(member)
+                            or kind not in (0, stat.S_IFDIR)):
+                        extra.append(path)
+                    continue
+                if not inside or path not in blobs or path in held:
+                    extra.append(path)
+                    continue
+                held.add(path)
+                if archive.read(member) != blobs[path][2]:
+                    different.append(path)
+                try:
+                    _archive_mode(member, blobs[path][0])
+                except Refused:
+                    modes.append(path)
+    except Refused:
+        raise
+    except Exception as error:  # a damaged archive is not the source of the commit
+        raise Refused('source.zip cannot be read: %r' % error)
+    wrong = ['%s: %s' % (label, ', '.join(sorted(paths)[:8]) + (' (%d in all)' % len(paths) if len(paths) > 8 else ''))
+             for label, paths in (('missing', set(blobs) - held), ('extra', extra), ('different', different),
+                                  ('with another file mode', modes))
+             if paths]
+    require(not wrong, 'source.zip differs from the commit %s; %s' % (commit[:12], '; '.join(wrong)))
+    return 'source.zip holds exactly the %d files of that commit, byte for byte and with the same file modes' % len(blobs)
+
+
+def published(directory=None):
+    """Check the public files of the release HEAD declares; every failed check is reported."""
+    request = load_request(head_commit())
+    tag = tag_of(request)
+    assets, passed, problems = {}, [], []
+    for name in PUBLISHED:
+        source = asset_request(tag, name) if directory is None else Path(directory) / name
+        try:
+            assets[name] = fetch(source) if directory is None else source.read_bytes()
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            problems.append('%s could not be read from %s: %s'
+                            % (name, source.full_url if directory is None else source, error))
+
+    def checked(check_of, *args):
+        try:
+            passed.append(check_of(*args))
+        except Refused as error:
+            problems.append(str(error))
+
+    checked(check_sums, assets)
+    if 'LoopCtrl.ipa' in assets:
+        checked(check_ipa, assets['LoopCtrl.ipa'], request['build'])
+    commit = tag_commit(tag)
+    if commit is None:
+        problems.append('the tag %s is not in this repository (the tagged request and source.zip were not '
+                        'checked): run git fetch origin tag %s --no-tags' % (tag, tag))
+    else:
+        checked(check_tagged_request, tag, commit, request)
+        if 'source.zip' in assets:
+            checked(check_source, assets['source.zip'], commit)
+    require(not problems, '%s: %d check(s) failed\n  - %s' % (tag, len(problems), '\n  - '.join(problems)))
+    for line in passed:
+        print('ok  ' + line)
+    for name in PUBLISHED:
+        print('%s  %d bytes  sha256 %s' % (name, len(assets[name]), sha256(assets[name])))
+    return 0
 
 
 # ---------------------------------------------------------------- publish
@@ -845,8 +1005,12 @@ def main(argv=None):
                      help='check the package and write the Release text, publish nothing')
     sub.add_argument('--results', type=Path, nargs='+', metavar='DIR',
                      help='the CI parts (tools/regress.py --results-only) whose forgiven tests the text lists')
+    sub = commands.add_parser('published', help='check the published files of the declared release')
+    sub.add_argument('--from', dest='directory', type=Path, help='read the three files from DIR, fetch nothing')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'published':
+            return published(args.directory)
         if args.command == 'prepare':
             return prepare(args)
         if args.command == 'approve':

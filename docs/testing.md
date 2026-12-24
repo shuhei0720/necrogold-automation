@@ -1,19 +1,19 @@
 # 検証の入口と証明範囲
 
-件数/commit/配布/実機結果は[status](status.md)、条件は[契約](contracts/native-control.md)、受入は[要件](requirements/necrogold.md)。
+配布版と実機結果の要点は[status](status.md)、件数/commitは[台帳](device-tests/README.md)と版ごとのreview、条件は[契約](contracts/native-control.md)、受入は[要件](requirements/necrogold.md)。
 
 ## 検証層
 
 | 層 | 主な入口 | 確認するもの・限界 |
 | --- | --- | --- |
 | C/Pythonの単体・画像再生 | `tests/test_native_perception.py`、`test_native_navigation.py`、`test_native_beat.py`、`test_native_controller.py`、`test_native_raster.py` | 実Cの状態機械、画像/算術/境界/ABI。合成texture・clock・HUDは実機再生と別集計 |
-| Swift公開結合・故障検出 | `patches/loopctrl/check_ngg2.py`、`ngg2_runtime_tests.swift`、`ngg2_runtime_fakes.swift` | production Runtime/C/Rasterを接続し、guardを壊すmutationが指定assertionで落ちること。UIKit/XCTest/daemonとゲーム応答はfake |
+| Swift公開結合・故障検出 | `patches/loopctrl/check_ngg2.py`、`ngg2_runtime_tests.swift`、`ngg2_runtime_fakes.swift` | production Runtime/C/Rasterを接続し、guardを壊すmutationが指定assertionで落ちること。UIKit/XCTest/daemonとゲーム応答はfake。今のworkflowは `check_ngg2.py` を実行しない（実行するSwiftの検査は `patches/loopctrl/mac-cases.json` の7本） |
 | 暗号通信とclient回復 | `tests/test_native_*results*.py`、`test_native_connect.py`、`test_native_motion_references.py`、`test_protocol.py`、`test_http*.py` | 実暗号HTTP/認証、取消、閉schema、journal/回収。外側state/画像がfixtureならproducer接続も診断データ結合の証明に限る |
 | Compiler・IPA | `patches/loopctrl/test_*.py`、`check_perception_build.py`、`check_ngg2_rpc.py`、`verify_package.py` | 実compile/profile/所有者callsite/封印/配布物の来歴。ゲームが入力を受けた証明ではない |
 | 原トレースの時系列再生 | 下記の追加方針 | 実収録prefixと時刻・画像に対する退行。異なる操作への未来応答を録画から生成しない |
 | 制御の再生トレース | `tools/replay_trace.py`、`tests/test_native_replay_trace142.py`、`tests/test_replay_trace_tool142.py` | TEST142以降のrunで、保存した内部状態から制御への全呼び出しを同順で与え、各観測後の状態・入力・戻り値を記録と比べる。同じ入力への同じCの応答の確認であり、ゲームの応答や別の操作列の合格は示さない |
 | Macの実ゲーム | 下記の導入条件 | 正規ゲームを実際に起動して到達/開通/商品を独立確認。未導入・未実施 |
-| iPhone実機E2E | [実ゲームE2E](device-tests/game-e2e.md)、最新statusのTEST手順 | 同じLoopCtrl/ゲーム/touch経路で実画面の移動・拍・商品・ポーズ・性能を確認。HTTP成功やACKだけを成功にしない |
+| iPhone実機E2E | [実ゲームE2E](device-tests/game-e2e.md)、[README](../README.md)の現在の版の手順 | 同じLoopCtrl/ゲーム/touch経路で実画面の移動・拍・商品・ポーズ・性能を確認。HTTP成功やACKだけを成功にしない |
 
 ## 必須実画像とCIの除外
 
@@ -47,11 +47,11 @@ rootへ相対配置する。AI目視は暫定、商品未観測は陰性にし�
 
 ## TEST061の対象選択
 
-nativeは、`release/request.json` を変えたpushで動く[release workflow](../.github/workflows/release.yml)が確かめる。Swiftの5 checkerとmac-casesは[native workflow](../.github/workflows/native.yml)（release workflowが呼ぶ。Swiftの試験を足したときは手動でも動かせる）、実compiler・IPA・sealはmacOSの `build` のjob（`publish: false` の試し運転でも同じ手順。2026-12-13までの `loopctrl-geometry.yml` と版ごとのランナーは整理で削除）。実機ログに直結する変更は、先に手元で変更部の単体・関連回帰（`tools/regress.py`）を通す。未変更Runtime故障/worldを通常反復の前提にしない。私有画像の要る試験は基準の行として扱い、localと別集計。
+nativeは、`release/request.json` を変えたpushで動く[release workflow](../.github/workflows/release.yml)が確かめる。Swiftの7 checkerとmac-casesは[native workflow](../.github/workflows/native.yml)（release workflowが呼ぶ。Swiftの試験を足したときは手動でも動かせる）、実compiler・IPA・sealはmacOSの `build` のjob（`publish: false` の試し運転でも同じ手順。2026-12-13までの `loopctrl-geometry.yml` と版ごとのランナーは整理で削除）。実機ログに直結する変更は、先に手元で変更部の単体・関連回帰（`tools/regress.py`）を通す。未変更Runtime故障/worldを通常反復の前提にしない。私有画像の要る試験は基準の行として扱い、localと別集計。
 
 `test_native_recovery_world.py` は独立地形の四方向×木鉄扉8例、LEFT→UPの曲がり、画像処理遅延だけの例を検査する。取得24/復号60/解析16ms・周期105ms・ACK295msは合成。移動途中35pxではUNKNOWN、36pxの確認後に再同期し、開扉→進入→商品/PAUSEまで通す。拍の空きも記録し毎拍成功と呼ばない。
 
-旧`test_native_goal_world.py`の[160経路](tests/test060-world-cases.md)・Runtime既存59故障はfullに残す。原060の未収録画像やゲーム応答の再現ではない。実施結果は版ごとのreviewへ記録する。
+旧`test_native_goal_world.py`の[160経路](tests/test060-world-cases.md)はCIの全試験に含まれ（160経路を通す1本は、後の版で前提が変わった行があり、`tests/baseline.json` に「合格しない・置き換え済み」と理由つきで記録している）、Runtime既存59故障（`check_ngg2.py`）は削除せず残す（今のworkflowは実行しない）。原060の未収録画像やゲーム応答の再現ではない。実施結果は版ごとのreviewへ記録する。
 
 ## 代表コマンド
 
