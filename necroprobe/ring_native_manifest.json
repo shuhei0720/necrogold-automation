@@ -1,7 +1,7 @@
 {
   "binary": "ring-i386",
   "binary_bytes": 56680,
-  "binary_sha256": "07945ec9c959f8c6b3ed9e01018824808d46d4be348b75acfb56ab2766d1b184",
+  "binary_sha256": "213835a5298cea4aecb74ff4a589def6516bb3effc3a82b1aa6d0a969a1f15fb",
   "features_sha256": "202322326d86f600b300713ca8572b592f3beb59ceff6e6f6e58ef9cb3b728b4",
   "protocol": "ngg2-ring-raw-v1",
   "schema": "ngg2-ring-engine-v1",
@@ -16,7 +16,7 @@
     "tools/ring_native/icon.c": "ffc276f6e02bb0b12c6445e26b68b0212595dcb32645ef367ff4e30c664ad7c1",
     "tools/ring_native/main.c": "57662ec7110dd25840f43950adc157623e1a76a096c759a8f2896cfaaaf92f77",
     "tools/ring_native/musl-COPYRIGHT": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
-    "tools/ring_native/observe.c": "3fc9b95ab5747401ecad10e8bc27100b033af64dd87e7ce25f226e380e84ed79",
+    "tools/ring_native/observe.c": "3e12c12a13806bd6359f3419ac6fae388fd58165b4db5466d2f761a47ec7455e",
     "tools/ring_native/ring.h": "db91570652dacf750b1f1a6286dcf4f8af7f0dc8b0ab779adb2f561fadcb4e4e",
     "tools/ring_native/unfilter.c": "673464560898793a90c7f8d8e5db63463f4c91885dfad50deacbcbae57d49040",
     "tools/ring_native/word.c": "9625c2e1e37a68065b5574b3006e1129293b259d7eacf64559441001927db581",

@@ -139,14 +139,18 @@ def _hud(x0, y0, x1, y1, boxes=HUD):
 
 
 def _row_seen(white, left, sy):
-    """The twin of ng2_goods_row_seen: item areas and price ink (grown by 4 px) clear of UNSEEN."""
+    """The twin of ng2_goods_row_seen: item areas and price ink clear of UNSEEN.
+
+    The ink is read over the price rows (sy+69..sy+91) and grown by 4 px across and one row
+    up and down (TEST168).
+    """
     for slot in range(3):
         cx = left+36*slot
         if _hud(cx-17, sy+24, cx+18, sy+66, UNSEEN): return False
-        ink = [(x, y) for y in range(sy+69, sy+89) for x in range(cx-11, cx+12) if white[y] >> x & 1]
+        ink = [(x, y) for y in range(sy+69, min(sy+92, HEIGHT)) for x in range(cx-11, cx+12) if white[y] >> x & 1]
         if not ink: return False
         xs, ys = [x for x, _ in ink], [y for _, y in ink]
-        if _hud(min(xs)-4, min(ys)-4, max(xs)+5, max(ys)+5, UNSEEN): return False
+        if _hud(min(xs)-4, min(ys)-1, max(xs)+5, max(ys)+2, UNSEEN): return False
     return True
 
 

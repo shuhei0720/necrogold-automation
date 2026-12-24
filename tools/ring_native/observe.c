@@ -29,14 +29,15 @@ static int unseen(int x0,int y0,int x1,int y1){
     return hud(x0,y0,x1,y1)||(y1>352&&y0<RING_HH&&x0<RING_W&&x1>0);
 }
 
-/* Each item area and each price's ink, grown by 4 px, clear of the pixels an
- * overlay may hide. */
+/* Each item area and each price's ink (read over sy+69..sy+91; grown by 4 px
+ * across and one row up and down, TEST168) clear of the pixels an overlay
+ * may hide. */
 static int row_seen(const unsigned char *rgba,int left,int sy){
     int slot,x,y;
     for(slot=0;slot<3;slot++){
         int cx=left+36*slot,x0=RING_W,y0=RING_HH,x1=-1,y1=-1;
         if(unseen(cx-17,sy+24,cx+18,sy+66))return 0;
-        for(y=sy+69;y<sy+89;y++)for(x=cx-11;x<cx+12;x++){
+        for(y=sy+69;y<sy+92;y++)for(x=cx-11;x<cx+12;x++){
             const unsigned char *p;int low,high;
             if(x<0||x>=RING_W||y<0||y>=RING_HH)continue;
             p=rgba+4*((size_t)y*RING_W+x);
@@ -50,7 +51,7 @@ static int row_seen(const unsigned char *rgba,int left,int sy){
                 if(y>y1)y1=y;
             }
         }
-        if(x1<0||unseen(x0-4,y0-4,x1+5,y1+5))return 0;
+        if(x1<0||unseen(x0-4,y0-1,x1+5,y1+2))return 0;
     }
     return 1;
 }

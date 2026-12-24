@@ -109,16 +109,22 @@ static inline int ng2_overlay_unseen_hit(int x0,int y0,int x1,int y1){
 }
 /* TEST147: whether the evidence of the goods row at (left,sy) is in view:
  * each item area (the bright-pixel window cx-17..cx+17, sy+24..sy+65) and
- * the ink of each price (its white pixels in cx-11..cx+11, sy+69..sy+88,
- * grown by 4 px: digits can stand 4 px apart, so a digit that may continue
- * under an overlay does not count) are clear of the overlays. It replaces the test of the row's
- * outer box (left-18..left+89) against the overlay boxes (TEST146 4a082f99).
- * A price without ink is not in view. */
+ * the ink of each price (its white pixels in cx-11..cx+11, over the rows
+ * the price-row rule reads, sy+69..sy+91) are clear of the overlays. It
+ * replaces the test of the row's outer box (left-18..left+89) against the
+ * overlay boxes (TEST146 4a082f99). A price without ink is not in view.
+ * TEST168 (FR-168-PRICE-INK-ROWS): the ink is grown by 4 px across, since
+ * the digits of one price stand side by side up to 4 px apart and a digit
+ * may continue under an overlay, and by one row up and down, since a price
+ * is one line and nothing of it continues above or below. Grown by 4 rows
+ * as well, a chest's lower price on the bottom goods row (ending at y350)
+ * reached the band the beat markers cross (from y352; the markers are
+ * drawn from y354) and the row was not read (TEST159 da867cbe). */
 static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int left,int sy){
     for(int s=0;s<3;++s){
         int cx=left+36*s,x0=896,y0=414,x1=-1,y1=-1;
         if(ng2_overlay_unseen_hit(cx-17,sy+24,cx+18,sy+66))return 0;
-        for(int y=sy+69;y<sy+89;++y)for(int x=cx-11;x<cx+12;++x){
+        for(int y=sy+69;y<sy+92;++y)for(int x=cx-11;x<cx+12;++x){
             if(x<0||x>=896||y<0||y>=414)continue;
             const unsigned char *p=rgba+(size_t)y*stride+4*(size_t)x;
             int low=p[0]<p[1]?p[0]:p[1],high=p[0]>p[1]?p[0]:p[1];
@@ -131,7 +137,7 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
                 if(y>y1)y1=y;
             }
         }
-        if(x1<0||ng2_overlay_unseen_hit(x0-4,y0-4,x1+5,y1+5))return 0;
+        if(x1<0||ng2_overlay_unseen_hit(x0-4,y0-1,x1+5,y1+2))return 0;
     }
     return 1;
 }

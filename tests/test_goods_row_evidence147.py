@@ -4,7 +4,8 @@ TEST146 run 4a082f99 (captures 239-266) stopped late: the dagger 63, the
 regeneration ring 150 and the scroll 3 were all on screen, but the row's
 outer box (left-18..left+90) touched the beat heart's box, so the image
 judgement read the goods as partial and the ring kernel found no row. The
-general rule: each item area, and the ink of each price grown by 4 px,
+general rule: each item area, and the ink of each price grown by 4 px
+(TEST168: 4 px across, one row up and down),
 must be clear of the overlays and of the band the beat markers move across
 {0,352,896,414} (y 354-386); the band serves the goods row and the
 visible-evidence proof (policy 24), which have no row bound of their own.

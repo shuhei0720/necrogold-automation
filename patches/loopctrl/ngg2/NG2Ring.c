@@ -1571,12 +1571,17 @@ static int closed_price_recover(const unsigned char *rgba,const RingObservation 
  * with both signs made no row and the shop stayed undecided (TEST166
  * e8279711). The places come in the order of the signs (the larger first),
  * each once. Geometry only: a row is where the goods are searched, never a
- * statement that the target is absent. */
+ * statement that the target is absent.
+ * TEST168 (FR-168-PRICE-INK-ROWS): a whole sign's box is 29 or 30 rows high,
+ * as the one-sign proof reads it; the received signs are 30 rows more often
+ * than 29, and with 29 alone the bottom-row shop of TEST159 da867cbe (signs
+ * of 30 rows) offered no place. */
 static int price_rule_rows(const unsigned char *rgba,const NG2RingSign signs[12],int sign_count,
                            int place[NG2_RING_MAX_ROWS][2]) {
     int count=0;
     for(int i=0;i<sign_count;i++) {
-        if(signs[i].y1-signs[i].y0!=29||signs[i].x1-signs[i].x0>36)continue;
+        int high=signs[i].y1-signs[i].y0;
+        if(high<29||high>30||signs[i].x1-signs[i].x0>36)continue;
         for(int side=0;side<2;side++) {
             int left=signs[i].cx-72*side,sy=signs[i].sy,known=0,lit=1;
             if(left<18||left+72>=878||sy+24<0||sy+92>RING_HH
