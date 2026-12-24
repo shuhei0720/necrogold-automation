@@ -623,6 +623,39 @@ private let cases: [(String, () -> Void)] = [
         let last = try! store.makeShare(build: "5055")
         check(!last.resent && last.runIDs.count == 1 && last.left == 0, "then the last one: \(last.runIDs.count) \(last.left)")
     }),
+    ("share_oversize_records_do_not_wait", {
+        // Records that no session file could take are not waited for, so
+        // the note to press again cannot stay for ever.
+        let store = freshStore()
+        _ = play([Script(stop: "escrow_quota", runs: Array(repeating: negative, count: 3)), Script(stop: "target", runs: [ring])], store: store)
+        let plain = store.runs().filter { !$0.whole && $0.archive != nil }
+        let small = plain.map { $0.bytes }.min() ?? 0
+        check(plain.count == 2 && small > 1, "two recordings without pictures: \(plain.map { $0.bytes })")
+        var limits = NG2LoopStore.Limits(); limits.shareSessionBytes = small - 1
+        let tight = try! NG2LoopStore(root: store.root, limits: limits)
+        let share = try! tight.makeShare(build: "5055")
+        check(share.left == 0 && Set(plain.map { $0.runID }).isSubset(of: Set(share.runIDs)), "not waited for: \(share.left)")
+        tight.markSent(share.runIDs)
+        let again = try! tight.makeShare(build: "5055")
+        check(again.resent && again.left == 0, "nothing is left to send")
+    }),
+    ("share_again_counts_nothing", {
+        // TEST170: when nothing is new and the latest are sent again,
+        // nothing waits, whatever the number of stored runs: pressing again
+        // as the note asks comes to an end.
+        var limits = NG2LoopStore.Limits(); limits.shareWhole = 2
+        let store = freshStore(limits)
+        _ = play(Array(repeating: Script(stop: "unknown", runs: [unread]), count: 4) + [Script(stop: "target", runs: [ring])], store: store)
+        var presses = 0, left = -1
+        for _ in 0..<6 where left != 0 {
+            let share = try! store.makeShare(build: "5055")
+            check(!share.resent && !share.runIDs.isEmpty, "something new at every press until all is sent")
+            store.markSent(share.runIDs); presses += 1; left = share.left
+        }
+        check(presses == 3 && left == 0, "five whole runs, two at a time: \(presses) \(left)")
+        let again = try! store.makeShare(build: "5055")
+        check(again.resent && again.files.count == 3 && again.left == 0, "the newest again, nothing waits: \(again.left)")
+    }),
     ("old_recordings_go", {
         var limits = NG2LoopStore.Limits(); limits.notable = 2; limits.ordinary = 1; limits.records = 2; limits.pictures = 3
         let store = freshStore(limits)
