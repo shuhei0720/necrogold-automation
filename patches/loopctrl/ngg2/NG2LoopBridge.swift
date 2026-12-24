@@ -13,6 +13,9 @@ private final class NG2LoopNative: NG2LoopPort {
     func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
     func date() -> Double { Date().timeIntervalSince1970 }
     func sleep(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+    /// The class of the exporter while something is played: behind the player,
+    /// its picture reading and its input, also on the disk.
+    func quiet(_ on: Bool) { pthread_set_qos_class_self_np(on ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED, 0) }
     func identifier() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     func gameInFront() -> Bool {
         DispatchQueue.main.sync {

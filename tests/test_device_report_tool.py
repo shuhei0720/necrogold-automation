@@ -144,6 +144,54 @@ class DeviceReportTests(unittest.TestCase):
         self.assertEqual([last, other], sorted(row['run_id'] for row in rows))
         self.assertFalse([row for row in rows if row.get('error')], rows)
 
+    def app_session(self, runs, pauses, folder=None):
+        """The session ZIP of the app: (run, when it was written down, during play or not)."""
+        rows = [dict({'run_id': run, 'index': n}, **({} if saved is None else {'saved': saved, 'saved_during_play': aside}))
+                for n, (run, saved, aside) in enumerate(runs)]
+        path = Path(folder or self.root) / 'session-20261224T010203Z.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('session.json', json.dumps({'session': 's', 'executions': [
+                {'number': 1, 'campaigns': [{'campaign_id': runs[0][0], 'runs': rows}]}]}))
+            archive.writestr('loop/state.json', json.dumps({'pauses': pauses}))
+        return path
+
+    def test_TEST166_a_delay_by_the_saving_during_play_is_shown(self):
+        first, second = 'a' * 32, 'b' * 32
+        run_zip(self.root, first, terminal(first))
+        record = terminal(second)
+        controller, start = record['payload']['controller'], 200 * SECOND
+        # Four moves of the second run, one a second; the first two while the first run is written down.
+        controller['events'] = [{'kind': 4, 'not_before_ns': start + i * SECOND, 'end_ns': start + i * SECOND + 300000000,
+                                 'begin_ns': start + i * SECOND + delay * 1000000} for i, delay in enumerate((4, 6, 1, 2))] + [
+            {'kind': 4, 'not_before_ns': start + 9 * SECOND, 'begin_ns': 0, 'end_ns': start + 9 * SECOND}]  # never sent
+        run_zip(self.root, second, record)
+        self.app_session([(first, [199.5, 201.5], True), (second, [230.0, 231.0], False)],
+                         [{'campaign': first, 'ended': 226.0, 'drained': 226.5, 'collected': 228.0, 'cleaned': 230.25}])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root), '--json']))
+        row, = json.loads(out.getvalue())['sessions']
+        self.assertEqual((1, 1, [2.0]), (row['saved_during_play'], row['saved_in_a_pause'], row['saving_seconds']))
+        self.assertEqual((2, 0.006), (row['sends_while_saving']['count'], row['sends_while_saving']['max']))
+        self.assertEqual((2, 0.002), (row['sends_otherwise']['count'], row['sends_otherwise']['max']))
+        self.assertEqual([{'end': 0.5, 'records': 1.5, 'cleaning': 2.25}], row['pauses'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root)]))
+        for part in ('遊んでいる間に保存1回（1回 2.0s、最長2.0s）・止まって保存1回', '保存中: 2歩 中央6.0ms 90%6.0ms 最大6.0ms',
+                     'それ以外: 2歩 中央2.0ms', '周の間の待ち 4.2s（終わり0.5・記録1.5・掃除2.2）'):
+            self.assertIn(part, out.getvalue())
+
+    def test_TEST166_a_session_before_the_saving_during_play_has_no_such_lines(self):
+        run = 'a' * 32
+        run_zip(self.root, run, terminal(run))
+        path = self.app_session([(run, None, None)], [])
+        self.assertEqual([], dr.saving([self.root], dr.collect([self.root])))
+        path.write_bytes(b'no zip')
+        row, = dr.saving([path], [])
+        self.assertIn('BadZipFile', row['error'])
+        self.assertIn('読めない', dr.saving_text([row])[0])
+
     def test_the_tools_start_in_isolated_mode_as_untrusted_zips_are_read(self):
         # python3 -I leaves the script's folder off sys.path; the tools import
         # their sibling (run_sources) all the same.

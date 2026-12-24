@@ -79,18 +79,20 @@ class EarlierRulesWithTheDoorwayWait164Tests(unittest.TestCase):
         self.assertEqual(([], 1, []), (result.broken, result.testsRun, result.skipped), (cls.__name__, name))
         return result.failing
 
-    def changed(self, module):
-        """{test: the cases whose outcome differs when the rule is on}, over the module's own classes."""
+    def changed(self, module, mark=MARK, on=(MARK,)):
+        """{test: the cases whose outcome differs when the rules ``on`` are on}, over the
+        tests of the module's own classes that ``mark`` layers."""
         found = {}
         for cls in list(vars(module).values()):
             if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase)
                     and cls.__module__ == module.__name__):
                 continue
-            names = [n for n in sorted(getattr(cls, MARK+'_TESTS', ())) if callable(getattr(cls, n, None))]
+            names = [n for n in sorted(getattr(cls, mark+'_TESTS', ())) if callable(getattr(cls, n, None))]
             if not names:
                 continue
             # The twin mark makes the decorator run the test as it is: with the rule.
-            product = type(cls.__name__, (cls,), {'__module__': cls.__module__, MARK+'_TWIN': True})
+            product = type(cls.__name__, (cls,), dict({'__module__': cls.__module__},
+                                                      **{name+'_TWIN': True for name in on}))
             cls.setUpClass()
             try:
                 product.setUpClass()

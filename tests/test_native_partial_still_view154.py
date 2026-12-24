@@ -27,13 +27,17 @@ from copy import deepcopy
 import unittest
 
 from tests import test_native_partial_entry097 as entry
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_doorway_first, without_still_frame
 
 ITEMS = {(x, -4): 'item' for x in range(-3, 2)}
 HALO = frozenset({(x, y) for x in range(-3, 2) for y in (-5, -4, -3)} | {(-4, -4), (2, -4)})
 LAP6 = {(1, -3): 'gold', (1, -5): 'gold', **ITEMS}
 
 
+@without_doorway_first('test_TEST154_a_lost_gold_the_destination_or_gold_outside_the_shop_still_stops',
+                       'test_TEST154_without_a_side_wall_there_is_no_partial_shop',
+                       'test_review_a_door_bracket_gold_is_not_a_side_wall',
+                       'test_review_the_partial_box_refuses_what_the_full_box_refuses')
 @without_still_frame
 class NativePartialStillView154Tests(unittest.TestCase):
     @classmethod

@@ -24,6 +24,7 @@ private final class HostPort165: NG2LoopPort {
     func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
     func date() -> Double { Date().timeIntervalSince1970 }
     func sleep(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+    func quiet(_ on: Bool) {}
     func identifier() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     func gameInFront() -> Bool { ForegroundApp.frontmostPID() == 42 }
     func notify(title: String, body: String) { notices.append(title + " " + body) }

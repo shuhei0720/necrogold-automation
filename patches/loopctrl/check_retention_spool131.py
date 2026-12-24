@@ -46,7 +46,8 @@ VOLUME_PROGRESS = VOLUME_RED_CASES + ('volume_last_anchor_cut', 'volume_hold_int
 VOLUME_BASELINE = '9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d'
 
 
-CTIME_CASES = ('ctime_active_session', 'ctime_verified_payloads', 'ctime_quarantine_partial', 'ctime_active_altered_raw', 'ctime_partial_rename_cut', 'ctime_altered_raw_cut', 'ctime_changed_manifest', 'ctime_changed_receipt', 'ctime_refuse_size')
+CTIME_CASES = ('ctime_active_session', 'ctime_verified_payloads', 'ctime_quarantine_partial', 'ctime_active_altered_raw', 'ctime_partial_rename_cut', 'ctime_altered_raw_cut', 'ctime_changed_manifest', 'ctime_changed_receipt', 'ctime_unconverted', 'ctime_unconverted_altered', 'ctime_refuse_size')
+CTIME_VERIFIED = ('ctime_verified_payloads', 'ctime_unconverted')
 CTIME_PROGRESS = CTIME_CASES[:-1]
 CTIME_PUBLICATION_REPLACEMENTS = {
     'ctime_changed_manifest': 'export-*.json',
@@ -66,14 +67,14 @@ def volume_case(fixture, root, output, case, expect_red):
     quarantined = partial or case in ('volume_quarantine', 'volume_quarantine_wrong_manifest', 'volume_last_anchor_cut')
     if case in ('ctime_quarantine_partial', 'ctime_partial_rename_cut'):
         partial = True
-    if partial or case in CTIME_PUBLICATION_REPLACEMENTS or case in ('ctime_verified_payloads', 'ctime_refuse_size'):
+    if partial or case in CTIME_PUBLICATION_REPLACEMENTS or case in CTIME_VERIFIED + ('ctime_refuse_size',):
         quarantined = True
     if case in RACE_CASES:
         quarantined = case != 'race_active_receipt'
     recovery = case == 'volume_recovery'
 
     cut = 'retention_after_directory_rename' if quarantined else 'retention_after_intent_sync'
-    seed = subprocess.run([str(fixture), 'volume_recovery_seed' if recovery else 'crash_seed', str(root), cut], text=True, capture_output=True, timeout=180)
+    seed = subprocess.run([str(fixture), 'volume_recovery_seed' if recovery else 'crash_seed', str(root), cut] + ['unconverted'] * case.startswith('ctime_unconverted'), text=True, capture_output=True, timeout=180)
     (output / (case + '-seed.txt')).write_text(seed.stdout + seed.stderr)
     if seed.returncode or ('EVIDENCE RETENTION131 accepted_crash_cut=' + cut) not in seed.stdout.splitlines():
         raise ValueError('A failure to seed accepted TEST134 data is not a behavioral Red')
@@ -149,9 +150,15 @@ def volume_case(fixture, root, output, case, expect_red):
         raw = None
         if not partial:
             raw, = src.glob('*.rgba')
-        if case in ('ctime_active_altered_raw', 'ctime_altered_raw_cut'):
+        if case in ('ctime_active_altered_raw', 'ctime_altered_raw_cut', 'ctime_unconverted_altered'):
             manifest, = src.glob('export-*.json')
-            published_image, = json.loads(manifest.read_bytes())['images']
+            if case == 'ctime_unconverted_altered':
+                # No picture is listed: the frame's own document names the digest.
+                assert json.loads(manifest.read_bytes())['images'] == [] and not list(src.glob('*.png'))
+                document, = src.glob('frame-*.json')
+                published_image = json.loads(document.read_bytes())
+            else:
+                published_image, = json.loads(manifest.read_bytes())['images']
             assert sha(raw) == published_image['raw_sha256']
             data = bytearray(raw.read_bytes())
             data[0] ^= 1
@@ -174,10 +181,10 @@ def volume_case(fixture, root, output, case, expect_red):
                 out.write(b'X')
         if partial:
             protect_payload = 'session.json'
-        if case == 'ctime_verified_payloads':
+        if case in CTIME_VERIFIED:
             altered_names = [p.name for p in src.iterdir() if p.name == 'session.json'
                 or p.suffix in ('.rgba', '.png') or p.name.startswith(('record-', 'frame-', 'export-'))]
-            assert {'session.json', raw.name} <= set(altered_names) and len(altered_names) >= 6
+            assert {'session.json', raw.name} <= set(altered_names) and len(altered_names) >= 5 + (case == 'ctime_verified_payloads')
         elif case == 'ctime_active_session' or partial:
             altered_names = ['session.json']
         elif case in CTIME_PUBLICATION_REPLACEMENTS:
@@ -187,7 +194,7 @@ def volume_case(fixture, root, output, case, expect_red):
         for name in altered_names:
             saved = existing[name]['attributes']
             now = attrs(src / name)
-            seconds = case != 'ctime_verified_payloads' or name.endswith(('.rgba', '.png'))
+            seconds = case not in CTIME_VERIFIED or name.endswith(('.rgba', '.png'))
             nanos = case != 'ctime_active_session'
             saved['ctime_s'] = now['ctime_s'] - int(seconds)
             saved['ctime_ns'] = (now['ctime_ns'] + int(nanos)) % 1_000_000_000

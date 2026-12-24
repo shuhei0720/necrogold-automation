@@ -26,7 +26,12 @@ final class NG2CycleExport {
     private let recovered: Bool
     private let owner: String
     private let spec: NG2CycleWire.ProtocolSpec
-    private let queue = DispatchQueue(label: "top.ebato.loopctrl.ngg2.cycle-export", qos: .utility)
+    private let queue: DispatchQueue
+    // TEST166: the pictures this export converts; nil is every stored one.
+    private let pictures: Set<UInt64>?
+    private let quiet: Bool
+    // Only on `queue`: the picture being served, verified once as a whole.
+    private var served: (id: UInt64, bytes: Data)?
     private let gate = NSLock()
     private var started = false
     private var working = false
@@ -43,9 +48,13 @@ final class NG2CycleExport {
     private var publicationResponse: [String: JSONValue]?
     private var didPublish = false
 
+    /// `quiet`: something is being played.  One picture at a time, behind the
+    /// player; otherwise several at once.
     init(spool: NG2CycleSpool, status: [String: JSONValue], recovered: Bool, owner: String,
-         spec: NG2CycleWire.ProtocolSpec = .standard) {
+         spec: NG2CycleWire.ProtocolSpec = .standard, pictures: Set<UInt64>? = nil, quiet: Bool = true) {
         self.spool = spool; terminalStatus = status; self.recovered = recovered; self.owner = owner; self.spec = spec
+        self.pictures = pictures; self.quiet = quiet
+        queue = DispatchQueue(label: "top.ebato.loopctrl.ngg2.cycle-export", qos: quiet ? .utility : .userInitiated)
     }
     var identifier: String? { gate.lock(); defer { gate.unlock() }; return manifestData == nil ? nil : exportID }
     var busy: Bool { gate.lock(); defer { gate.unlock() }; return working }
@@ -106,10 +115,18 @@ final class NG2CycleExport {
         let rawFrames = try spool.frames()
         var existing = Dictionary(uniqueKeysWithValues: try destination.pngs().map { ($0.captureID, $0) })
         let frozen = try destination.exportManifest()
+        // A frozen manifest says itself which pictures it has.  A recovery
+        // keeps every one: nobody knows what the run was needed for.
+        let wanted = try frozen.map { try Self.listed(destination.readExportManifest($0)) } ?? (recoveredExport ? nil : pictures)
+        // The conversion is the slow part and needs no order; the files are
+        // written one after another.
+        let width = quiet || recoveredExport ? 1 : 4
+        var converted: [UInt64: Data] = [:]
         for (index, ref) in rawFrames.enumerated() {
             do {
                 let metadata = try spool.frameEnvelopeBytes(ref)
                 recordMap[513 + index] = Record(sequence: 513 + index, kind: "frame", cycle: 0, bytes: metadata)
+                if let wanted, !wanted.contains(ref.captureID) { continue }
                 let png: NG2CycleSpool.PNGRef
                 if let saved = existing[ref.captureID] {
                     _ = try destination.readPNG(saved)
@@ -119,13 +136,17 @@ final class NG2CycleExport {
                     png = saved
                 } else {
                     guard frozen == nil else { throw NG2CycleSpool.Failure.invalid("frozen-png-missing") }
-                    let rgba = try spool.readRGBA(ref)
+                    if width > 1, converted[ref.captureID] == nil {
+                        converted = convert(rawFrames[index...].filter {
+                            existing[$0.captureID] == nil && wanted?.contains($0.captureID) != false }.prefix(width))
+                    }
                     let encoded: Data
                     let encoding: String
-                    if !recoveredExport, let normal = NG2Raster.png(rgba), normal.count <= 2 * 1024 * 1024 {
+                    if let normal = try converted.removeValue(forKey: ref.captureID)
+                        ?? (recoveredExport ? nil : NG2Raster.png(spool.readRGBA(ref))), normal.count <= 2 * 1024 * 1024 {
                         encoded = normal; encoding = "imageio-png-immutable-v1"
                     } else {
-                        encoded = try NG2CycleSpool.storedPNG(rgba: rgba); encoding = "stored-rgba-png-v1"
+                        encoded = try NG2CycleSpool.storedPNG(rgba: spool.readRGBA(ref)); encoding = "stored-rgba-png-v1"
                     }
                     png = try destination.commitPNG(captureID: ref.captureID, bytes: encoded,
                         metadata: ["raw_sha256": ref.rawSHA256, "encoding": encoding])
@@ -196,6 +217,24 @@ final class NG2CycleExport {
         images = imageMap; records = recordMap; publicationStore = destination
         gate.unlock()
     }
+    private static func listed(_ manifest: Data) throws -> Set<UInt64> {
+        guard let value = try JSONSerialization.jsonObject(with: manifest) as? [String: Any],
+              let images = value["images"] as? [[String: Any]] else { throw NG2CycleSpool.Failure.invalid("manifest-identity") }
+        return Set(images.compactMap { ($0["capture_id"] as? NSNumber)?.uint64Value })
+    }
+    /// The pictures of these frames, side by side.  One that is missing in the
+    /// answer is read and converted again on its own, where a failure is told.
+    private func convert(_ refs: ArraySlice<NG2CycleSpool.FrameRef>.SubSequence) -> [UInt64: Data] {
+        let refs = Array(refs), lock = NSLock()
+        var result: [UInt64: Data] = [:]
+        DispatchQueue.concurrentPerform(iterations: refs.count) { index in
+            NG2CycleSpool.releasingTemporaries {
+                guard let rgba = try? spool.readRGBA(refs[index]), let png = NG2Raster.png(rgba) else { return }
+                lock.lock(); result[refs[index].captureID] = png; lock.unlock()
+            }
+        }
+        return result
+    }
     private func verifyManifest(_ data: Data, images: [UInt64: Image], records: [Int: Record]) throws {
         guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["schema"] as? String == "ngg2-cycle-manifest-v1",
@@ -257,7 +296,8 @@ final class NG2CycleExport {
     private func imageChunk(_ captureID: UInt64, offset: Int) throws -> [String: JSONValue] {
         guard let image = images[captureID], offset >= 0, offset < image.ref.bytes,
               offset % NG2CycleWire.chunkBytes == 0 else { throw NG2CycleSpool.Failure.invalid("chunk-range") }
-        let bytes = try image.source.readPNG(image.ref, offset: offset, length: NG2CycleWire.chunkBytes)
+        if served?.id != captureID { served = (captureID, try image.source.readPNG(image.ref)) }
+        let whole = served!.bytes, bytes = whole[offset..<min(whole.count, offset + NG2CycleWire.chunkBytes)]
         return ["export_id": .string(exportID), "capture_id": .int(Int(captureID)), "offset": .int(offset),
             "total_bytes": .int(image.ref.bytes), "sha256": .string(image.ref.sha256),
             "data_base64": .string(bytes.base64EncodedString()), "next_offset": .int(offset + bytes.count),

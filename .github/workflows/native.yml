@@ -83,6 +83,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_loop165.py upstream "$RUNNER_TEMP/test165-loop" 2>&1 | tee "$RUNNER_TEMP/swift/loop165.txt"
+      - name: 'Swift: a finished run is written down while the next one is played'
+        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/check_save166.py upstream "$RUNNER_TEMP/test166-save" 2>&1 | tee "$RUNNER_TEMP/swift/save166.txt"
       - name: Every Swift checker ran exactly its declared cases
         working-directory: driver
         run: |
@@ -93,11 +98,12 @@ jobs:
           python3 tools/release.py mac-cases check_handover_spool128.py "$RUNNER_TEMP/test128-handover-spool"
           python3 tools/release.py mac-cases check_handover_runtime128.py "$RUNNER_TEMP/test128-handover-runtime"
           python3 tools/release.py mac-cases check_loop165.py "$RUNNER_TEMP/test165-loop"
+          python3 tools/release.py mac-cases check_save166.py "$RUNNER_TEMP/test166-save"
       - name: List the result files
         if: ${{ !cancelled() }}
         working-directory: driver
         run: |
-          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* "$RUNNER_TEMP"/test165-* \
+          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* "$RUNNER_TEMP"/test165-* "$RUNNER_TEMP"/test166-* \
             --artifact swift --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/swift/artifact-files.json"
       - name: Keep the Swift results
         if: ${{ !cancelled() }}
@@ -113,5 +119,6 @@ jobs:
             ${{ runner.temp }}/test128-handover-spool/
             ${{ runner.temp }}/test128-handover-runtime/
             ${{ runner.temp }}/test165-loop/
+            ${{ runner.temp }}/test166-save/
           if-no-files-found: error
           retention-days: 30

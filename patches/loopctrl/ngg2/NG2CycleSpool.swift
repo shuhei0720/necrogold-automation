@@ -103,6 +103,10 @@ final class NG2CycleSpool {
             guard fd >= 0 else { throw Failure.io("campaign-support") }; defer { close(fd) }
             try NG2CycleSpool.validateSupport(fd)
         }
+        /// Whether one more full slot fits beside what is there.
+        static func admits(published: [Int], unpublished: Int) -> Bool {
+            published.reduce(0, +) + (unpublished + 1) * slotBytes <= maximumBytes
+        }
         func reserveNext(runID: String, index: Int, predecessorID: String?,
                          admissionTrace: StorageAdmissionTrace? = nil) throws -> Reservation {
             gate.lock(); defer { gate.unlock() }
@@ -124,6 +128,14 @@ final class NG2CycleSpool {
             guard !names.contains(runID), names.count + notCreated < 128 else {
                 admissionTrace?.condition = names.contains(runID) ? .quotaNamespaceCollision : .quotaNamespaceCount
                 throw Failure.limit("campaign-namespace")
+            }
+            // TEST166: runs published while the campaign goes on leave the slot
+            // count, but their files stay until it has ended.  What they
+            // really hold counts against the same total.
+            admissionTrace?.condition = .quotaPublishedBytes
+            guard Self.admits(published: slots.values.filter({ $0.state == 4 }).map { $0.usage.total },
+                              unpublished: slots.values.filter({ $0.state != 4 }).count) else {
+                throw Failure.limit("escrow-quota")
             }
             try available(required: remaining() + Self.slotBytes, admissionTrace: admissionTrace)
             let token = Reservation(tokenID: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
@@ -327,7 +339,7 @@ final class NG2CycleSpool {
             }
         }
     }
-    private static func releasingTemporaries<T>(_ body: () throws -> T) rethrows -> T {
+    static func releasingTemporaries<T>(_ body: () throws -> T) rethrows -> T {
         #if canImport(ObjectiveC)
         return try autoreleasepool(invoking:body)
         #else
@@ -345,6 +357,7 @@ final class NG2CycleSpool {
             case quotaCreate = "quota_create", reservationIdentity = "reservation_identity"
             case quotaSlotCount = "quota_slot_count", namespaceInspection = "namespace_inspection"
             case quotaNamespaceCollision = "quota_namespace_collision", quotaNamespaceCount = "quota_namespace_count"
+            case quotaPublishedBytes = "quota_published_bytes"
             case quotaRequiredBytes = "quota_required_bytes", spaceInspection = "space_inspection"
             case quotaAvailableBytes = "quota_available_bytes"
         }
@@ -2295,6 +2308,8 @@ final class NG2CycleSpool {
         }
         // Keys are native spool filenames, not the ZIP's capture-*.png names.
         // A frame envelope is exported as a record; its capture ID is in its body.
+        // It names the digest of its raw picture, so the raw file of a picture
+        // that was not converted (TEST166) is known by it as well.
         private struct PublishedContents {
             var digests = [String: String]()
             var frameDocuments = Set<String>()
@@ -2316,14 +2331,26 @@ final class NG2CycleSpool {
                 if let digest = digests[name] {
                     return try NG2CycleSpool.artifactSHA256(name, from: directory, expected: actual) == digest
                 }
-                guard !frameDocuments.isEmpty, name.hasPrefix("frame-"), name.hasSuffix(".json") else { return false }
-                let bytes = try NG2CycleSpool.read(name, from: directory, maximum: NG2CycleSpool.maximumMetadataBytes, expected: actual)
+                guard !frameDocuments.isEmpty, name.hasPrefix("frame-") else { return false }
+                if name.hasSuffix(".rgba") {
+                    let document = String(name.dropLast(5)) + ".json"
+                    var value = stat()
+                    guard fstatat(directory, document, &value, AT_SYMLINK_NOFOLLOW) == 0,
+                          let digest = try frame(directory, document, expected: nil, run: run)?["raw_sha256"] as? String,
+                          NG2CycleSpool.isHex(digest, count: 64) else { return false }
+                    return try NG2CycleSpool.artifactSHA256(name, from: directory, expected: actual) == digest
+                }
+                guard name.hasSuffix(".json") else { return false }
+                return try frame(directory, name, expected: actual, run: run) != nil
+            }
+            private func frame(_ directory: Int32, _ name: String, expected: [String: Any]?, run: String) throws -> [String: Any]? {
+                let bytes = try NG2CycleSpool.read(name, from: directory, maximum: NG2CycleSpool.maximumMetadataBytes, expected: expected)
                 guard frameDocuments.contains(NG2CycleSpool.sha(bytes)),
                       let frame = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
                       frame["schema"] as? String == "ngg2-cycle-frame-v1", frame["run_id"] as? String == run,
                       let id = HandoverStore.numeric(frame["capture_id"]),
-                      name == String(format: "frame-%016llx.json", id) else { return false }
-                return true
+                      name == String(format: "frame-%016llx.json", id) else { return nil }
+                return frame
             }
         }
         // Preflight the entire live set before mutating the active namespace.
@@ -4309,6 +4336,19 @@ final class NG2CycleSpool {
               bytes <= Self.maximumTraceBytes - traceBytes else { return false }
         return (try? checkSpace(raw: 0, metadata: 0, trace: bytes)) != nil
     }
+    /// TEST166: the condition that refused the next run, in the records of
+    /// the run it would have followed.  Best effort: a write that fails marks
+    /// the Spool damaged, so without room for it nothing is written.
+    func noteStorageAdmission(_ payload: [String: Any], cycle: UInt64) {
+        gate.lock()
+        let bytes = ((try? Self.canonical(payload))?.count ?? Self.maximumMetadataBytes) + 1024
+        let fits = writable && !damaged && !contentSealed && manifestRef == nil
+            && !recordList.contains(where: { ["terminal", "published", "storage_admission"].contains($0.kind) })
+            && recordList.count + 1 + reservedRecords + 8 <= 512
+            && (try? checkMetadata(bytes)) != nil && (try? checkSpace(raw: 0, metadata: bytes)) != nil
+        gate.unlock()
+        if fits { _ = try? commitRecord(kind: "storage_admission", cycle: cycle, payload: payload) }
+    }
     private func consumeFrameCredit(_ captureID: UInt64, bytes: Int,
                                     reservation: IrregularReservation?) throws {
         guard let reservation else {
@@ -4935,10 +4975,12 @@ final class NG2CycleSpool {
     }
     private static func validateRGBA(_ rgba: Data) throws {
         guard rgba.count == rasterBytes else { throw Failure.invalid("raster-size") }
+        // Two pixels at a time: the alpha of both is in one mask.
         let opaque = rgba.withUnsafeBytes { raw -> Bool in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            for index in stride(from: 3, to: bytes.count, by: 4) { if bytes[index] != 255 { return false } }
-            return true
+            let mask = UInt64(littleEndian: 0xff00_0000_ff00_0000)
+            var all = mask
+            for offset in stride(from: 0, to: raw.count, by: 8) { all &= raw.loadUnaligned(fromByteOffset: offset, as: UInt64.self) }
+            return all == mask
         }
         guard opaque else { throw Failure.invalid("raster-alpha") }
     }

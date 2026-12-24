@@ -55,11 +55,12 @@ class BoundaryNotice153Tests(unittest.TestCase):
         self.assertIn('空き容量', words)
 
     def test_TEST153_each_boundary_names_its_whole_range(self):
-        """native_limit is any controller reason 14 (12 restarts, 16 inputs,
+        """native_limit is any controller reason 14 (48 restarts since TEST166
+        ends no campaign at 12 any more, 16 inputs,
         45 s of walking, ...); session is the 48 minute lap or one run's 3
         minutes; run_limit is the 128 runs of one LoopCtrl launch or the lap
         time (NG2Runtime continuousStopReason, the continuation reservation)."""
-        for reason, parts in (('native_limit', ('リスタート12回', '入力16回', '歩き45秒')),
+        for reason, parts in (('native_limit', ('リスタート48回', '入力16回', '歩き45秒')),
                               ('session', ('48分', '3分')),
                               ('run_limit', ('128回', '時間')),
                               ('escrow_quota', ('16回', '空き容量'))):

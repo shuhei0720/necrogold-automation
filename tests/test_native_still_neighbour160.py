@@ -43,7 +43,7 @@ from tests import test_native_controller as native
 from tests import test_native_one_press151 as one_press
 from tests import test_native_partial_still_view154 as partial
 from tests import test_native_still_view149 as still
-from tests.native_layers import without_doorway_wait, without_still_frame
+from tests.native_layers import without_doorway_first, without_doorway_wait, without_still_frame
 from tests.native_layers import without_unsent_replan
 
 
@@ -131,6 +131,8 @@ drop_inherited(UpperNeighbour160Tests, still.UpperAfterRebind149Tests)
 
 # TEST164: these show their rule's guard by the stop of the judgement wait below a
 # just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_first('test_TEST160_protection_with_no_item_beside_it_on_screen_still_stops',
+                       'test_TEST160_an_item_cell_or_structure_in_the_halo_still_stops')
 @without_doorway_wait('test_TEST160_an_item_cell_or_structure_in_the_halo_still_stops')
 @without_still_frame
 class PartialNeighbour160Tests(partial.NativePartialStillView154Tests):

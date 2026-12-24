@@ -950,17 +950,18 @@ final class NG2Runtime {
         }
         var visited = Set<ObjectIdentifier>()
         for run in runs where visited.insert(ObjectIdentifier(run)).inserted {
-            let drained = run.lock.ng2Locked {
-                run.terminal && !run.lease && run.core == nil && captureReturnedLocked(run)
-                    && !run.captureOutstanding && !run.mainOutstanding && run.capturePipelineIDs.isEmpty
-                    && run.campaignPersistenceTokens.isEmpty && !(run.cycle?.workerBusy ?? false)
-                    && (run.restartYield?.captureControlTokens.isEmpty ?? true) && run.exportBuildID == nil
-                    && !(run.cycle?.exporter?.busy ?? false)
-            }
+            let drained = run.lock.ng2Locked { drainedLocked(run, exporting: false) }
             guard drained else { return false }
         }
         return !snapshot.exporters.contains(where: { $0.busy })
             && snapshot.legacyWork.allSatisfy({ $0.completed })
+    }
+    private func drainedLocked(_ run: NG2Run, exporting: Bool) -> Bool {
+        run.terminal && !run.lease && run.core == nil && captureReturnedLocked(run)
+            && !run.captureOutstanding && !run.mainOutstanding && run.capturePipelineIDs.isEmpty
+            && run.campaignPersistenceTokens.isEmpty && !(run.cycle?.workerBusy ?? false)
+            && (run.restartYield?.captureControlTokens.isEmpty ?? true) && run.exportBuildID == nil
+            && (exporting || !(run.cycle?.exporter?.busy ?? false))
     }
     // Once all old cores/threads/roots are terminal and drained, their worker
     // state cannot regain authority. Any new request changes this revision;
@@ -1583,6 +1584,22 @@ final class NG2Runtime {
     private func campaignOwnsExports(_ owner: String) -> Bool {
         let roots = lock.ng2Locked { campaigns.values.filter { $0.owner == owner } }
         return roots.contains { root in root.gate.ng2Locked { root.lease } }
+    }
+    /// TEST166: a run its campaign is done with.  The next run is committed
+    /// and plays; this one is sealed and every worker of it has returned, so
+    /// reading and publishing it takes nothing from the player.  Or the same
+    /// receipt again, which was already given.
+    private func campaignReleased(_ id: String, owner: String, mode: String) -> Bool {
+        let (run, receipt) = lock.ng2Locked { (recoveredCycles[id], history[id]) }
+        guard let run else { return mode == "published" && receipt?.owner == owner && receipt?.publication != nil }
+        guard run.owner == owner, let root = run.campaign else { return false }
+        let succeeded = root.gate.ng2Locked { () -> Bool in
+            guard let active = root.active, active !== run, run.campaignIndex < active.campaignIndex,
+                  root.children.indices.contains(run.campaignIndex) else { return false }
+            let child = root.children[run.campaignIndex]
+            return child.id == id && child.seal != nil
+        }
+        return succeeded && run.lock.ng2Locked { drainedLocked(run, exporting: true) }
     }
     private func cancelCampaign(_ root: NG2ContinuousCampaign, reason: Int32) {
         root.requestCancel(reason)
@@ -3136,8 +3153,14 @@ final class NG2Runtime {
                         campaignFailure = "run_limit"; throw NG2CycleSpool.Failure.limit("campaign-identities")
                     }
                     let reservation: NG2CycleSpool.Reservation
-                    do { reservation = try root.quota.reserveNext(runID: nextID, index: run.campaignIndex + 1, predecessorID: run.id) }
-                    catch { campaignFailure = "escrow_quota"; throw error }
+                    let trace = NG2CycleSpool.StorageAdmissionTrace()
+                    do { reservation = try root.quota.reserveNext(runID: nextID, index: run.campaignIndex + 1,
+                                                                  predecessorID: run.id, admissionTrace: trace) }
+                    catch {
+                        campaignFailure = "escrow_quota"
+                        spool.noteStorageAdmission(trace.payload(error), cycle: UInt64(max(state.completed_shops, 0)))
+                        throw error
+                    }
                     _ = try spool.commitRecord(kind: "continuation_reservation", cycle: UInt64(max(state.completed_shops, 0)), payload: reservation.payload)
                     self.lock.ng2Locked { self.seen.insert(reservation.runID) }
                     root.gate.ng2Locked { if root.next == nil { root.next = reservation } }
@@ -3911,13 +3934,26 @@ final class NG2Runtime {
         }
     }
 
-    private func beginCycleExport(_ run: NG2Run) {
+    /// The one picture a client keeps of an ordinary run: a shop judged to be
+    /// without the ring, ended by a budget, and nothing anywhere in the run
+    /// that may be the ring.  Any other run has no such picture.
+    private func ordinaryShopLocked(_ run: NG2Run, _ cycle: NG2CycleRun) -> UInt64? {
+        let shop = cycle.companion.capture_id
+        let hints = [cycle.assessment, run.irregular?.hint].compactMap { $0?["outcome"]?.stringValue }
+        guard !cycle.recovered, cycle.companion.outcome == 3, cycle.companion.candidate_latched == 0,
+              [0, 14, 15].contains(run.controllerSnapshot?.status.reason ?? -1),
+              run.irregular?.companion.held_reason != 4, !hints.contains("target"), !hints.contains("candidate"),
+              cycle.storedCaptureIDs.contains(shop) else { return nil }
+        return shop
+    }
+    private func beginCycleExport(_ run: NG2Run, shopOnly: Bool, quiet: Bool) {
         guard let cycle = run.cycle else { return }
         let status = cyclePayload(run)
         let exporter: NG2CycleExport? = run.lock.ng2Locked {
             guard run.terminal, !run.lease, !cycle.workerBusy, cycle.exporter == nil, let spool = cycle.spool else { return nil }
+            let shop = shopOnly ? ordinaryShopLocked(run, cycle) : nil
             let value = NG2CycleExport(spool: spool, status: status, recovered: cycle.recovered, owner: run.owner,
-                spec: NG2CycleWire.ProtocolSpec.forProfile(run.profile)!)
+                spec: NG2CycleWire.ProtocolSpec.forProfile(run.profile)!, pictures: shop.map { [$0] }, quiet: quiet)
             cycle.exporter = value; return value
         }
         if let exporter {
@@ -3938,7 +3974,7 @@ final class NG2Runtime {
         case "trial_support": extra = []
         case "prepare": extra = ["request_authorization"]
         case "status": extra = ["keepalive"]
-        case "manifest": extra = []
+        case "manifest": extra = ["images"]
         case "chunk": extra = ["export_id", "capture_id", "offset"]
         case "record": extra = ["export_id", "sequence", "offset"]
         case "batch": extra = ["export_id", "capture_id", "offset", "count"]
@@ -3982,7 +4018,9 @@ final class NG2Runtime {
             }
             return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload, spec: spec), nil)
         }
-        if mode != "status", campaignOwnsExports(owner) {
+        let playing = campaignOwnsExports(owner)
+        let released = playing && mode != "status" && campaignReleased(id, owner: owner, mode: mode)
+        if mode != "status", playing, !released {
             return failure("Native campaign evidence is deferred until all gameplay callbacks drain.", -32094)
         }
         let existing = lock.ng2Locked { current }
@@ -4022,7 +4060,7 @@ final class NG2Runtime {
             }
             return (NG2CycleWire.envelope(runID: id, mode: mode, payload: cyclePayload(run), spec: spec), nil)
         }
-        if let root = run.campaign, root.gate.ng2Locked({ root.lease }) {
+        if !released, let root = run.campaign, root.gate.ng2Locked({ root.lease }) {
             return failure("Native campaign evidence is deferred until all gameplay callbacks drain.", -32094)
         }
         guard run.lock.ng2Locked({ run.terminal && !run.lease && !cycle.workerBusy }) else {
@@ -4034,9 +4072,12 @@ final class NG2Runtime {
             beginCycleRecovery(owner: owner, id: id, placeholder: run)
             return failure("Native partial initialization evidence recovery is pending.", -32094)
         }
+        guard params["images"] == nil || params["images"] == .string("shop") else {
+            return failure("Unknown cycle export pictures.", -32602)
+        }
         let exporter: NG2CycleExport? = run.lock.ng2Locked { cycle.exporter }
         guard let exporter else {
-            beginCycleExport(run)
+            beginCycleExport(run, shopOnly: params["images"] != nil, quiet: playing)
             return failure("Native cycle export is being prepared.", -32094)
         }
         let answer: ([String: JSONValue]?, String?)

@@ -85,6 +85,8 @@
     "ctime_altered_raw_cut",
     "ctime_changed_manifest",
     "ctime_changed_receipt",
+    "ctime_unconverted",
+    "ctime_unconverted_altered",
     "ctime_refuse_size",
     "race_read_receipt",
     "race_read_raw",
@@ -224,6 +226,10 @@
    "evidence": "loop165-evidence.json",
    "cases": [
     "loop/ring_after_negative",
+    "loop/saved_while_playing",
+    "loop/the_pause_is_measured",
+    "loop/a_stop_does_not_wait_for_the_saving",
+    "loop/a_saving_that_fails_is_done_at_the_end",
     "loop/unreadable_goes_on",
     "loop/every_unreadable_reason_goes_on",
     "loop/undecided_goods_go_on",
@@ -257,6 +263,19 @@
     "runtime/remote_pause",
     "runtime/owner_boundary",
     "runtime/files_to_send"
+   ]
+  },
+  {
+   "checker": "check_save166.py",
+   "evidence": "save166-evidence.json",
+   "cases": [
+    "quota",
+    "alpha",
+    "limited",
+    "parallel",
+    "during_play",
+    "refused_next",
+    "loop"
    ]
   }
  ]

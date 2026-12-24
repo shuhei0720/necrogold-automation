@@ -17,6 +17,12 @@ to the player, capture; necroprobe/field_session.py checks the same record
 strictly).  Warnings name runs whose build, client revision or native profile
 differ from the others, so a mixed return is noticed before it is analysed.
 
+For each returned session of the LoopCtrl app (TEST166): how long after its
+earliest moment a move was sent (median, 90 %, longest) while a finished run
+was being written down and otherwise, so that a delay by the saving shows;
+and how long the game waited between two campaigns (the end of the last
+workers, the records, the cleaning).
+
 Exit status: 0, or 1 when a run could not be read (it is listed with the reason).
 Read untrusted ZIPs with ``python3 -I``.
 """
@@ -36,7 +42,7 @@ REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h
 FIELDS = ('run_id', 'path', 'error', 'outcome', 'reason', 'stage', 'reached', 'restarts', 'moves', 'seconds',
           'to_first_move', 'seconds_per_move', 'move_ack_mean', 'move_ack_max', 'captures', 'discarded',
-          'build', 'revision', 'profile', 'environment', 'trace', 'whole', 'cracks')
+          'build', 'revision', 'profile', 'environment', 'trace', 'whole', 'cracks', 'send_delays')
 TERMINAL = re.compile(r'(^|/)records/record-\d+-terminal\.json$')
 MAX_RECORD = 64 * 1024 * 1024
 
@@ -92,6 +98,10 @@ def from_records(row, record, journal):
     if acks:
         row['move_ack_mean'] = sum(acks) / len(acks)
         row['move_ack_max'] = max(acks)
+    row['send_delays'] = [[e['begin_ns'], (e['begin_ns'] - e['not_before_ns']) / 1e9]
+                          for e in controller.get('events') or [] if isinstance(e, dict) and e.get('kind') == MOVE
+                          and isinstance(e.get('begin_ns'), int) and isinstance(e.get('not_before_ns'), int)
+                          and e['begin_ns'] >= e['not_before_ns'] > 0]
     row['captures'] = controller.get('capture_count')
     row['discarded'] = controller.get('discarded_frames')
     environment = controller.get('environment')
@@ -146,6 +156,64 @@ def collect(paths):
     return [read_run(source) for source in run_sources.find(paths)]
 
 
+def saving(paths, rows):
+    """One row for each session of the app that says when its runs were written down.
+
+    The driver, the store and the controller use the same monotonic clock
+    (seconds and nanoseconds of DispatchTime)."""
+    delays = {row['run_id']: row['send_delays'] or [] for row in rows if not row.get('error')}
+    out = []
+    for path in run_sources.session_files(paths):
+        try:
+            with zipfile.ZipFile(str(path)) as archive:
+                record = json.loads(archive.read('session.json'))
+                state = json.loads(archive.read('loop/state.json')) if 'loop/state.json' in archive.namelist() else {}
+            runs = [run for execution in record['executions'] for campaign in execution['campaigns']
+                    for run in campaign['runs']]
+            spans = [run['saved'] for run in runs if run.get('saved_during_play') is True]
+            if not any('saved' in run for run in runs):
+                continue
+            sent = [(at / 1e9, delay) for run in runs for at, delay in delays.get(run['run_id'], [])]
+            meanwhile = [delay for at, delay in sent if any(begin <= at <= end for begin, end in spans)]
+            otherwise = [delay for at, delay in sent if not any(begin <= at <= end for begin, end in spans)]
+            pauses = [{'end': p['drained'] - p['ended'], 'records': p['collected'] - p['drained'],
+                       'cleaning': p['cleaned'] - p['collected']} for p in state.get('pauses') or []]
+            out.append({'session': record.get('session'), 'saved_during_play': len(spans),
+                        'saved_in_a_pause': sum(run.get('saved_during_play') is False for run in runs),
+                        'saving_seconds': [end - begin for begin, end in spans],
+                        'sends_while_saving': spread(meanwhile), 'sends_otherwise': spread(otherwise),
+                        'pauses': pauses})
+        except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
+            out.append({'session': path.name, 'error': '%s: %s' % (type(error).__name__, error)})
+    return out
+
+
+def spread(values):
+    values = sorted(values)
+    return {'count': len(values)} if not values else {
+        'count': len(values), 'median': values[len(values) // 2], 'p90': values[(9 * len(values)) // 10], 'max': values[-1]}
+
+
+def saving_text(rows):
+    lines = []
+    for row in rows:
+        if row.get('error'):
+            lines.append('session %s  保存の記録が読めない: %s' % (row['session'], row['error']))
+            continue
+        lines.append('session %s  遊んでいる間に保存%d回（1回 %ss、最長%ss）・止まって保存%d回'
+                     % (row['session'], row['saved_during_play'],
+                        number(sum(row['saving_seconds']) / len(row['saving_seconds']) if row['saving_seconds'] else None),
+                        number(max(row['saving_seconds']) if row['saving_seconds'] else None), row['saved_in_a_pause']))
+        for label, key in (('保存中', 'sends_while_saving'), ('それ以外', 'sends_otherwise')):
+            s = row[key]
+            lines.append('  入力の遅れ（送れる時刻から）%s: %d歩%s' % (label, s['count'], '' if not s['count'] else
+                         ' 中央%.1fms 90%%%.1fms 最大%.1fms' % (s['median'] * 1000, s['p90'] * 1000, s['max'] * 1000)))
+        for pause in row['pauses']:
+            lines.append('  周の間の待ち %.1fs（終わり%.1f・記録%.1f・掃除%.1f）'
+                         % (sum(pause.values()), pause['end'], pause['records'], pause['cleaning']))
+    return lines
+
+
 def warnings(rows):
     lines = []
     for key, label in (('build', 'IPAのbuild'), ('revision', 'iSH側の版'), ('profile', 'nativeのprofile')):
@@ -174,7 +242,7 @@ def number(value, digits=1):
     return '-' if value is None else ('%.*f' % (digits, value))
 
 
-def text(rows):
+def text(rows, savings=()):
     out = []
     for row in rows:
         if row.get('error'):
@@ -199,6 +267,7 @@ def text(rows):
                % (total['reached'], total['runs'], total['restarts'],
                   ', '.join('%s=%d' % item for item in sorted(total['reasons'].items(), key=str)),
                   ('、読めない %d件' % total['unreadable']) if total['unreadable'] else ''))
+    out += saving_text(savings)
     out += ['警告: ' + line for line in warnings(rows)]
     return '\n'.join(out)
 
@@ -209,11 +278,12 @@ def main(argv=None):
     parser.add_argument('--json', action='store_true', help='print the rows, the summary and the warnings as JSON')
     args = parser.parse_args(argv)
     rows = collect(args.paths)
+    savings = saving(args.paths, rows)
     if args.json:
-        print(json.dumps({'runs': rows, 'summary': summary(rows), 'warnings': warnings(rows)},
+        print(json.dumps({'runs': rows, 'summary': summary(rows), 'sessions': savings, 'warnings': warnings(rows)},
                          ensure_ascii=False, indent=1))
     else:
-        print(text(rows))
+        print(text(rows, savings))
     return 1 if any(row.get('error') for row in rows) else 0
 
 

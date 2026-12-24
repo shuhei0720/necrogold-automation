@@ -10,11 +10,13 @@ import unittest
 
 from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle094
-from tests.native_layers import without_doorway_wait, without_still_frame
+from tests.native_layers import without_doorway_first, without_doorway_wait, without_still_frame
 
 
 # TEST164: these show their rule's guard by the stop of the judgement wait below a
 # just-opened door, which the product replaces by the doorway step (tests/native_layers.py).
+@without_doorway_first('test_shield_permission_requires_actual_same_direction_opening_and_unchanged_gold',
+                       'test_nearby_or_protected_material_and_other_stone_destinations_are_not_quiet')
 @without_doorway_wait('test_nearby_or_protected_material_and_other_stone_destinations_are_not_quiet',
                       'test_partial_relation_still_requires_same_decision_and_independent_strict_zero')
 @without_still_frame

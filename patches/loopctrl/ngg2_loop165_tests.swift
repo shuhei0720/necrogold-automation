@@ -51,6 +51,7 @@ private struct Script {
     var stop = "native_limit"
     var input = 0
     var frozen = false
+    var looks = 3                      // the campaign ends at this look at its status
     var runs: [[String: Any]]
 }
 private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown", goods: Int = 0, restarts: Int = 3,
@@ -82,6 +83,7 @@ private final class FakePort: NG2LoopPort {
     var leftOver: [String: [String: Any]] = [:]
     var corrupt = false
     var damaged = Set<String>()        // runs whose bytes do not match
+    var once = 0                       // that many first records do not
     var pause = false
     var neverPublished = false
     var neverDrained = false
@@ -101,6 +103,18 @@ private final class FakePort: NG2LoopPort {
     private var waits: [String: Int] = [:]
     private var retention: [String: Int] = [:]
     private(set) var cancelled = 0
+    // TEST166: a campaign that is played while its finished runs are written down.
+    var cost = 0.0                     // seconds one request for evidence takes
+    var hushed = false
+    var aside: [String] = []           // runs written down during play, in order
+    var quietly = true                 // every request for them stepped back
+    var loudly = true                  // and no other one
+    var longest = 0.0                  // between two looks at a campaign that is played
+    var onAside: (() -> Void)?
+    var damagedOnce = Set<String>()
+    private var playing: String?
+    private var looked = 0.0
+    func quiet(_ on: Bool) { hushed = on }
     var build: String { "5050" }
     func now() -> Double { clock }
     func date() -> Double { 1_798_000_000 + clock }
@@ -129,7 +143,7 @@ private final class FakePort: NG2LoopPort {
             let script = scripts.removeFirst()
             let ids = script.runs.indices.map { $0 == 0 ? id : identifier() }
             for (index, run) in ids.enumerated() { runs[run] = (script.runs[index], false) }
-            live[id] = (script, ids, 0)
+            live[id] = (script, ids, 0); playing = id; looked = clock
             stopAfterStart?()
             return (["state": .string("starting")], nil)
         }
@@ -145,23 +159,36 @@ private final class FakePort: NG2LoopPort {
         case "campaign_status":
             guard var row = live[id] else { return failure(-32097) }
             row.2 += 1; live[id] = row
-            let done = row.2 >= 3 || cancelled > 0
+            let done = row.2 >= row.0.looks || cancelled > 0
+            let drained = !neverDrained && (done && row.2 >= row.0.looks + 1 || cancelled > 0)
+            longest = max(longest, clock - looked); looked = clock
+            loudly = loudly && !hushed
+            if drained { playing = nil }
             if row.2 == 1 { onPlay?() }
             if pause { return failure(-32602, "paused") }
             if cancelled == 0 { check(params["keepalive"] == .bool(true), "keepalive while playing") }
             let children: [JSONValue] = row.1.enumerated().map { index, run in
-                .object(["index": .int(index), "run_id": .string(run), "state": .string("sealed")])
+                .object(["index": .int(index), "run_id": .string(run), "state": .string("stopped"),
+                         "escrow_sealed": .bool(index + 1 < row.1.count || drained)])
             }
-            return reply(["terminal": .bool(done), "workers_drained": .bool(!neverDrained && (done && row.2 >= 4 || cancelled > 0)),
+            return reply(["terminal": .bool(done), "workers_drained": .bool(drained),
                 "native_inflight": .bool(false), "stop_reason": .string(cancelled > 0 ? "cancelled" : row.0.stop),
                 "input_state": .int(row.0.input), "ui_frozen": .bool(row.0.frozen), "active_run_id": .string(row.1.last!),
                 "children": .array(children)])
         case "storage_retention":
             let action = params["action"]!.stringValue!
             check(params["keep_run_id"] == .null, "retention keeps nothing")
+            loudly = loudly && !hushed
             if action == "cleanup" && retention[id] == nil { retention[id] = 0; log.append("cleanup") } else { retention[id, default: 0] += 1 }
             return reply(["state": .string(retentionStates[min(retention[id]!, retentionStates.count - 1)])])
         case let mode:
+            clock += cost
+            if let root = playing, let campaign = live[root], campaign.1.contains(id) {
+                // Only what the campaign has moved on from is read during play.
+                if id == campaign.1.last { return failure(-32094, "deferred") }
+                quietly = quietly && hushed
+                if mode == "manifest" && aside.last != id { aside.append(id); onAside?() }
+            } else { loudly = loudly && !hushed }
             // The answers are prepared on another queue: the first look is early.
             let key = "\(id) \(mode) \(params["sequence"]?.intValue ?? -1) \(params["capture_id"]?.intValue ?? -1) \(params["offset"]?.intValue ?? -1)"
             waits[key, default: 0] += 1
@@ -176,19 +203,28 @@ private final class FakePort: NG2LoopPort {
             let session = try! JSONSerialization.data(withJSONObject: ["run_id": id, "provenance": ["accepted_started_ns": 5]], options: [.sortedKeys])
             let ends = payload["without_end"] as? [[String: Any]] ?? [["kind": "terminal", "payload": payload]]
             let trace = Data((0..<140_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-            let records = [session, trace] + ends.map { try! JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
+            let frames = (1...3).map { Data("{\"capture_id\":\($0)}".utf8) }
+            let records = [session, trace] + ends.map { try! JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } + frames
             let images = (1...3).map { index in Data((0..<(70_000 + index)).map { UInt8(truncatingIfNeeded: $0 &* index) }) }
-            let kinds = ["session", "trace_part"] + ends.map { $0["kind"] as! String }
+            let kinds = ["session", "trace_part"] + ends.map { $0["kind"] as! String } + frames.map { _ in "frame" }
+            // The native side leaves pictures out of an ordinary run only, and only when asked.
+            let controller = payload["controller"] as? [String: Any], cycle = payload["cycle"] as? [String: Any]
+            let ordinary = cycle?["outcome"] as? String == "negative" && [0, 14, 15].contains(controller?["reason"] as? Int ?? -1)
+            let only = params["images"] == .string("shop") && ordinary ? cycle?["capture_id"] as? Int : nil
             let object: [String: Any] = ["run_id": id, "profile": "normal-1-1-irregular-v1", "interrupted": false,
                 "records": records.enumerated().map { ["sequence": $0, "kind": kinds[$0], "cycle": 0, "bytes": $1.count,
                                                        "sha256": NG2LoopHash.sha256($1)] as [String: Any] },
                 "images": images.enumerated().map { ["name": "capture-00000\($0 + 1).png", "capture_id": $0 + 1, "bytes": $1.count,
-                    "sha256": NG2LoopHash.sha256($1), "raw_sha256": "", "width": 896, "height": 414] as [String: Any] }]
+                    "sha256": NG2LoopHash.sha256($1), "raw_sha256": "", "width": 896, "height": 414] as [String: Any] }
+                    .filter { only == nil || $0["capture_id"] as? Int == only }]
             manifests[id] = (String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self), records, images)
         }
         let stored = manifests[id]!, export = "e" + String(id.dropFirst())
         if mode == "manifest" {
             collected[id, default: 0] += 1
+            if let campaign = live.values.first(where: { $0.1.contains(id) }) {
+                check((params["images"] == nil) == (campaign.1.last == id), "every picture of the last run, the shop of the others")
+            } else { check(params["images"] == nil, "every picture of a run left over") }
             return reply(["export_id": .string(export), "manifest_sha256": .string(NG2LoopHash.sha256(Data(stored.text.utf8))),
                           "manifest_json": .string(stored.text)])
         }
@@ -211,6 +247,7 @@ private final class FakePort: NG2LoopPort {
         check(offset % 65536 == 0, "chunk offset")
         var data = mode == "record" ? stored.records[params["sequence"]!.intValue!] : stored.images[params["capture_id"]!.intValue! - 1]
         if corrupt || damaged.contains(id) { data[data.count - 1] ^= 1 }
+        if once > 0 { once -= 1; damagedOnce.insert(id); data[data.count - 1] ^= 1 }
         func part(_ at: Int) -> [String: JSONValue] {
             let end = min(data.count, at + 65536)
             return ["offset": .int(at), "data_base64": .string(Data(data[at..<end]).base64EncodedString()),
@@ -240,7 +277,7 @@ private func play(_ scripts: [Script], resume: Bool = false, store: NG2LoopStore
     driver.run()
     check(store.loadState() == driver.snapshot, "the written state is the last state")
     check(port.scripts.isEmpty, "the loop ended before the last scripted campaign")
-    if !port.corrupt && !port.neverPublished { check(port.collected.allSatisfy { $0.value == 1 || port.damaged.contains($0.key) }, "a run is fetched once") }
+    if !port.corrupt && !port.neverPublished { check(port.collected.allSatisfy { $0.value == 1 || port.damaged.contains($0.key) || port.damagedOnce.contains($0.key) }, "a run is fetched once") }
     return (port, store, driver.snapshot)
 }
 private var current: NG2LoopDriver?
@@ -256,6 +293,51 @@ private let cases: [(String, () -> Void)] = [
         check(runs.map { $0.kind } == [.confirmed, .confirmed, .confirmed, .target], "kinds")
         check(runs.map { $0.whole } == [false, true, false, true], "the last run of a campaign and the find keep their pictures")
         check(state.found?.runID == runs[3].runID && state.found?.picture == runs[3].picture && runs[3].picture != nil, "the picture of the shop")
+    }),
+    ("saved_while_playing", {
+        let (port, store, state) = play([Script(looks: 40, runs: [negative, negative, negative, negative]), Script(stop: "target", looks: 20, runs: [negative, ring])]) {
+            $0.cost = 0.2
+        }
+        let runs = store.runs()
+        check(port.aside == [0, 1, 2, 4].map { runs[$0].runID }, "all but the last run of a campaign, in order: \(port.aside.count)")
+        check(port.log == ["start", "published", "published", "published", "published", "cleanup", "start", "published", "published", "cleanup"], "order \(port.log)")
+        check(port.longest < 1, "the campaign is kept alive meanwhile: \(port.longest)")
+        check(port.quietly && port.loudly, "the saving steps back, the player's own requests do not")
+        check(state.phase == .found && state.counts.shops == 6 && state.counts.runs == 6 && state.counts.restarts == 18, "counted once: \(state.counts)")
+        check(runs.map { $0.whole } == [false, false, false, true, false, true] && runs.allSatisfy { $0.picture != nil }, "each with the picture of its shop")
+        check(runs.map { $0.campaignReason } == ["continued", "continued", "continued", "native_limit", "continued", "target"], "why each ended")
+    }),
+    ("the_pause_is_measured", {
+        let (_, store, state) = play([Script(looks: 40, runs: [negative, negative]), Script(stop: "target", runs: [ring])]) { $0.cost = 0.2 }
+        let runs = store.runs(), pauses = state.pauses ?? []
+        check(runs.map { $0.duringPlay } == [true, false, false], "written down during play or not")
+        check(runs.allSatisfy { $0.savedFrom! < $0.savedTo! } && runs[0].savedTo! <= runs[1].savedFrom!, "from when to when")
+        check(pauses.count == 2 && pauses[0].campaign == runs[0].runID, "one pause for each campaign")
+        check(pauses.allSatisfy { $0.ended <= $0.drained && $0.drained < $0.collected && $0.collected <= $0.cleaned }, "its parts \(pauses)")
+        check(runs[0].savedTo! < pauses[0].ended && runs[1].savedFrom! >= pauses[0].drained, "only the last run is in the pause")
+        let old = #"{"session":"s","phase":"finished","startedAt":1,"elapsed":2,"note":"","build":"5050","schema":"necro-loop-state-v1","counts":{"shops":7,"restarts":0,"unreadable":0,"undecided":0,"campaigns":0,"runs":0}}"#
+        try! Data(old.utf8).write(to: storeRoot.appendingPathComponent("state.json"))
+        check(store.loadState()?.counts.shops == 7, "the state of the version before is read")
+    }),
+    ("a_stop_does_not_wait_for_the_saving", {
+        let (port, store, state) = play([Script(looks: 1000, runs: [negative, negative, terminal(2, "cancelled")])]) { port in
+            port.cost = 0.2; port.onAside = { current?.requestStop() }
+        }
+        check(port.cancelled == 1 && port.longest < 1 && state.end?.code == "user", "sent at the next look: \(port.longest)")
+        check(port.aside.count == 1 && store.runs().count == 3 && store.runs().map { $0.kind } == [.confirmed, .confirmed, .ended], "nothing is lost")
+        check(port.quietly && port.loudly, "and the rest does not step back any more")
+        // The end of the campaign comes in the middle of a saving.
+        let (late, _, found) = play([Script(stop: "target", looks: 4, runs: [negative, negative, ring])]) { $0.cost = 0.2 }
+        check(found.phase == .found && found.found?.target == true && late.longest < 1, "a find is known at once")
+    }),
+    ("a_saving_that_fails_is_done_at_the_end", {
+        let (port, store, state) = play([Script(looks: 40, runs: [negative, negative, negative]), Script(stop: "target", runs: [ring])]) { port in
+            port.once = 1
+        }
+        check(state.phase == .found && port.starts == 2 && store.runs().count == 4, "goes on: \(port.log)")
+        check(store.runs().map { $0.duringPlay }.filter { $0 == true }.count == 1, "the damaged one after the campaign")
+        let (paused, _, end) = play([Script(stop: "owner", looks: 1000, runs: [negative, unread])]) { port in port.cost = 0.2; port.onAside = { port.pause = true } }
+        check(end.end?.code == "paused" && paused.starts == 1, "the remote control is paused in the middle of a saving")
     }),
     ("unreadable_goes_on", {
         // TEST164 laps 2 and 5: 「何歩か歩いて停止した」.
@@ -488,6 +570,18 @@ private let cases: [(String, () -> Void)] = [
     }),
     ("zip_and_hash", {
         check(NG2LoopHash.crc32(Data("123456789".utf8)) == 0xcbf4_3926, "CRC-32")
+        // Whatever the length and wherever the bytes lie: the definition, bit by bit.
+        let bytes = (0..<300).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ $0 / 7) }
+        for from in 0..<9 {
+            for count in Array(0..<40) + [255, 291] {
+                var value: UInt32 = 0xffff_ffff
+                for byte in bytes[from..<(from + count)] {
+                    value ^= UInt32(byte)
+                    for _ in 0..<8 { value = value & 1 == 1 ? 0xedb8_8320 ^ (value >> 1) : value >> 1 }
+                }
+                check(NG2LoopHash.crc32(Data(bytes)[from..<(from + count)]) == value ^ 0xffff_ffff, "CRC-32 of \(count) from \(from)")
+            }
+        }
         check(NG2LoopHash.sha256(Data("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256")
         let store = freshStore(), url = store.archiveURL("a.zip")
         let zip = try! NG2LoopZip(url)

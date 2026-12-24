@@ -35,13 +35,37 @@ enum NG2LoopHash {
     static func crc32(_ data: Data) -> UInt32 {
         var value: UInt32 = 0xffff_ffff
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            for byte in raw { value = table[Int((value ^ UInt32(byte)) & 0xff)] ^ (value >> 8) }
+            tables.withUnsafeBufferPointer { t in
+                // Eight bytes at a time: a run holds tens of megabytes.
+                var at = 0
+                while at + 8 <= raw.count {
+                    let low = UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: at, as: UInt32.self)) ^ value
+                    let high = UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: at + 4, as: UInt32.self))
+                    value = t[1792 + Int(low & 0xff)] ^ t[1536 + Int(low >> 8 & 0xff)]
+                    value ^= t[1280 + Int(low >> 16 & 0xff)] ^ t[1024 + Int(low >> 24)]
+                    value ^= t[768 + Int(high & 0xff)] ^ t[512 + Int(high >> 8 & 0xff)]
+                    value ^= t[256 + Int(high >> 16 & 0xff)] ^ t[Int(high >> 24)]
+                    at += 8
+                }
+                while at < raw.count { value = t[Int((value ^ UInt32(raw[at])) & 0xff)] ^ (value >> 8); at += 1 }
+            }
         }
         return value ^ 0xffff_ffff
     }
-    private static let table: [UInt32] = (0..<256).map { index in
-        (0..<8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xedb8_8320 ^ (value >> 1) : value >> 1 }
-    }
+    /// Table k says what a byte does k places before the end.
+    private static let tables: [UInt32] = {
+        var all: [UInt32] = []
+        for index in 0..<256 {
+            var value = UInt32(index)
+            for _ in 0..<8 { value = value & 1 == 1 ? 0xedb8_8320 ^ (value >> 1) : value >> 1 }
+            all.append(value)
+        }
+        for at in 256..<2048 {
+            let last = all[at - 256]
+            all.append(all[Int(last & 0xff)] ^ (last >> 8))
+        }
+        return all
+    }()
 }
 
 /// An uncompressed ZIP written front to back.  The pictures are PNG and the
@@ -114,6 +138,12 @@ struct NG2LoopState: Codable, Equatable {
         var detail: String
         var relaunch: Bool   // LoopCtrl has to be quit and opened again
     }
+    /// How long the game waited between two campaigns, in monotonic seconds.
+    struct Pause: Codable, Equatable {
+        var campaign: String
+        var ended: Double, drained: Double
+        var collected = 0.0, cleaned = 0.0
+    }
     var schema = NG2LoopState.schema
     var session: String
     var phase: Phase
@@ -124,6 +154,7 @@ struct NG2LoopState: Codable, Equatable {
     var end: End?
     var found: Found?
     var build = ""
+    var pauses: [Pause]?     // the latest ones
     var active: Bool { phase != .found && phase != .finished }
 }
 
@@ -153,6 +184,11 @@ struct NG2LoopRun: Codable, Equatable {
     var whole: Bool       // with its pictures; false: the records only
     var bytes: Int
     var sha256: String
+    // TEST166: when it was written down (monotonic seconds, the clock of the
+    // run's own records), and whether the next run was played meanwhile.
+    var savedFrom: Double?
+    var savedTo: Double?
+    var duringPlay: Bool?
     /// A run a person or a developer has to look at.
     var notable: Bool { kind != .confirmed && kind != .ended }
 
@@ -357,11 +393,14 @@ final class NG2LoopStore {
         }
         let campaigns: [[String: Any]] = order.map { id in
             let runs: [[String: Any]] = groups[id]!.map { row in
-                ["run_id": row.runID, "index": row.index, "outcome": row.outcome, "controller_reason": row.reason,
+                var value: [String: Any] = ["run_id": row.runID, "index": row.index, "outcome": row.outcome, "controller_reason": row.reason,
                  "reason_name": row.reasonName, "restarts": row.restarts, "moves": row.moves, "shops": row.shops,
                  "kind": row.kind.rawValue, "session": row.session, "at": row.at, "archive_bytes": row.bytes,
                  "archive_sha256": row.sha256,
                  "returned": whole.contains(row.runID) ? "whole" : (records.contains(row.runID) ? "records" : "none")]
+                if let from = row.savedFrom, let to = row.savedTo { value["saved"] = [from, to] }
+                if let aside = row.duringPlay { value["saved_during_play"] = aside }
+                return value
             }
             return ["campaign_id": id, "stop_reason": groups[id]!.last!.campaignReason, "runs": runs]
         }

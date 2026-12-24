@@ -850,7 +850,8 @@ if s131Case == "diagnostic_seed" {
         && !FileManager.default.fileExists(atPath: s131Root.appendingPathComponent("NGG2Retention/active.json").path), "unaccepted_stage_and_pointer_removed_durably")
     s131Done(try s131Cleanup(t131ID(2), operation: t131ID(990133)), runs: 1)
 } else if s131Case == "crash_seed" {
-    _ = try t131Create(s131Root, id: t131ID(1)); _ = try t131Create(s131Root, id: t131ID(2))
+    let converted = CommandLine.arguments.last != "unconverted"
+    _ = try t131Create(s131Root, id: t131ID(1), converted: converted); _ = try t131Create(s131Root, id: t131ID(2))
     let cut = CommandLine.arguments[3]
     var injected = false
     NG2CycleSpoolTestHooks.beforeBoundary = { point in

@@ -194,6 +194,45 @@ def fixture_source():
             + '\n' + (HERE / 'ngg2_runtime115_tests.swift').read_text())
 
 
+def stage_files(native, stage):
+    """The bridging header, the pause screen and the heart masks the fixture is built with."""
+    (stage / 'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n'
+        '#include "ngg2_runtime_scene_fixtures.h"\n#include "ngg2_cycle_runtime_fixture.h"\n'
+        'int ng2_fixture_upper112_rgba(uint8_t *,size_t,int32_t,int32_t,double);\n'
+        'void ng2_fixture_partial_unknown110(const NG2Scene *,uint64_t,uint64_t,NG2RingResult *);\n'
+        'void ng2_test_pause(uint8_t *,size_t);\n'
+        'int ng2_fixture_irregular110(uint8_t *,size_t,int,int,int);\n'
+        'int ng2_fixture_current114_rgba(uint8_t *,size_t,int32_t,double);\n'
+        'int ng2_fixture_passage115_rgba(uint8_t *,size_t,int32_t,double);\n'
+        'int ng2_fixture_partial115_rgba(uint8_t *,size_t,int32_t,double);\n'
+        'typedef void (*NG2Begin115Callback)(void *,uint64_t,uint64_t,int32_t);\n'
+        'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\n')
+    perception = (native / 'NG2Perception.c').read_text()
+    masks = []
+    for kind, name, count in (('uint32_t', 'ng2_depleted_rows', 25), ('uint16_t', 'ng2_actor_heart_rows', 13)):
+        pattern = r'static const ' + kind + r'\s+' + name + r'\[' + str(count) + r'\]\s*=\s*\{[^}]+\};'
+        found = re.findall(pattern, perception, flags=re.S)
+        if len(found) != 1:
+            raise ValueError('exact Perception fixture mask source: ' + name)
+        masks.extend(found)
+    (stage / 'runtime110_masks.h').write_text('#define NG2_RUNTIME110_MASKS ' + str(int(len(masks) == 2)) + '\n' + '\n'.join(masks) + '\n')
+    (stage / 'pause.c').write_text('''#include "NG2Core.h"
+#include "NG2Templates.h"
+#include <string.h>
+void ng2_test_pause(uint8_t *out,size_t length){
+ const NG2Template *templates[2]={&ng2_template_continue,&ng2_template_restart};
+ if(!out||length!=896u*414u*4u)return;
+ memset(out,0,length);for(size_t i=3;i<length;i+=4)out[i]=255;
+ for(int n=0;n<2;++n){const NG2Template *t=templates[n];
+  for(int y=0;y<t->h;++y)for(int x=0;x<t->w;++x)
+   if((t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1){
+    size_t p=((t->y+y)*896u+t->x+x)*4u;out[p]=out[p+1]=out[p+2]=255;
+   }
+ }
+}
+''')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
@@ -250,44 +289,10 @@ def main():
         fixture = fixture_source()
         (stage / 'main.swift').write_text(fixture)
         (output / 'runtime115-selected-fixture.swift').write_text(fixture)
-        (stage / 'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n'
-            '#include "ngg2_runtime_scene_fixtures.h"\n#include "ngg2_cycle_runtime_fixture.h"\n'
-            'int ng2_fixture_upper112_rgba(uint8_t *,size_t,int32_t,int32_t,double);\n'
-            'void ng2_fixture_partial_unknown110(const NG2Scene *,uint64_t,uint64_t,NG2RingResult *);\n'
-            'void ng2_test_pause(uint8_t *,size_t);\n'
-            'int ng2_fixture_irregular110(uint8_t *,size_t,int,int,int);\n'
-            'int ng2_fixture_current114_rgba(uint8_t *,size_t,int32_t,double);\n'
-            'int ng2_fixture_passage115_rgba(uint8_t *,size_t,int32_t,double);\n'
-            'int ng2_fixture_partial115_rgba(uint8_t *,size_t,int32_t,double);\n'
-            'typedef void (*NG2Begin115Callback)(void *,uint64_t,uint64_t,int32_t);\n'
-            'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\n')
-        perception = (native / 'NG2Perception.c').read_text()
-        masks = []
-        for kind, name, count in (('uint32_t', 'ng2_depleted_rows', 25), ('uint16_t', 'ng2_actor_heart_rows', 13)):
-            pattern = r'static const ' + kind + r'\s+' + name + r'\[' + str(count) + r'\]\s*=\s*\{[^}]+\};'
-            found = re.findall(pattern, perception, flags=re.S)
-            if len(found) != 1:
-                raise ValueError('exact Perception fixture mask source: ' + name)
-            masks.extend(found)
-        (stage / 'runtime110_masks.h').write_text('#define NG2_RUNTIME110_MASKS ' + str(int(len(masks) == 2)) + '\n' + '\n'.join(masks) + '\n')
+        stage_files(native, stage)
         import generate_upper112_pixels as upper_pixels
         upper_generation = upper_pixels.generate(stage / 'runtime112_upper_shop.h', output / 'runtime115-upper-generation.json')
         shutil.copyfile(stage / 'runtime112_upper_shop.h', output / 'runtime112_upper_shop.h')
-        (stage / 'pause.c').write_text('''#include "NG2Core.h"
-#include "NG2Templates.h"
-#include <string.h>
-void ng2_test_pause(uint8_t *out,size_t length){
- const NG2Template *templates[2]={&ng2_template_continue,&ng2_template_restart};
- if(!out||length!=896u*414u*4u)return;
- memset(out,0,length);for(size_t i=3;i<length;i+=4)out[i]=255;
- for(int n=0;n<2;++n){const NG2Template *t=templates[n];
-  for(int y=0;y<t->h;++y)for(int x=0;x<t->w;++x)
-   if((t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1){
-    size_t p=((t->y+y)*896u+t->x+x)*4u;out[p]=out[p+1]=out[p+2]=255;
-   }
- }
-}
-''')
         commands, objects = [], []
         sources_c = [native / name for name in base.NATIVE] + [HERE / 'ngg2_runtime_scene_fixtures.c',
             HERE / 'ngg2_cycle_runtime_fixture.c', HERE / 'ngg2_runtime110_fixture.c',

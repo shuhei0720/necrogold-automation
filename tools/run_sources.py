@@ -47,6 +47,14 @@ def inner_runs(session):
         return []
 
 
+def session_files(paths):
+    """Every session ZIP under the paths, each once."""
+    found = []
+    for path in map(Path, paths):
+        found += sorted(path.rglob('session-*.zip')) if path.is_dir() else [path] if SESSION.match(path.name) else []
+    return sorted({str(path.resolve()): path for path in found}.values())
+
+
 def find(paths):
     """Every run ZIP, terminal record and records ZIP of a session under the paths, each once."""
     found = []

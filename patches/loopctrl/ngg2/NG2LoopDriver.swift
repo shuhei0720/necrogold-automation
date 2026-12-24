@@ -8,6 +8,9 @@
 // to end the session; here the run is written down with its pictures and the
 // level is restarted.  It stops for the ring or anything that may be it, for
 // the user, and when it cannot go on.
+//
+// TEST166: a run the campaign has moved on from is written down while the next
+// one is played, so that the game waits only for the last run of a campaign.
 import Foundation
 
 protocol NG2LoopPort: AnyObject {
@@ -16,6 +19,7 @@ protocol NG2LoopPort: AnyObject {
     func now() -> Double                 // monotonic seconds
     func date() -> Double                // seconds since 1970
     func sleep(_ seconds: Double)
+    func quiet(_ on: Bool)               // the caller's work steps behind the player's
     func identifier() -> String          // 32 lower-case hexadecimal digits, never used before
     func gameInFront() -> Bool
     func paused() -> Bool                // the remote control is paused from outside
@@ -173,6 +177,18 @@ final class NG2LoopDriver {
     private var before = 0.0
     private var passed: String?          // the find the user has just let go
     private var told = false             // the native side has said that something was found
+    /// The campaign being played, and what of it is written down already.
+    private final class Play {
+        let root: String
+        var status: [String: JSONValue] = [:]
+        var asked = -1.0, lost = 0, cancelled = false
+        var ended: Double?               // the last run is over
+        var over = false                 // and every worker of it has returned
+        var saved: [String: NG2LoopRunFacts] = [:]
+        var later = Set<String>()        // could not be saved during play: at the end
+        init(_ root: String) { self.root = root }
+    }
+    private var play: Play?
 
     /// `resume` goes on with the counters of the last session (「見送って続ける」).
     init(port: NG2LoopPort, store: NG2LoopStore, resume: Bool) {
@@ -244,25 +260,27 @@ final class NG2LoopDriver {
             if !first && !port.gameInFront() { throw Halt(stop: .leftGame) }
             let root = try start()
             update { $0.phase = .playing; $0.note = "ゲームを進めています"; $0.counts.campaigns += 1 }
-            let status = try watch(root)
-            let hit = ["target", "candidate"].contains(status["stop_reason"]?.stringValue ?? "")
+            let played = try watch(root)
+            let hit = ["target", "candidate"].contains(played.status["stop_reason"]?.stringValue ?? "")
+            var pause = NG2LoopState.Pause(campaign: root, ended: played.ended ?? port.now(), drained: port.now())
             update { $0.phase = .collecting; $0.note = hit ? "見つけました。記録をまとめています" : "記録をまとめています" }
-            let end = try collect(root, status)
+            let end = try collect(played)
+            pause.collected = port.now()
             idle = end.runs.reduce(0) { $0 + $1.restarts } == 0 && !end.runs.contains { $0.shops > 0 } ? idle + 1 : 0
             unreadable = NG2LoopPolicy.boundaries.contains(end.stopReason) || end.runs.contains { $0.shops > 0 } ? 0 : unreadable + 1
-            switch NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle, unreadable: unreadable) {
-            case .hold(let target):
+            let step = NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle, unreadable: unreadable)
+            if case .hold(let target) = step {
                 if snapshot.found == nil { found(end.runs.last?.runID ?? root, target: target) }
                 told = hit && end.runs.contains { $0.told }
-                cleanup()
-                throw Halt(stop: .user)
-            case .stop(let stop):
-                cleanup()
-                throw Halt(stop: stop)
-            case .proceed:
-                cleanup()
             }
-            first = false
+            cleanup()
+            pause.cleaned = port.now()
+            update { $0.pauses = Array((($0.pauses ?? []) + [pause]).suffix(200)) }
+            switch step {
+            case .hold: throw Halt(stop: .user)
+            case .stop(let stop): throw Halt(stop: stop)
+            case .proceed: first = false
+            }
         }
     }
 
@@ -335,41 +353,76 @@ final class NG2LoopDriver {
         }
     }
 
-    /// Keeps the campaign alive until every worker has returned.
-    private func watch(_ root: String) throws -> [String: JSONValue] {
-        var cancelled = false, lost = 0
-        var ended: Double?
-        while true {
-            let wanted = stopRequested
-            if wanted && !cancelled {
-                cancelled = true
-                _ = port.call("necro_native_cancel", ["run_id": .string(root)])
-            }
-            let (value, _) = query(root, "campaign_status", ["keepalive": .bool(!wanted)])
-            if let value {
-                lost = 0
-                if value["terminal"] == .bool(true) {
-                    let reason = value["stop_reason"]?.stringValue ?? ""
-                    if ended == nil && ["target", "candidate"].contains(reason) {
-                        found(value["active_run_id"]?.stringValue ?? root, target: reason == "target")
-                    }
-                    if value["workers_drained"] == .bool(true) && value["native_inflight"] != .bool(true) { return value }
-                    if ended == nil { ended = port.now() }
-                }
-            } else {
-                // A paused remote control ends the run and answers nothing
-                // more; its records are collected by the next start.
-                if port.paused() { throw Halt(stop: .paused) }
-                lost += 1; if lost > 240 { throw Halt(stop: .notStarted) }
-            }
-            if let ended, port.now() - ended > 60 { throw Halt(stop: .inputUnknown) }
-            port.sleep(0.25)
+    /// Keeps the campaign alive until every worker has returned, and writes
+    /// down meanwhile what it is done with.
+    private func watch(_ root: String) throws -> Play {
+        let value = Play(root)
+        play = value
+        defer { play = nil; port.quiet(false) }
+        try beat(value)
+        while !value.over {
+            if let (id, index) = finished(value) {
+                port.quiet(true)
+                do { value.saved[id] = try keep(id, root: root, index: index, campaignReason: "continued", leftOver: false, last: false) }
+                catch let halt as Halt { throw halt }
+                catch { value.later.insert(id) }     // as before: once the campaign has ended
+                port.quiet(false)
+            } else { port.sleep(0.25) }
+            if !value.over { try beat(value) }
         }
+        return value
+    }
+    /// The oldest run that has a successor and is not written down.  None once
+    /// the campaign is ending: then nothing has to step back any more.
+    private func finished(_ value: Play) -> (String, Int)? {
+        guard value.ended == nil, !stopRequested, case .array(let rows)? = value.status["children"] else { return nil }
+        for (position, row) in rows.dropLast().enumerated() {
+            guard let row = row.objectValue, let id = row["run_id"]?.stringValue, row["escrow_sealed"] == .bool(true),
+                  value.saved[id] == nil, !value.later.contains(id) else { continue }
+            return (id, row["index"]?.intValue ?? position)
+        }
+        return nil
+    }
+    /// Between two requests of a saving: the campaign ends without its
+    /// keepalive, and a find or the user's stop does not wait for the saving.
+    private func attend() throws {
+        guard let play, !play.over, port.now() - play.asked >= 0.25 else { return }
+        port.quiet(false)
+        try beat(play)
+        port.quiet(play.ended == nil)
+    }
+    private func beat(_ value: Play) throws {
+        value.asked = port.now()
+        let wanted = stopRequested
+        if wanted && !value.cancelled {
+            value.cancelled = true
+            _ = port.call("necro_native_cancel", ["run_id": .string(value.root)])
+        }
+        if let status = query(value.root, "campaign_status", ["keepalive": .bool(!wanted)]).0 {
+            value.lost = 0; value.status = status
+            if status["terminal"] == .bool(true) {
+                let reason = status["stop_reason"]?.stringValue ?? ""
+                if value.ended == nil {
+                    value.ended = port.now()
+                    if ["target", "candidate"].contains(reason) {
+                        found(status["active_run_id"]?.stringValue ?? value.root, target: reason == "target")
+                    }
+                }
+                value.over = status["workers_drained"] == .bool(true) && status["native_inflight"] != .bool(true)
+            }
+        } else {
+            // A paused remote control ends the run and answers nothing
+            // more; its records are collected by the next start.
+            if port.paused() { throw Halt(stop: .paused) }
+            value.lost += 1; if value.lost > 240 { throw Halt(stop: .notStarted) }
+        }
+        if let ended = value.ended, !value.over, port.now() - ended > 60 { throw Halt(stop: .inputUnknown) }
     }
 
     // MARK: Records
 
-    private func collect(_ root: String, _ status: [String: JSONValue]) throws -> NG2LoopCampaignEnd {
+    private func collect(_ played: Play) throws -> NG2LoopCampaignEnd {
+        let root = played.root, status = played.status
         guard case .array(let rows)? = status["children"] else { throw Halt(stop: .records) }
         let reason = status["stop_reason"]?.stringValue ?? "unknown"
         // 0 none, 1 reserved and never sent; everything else was sent (NG2Controller.h).
@@ -379,6 +432,7 @@ final class NG2LoopDriver {
         let children = rows.compactMap { $0.objectValue }
         for (position, row) in children.enumerated() {
             guard let id = row["run_id"]?.stringValue else { throw Halt(stop: .records) }
+            if let facts = played.saved[id] { end.runs.append(facts); continue }
             let last = position == children.count - 1
             var attempt = 0
             while true {
@@ -404,6 +458,7 @@ final class NG2LoopDriver {
         let deadline = port.now() + 180
         var wait = 0.002
         while true {
+            try attend()
             let (value, error) = query(id, mode, extra, method: method)
             if let value { return value }
             guard let error else { throw Collect.refused("empty") }
@@ -418,9 +473,13 @@ final class NG2LoopDriver {
     @discardableResult
     private func keep(_ id: String, root: String, index: Int, campaignReason: String, leftOver: Bool,
                       last: Bool = true, stopped: Bool = false) throws -> NG2LoopRunFacts {
+        let began = port.now()
         var method = Self.query
         var answer: [String: JSONValue]
-        do { answer = try fetch(id, "manifest", method: method) }
+        // Of an ordinary run that is not the last only the shop is kept as a
+        // picture: the native side need not convert the others.
+        let few = !leftOver && !last
+        do { answer = try fetch(id, "manifest", few ? ["images": .string("shop")] : [:], method: method) }
         catch Collect.refused(let reason) where leftOver && reason.contains("profile") {
             method = "necro_native_cycle"          // a run of an earlier, plain profile
             answer = try fetch(id, "manifest", method: method)
@@ -454,16 +513,17 @@ final class NG2LoopDriver {
         let kind = facts.kind(stopped: stopped)
         // Everything a fix is made from is kept with its pictures; of the
         // ordinary runs only the last of each campaign, the others as records.
-        let whole = kind != .confirmed || last
+        let pictured = kind != .confirmed || last
+        let whole = pictured && !(few && images.count < records.filter { $0["kind"] as? String == "frame" }.count)
         var picture: String?
         let captures = images.map { number($0, "capture_id") }
         let chosen = captures.contains(facts.shopCapture) && facts.shopCapture > 0 && kind != .unreadable
             ? facts.shopCapture : (captures.max() ?? 0)
-        for row in images where whole || number(row, "capture_id") == chosen {
+        for row in images where pictured || number(row, "capture_id") == chosen {
             let capture = number(row, "capture_id"), size = number(row, "bytes")
             guard capture > 0, size > 0, size <= 8 * 1024 * 1024, let sha = row["sha256"] as? String else { throw Collect.refused("image") }
             let data = try bytes(id, mode: "batch", key: ["capture_id": .int(capture)], export: export, size: size, sha: sha, method: method)
-            if whole { try zip.add(folder + String(format: "images/capture-%06d.png", capture), data) }
+            if pictured { try zip.add(folder + String(format: "images/capture-%06d.png", capture), data) }
             if capture == chosen {
                 let name = id + ".png"
                 if (try? data.write(to: store.pictureURL(name), options: .atomic)) != nil { picture = name }
@@ -472,7 +532,7 @@ final class NG2LoopDriver {
         let name = "test-126-" + id + (whole ? ".zip" : ".records.zip")
         let url = store.archiveURL(name)
         try zip.add(folder + "archive-journal.json", try Self.journal(id, manifest: manifest, export: export, digest: digest,
-            completed: NG2LoopPolicy.boundaryReasons.contains(facts.reason), whole: whole))
+            completed: NG2LoopPolicy.boundaryReasons.contains(facts.reason), pictured: pictured))
         try zip.add(folder + "native-manifest.json", Data(text.utf8))
         try zip.close()
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
@@ -481,7 +541,7 @@ final class NG2LoopDriver {
         try store.append(NG2LoopRun(runID: id, campaign: root, index: index, session: snapshot.session, at: port.date(),
             kind: kind, reason: facts.reason, reasonName: facts.reasonName, campaignReason: campaignReason, shops: facts.shops,
             restarts: facts.restarts, moves: facts.moves, outcome: facts.outcome, picture: picture, archive: name,
-            whole: whole, bytes: size, sha256: sha))
+            whole: whole, bytes: size, sha256: sha, savedFrom: began, savedTo: port.now(), duringPlay: play != nil))
         if facts.held { found(id, target: facts.target, picture: picture) }
         // Only now may the native side drop its originals.  It answers
         // "not yet" while the receipt is being written.
@@ -525,7 +585,7 @@ final class NG2LoopDriver {
     /// The same journal an iSH client writes beside the manifest, so that the
     /// tools read both the same way.
     private static func journal(_ id: String, manifest: [String: Any], export: String, digest: String,
-                                completed: Bool, whole: Bool) throws -> Data {
+                                completed: Bool, pictured: Bool) throws -> Data {
         func rows(_ key: String) -> [[String: Any]] {
             (manifest[key] as? [[String: Any]] ?? []).map { row in
                 var value = row
@@ -536,7 +596,7 @@ final class NG2LoopDriver {
             "profile": manifest["profile"] ?? "normal-1-1-irregular-v1", "revision": "native-irregular-v1",
             "source": "loopctrl-app", "start_intent": true, "cancel_intent": false, "resolved": true, "published": false,
             "state": completed ? "completed" : "stopped", "last_error": NSNull(), "archive_sha256": NSNull(),
-            "manifest_sha256": digest, "export_id": export, "records": rows("records"), "images": whole ? rows("images") : []]
+            "manifest_sha256": digest, "export_id": export, "records": rows("records"), "images": pictured ? rows("images") : []]
         return try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
