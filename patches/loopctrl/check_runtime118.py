@@ -7,6 +7,7 @@ private phone PNG/Scene or classifier outcome is supplied to the Runtime.
 import hashlib
 import inspect
 import json
+import subprocess
 from pathlib import Path
 import sys
 
@@ -160,13 +161,19 @@ def runtime_main():
     source = replace_once(source, "result = subprocess.run([str(stage / 'runtime118'), case],",
         "binary = earlier if case == 'full_data_palette' else stage / 'runtime118'\n"
         "                result = subprocess.run([str(binary), case],")
+    # A sub-run that reaches the timeout has printed nothing that says where it
+    # waits: its threads are sampled before it is killed (run_sampled).
+    source = replace_once(source,
+        "result = subprocess.run([str(binary), case], capture_output=True, text=True, timeout=240, env=environment)",
+        "result = run_sampled([str(binary), case], 240, environment,\n"
+        "                    output / ('runtime118-' + case + '-sample.txt'))")
     source = replace_once(source, "'status_snapshots': status_snapshots,",
         "'status_snapshots': status_snapshots,\n"
         "            'earlier_motion_layer': earlier_motion_layer,\n"
         "            'upper_ticket_ledgers': {str(path.relative_to(output)): digest(path)\n"
         "                for path in sorted((output / 'upper-ticket-ledger').glob('*.json'))},")
     namespace = dict(vars(retained))
-    namespace.update(__file__=__file__, fixture_source=fixture_source,
+    namespace.update(__file__=__file__, fixture_source=fixture_source, run_sampled=run_sampled,
         preparation_evidence=preparation_evidence,
         SCOPE_FINALIZED=CURRENT_SCOPE_FINALIZED, GREEN_CASES=SWIFT_CASES, DATA_CASES=DATA_CASES,
         HOST_ALIASES=retained.HOST_ALIASES+('NG2RuntimeContinuousTestHooks',
@@ -195,6 +202,25 @@ def runtime_main():
     exec(compile(staged, __file__+'::retained-stage', 'exec'), namespace)
     exec(compile(source, __file__+'::retained-main', 'exec'), namespace)
     namespace['main']()
+
+
+def run_sampled(command, timeout, environment, sample_path):
+    """subprocess.run with captured text; at the timeout the threads of the sub-run are written to
+    ``sample_path`` (macOS ``sample``) before it is killed, and what it had printed is kept."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
+    try:
+        out, err = process.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(command, process.returncode, out, err)
+    except subprocess.TimeoutExpired:
+        try:
+            sampled = subprocess.run(['/usr/bin/sample', str(process.pid), '3', '-mayDie'],
+                                     capture_output=True, text=True, timeout=90)
+            sample_path.write_text(sampled.stdout + sampled.stderr)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            sample_path.write_text('no sample: %r\n' % (error,))
+        process.kill()
+        out, err = process.communicate()
+        raise subprocess.TimeoutExpired(command, timeout, output=out, stderr=err)
 
 
 def main():

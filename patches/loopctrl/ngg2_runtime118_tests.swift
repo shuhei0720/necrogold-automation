@@ -1262,6 +1262,8 @@ try FileManager.default.createDirectory(at: root118, withIntermediateDirectories
 defer { try? FileManager.default.removeItem(at: root118) }
 NG2RuntimeCycleTestHooks.spoolRoot = root118
 cycleFixtureProfile = "normal-1-1-irregular-v1"
+// A sub-run that is killed at its timeout keeps what it had printed.
+setvbuf(stdout, nil, _IONBF, 0)
 let case118 = CommandLine.arguments.last ?? ""
 pump("test118_irregular_prepare_ready") { cycleCall(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
 switch case118 {
