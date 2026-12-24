@@ -12,6 +12,7 @@
   "mixed": "more than one of the kinds above; the note says which tests are which"
  },
  "timed": {
+  "tests.test_native_connect.NativeConnectTests.test_authentication_failure_mac_failure_and_lost_native_start_are_never_retried": "real time: a 0.5 s session against the stand-in server over real sockets (CI run 51467596896 failed it on a busy runner; the same commit passed on the branch and alone)",
   "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.15 s budget against a 0.1 s sleep in the stand-in server"
  },
  "modules": {
