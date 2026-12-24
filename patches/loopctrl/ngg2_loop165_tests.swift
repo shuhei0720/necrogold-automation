@@ -605,6 +605,21 @@ private let cases: [(String, () -> Void)] = [
         let again = try! tight.makeShare(build: "5055")
         check(again.resent && again.left == 0, "nothing new: sent again, nothing waits")
     }),
+    ("share_ordinary_whole_waits", {
+        // TEST170: one rule for everything that did not fit.  An ordinary run
+        // kept with its pictures waits for the next sending as well.
+        var limits = NG2LoopStore.Limits(); limits.shareWhole = 2
+        let store = freshStore(limits)
+        _ = play(Array(repeating: Script(stop: "escrow_quota", runs: [negative]), count: 4), store: store)
+        let whole = store.runs().filter { $0.whole && $0.archive != nil && !$0.notable }
+        check(whole.count == 4, "four ordinary runs with their pictures: \(whole.count)")
+        let share = try! store.makeShare(build: "5055")
+        check(share.files.count == 3 && share.left == 2 && share.runIDs.count == 2, "two now, two wait: \(share.runIDs.count) \(share.left)")
+        store.markSent(share.runIDs)
+        let next = try! store.makeShare(build: "5055")
+        check(!next.resent && next.files.count == 3 && next.runIDs.count == 2 && next.left == 0 && Set(next.runIDs).isDisjoint(with: Set(share.runIDs)),
+              "the other two the next time: \(next.runIDs.count) \(next.left)")
+    }),
     ("old_recordings_go", {
         var limits = NG2LoopStore.Limits(); limits.notable = 2; limits.ordinary = 1; limits.records = 2; limits.pictures = 3
         let store = freshStore(limits)

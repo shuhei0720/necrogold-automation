@@ -252,6 +252,7 @@
     "loop/share",
     "loop/share_limit",
     "loop/share_records_wait",
+    "loop/share_ordinary_whole_waits",
     "loop/old_recordings_go",
     "loop/retired_run_is_passed",
     "loop/words",
