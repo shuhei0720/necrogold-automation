@@ -72,7 +72,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "17f3ddab4a1e097338fece3fec4f0eba170687ea61a2cc75de138d03d0ad235a"
+      "sha256": "0504d0258261fdc48fdd7e34c6587e71823857d0bdec8d746887ec2c082531f6"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -100,7 +100,7 @@
     },
     "LoopCtrlUITests/NG2LoopDriver.swift": {
       "source": "NG2LoopDriver.swift",
-      "sha256": "258966bb94c6456eca8a026ea3f733a57cea5cf2de64070536a69783a213c560"
+      "sha256": "6f7daf8a7fa4389089c412c40232a62173b89e50c9092e028971b59e4a47eb67"
     },
     "LoopCtrlApp/NG2LoopModel.swift": {
       "source": "NG2LoopModel.swift",

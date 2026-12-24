@@ -182,6 +182,15 @@ func testSave166DuringPlay(_ root: URL) {
     let children = runtime116Children(id)
     guard let last = children.last?["run_id"]?.stringValue else { require(false, "save166_the_last_run_is_listed"); return }
     let all = runtime116RawHashes(root, last)
+    // The run was stopped before its shop was judged: asking for the shop
+    // only does not leave out a picture of such a run.
+    let outcome = cyclePayload(last)["cycle"]?.objectValue?["outcome"]?.stringValue
+    require(outcome != "negative" && all.count > 1, "save166_the_last_run_is_not_an_ordinary_one_" + (outcome ?? "none"))
+    pump("save166_the_manifest_of_a_run_that_is_not_ordinary", timeout: 30) {
+        let answer = cycleCall(last, "manifest", extra: ["images": .string("shop")])
+        if let error = answer.1 { require(error.code == -32094, "save166_the_manifest_only_waits") }
+        return answer.0 != nil
+    }
     guard let whole = { () -> Runtime116PreparedExport? in
         runtime111Manifest(last, required: [])
         return runtime116PrepareSyntheticExport(last, label: "last", rootReplyBytes: Data())
@@ -249,6 +258,7 @@ func testSave166Loop(_ root: URL) throws {
     // The first run is written down while the campaign goes on.
     pump("save166_the_loop_writes_a_run_down_during_play", timeout: 80) { store.runs().count == 1 && driver.snapshot.counts.runs == 1 }
     let first = store.runs()[0]
+    let raw = runtime116RawHashes(root, first.runID).values      // the clean-up at the end removes them
     require(driver.snapshot.phase == .playing && runtime.hasLease && first.duringPlay == true && first.kind == .confirmed && !first.whole
         && first.picture != nil, "save166_it_is_the_ordinary_one_and_the_game_is_being_played")
     driver.requestStop(); NG2Fake.release()
@@ -259,8 +269,7 @@ func testSave166Loop(_ root: URL) throws {
     require(runs.last?.whole == true && runs.dropLast().allSatisfy { $0.duringPlay == true && !$0.whole }, "save166_only_the_last_one_after_it")
     require(port.refused.isEmpty && port.loud == 0, "save166_nothing_is_refused " + port.refused.joined(separator: "; "))
     let picture = try Data(contentsOf: store.pictureURL(first.picture!))
-    let raw = runtime116RawHashes(root, first.runID).values
-    require(raw.isEmpty || NG2Raster.decode(picture).map(NG2CycleWire.hash).map(raw.contains) == true, "save166_its_picture_is_one_of_its_originals")
+    require(raw.count > 1 && NG2Raster.decode(picture).map(NG2CycleWire.hash).map(raw.contains) == true, "save166_its_picture_is_one_of_its_originals")
     let share = try store.makeShare(build: "5051")
     require(share.runIDs.count == runs.count && share.left == 0, "save166_every_run_can_be_sent")
 }

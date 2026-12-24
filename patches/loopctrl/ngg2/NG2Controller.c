@@ -10804,7 +10804,8 @@ static int impl_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
  * What still ends the run: the picture moved with no input, a screen that is
  * not the floor, goods undecided, no path, and the time bounds (sync 12 s
  * from the last verified step, walk 45 s, session 180 s), which this rule
- * neither resets nor extends.  A withdrawn step uses one of the 64 events.
+ * neither resets nor extends.  A withdrawn step uses one place of the
+ * event table (EVENT_CAP).
  *
  * Scope: the walking steps and the step toward goods that are partly in view
  * (cycle_partial_credit).  The shop routes withdraw their own step

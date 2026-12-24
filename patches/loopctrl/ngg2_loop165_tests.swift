@@ -81,6 +81,7 @@ private final class FakePort: NG2LoopPort {
     var permission = "authorized"
     var permissionAfter: (Double, String)?
     var leftOver: [String: [String: Any]] = [:]
+    var asked = Set<String>()          // left over with the answer of an earlier request for the shop only
     var corrupt = false
     var damaged = Set<String>()        // runs whose bytes do not match
     var once = 0                       // that many first records do not
@@ -210,7 +211,7 @@ private final class FakePort: NG2LoopPort {
             // The native side leaves pictures out of an ordinary run only, and only when asked.
             let controller = payload["controller"] as? [String: Any], cycle = payload["cycle"] as? [String: Any]
             let ordinary = cycle?["outcome"] as? String == "negative" && [0, 14, 15].contains(controller?["reason"] as? Int ?? -1)
-            let only = params["images"] == .string("shop") && ordinary ? cycle?["capture_id"] as? Int : nil
+            let only = (params["images"] == .string("shop") || asked.contains(id)) && ordinary ? cycle?["capture_id"] as? Int : nil
             let object: [String: Any] = ["run_id": id, "profile": "normal-1-1-irregular-v1", "interrupted": false,
                 "records": records.enumerated().map { ["sequence": $0, "kind": kinds[$0], "cycle": 0, "bytes": $1.count,
                                                        "sha256": NG2LoopHash.sha256($1)] as [String: Any] },
@@ -427,6 +428,13 @@ private let cases: [(String, () -> Void)] = [
         let (port, store, state) = play([Script(stop: "target", runs: [ring])]) { $0.leftOver = [old: unread] }
         check(port.log.first == "published" && port.starts == 1, "collected before the start: \(port.log)")
         check(store.runs()[0].kind == .interrupted && state.counts.runs == 1, "not one of this session's runs")
+        // LoopCtrl was closed between the manifest of a saving during play and
+        // its receipt: the answer stays the one with the picture of the shop.
+        let (_, few, _) = play([Script(stop: "target", runs: [ring])]) { $0.leftOver = [old: negative]; $0.asked = [old] }
+        check(few.runs()[0].runID == old && !few.runs()[0].whole && few.runs()[0].archive!.hasSuffix(".records.zip") && few.runs()[0].picture != nil,
+              "not said to be whole: \(few.runs()[0])")
+        let (_, all, _) = play([Script(stop: "target", runs: [ring])]) { $0.leftOver = [old: negative] }
+        check(all.runs()[0].whole && all.runs()[0].archive!.hasSuffix("\(old).zip"), "with every picture it is")
         let (held, _, found) = play([]) { $0.leftOver = [old: ring] }
         check(held.log == ["published", "cleanup"] && found.phase == .found, "a ring left by an ended LoopCtrl is not restarted away: \(held.log)")
     }),

@@ -514,7 +514,9 @@ final class NG2LoopDriver {
         // Everything a fix is made from is kept with its pictures; of the
         // ordinary runs only the last of each campaign, the others as records.
         let pictured = kind != .confirmed || last
-        let whole = pictured && !(few && images.count < records.filter { $0["kind"] as? String == "frame" }.count)
+        // A run left over by an ended LoopCtrl may have been asked for its shop
+        // only: that answer is on the disk and does not change.
+        let whole = pictured && !((few || leftOver) && images.count < records.filter { $0["kind"] as? String == "frame" }.count)
         var picture: String?
         let captures = images.map { number($0, "capture_id") }
         let chosen = captures.contains(facts.shopCapture) && facts.shopCapture > 0 && kind != .unreadable

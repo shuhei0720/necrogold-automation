@@ -7,11 +7,13 @@ wait, so they run on a copy without the rule (``without_doorway_first``,
 tests/native_layers.py).  As test_native_doorway_wait_earlier164 does for the
 second place, this module runs each of them on the product and allows only the
 cases listed here to differ: always a still view below the opened door with
-the same step, where a wall, the floor beside the player or the row above the
-step reads differently.  Not in the list, and so still refused by the product:
-a door that was not opened or was opened the other way, a destination that is
-no floor, a lost or changed GOLD of the bracket, another decision, a moved
-picture, a candidate or a target.
+the same step, where cells other than the destination read differently: a
+wall (GOLD of the shop too), the floor beside the player, the row above the
+step, an item or a protected cell.  A module that carries the layer of the
+second place as well is compared without both, so its list holds what either
+place changes.  Not in the list, and so still refused by the product: a door
+that was not opened or was opened the other way, a destination that is no
+floor, another decision, a moved picture, a candidate or a target.
 """
 import importlib
 from pathlib import Path
