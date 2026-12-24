@@ -119,7 +119,7 @@
 - `tests/test_native_unreadable_after_withdrawal170.py`（3件。直す前は2件がRed）
 - `tests/test_crack_corpus_records170.py`（6件）
 - macOS: `ngg2_save166_tests.swift`・`ngg2_loop165_tests.swift` に割れ目の画像の選び方と束への入れ方（直す前のコードで2件がRedになることをmacOSで確認）
-- macOS: `ngg2_loop165_tests.swift` の `share_records_wait`・`share_ordinary_whole_waits`（入りきらなかった記録が次の送信まで残る）・`share_again_counts_nothing`（送り直しでは何も数えない）。⟦MAC_RED⟧。`share_oversize_records_do_not_wait` は今の動き（どのファイルにも入らない記録は待たない）を固定する
+- macOS: `ngg2_loop165_tests.swift` の `share_records_wait`・`share_ordinary_whole_waits`（入りきらなかった記録が次の送信まで残る）・`share_again_counts_nothing`（送り直しでは何も数えない）。macOSで、直す前は不合格・直した後は合格を確かめた（`share_records_wait`: 入りきらない3回分も送った扱いで「残り0」。`share_ordinary_whole_waits`: 同じく「残り0」。`share_again_counts_nothing`: 送り直しで「残り3」）。`share_oversize_records_do_not_wait` は今の動き（どのファイルにも入らない記録は待たない）を固定する
 - `patches/loopctrl/test_check_ngg2_rpc.py`（1件）
 - 通路3個・移動13個を外す変更には新しい試験を足していない（挙動を変えない変更。確かめは3.1の再生・試験・機械語の比較）
 

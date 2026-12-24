@@ -20,6 +20,8 @@
 
 `check_continuous_admission.py`・`check_crossbind116.py`・`check_cycle_api094.py`・`check_cycle_export094.py`・`check_cycle_spool094.py`・`check_cycle_spool110.py`・`check_cycle_spool116.py`・`check_cycle_spool126.py`・`check_handover_runtime130.py`・`check_handover_runtime_gates130.py`・`check_handover_spool130.py`・`check_initial_evidence081.py`・`check_initial_rejection091.py`・`check_legacy_dispatch128.py`・`check_next_slot.py`・`check_runtime099.py`・`check_runtime113.py`・`check_runtime114.py`・`check_runtime117.py`・`check_runtime118.py`・`check_runtime119.py`・`check_runtime120.py`・`check_runtime_observation101.py`・`check_runtime_partial100.py`・`check_runtime_pause096.py`・`check_runtime_target_only095.py`・`check_startup092.py`・`check_storage_admission127.py`・`check_storage_handover128.py`・`check_storage_handover128_green.py`
 
+2026-12-25 追記: このうち `check_runtime114.py` はTEST170で消した。残りは全部、macOSの検査で動かすようにした。1本ずつの結果と理由は[TEST170の測定の記録](test170-special-cases.md) 8節。
+
 READMEだけが指しているG1の確認（`check_baseline.py`・`check_geometry.py`・`geometry_tests.swift`）は「届く」に入れ、変えていない。
 
 ## 3. まとめた関数
