@@ -255,6 +255,7 @@
     "loop/share_ordinary_whole_waits",
     "loop/share_oversize_records_do_not_wait",
     "loop/share_again_counts_nothing",
+    "loop/share_unreadable_file_waits",
     "loop/old_recordings_go",
     "loop/retired_run_is_passed",
     "loop/words",
