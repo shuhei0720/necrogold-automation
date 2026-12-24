@@ -62,6 +62,7 @@ CHECKERS = (
     ('check_runtime111', BOTH, ()),
     ('check_runtime112', BOTH, ()),
     ('check_runtime113', BOTH, ()),
+    ('check_runtime114', BOTH, ()),
     ('check_runtime115', BOTH, ()),
     ('check_runtime116', BOTH, ()),
     ('check_runtime117', BOTH, ()),

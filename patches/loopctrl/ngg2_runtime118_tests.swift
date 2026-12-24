@@ -451,7 +451,7 @@ final class Runtime118UpperWorld {
     var captureModels = [UInt64: [String: JSONValue]]()
     var restarts = 0, child = "", gestures = [Int](), partialJobs = 0, fullJobs = 0
     var workerStart: UInt64 = 0, normalCalls = 0, negativeCalls = 0
-    var parents = [UInt64](), routeParents = [UInt64](), jobs = [UInt64](), workerDurations = [UInt64]()
+    var parents = [UInt64](), parentStarts = [UInt64](), routeParents = [UInt64](), jobs = [UInt64](), workerDurations = [UInt64]()
     var baseParent: UInt64 = 0, allocatedParent: UInt64 = 0, allocationPeriod: UInt64 = 0
     var sourceStates = [UInt64: [String: JSONValue]]()
     init(_ id: String) { rootID = id; physicalEpoch = NG2Fake.virtualClock() }
@@ -558,6 +558,7 @@ final class Runtime118UpperWorld {
                     self.routeParents.append(parent)
                 }
                 self.workerStart = NG2Fake.virtualClock()
+                self.parentStarts.append(self.workerStart)
             }
         }
         NG2RuntimeCycleTestHooks.afterClassificationCall = { mode, status, outcome in
@@ -590,6 +591,9 @@ final class Runtime118UpperWorld {
                     }
                     require(period > 0 && lead > 0 && parent <= bound,
                         "test118_initial_V2_allocation_stays_within_the_campaign_cadence_cap")
+                    // The other side of the same max(base+period, ...).
+                    require(parent >= self.baseParent+period,
+                        "test118_initial_V2_allocation_is_at_least_base_plus_one_period")
                     self.allocatedParent = parent; self.allocationPeriod = period
                 }
             }
@@ -937,6 +941,22 @@ func testRuntime118Upper(_ root: URL) {
         "test118_campaign_V2_allocation_is_within_H1_target_plus_ten_periods")
     require(!routeState.3.isEmpty && routeState.3.allSatisfy { $0 <= routeCap },
         "test118_each_fresh_job_parent_stays_within_one_frozen_route_cap")
+    // Contract (native-control line 68): H1's own budget stays at
+    // min(parent, base+period); only H2..D3 use the larger parent; a job
+    // before H1 is sent is under the first freeze; and every MOVE stays
+    // inside the deadline of the job that authorised it.
+    require(h1Target > 0 && h1Target <= routeState.0+routeState.2,
+        "test118_H1_keeps_the_base_plus_one_period_budget")
+    let jobDeadlines = actual.locked { Array(zip(actual.parentStarts, actual.parents)) }
+    let h1Begin = UInt64(max(0, acknowledged[3]["begin_ns"]?.intValue ?? 0))
+    require(h1Begin > 0 && jobDeadlines.filter { $0.0 < h1Begin }.allSatisfy { $0.1 <= routeState.1 },
+        "test118_each_job_before_H1_stays_within_the_first_freeze")
+    require(acknowledged.dropFirst(4).allSatisfy { event in
+        let begin = UInt64(max(0, event["begin_ns"]?.intValue ?? 0))
+        let target = UInt64(max(0, event["target_ns"]?.intValue ?? 0))
+        guard begin > 0, target > 0, let job = jobDeadlines.last(where: { $0.0 < begin }) else { return false }
+        return target <= job.1
+    }, "test118_each_later_route_MOVE_stays_inside_its_own_job_deadline")
     require(actual.locked { actual.workerDurations.allSatisfy { $0 > 0 && $0 < 100_000_000 } &&
         actual.baseParent > 0 && actual.allocatedParent >= actual.baseParent } &&
         terminal["moves"]?.intValue == 7 && terminal["door_changes"]?.intValue == 1,
