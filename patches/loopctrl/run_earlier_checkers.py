@@ -85,7 +85,8 @@ LIMIT = 1500
 # begin window, a worker's 100 ms bound), so a slow moment of a shared runner
 # can fail a case that the same sources pass.  One of them that fails is run
 # again, at most ATTEMPTS times in all; every failed attempt keeps its output
-# (NAME.attemptN.txt) and is counted in the evidence.
+# (NAME.attemptN.txt and the folder NAME.attemptN) and is counted in the
+# evidence, and tools/release.py mac-cases names it in the release log.
 HOST_TIMED = ('check_runtime117', 'check_runtime118', 'check_runtime120')
 ATTEMPTS = 3
 
@@ -139,6 +140,11 @@ def main(argv=None):
                 break
             failed_attempts.append(code)
             (output / ('%s.attempt%d.txt' % (name, attempt))).write_text(text)
+            # A failed attempt keeps its whole folder, and the next attempt
+            # starts in a fresh one (a checker may require an empty folder).
+            folder = output / name
+            if folder.is_dir() and name in HOST_TIMED and attempt < ATTEMPTS:
+                folder.rename(output / ('%s.attempt%d' % (name, attempt)))
         seconds = int(time.time() - started)
         (output / (name + '.txt')).write_text(text)
         good = code == 0

@@ -132,11 +132,18 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
     // where the second request is not required to return the receipt: since
     // TEST116 the acceptance removes the recovered entry while the original is
     // still current, and the same request then answers "recovery pending"
-    // (found by this checker in TEST170; the answer is recorded here, and
-    // send() still refuses every error but that one).
-    let again = send()
-    if receiptRepeats { require(again, "cycle094_same_receipt_again") }
-    else { print("EVIDENCE TEST170 receipt_asked_again_after_initial_storage_recovery accepted=\(again)") }
+    // (found by this checker in TEST170, FR-170-RECEIPT-ASKED-AGAIN).  That
+    // answer is pinned exactly, so that any change of it is noticed.
+    let second = cycleCall(id, "published", extra: ["export_id": .string(exportID),
+        "manifest_sha256": .string(manifestSHA), "archive_sha256": .string(claim)])
+    if receiptRepeats {
+        require(second.1 == nil && second.0?["payload"]?.objectValue?["accepted"]?.boolValue == true,
+            "cycle094_same_receipt_again")
+    } else {
+        require(second.0 == nil && second.1?.code == -32094,
+            "cycle094_receipt_asked_again_after_initial_storage_recovery_answers_recovery_pending")
+        print("EVIDENCE TEST170 receipt_asked_again_after_initial_storage_recovery accepted=false code=-32094")
+    }
 }
 
 func testCycle094WorkerCancelAndDrain(_ root: URL) {

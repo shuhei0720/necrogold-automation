@@ -14,7 +14,10 @@ ROOT = HERE.parents[1]
 CASE = 'entered_current_queue'
 SUBRUNS = ('normal', 'candidate')
 SCHEMA = 'ngg2-runtime119-queue-proof-v1'
-RUNTIME_SHA256 = '58c6de6535dbe204e0e9ae39958a5e4c0edfc80a92a428e5b29cb0843d44a420'
+# The Runtime body is pinned by the sealed manifest (installed == manifest ==
+# driver below).  TEST119 once also pinned the hash it had then, to show that
+# TEST119 itself left the Runtime alone; later versions changed the Runtime on
+# purpose, so that fixed hash is gone.
 NATIVE = ('NG2Beat.c', 'NG2Controller.c', 'NG2Navigation.c', 'NG2Perception.c',
           'NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c', 'NG2RingKernel/word.c')
 HELPERS = ('NG2CycleWire.swift', 'NG2CycleSpool.swift', 'NG2CycleExport.swift')
@@ -50,9 +53,9 @@ def source_binding(upstream):
     manifest = json.loads((HERE/'ngg2-manifest.json').read_bytes())
     sealed = {name: row['patched_sha256'] for name, row in manifest['files'].items()}
     sealed.update({name: row['sha256'] for name, row in manifest['additions'].items()})
-    require(len(sealed) == 43, 'TEST119 complete installed native inventory must contain43 files')
+    require(len(sealed) == 43, 'TEST119 complete installed native inventory must contain 43 files')
     actual = {name: digest(upstream/name) for name in sealed}
-    require(actual == sealed, 'TEST119 installed native37 differs from manifest')
+    require(actual == sealed, 'TEST119 installed native inventory differs from manifest')
     for name, row in manifest['additions'].items():
         source = ROOT/'tools/ring_native'/row['source'] if row.get('source_root') == 'ring_native' else HERE/'ngg2'/row['source']
         require(digest(source) == actual[name], 'TEST119 installed addition differs from driver: '+name)

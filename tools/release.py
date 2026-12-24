@@ -448,6 +448,11 @@ def mac_cases(checker, output):
     failed = sorted(name for name, value in ran.items()
                     if not isinstance(value, dict) or value.get('qualified') is not True)
     require(not failed, '%s: cases without a qualified result: %s' % (checker, failed))
+    for name, value in sorted(ran.items()):
+        # A pass after failed attempts is a pass, but never a silent one.
+        if value.get('failed_attempts'):
+            print('%s: %s passed after %d failed attempt(s): %s'
+                  % (checker, name, len(value['failed_attempts']), value['failed_attempts']))
     return len(ran)
 
 
