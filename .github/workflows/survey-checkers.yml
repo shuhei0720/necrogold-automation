@@ -1,7 +1,8 @@
-# Temporary (TEST170 survey, round 2): the checkers no workflow has run since
-# before TEST131 that round 1 could not judge (no Pillow on the runner, a
-# required mode, inputs made by another checker), each on its own.  Nothing is published.  Removed once each one is either
-# restored to native.yml or deleted with its reason recorded.
+# Temporary (TEST170 survey, round 3): at which released version two runtime
+# checkers that no workflow has run since before TEST131 stopped passing, and
+# two more that only lacked the tests folder on the path.  Nothing is
+# published.  Removed once each checker is either restored to native.yml or
+# deleted with its reason recorded.
 name: Survey of unrun checkers
 
 on:
@@ -18,93 +19,66 @@ defaults:
 
 jobs:
   survey:
-    name: group ${{ matrix.group }}
+    name: at ${{ matrix.ref }}
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        group: [0, 1]
+        ref: [test126-build5019, test142-build5025, test146-build5031, test149-build5034, test151-build5036,
+              test155-build5040, test159-build5044, test162-build5047, test164-build5049, test166-build5051, head]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: driver
           persist-credentials: false
-          fetch-depth: 0
-      - name: The upstream that release/product-identity.json names
-        id: upstream
-        working-directory: driver
-        run: |
-          set -euo pipefail
-          echo "repository=$(python3 tools/release.py upstream repository)" >> "$GITHUB_OUTPUT"
-          echo "commit=$(python3 tools/release.py upstream commit)" >> "$GITHUB_OUTPUT"
+          ref: ${{ matrix.ref == 'head' && github.sha || matrix.ref }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          repository: ${{ steps.upstream.outputs.repository }}
-          ref: ${{ steps.upstream.outputs.commit }}
+          repository: Souitou-iop/LoopCtrl
+          ref: 6e25cf6a9f65bc86c372cdce94bdb151d0cf6767
           path: upstream
           persist-credentials: false
-      - name: Apply the patches
+      - name: Apply the patches of that version
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/apply_patch.py upstream > /dev/null
           python3 driver/patches/loopctrl/apply_ngg2.py upstream > /dev/null
-          cd driver && python3 tools/release.py verify-sources ../upstream
       - name: Pillow for the checkers that draw their pictures
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet 'Pillow==11.3.0'
-      - name: Run each checker of this group
+      - name: Run the checkers
         env:
-          GROUP: ${{ matrix.group }}
+          REF: ${{ matrix.ref }}
         run: |
           "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           import os, subprocess, sys, time
           from pathlib import Path
           temp = Path(os.environ['RUNNER_TEMP'])
           here = 'driver/patches/loopctrl/'
-          def out(name):
-              return str(temp/('out-'+name))
-          cases = [(name, name, ['upstream', out(name)]) for name in (
-              'check_cycle_export094', 'check_runtime_pause096', 'check_runtime_target_only095',
-              'check_runtime110', 'check_runtime111', 'check_runtime112', 'check_runtime114', 'check_runtime115')]
-          cases += [(name+' --green-only', name, ['upstream', out(name), '--green-only']) for name in (
-              'check_runtime_observation101', 'check_runtime_partial100', 'check_initial_evidence081')]
-          cases += [(name, name, [out(name)]) for name in ('check_continuous_admission', 'check_next_slot')]
-          cases += [('check_cycle_spool094', 'check_cycle_spool094', [])]
-          cases.sort()
-          # One after the other in group 0: the cross-binding checker reads what the TEST116 one wrote.
-          chain = [('check_runtime116', 'check_runtime116', ['upstream', out('check_runtime116')]),
-                   ('check_crossbind116', 'check_crossbind116', None)]
-          group = int(os.environ['GROUP'])
-          chosen = [case for index, case in enumerate(cases) if index % 2 == group] + (chain if group == 0 else [])
+          names = ['check_runtime110', 'check_runtime114']
+          if os.environ['REF'] == 'head':
+              names += ['check_runtime_pause096', 'check_runtime_target_only095']
+          environment = dict(os.environ, PYTHONPATH=os.pathsep.join(
+              [str(Path('driver').resolve()), str(Path('driver/tests').resolve())]))
           rows = []
-          for label, name, arguments in chosen:
-              if arguments is None:
-                  made = Path(out('check_runtime116'))
-                  print('::group::what check_runtime116 wrote')
-                  print('\n'.join(sorted(str(p.relative_to(made)) for p in made.rglob('*')
-                                         if len(p.relative_to(made).parts) <= 3)[:120]))
-                  print('::endgroup::', flush=True)
-                  folders = sorted({p.parent.parent.parent for p in made.rglob('normal_chain_child*/*/receipt.json')})
-                  arguments = [str(folders[0]) if folders else str(made/'synthetic-runtime-exports'/'normal_chain'),
-                               '--runtime-proof', str(made/'runtime116-result.json'),
-                               '--output', str(temp/'crossbind116.json')]
+          for name in names:
               started = time.time()
               try:
-                  done = subprocess.run([sys.executable, here+name+'.py']+arguments, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, timeout=1500)
+                  done = subprocess.run([sys.executable, here+name+'.py', 'upstream', str(temp/('out-'+name))],
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1500, env=environment)
                   code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
               except subprocess.TimeoutExpired as error:
                   code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
               seconds = int(time.time()-started)
-              rows.append((label, code, seconds))
-              print('::group::%s exit %s (%d s)' % (label, code, seconds))
+              rows.append((name, code, seconds))
+              print('::group::%s exit %s (%d s)' % (name, code, seconds))
               lines = text.splitlines()
-              print('\n'.join(lines if code == 0 and len(lines) < 30 else lines[-(400 if name == 'check_runtime114' else 80):]))
+              print('\n'.join(lines[-60:]))
               print('::endgroup::', flush=True)
           print('SURVEY RESULT')
-          for label, code, seconds in rows:
-              print('SURVEY %s | %s | %d' % (label, code, seconds))
+          for name, code, seconds in rows:
+              print('SURVEY %s | %s | %s | %d' % (os.environ['REF'], name, code, seconds))
           PY
