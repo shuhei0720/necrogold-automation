@@ -95,20 +95,6 @@ def runtime_main():
         "fixture_inputs['check_runtime115.py'] = digest(Path(__file__).resolve())",
         "fixture_inputs['check_runtime118.py'] = digest(Path(__file__).resolve())")
     source = replace_once(source,
-        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
-        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
-        "            'int ng2_fixture_upper118_rgba(uint8_t *,size_t,int32_t,int32_t,int32_t,double);\\n'\n"
-        "            'int ng2_fixture_walk118_rgba(uint8_t *,size_t,int32_t,double);\\n'\n"
-        "            'int ng2_fixture_palette118(uint8_t *,size_t);\\n'\n"
-        "            'typedef void (*NG2Tick118Callback)(void *,uint64_t);\\n'\n"
-        "            'void ng2_fixture_tick118_install(NG2Tick118Callback,void *);\\n'\n"
-        "            'typedef void (*NG2Trace118TickCallback)(void *,uint64_t,uint64_t,int32_t,const NG2Command *);\\n'\n"
-        "            'typedef void (*NG2Trace118EpochCallback)(void *,uint64_t,uint64_t,uint64_t,uint64_t);\\n'\n"
-        "            'void ng2_fixture_trace118_install(NG2Trace118TickCallback,NG2Trace118EpochCallback,void *);\\n'\n"
-        "            'typedef void (*NG2Data118SnapshotCallback)(void *,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int32_t,const NG2ControllerStatus *,const NG2ControllerCycleStatus *);\\n'\n"
-        "            'void ng2_fixture_data118_install(NG2Data118SnapshotCallback,void *);\\n'\n"
-        "            'int ng2_fixture_data118_request(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,const uint64_t *,size_t);\\n')")
-    source = replace_once(source,
         "shutil.copyfile(stage / 'runtime112_upper_shop.h', output / 'runtime112_upper_shop.h')",
         "shutil.copyfile(stage / 'runtime112_upper_shop.h', output / 'runtime112_upper_shop.h')\n"
         "        import generate_shop118_pixels as shop118\n"
@@ -164,6 +150,21 @@ def runtime_main():
         IMMUTABLE_FIXTURES=retained.IMMUTABLE_FIXTURES+('check_runtime115.py','check_runtime116.py',
             'ngg2_runtime116_tests.swift','ngg2_runtime118_tests.swift',
             'ngg2_runtime118_fixture.c','generate_shop118_pixels.py'))
+    staged = replace_once(inspect.getsource(retained.stage_files),
+        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
+        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
+        "            'int ng2_fixture_upper118_rgba(uint8_t *,size_t,int32_t,int32_t,int32_t,double);\\n'\n"
+        "            'int ng2_fixture_walk118_rgba(uint8_t *,size_t,int32_t,double);\\n'\n"
+        "            'int ng2_fixture_palette118(uint8_t *,size_t);\\n'\n"
+        "            'typedef void (*NG2Tick118Callback)(void *,uint64_t);\\n'\n"
+        "            'void ng2_fixture_tick118_install(NG2Tick118Callback,void *);\\n'\n"
+        "            'typedef void (*NG2Trace118TickCallback)(void *,uint64_t,uint64_t,int32_t,const NG2Command *);\\n'\n"
+        "            'typedef void (*NG2Trace118EpochCallback)(void *,uint64_t,uint64_t,uint64_t,uint64_t);\\n'\n"
+        "            'void ng2_fixture_trace118_install(NG2Trace118TickCallback,NG2Trace118EpochCallback,void *);\\n'\n"
+        "            'typedef void (*NG2Data118SnapshotCallback)(void *,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int32_t,const NG2ControllerStatus *,const NG2ControllerCycleStatus *);\\n'\n"
+        "            'void ng2_fixture_data118_install(NG2Data118SnapshotCallback,void *);\\n'\n"
+        "            'int ng2_fixture_data118_request(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,const uint64_t *,size_t);\\n')")
+    exec(compile(staged, __file__+'::retained-stage', 'exec'), namespace)
     exec(compile(source, __file__+'::retained-main', 'exec'), namespace)
     namespace['main']()
 

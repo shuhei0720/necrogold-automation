@@ -59,10 +59,6 @@ def runtime_main(*, feature_off_sha=None):
         "fixture_inputs['check_runtime115.py'] = digest(Path(__file__).resolve())",
         "fixture_inputs['check_runtime117.py'] = digest(Path(__file__).resolve())")
     source = replace_once(source,
-        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
-        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
-        "            'int ng2_fixture_shop117_rgba(uint8_t *,size_t,int,int,int,double);\\n')")
-    source = replace_once(source,
         "shutil.copyfile(stage / 'runtime112_upper_shop.h', output / 'runtime112_upper_shop.h')",
         "shutil.copyfile(stage / 'runtime112_upper_shop.h', output / 'runtime112_upper_shop.h')\n"
         "        import generate_shop117_pixels as shop117\n"
@@ -88,6 +84,11 @@ def runtime_main(*, feature_off_sha=None):
         namespace.update(RUNTIME_RED_CASE='single_face_restart', DATA_CASES=(),
             BEFORE_RUNTIME_SHA256=feature_off_sha,
             EXPECTED_RUNTIME_RED_ASSERTION=INITIAL_RUNTIME_RED_ASSERTION)
+    staged = replace_once(inspect.getsource(retained.stage_files),
+        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
+        "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
+        "            'int ng2_fixture_shop117_rgba(uint8_t *,size_t,int,int,int,double);\\n')")
+    exec(compile(staged, __file__+'::retained-stage', 'exec'), namespace)
     exec(compile(source, __file__+'::retained-main', 'exec'), namespace)
     namespace['main']()
 

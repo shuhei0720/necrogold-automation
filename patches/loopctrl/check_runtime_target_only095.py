@@ -56,7 +56,7 @@ def pause_source():
 
 def direct_classifier(library, output):
     """Real C mode2 producer on explicit procedural pixels/Scene, no override."""
-    sys.path.insert(0, str(ROOT))
+    sys.path[:0] = [str(ROOT), str(ROOT/'tests')]
     from tests.test_native_ring094 import Result, Options, Clock, Cancelled
     from tests.test_native_ring_bank094 import complete_shop, bank_data, auth_data
     from tests.test_native_perception import NativeScene

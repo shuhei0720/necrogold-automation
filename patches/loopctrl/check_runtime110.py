@@ -130,10 +130,27 @@ void ng2_test_pause(uint8_t *out,size_t length){
         if result.returncode:
             raise SystemExit('Swift compile failure is not assertion Red:\n' + result.stdout + result.stderr)
         commands.append(cmd)
+        # 'prefix' tests the reissue path (TEST058). Since TEST151 the far
+        # reading used here keeps the same ticket, so it runs on the same
+        # sources with the one-press rule off (tests/native_layers.py).
+        reissue = stage / 'runtime110-reissue'
+        if not args.expect_red:
+            at = [path.name for path in sources_c].index('NG2Controller.c')
+            obj = stage / 'native-reissue.o'
+            one = ['clang', '-std=c11', '-O0', '-DNG2_TEST_WITHOUT_ONE_PRESS', '-I', str(native),
+                   '-I', str(HERE), '-I', str(stage), '-c', str(sources_c[at]), '-o', str(obj)]
+            link = [str(reissue) if part == str(stage / 'runtime110') else
+                    str(obj) if part == str(objects[at]) else part for part in cmd]
+            for command in (one, link):
+                result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+                if result.returncode:
+                    raise SystemExit('Reissue build failure is not assertion Red:\n' + result.stdout + result.stderr)
+                commands.append(command)
         results = {}
         cases = ('profile', 'retention') if args.expect_red else GREEN_CASES
         for case in cases:
-            result = subprocess.run([str(stage / 'runtime110'), case], capture_output=True, text=True, timeout=180)
+            binary = reissue if case == 'prefix' and not args.expect_red else stage / 'runtime110'
+            result = subprocess.run([str(binary), case], capture_output=True, text=True, timeout=180)
             (output / ('runtime110-' + case + '.txt')).write_text(result.stdout + result.stderr)
             failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
             markers = [line for line in result.stdout.splitlines() if line.startswith('PASS TEST110 CASE ')]

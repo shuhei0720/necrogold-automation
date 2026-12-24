@@ -279,6 +279,50 @@
     "refused_next",
     "loop"
    ]
+  },
+  {
+   "checker": "run_earlier_checkers.py",
+   "evidence": "earlier-evidence.json",
+   "cases": [
+    "check_baseline",
+    "check_continuous_admission",
+    "check_cycle_api094",
+    "check_cycle_export094",
+    "check_cycle_spool094",
+    "check_cycle_spool110",
+    "check_cycle_spool116",
+    "check_cycle_spool126",
+    "check_geometry",
+    "check_handover_runtime130",
+    "check_handover_runtime_gates130",
+    "check_handover_spool130",
+    "check_initial_evidence081",
+    "check_initial_rejection091",
+    "check_legacy_dispatch128",
+    "check_next_slot",
+    "check_ngg2",
+    "check_ngg2_rpc",
+    "check_runtime099",
+    "check_runtime110",
+    "check_runtime111",
+    "check_runtime112",
+    "check_runtime113",
+    "check_runtime115",
+    "check_runtime116",
+    "check_runtime117",
+    "check_runtime118",
+    "check_runtime119",
+    "check_runtime120",
+    "check_runtime_cycle094",
+    "check_runtime_observation101",
+    "check_runtime_partial100",
+    "check_runtime_pause096",
+    "check_runtime_target_only095",
+    "check_startup092",
+    "check_storage_admission127",
+    "check_storage_handover128_green",
+    "check_crossbind116"
+   ]
   }
  ]
 }

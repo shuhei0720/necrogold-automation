@@ -83,9 +83,10 @@ func ir110CheckFootprint(_ id: String) {
     require(pinned.count <= 24 && recent.count <= 4 && all.subtracting(recent).count <= 25,
         "irregular110_immutable_pin_union_stays_within_24_plus_one_handoff")
 }
+@discardableResult
 func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = false,
                   owner: String = "fixture-owner", frozen: Bool = false,
-                  originalImageHashes: [Int: String] = [:], verifyImageBytes: Bool = false) {
+                  originalImageHashes: [Int: String] = [:], verifyImageBytes: Bool = false) -> [String: JSONValue]? {
     var value: [String: JSONValue]?
     pump("irregular110_manifest_ready", timeout: 40) {
         let answer = ir110Call(id, "manifest", owner: owner)
@@ -97,19 +98,19 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
           let bytes = text.data(using: .utf8), let manifestSHA = value["manifest_sha256"]?.stringValue,
           let exportID = value["export_id"]?.stringValue,
           let manifest = try? JSONDecoder().decode([String: JSONValue].self, from: bytes) else {
-        require(false, "irregular110_manifest_exact_bytes"); return
+        require(false, "irregular110_manifest_exact_bytes"); return nil
     }
     let imageRows = (manifest["images"]?.arrayValue ?? []).compactMap { $0.objectValue }
     let images = Set(imageRows.compactMap { $0["capture_id"]?.intValue })
     guard let evidenceRoot = NG2RuntimeCycleTestHooks.spoolRoot else {
-        require(false, "irregular110_actual_evidence_root_available"); return
+        require(false, "irregular110_actual_evidence_root_available"); return nil
     }
     var requiredImages = required.union(originalImageHashes.keys), boundHashes = originalImageHashes
     for record in ir110Records(evidenceRoot, id) where record["kind"]?.stringValue?.hasPrefix("irregular_") == true {
         for frame in ir110FrameRows(record["payload"]?.objectValue ?? [:]) {
             guard let capture = frame["capture_id"]?.intValue, capture > 0,
                   let hash = frame["rgba_sha256"]?.stringValue, hash.count == 64 else {
-                require(false, "irregular110_record_frame_has_closed_capture_and_original_hash"); return
+                require(false, "irregular110_record_frame_has_closed_capture_and_original_hash"); return nil
             }
             require(boundHashes[capture] == nil || boundHashes[capture] == hash,
                 "irregular110_repeated_record_role_keeps_original_rgba_binding")
@@ -132,7 +133,7 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
             guard let capture = image["capture_id"]?.intValue,
                   let count = image["bytes"]?.intValue, count > 0,
                   let hash = image["sha256"]?.stringValue else {
-                require(false, "irregular110_diagnostic_png_manifest_identity_available"); return
+                require(false, "irregular110_diagnostic_png_manifest_identity_available"); return nil
             }
             var png = Data(), offset = 0
             while offset < count {
@@ -147,7 +148,7 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
                 guard let answer, let text = answer["data_base64"]?.stringValue,
                       let bytes = Data(base64Encoded: text), !bytes.isEmpty,
                       let next = answer["next_offset"]?.intValue else {
-                    require(false, "irregular110_diagnostic_png_chunk_has_exact_bytes"); return
+                    require(false, "irregular110_diagnostic_png_chunk_has_exact_bytes"); return nil
                 }
                 require(answer["export_id"]?.stringValue == exportID && answer["capture_id"]?.intValue == capture &&
                     answer["offset"]?.intValue == offset && answer["total_bytes"]?.intValue == count &&
@@ -166,6 +167,7 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
             "archive_sha256": .string(String(repeating: "b", count: 64))], owner: owner)
             .0?["payload"]?.objectValue?["accepted"]?.boolValue == true
     }
+    return value
 }
 func ir110ReleaseCaptures() {
     NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
@@ -516,9 +518,10 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
             recovered["irregular"]?.objectValue?["outcome_ns"]?.intValue == 0 &&
             recovered["cycle"]?.objectValue?["completed_shops"]?.intValue == 0 && NG2Fake.countTouches() == touches,
             "irregular110_outcome_failure_recovers_same_uuid_frozen_without_retry_or_shop_credit")
-        ir110Publish(id, required: [Int(first)], diagnostic: true, owner: recovery, frozen: true,
+        // A recovered run is released once its export is published (TEST116),
+        // so check the sibling against the manifest that was published.
+        let publication = ir110Publish(id, required: [Int(first)], diagnostic: true, owner: recovery, frozen: true,
             originalImageHashes: registeredFrames, verifyImageBytes: true)
-        let publication = ir110Call(id, "manifest", owner: recovery).0?["payload"]?.objectValue
         guard let exportID = publication?["export_id"]?.stringValue,
               let text = publication?["manifest_json"]?.stringValue, let bytes = text.data(using: .utf8),
               let manifest = try? JSONDecoder().decode([String: JSONValue].self, from: bytes) else {

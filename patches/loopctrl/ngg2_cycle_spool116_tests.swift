@@ -66,9 +66,9 @@ func unchanged116(_ store: NG2CycleSpool, _ before: [String: Data], _ label: Str
 }
 func quota116() throws {
     let (quota, store, _) = try make116()
-    NG2CycleSpoolTestHooks.availableBytes = 400 * 1024 * 1024
+    NG2CycleSpoolTestHooks.availableBytes = 600 * 1024 * 1024
     _ = try quota.reserveNext(runID: id116(), index: 1, predecessorID: store.runID)
-    NG2CycleSpoolTestHooks.availableBytes = 200 * 1024 * 1024
+    NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
     rejects116("campaign_write_steals_other_slot_reservation") {
         _ = try store.commitFrame(captureID: 1, rgba: raw116, metadata: [:])
     }
@@ -187,7 +187,7 @@ func alias116() throws {
 func recoveredQuota116() throws {
     let (_,secondID) = try pair116()
     let source=try NG2CycleSpool.testRecover(rootURL:root116,runID:secondID,owner:owner116)
-    NG2CycleSpoolTestHooks.availableBytes = 200 * 1024 * 1024
+    NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
     rejects116("recovered_export_steals_other_slot_reservation") {
         _ = try source.createRecoveryExport(owner:owner116)
     }
@@ -328,7 +328,7 @@ func publishedQuota116() throws {
         let pending=try NG2CycleSpool.testUnpublishedRunIDs(rootURL:root116)
         check116(pending.contains(firstID) == corrupt,"prepare_pending_uses_same_verified_recovery_publication_as_quota")
         let source=try NG2CycleSpool.testRecover(rootURL:root116,runID:secondID,owner:owner116)
-        NG2CycleSpoolTestHooks.availableBytes = 200 * 1024 * 1024
+        NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
         if corrupt {
             rejects116("unmatched_receipt_cannot_release_other_slot_reservation") { _ = try source.createRecoveryExport(owner:owner116) }
         } else {
@@ -501,7 +501,7 @@ func orphanQuota116() throws {
     let source=try NG2CycleSpool.testRecover(rootURL:root116,runID:child,owner:owner116)
     check116(try source.sessionBytes() == nil,"failed_child_header_is_not_repaired_or_forged")
     check116(source.readOnly && source.diagnosticInterrupted,"failed_child_stays_readonly_diagnostic")
-    NG2CycleSpoolTestHooks.availableBytes = 200 * 1024 * 1024
+    NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
     rejects116("partial_child_export_steals_parent_cohort_reservation") {
         _ = try source.createRecoveryExport(owner:owner116)
     }
@@ -525,7 +525,7 @@ func damagedOwner116() throws {
         catch { print("FAIL damaged_owner_keeps_readonly_forensic_recovery");exit(1) }
         check116(source.readOnly && source.diagnosticInterrupted,"damaged_owner_is_evidence_not_authority")
         let before=try original116(source)
-        NG2CycleSpoolTestHooks.availableBytes = 200 * 1024 * 1024
+        NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
         rejects116("damaged_header_keeps_other_child_reservation_"+damage) {
             _ = try source.createRecoveryExport(owner:owner116)
         }

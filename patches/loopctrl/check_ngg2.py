@@ -266,8 +266,13 @@ def require_test061_green(result):
 def test061_native_objects(native, output):
     """Compile the actual patched app sources, independent of previous raster output."""
     sources = sorted(native.glob('NG2*.c'))
-    if {source.name for source in sources} != TEST061_NATIVE_SOURCES:
+    expected = set(TEST061_NATIVE_SOURCES)
+    if (native / 'NG2Ring.c').exists():
+        expected.add('NG2Ring.c')
+    if {source.name for source in sources} != expected:
         raise ValueError('native_C_source_set')
+    if 'NG2Ring.c' in expected:
+        sources += [native / 'NG2RingKernel' / name for name in ('observe.c', 'icon.c', 'word.c')]
     stage = output / 'test061-native'; stage.mkdir(exist_ok=True)
     objects, provenance = [], {}
     for source in sources:

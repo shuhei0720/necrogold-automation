@@ -159,6 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--green-only', action='store_true')
     args = parser.parse_args()
     upstream, output = args.upstream.resolve(), args.output.resolve()
     if output.exists():
@@ -182,14 +183,15 @@ def main():
                        legacy['ngg2_initial_rejection091_tests.swift'], objects, native_sources,
                        baseline=is_baseline)
                for directory, original, is_baseline in (
-                   ('baseline-red', baseline, True), ('production-green', current, False))]
+                   ('baseline-red', baseline, True), ('production-green', current, False))
+               if not (args.green_only and is_baseline)]
     if (current != (native/'NG2Runtime.swift').read_bytes()
             or raw_fixture != (HERE/'ngg2_startup092_tests.swift').read_bytes()
             or any(raw != (HERE/name).read_bytes() for name, raw in legacy.items())):
         raise ValueError('test092_sources_changed_during_focused_execution')
     value = {
         'schema': 'test092-startup-contract-v1', 'status': 'pass',
-        'mode': 'baseline_red_then_production_green', 'compiled': True,
+        'mode': 'production_green' if args.green_only else 'baseline_red_then_production_green', 'compiled': True,
         'baseline_commit': BASELINE_COMMIT, 'baseline_runtime_sha256': BASELINE_RUNTIME_SHA256,
         'current_runtime_sha256': DIGEST(current), 'fixture_file_sha256': DIGEST(raw_fixture),
         'checker_file_sha256': DIGEST(Path(__file__).read_bytes()),

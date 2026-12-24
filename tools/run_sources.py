@@ -3,7 +3,8 @@
 A returned folder of ``sh run.sh`` (necroprobe/field_session.py) holds the
 last run of each campaign whole (``test-126-<id>.zip``) and every other run
 as ``runs/test-126-<id>.records.zip`` inside ``session-<id>.zip``: the same
-members without the images.  device_report and replay_trace read both.
+members without the images, except the pictures the cracked-wall judgements
+were made on.  device_report, replay_trace and crack_corpus read both.
 Nothing is extracted to disk; a nested ZIP is read into memory under a cap.
 """
 import io

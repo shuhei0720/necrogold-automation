@@ -38,10 +38,20 @@ def fixture_source(selected=None):
     calls = '// TEST096 CASE CALLS BEGIN.\n'
     if own.count(calls) != 1:
         raise ValueError('pause096 fixture boundary')
-    if selected is not None:
+    if selected not in (None, 'reissue'):
         if selected != 'slow':
             raise ValueError('pause096 Red case')
-        own = own.split(calls)[0] + 'testCycle096SlowPause(cycle096Root, negative: false)\n'
+        return prefix.split(boundary)[0] + own.split(calls)[0] + 'testCycle096SlowPause(cycle096Root, negative: false)\n'
+    # The two TEST058 cases test the reissue path, which TEST151 narrowed; they
+    # run alone on the copy without the one-press rule (tests/native_layers.py).
+    reissue = ('test058PreparedContinuousCase("prefix")\n', 'test058PreparedContinuousCase("cancel")\n')
+    if any(own.count(line) != 1 for line in reissue):
+        raise ValueError('pause096 reissue case boundary')
+    if selected == 'reissue':
+        own = own.split(calls)[0] + ''.join(reissue) + 'print("' + PASS + '")\n'
+    elif selected is None:
+        for line in reissue:
+            own = own.replace(line, '')
     return prefix.split(boundary)[0] + own
 
 
@@ -85,6 +95,14 @@ def main():
                 raise SystemExit(result.stdout+result.stderr)
             objects.append(target); commands.append(command); native_objects[source.name] = target
         library = stage/'ring-direct.dylib'
+        source = native/'NG2Controller.c'
+        reissue_controller = stage/'native-reissue.o'
+        command = ['clang', '-std=c11', '-O0', '-DNG2_TEST_WITHOUT_ONE_PRESS', '-I', str(native), '-I', str(HERE),
+                   '-c', str(source), '-o', str(reissue_controller)]
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode:
+            raise SystemExit(result.stdout+result.stderr)
+        commands.append(command)
         direct_command = ['clang', '-dynamiclib', *[str(native_objects[name]) for name in
                           ('NG2Perception.c', 'NG2Ring.c', 'observe.c', 'icon.c', 'word.c')], '-o', str(library)]
         subprocess.run(direct_command, check=True)
@@ -101,7 +119,9 @@ def main():
                 path.write_text(content)
             command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-D', 'NG2_CYCLE_TEST094', '-D', 'NG2_PREPARATION_TEST058_GREEN',
                        '-Xcc', '-I'+str(native), '-Xcc', '-I'+str(HERE), '-import-objc-header', str(stage/'Bridge.h'),
-                       *map(str, sources), *map(str, objects), '-o', str(stage/name)]
+                       *map(str, sources), *[str(reissue_controller if selected == 'reissue'
+                           and obj == native_objects['NG2Controller.c'] else obj) for obj in objects],
+                       '-o', str(stage/name)]
             result = subprocess.run(command, capture_output=True, text=True, timeout=180)
             (output/(name+'-compile.txt')).write_text(result.stdout+result.stderr)
             if result.returncode:
@@ -111,7 +131,7 @@ def main():
             proof = dict(returncode=result.returncode, selected=selected, fixture_sha256=digest(fixture.encode()),
                          runtime_sha256=digest(runtime_source.encode()), wire_sha256=digest(wire.encode()),
                          stdout_bytes=len(result.stdout.encode()), stderr_bytes=len(result.stderr.encode()), swift_command=command,
-                         expected_assertion=RED_ASSERTION if selected else None)
+                         expected_assertion=RED_ASSERTION if selected == 'slow' else None)
             (output/(name+'-result.json')).write_text(json.dumps(proof, indent=2)+'\n'); proofs[name] = proof
             return result
         if args.fault_red:
@@ -143,6 +163,11 @@ def main():
                 break
             raise SystemExit('TEST096 Runtime Green failed (returncode='+str(green.returncode)+')\n'+
                 '\n'.join(failed[-1:])+('\n'+json.dumps(state, sort_keys=True) if state else '')+'\n'+green.stderr)
+        reissued = execute(runtime, 'pause-reissue-green', 'reissue')
+        print(reissued.stdout, end='')
+        if reissued.returncode or not reissued.stdout.strip().endswith(PASS):
+            raise SystemExit('TEST096 reissue Runtime Green failed (returncode='+str(reissued.returncode)+'):\n'+
+                reissued.stdout[-4000:]+reissued.stderr)
         for destination, entry in manifest['additions'].items():
             if digest((args.upstream.resolve()/destination).read_bytes()) != installed[destination]:
                 raise ValueError('installed source changed during callbacks: '+destination)

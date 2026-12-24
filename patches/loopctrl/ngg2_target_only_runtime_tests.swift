@@ -30,7 +30,7 @@ func cycle095Negative(_ scene: UnsafePointer<NG2Scene>?, _ start: UInt64, _ end:
 func cycle095GenericWire(_ value: [String: JSONValue]) -> Bool {
     let row = value["rows"]?.arrayValue?.first?.objectValue
     let slots = (row?["slots"]?.arrayValue ?? []) + (value["partial"]?.arrayValue ?? [])
-    return value["policy_version"]?.stringValue == "exposed_cursering_target_only_v2" && slots.count == 5 &&
+    return value["policy_version"]?.stringValue == "exposed_cursering_image_price_v3" && slots.count == 5 &&
         slots.allSatisfy { slot in
             let item = slot.objectValue
             return item?["kind"]?.stringValue == "generic_non_target" && item?["non_target_id"]?.intValue == 0 &&
@@ -54,7 +54,7 @@ func testCycle095Wire() {
         unknown.abi = 1; unknown.size = UInt32(MemoryLayout<NG2RingResult>.size)
         unknown.selected_row = -1; unknown.selected_partial = -1
         let partial = try NG2CycleWire.assessment(unknown, mode: Int32(NG2_RING_MODE_TARGET_ONLY))
-        require(partial["policy_version"]?.stringValue == "exposed_cursering_target_only_v2",
+        require(partial["policy_version"]?.stringValue == "exposed_cursering_image_price_v3",
             "cycle095_incomplete_result_retains_worker_policy2")
     } catch { require(false, "cycle095_generic_wire_and_policy2") }
     require(ng2_ring_negative_certificate(&binary) == 1, "cycle095_injected_certificate_independent_C_validator")

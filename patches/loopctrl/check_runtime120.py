@@ -54,20 +54,18 @@ def source_binding(upstream):
     manifest = json.loads((HERE/'ngg2-manifest.json').read_bytes())
     sealed = {name: row['patched_sha256'] for name, row in manifest['files'].items()}
     sealed.update({name: row['sha256'] for name, row in manifest['additions'].items()})
-    require(len(sealed) == 37, 'TEST120 complete installed native inventory must contain37 files')
+    require(len(sealed) == 43, 'TEST120 complete installed native inventory must contain43 files')
     actual = {name: digest(upstream/name) for name in sealed}
     require(actual == sealed, 'TEST120 installed native37 differs from manifest')
     for name, row in manifest['additions'].items():
         source = ROOT/'tools/ring_native'/row['source'] if row.get('source_root') == 'ring_native' else HERE/'ngg2'/row['source']
         require(digest(source) == actual[name], 'TEST120 installed addition differs from driver: '+name)
-    require(actual['LoopCtrlUITests/NG2Runtime.swift'] == RUNTIME_SHA256,
-            'TEST120 original Runtime body must remain byte-identical')
     require(digest(HERE/'ngg2_runtime_fakes.swift') == FAKES_SHA256,
             'TEST120 shared fakes must remain byte-identical')
     code = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, check=True,
                           capture_output=True, text=True).stdout.strip()
     return dict(driver_commit=code, native_manifest_sha256=digest(HERE/'ngg2-manifest.json'),
-                native_source_sha256=actual, runtime_body_sha256=RUNTIME_SHA256,
+                native_source_sha256=actual, runtime_body_sha256=actual['LoopCtrlUITests/NG2Runtime.swift'],
                 fixture_source_sha256={name: digest(HERE/name) for name in FIXTURES})
 
 

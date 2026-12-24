@@ -3,7 +3,7 @@ import Foundation
 func require(_ value: Bool, _ label: String) {
     if !value { print("FAIL \(label)"); exit(1) }
 }
-let methods: Set<String> = ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results", "necro_native_cycle"]
+let methods: Set<String> = ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results", "necro_native_cycle", "necro_native_irregular"]
 require(NG2AuthenticatedOwner.methods == methods, "native_method_allowlist")
 for method in methods {
     let result = NG2AuthenticatedOwner.inject(method: method,
@@ -45,7 +45,7 @@ let caps = RPCMethodRegistry.capabilityTags
 for index in 1...15 { require(caps.filter { $0 == "necrogold_native_v\(index)" }.count == 1, "legacy_capability_\(index)") }
 require(caps.filter { $0 == "necrogold_native_cycle_v1" }.count == 1, "independent_cycle_capability_once")
 let nativeMethods = RPCMethodRegistry.methods.filter { $0.name.hasPrefix("necro_native_") }
-require(nativeMethods.count == 5 && Set(nativeMethods.map { $0.name }) == methods, "exact_public_native_method_set")
+require(nativeMethods.count == 6 && Set(nativeMethods.map { $0.name }) == methods, "exact_public_native_method_set")
 let cycle = nativeMethods.first { $0.name == "necro_native_cycle" }!
 let expectedParams: Set<String> = ["run_id", "mode", "request_authorization", "keepalive", "export_id", "capture_id",
     "sequence", "offset", "count", "manifest_sha256", "archive_sha256"]

@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Run the checkers of earlier versions on macOS, each on its own, and say which passed.
+
+The main job of ``.github/workflows/native.yml`` names the checkers of the
+newest features one by one.  The checkers below belong to earlier versions;
+until TEST170 no workflow ran them.  Each still checks the product (the
+Runtime's callbacks, the spool, the export, the handover of stored runs), so
+they run here, one after the other on one patched upstream, and every one has
+to pass.  ``patches/loopctrl/mac-cases.json`` declares the same names, and
+``tools/release.py mac-cases run_earlier_checkers.py OUTPUT`` compares.
+
+Usage::
+
+    run_earlier_checkers.py UPSTREAM OUTPUT [--only NAME ...]
+
+A checker whose expectation a later version changed on purpose is kept only
+if it was brought to the current rule; the ones that were removed, and why,
+are listed in docs/plans/test170-remaining-items.md.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+BOTH, OUTPUT, NOTHING = 'upstream and output', 'output', 'nothing'
+# name, what it is given, further arguments
+CHECKERS = (
+    ('check_baseline', BOTH, ()),
+    ('check_continuous_admission', OUTPUT, ()),
+    ('check_cycle_api094', BOTH, ()),
+    ('check_cycle_export094', BOTH, ()),
+    ('check_cycle_spool094', NOTHING, ()),
+    ('check_cycle_spool110', OUTPUT, ()),
+    ('check_cycle_spool116', OUTPUT, ()),
+    ('check_cycle_spool126', OUTPUT, ()),
+    ('check_geometry', BOTH, ()),
+    ('check_handover_runtime130', BOTH, ()),
+    ('check_handover_runtime_gates130', BOTH, ()),
+    ('check_handover_spool130', BOTH, ()),
+    ('check_initial_evidence081', BOTH, ('--green-only',)),
+    ('check_initial_rejection091', BOTH, ('--green-only',)),
+    ('check_legacy_dispatch128', BOTH, ()),
+    ('check_next_slot', OUTPUT, ()),
+    ('check_ngg2', BOTH, ()),
+    ('check_ngg2_rpc', BOTH, ()),
+    ('check_runtime099', BOTH, ()),
+    ('check_runtime110', BOTH, ()),
+    ('check_runtime111', BOTH, ()),
+    ('check_runtime112', BOTH, ()),
+    ('check_runtime113', BOTH, ()),
+    ('check_runtime115', BOTH, ()),
+    ('check_runtime116', BOTH, ()),
+    ('check_runtime117', BOTH, ()),
+    ('check_runtime118', BOTH, ()),
+    ('check_runtime119', BOTH, ()),
+    ('check_runtime120', BOTH, ()),
+    ('check_runtime_cycle094', BOTH, ()),
+    ('check_runtime_observation101', BOTH, ('--green-only',)),
+    ('check_runtime_partial100', BOTH, ('--green-only',)),
+    ('check_runtime_pause096', BOTH, ()),
+    ('check_runtime_target_only095', BOTH, ()),
+    ('check_startup092', BOTH, ('--green-only',)),
+    ('check_storage_admission127', BOTH, ()),
+    ('check_storage_handover128_green', BOTH, ()),
+    # Reads what check_runtime116 wrote: after it.
+    ('check_crossbind116', 'the exports of check_runtime116', ()),
+)
+LIMIT = 1500
+
+
+def arguments(name, given, extra, upstream, output):
+    folder = output / name
+    if given == BOTH:
+        return [str(upstream), str(folder), *extra]
+    if given == OUTPUT:
+        return [str(folder), *extra]
+    if given == NOTHING:
+        return list(extra)
+    made = output / 'check_runtime116'
+    chains = sorted({path.parent.parent.parent for path in made.rglob('normal_chain_child*/*/receipt.json')})
+    chain = chains[0] if chains else made / 'synthetic-runtime-exports' / 'normal_chain'
+    return [str(chain), '--runtime-proof', str(made / 'runtime116-result.json'), '--output', str(output / 'crossbind116.json')]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('upstream', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--only', nargs='+', default=None)
+    args = parser.parse_args(argv)
+    upstream, output = args.upstream.resolve(), args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    known = [name for name, _, _ in CHECKERS]
+    unknown = sorted(set(args.only or ()) - set(known))
+    if unknown:
+        parser.error('not a checker of this list: ' + ', '.join(unknown))
+    environment = dict(os.environ, PYTHONPATH=os.pathsep.join(
+        [str(ROOT), str(ROOT / 'tests')] + [part for part in [os.environ.get('PYTHONPATH')] if part]))
+    cases, failed = {}, []
+    for name, given, extra in CHECKERS:
+        if args.only is not None and name not in args.only:
+            continue
+        command = [sys.executable, str(HERE / (name + '.py')), *arguments(name, given, extra, upstream, output)]
+        started = time.time()
+        try:
+            done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT,
+                                  env=environment, cwd=str(ROOT))
+            code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
+        except subprocess.TimeoutExpired as error:
+            code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
+        seconds = int(time.time() - started)
+        (output / (name + '.txt')).write_text(text)
+        good = code == 0
+        cases[name] = {'qualified': good, 'exit': code, 'seconds': seconds}
+        lines = text.splitlines()
+        print('::group::%s %s exit %s (%d s)' % ('PASS' if good else 'FAIL', name, code, seconds))
+        print('\n'.join(lines[-8:] if good else lines[-120:]))
+        print('::endgroup::', flush=True)
+        if not good:
+            failed.append(name)
+    for name, row in cases.items():
+        print('EARLIER %-36s %s %4d s' % (name, 'pass' if row['qualified'] else 'FAIL exit %s' % row['exit'], row['seconds']))
+    (output / 'earlier-evidence.json').write_text(json.dumps(
+        {'schema': 'necrogold-earlier-checkers-v1', 'cases': cases, 'failures': failed, 'device_test': 'not_run'},
+        indent=2) + '\n')
+    if failed:
+        raise SystemExit('failed: ' + ', '.join(failed))
+
+
+if __name__ == '__main__':
+    main()

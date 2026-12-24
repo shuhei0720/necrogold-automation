@@ -2,8 +2,9 @@
 """Cracked-wall judgement on every received image (TEST163, FR-163-CRACK-STOP).
 
 Raw device ZIPs and images stay outside Git.  This tool reads the saved
-captures of the received run ZIPs (``test-126-<run>.zip``) and the user's
-screenshots from local directories, runs the native scene reading and the
+captures of the received run ZIPs (``test-126-<run>.zip``; of a run returned
+as its records, the pictures kept with them) and the user's screenshots from
+local directories, runs the native scene reading and the
 cracked-wall scan on each, and compares every restart-class reading (a crack
 on a dirt wall or on the hardest wall) with the labels kept in Git
 (``tests/data/crack_labels.json``), which a person confirmed on the image.
@@ -25,16 +26,17 @@ import json
 import re
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import real_corpus as rc  # noqa: E402  (adds .dev/deps for PIL)
+import run_sources  # noqa: E402
 
 LABELS = Path(__file__).resolve().parents[1] / 'tests' / 'data' / 'crack_labels.json'
 KINDS = {1: 'dirt', 2: 'brick', 3: 'cobble'}
 RESTART_KINDS = ('dirt', 'brick')
 MATCHES = 8
+RECORDS_ZIP = re.compile(r'test-126-([0-9a-f]{32})\.records\.zip$')
 
 
 class Match(C.Structure):
@@ -71,19 +73,38 @@ def read(lib, raw, stride):
     return dict(state=scene.state, found=found, seen=scan.seen, matches=matches)
 
 
-def run_images(path):
-    """(run id, capture, RGBA bytes, stride) of every saved 896x414 capture of a run ZIP."""
+def run_images(run_id, source):
+    """(run id, capture, RGBA bytes, stride) of every saved 896x414 capture of a run's archive."""
     from PIL import Image
-    match = rc.RUN_ZIP.search(Path(path).name)
-    archive = zipfile.ZipFile(path)
-    for name in sorted(archive.namelist()):
-        capture = re.search(r'/images/capture-(\d+)\.png$', name)
-        if not capture:
+    with run_sources.open_zip(source) as archive:
+        for name in sorted(archive.namelist()):
+            capture = re.search(r'/images/capture-(\d+)\.png$', name)
+            if not capture:
+                continue
+            image = Image.open(io.BytesIO(archive.read(name)))
+            if image.size != (896, 414):
+                continue
+            yield run_id, int(capture.group(1)), image.convert('RGBA').tobytes(), 896 * 4
+
+
+def captures(paths):
+    """(run id, capture, RGBA bytes, stride) of every saved capture under the paths, each run once.
+
+    A run returned whole is read from that ZIP.  One returned as its records
+    (loose, or inside a session ZIP) has the pictures its cracked-wall
+    judgements were made on (TEST170).
+    """
+    whole, records = {}, {}
+    for source in run_sources.find(paths):
+        name = source.name
+        if 'campaign' in name:
             continue
-        image = Image.open(io.BytesIO(archive.read(name)))
-        if image.size != (896, 414):
-            continue
-        yield match.group(1), int(capture.group(1)), image.convert('RGBA').tobytes(), 896 * 4
+        if rc.RUN_ZIP.search(name):
+            whole.setdefault(rc.RUN_ZIP.search(name).group(1), source)
+        elif RECORDS_ZIP.search(name):
+            records.setdefault(RECORDS_ZIP.search(name).group(1), source)
+    for run_id, source in sorted(dict(records, **whole).items()):
+        yield from run_images(run_id, source)
 
 
 def screenshot(path):
@@ -98,19 +119,15 @@ def judge(core, paths):
     rows = []
     with tempfile.TemporaryDirectory() as out:
         lib = library(core, out)
-        zips, shots = {}, {}
+        shots = {}
         for folder in paths:
             folder = Path(folder)
-            for path in sorted(folder.rglob('test-126-*.zip')) if folder.is_dir() else [folder]:
-                if rc.RUN_ZIP.search(path.name) and 'campaign' not in path.name:
-                    zips.setdefault(rc.RUN_ZIP.search(path.name).group(1), path)
             if folder.is_dir():
                 for path in sorted(folder.rglob('*')):
                     if path.suffix.lower() in ('.png', '.jpg', '.jpeg'):
                         shots.setdefault(path.name, path)
-        for run_id, path in sorted(zips.items()):
-            for run, capture, raw, stride in run_images(path):
-                rows.append(dict(run_id=run, capture=capture, **read(lib, raw, stride)))
+        for run, capture, raw, stride in captures(paths):
+            rows.append(dict(run_id=run, capture=capture, **read(lib, raw, stride)))
         for name, path in sorted(shots.items()):
             raw, stride = screenshot(path)
             rows.append(dict(file=name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),

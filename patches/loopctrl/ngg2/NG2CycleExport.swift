@@ -60,7 +60,7 @@ final class NG2CycleExport {
     /// played: its shop, and with it the pictures its cracked-wall
     /// judgements were made on.
     static func ordinaryPictures(shop: UInt64, cracks: [UInt64], stored: Set<UInt64>) -> Set<UInt64> {
-        [shop]
+        Set([shop]).union(cracks.filter { stored.contains($0) })
     }
     var identifier: String? { gate.lock(); defer { gate.unlock() }; return manifestData == nil ? nil : exportID }
     var busy: Bool { gate.lock(); defer { gate.unlock() }; return working }

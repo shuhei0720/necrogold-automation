@@ -73,7 +73,7 @@ def main():
             compiled_source_sha256=hashes, fixture_sha256=hashlib.sha256((HERE / 'ngg2_cycle_api094_tests.swift').read_bytes()).hexdigest(),
             owner_projection_sha256=hashlib.sha256(helper.encode()).hexdigest(),
             semantic_fault_red=bool(args.fault_red),
-            scope='actual five-method owner helper and registry/schema; network/auth envelopes, UI and iPhone not executed'),
+            scope='actual six-method owner helper and registry/schema; network/auth envelopes, UI and iPhone not executed'),
             indent=2) + '\n')
 
 

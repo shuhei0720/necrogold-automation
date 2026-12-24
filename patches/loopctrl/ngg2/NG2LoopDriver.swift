@@ -46,6 +46,7 @@ struct NG2LoopRunFacts: Equatable {
     var candidate = false                // latched, or a hint held by the irregular handling
     var fullSeen = false
     var shopCapture = 0
+    var crackCaptures: [Int] = []        // the pictures its cracked-wall judgements were made on
     var paused = false
     var closed = false                   // the run wrote its terminal record
     var interrupted = false              // it did not, or LoopCtrl ended before it was collected
@@ -83,6 +84,8 @@ struct NG2LoopRunFacts: Equatable {
         candidate = (cycle["candidate_latched"] as? Bool ?? false) || irregular["held_reason"] as? String == "candidate"
         fullSeen = cycle["full_seen"] as? Bool ?? false
         shopCapture = number(cycle["capture_id"])
+        crackCaptures = ((controller["crack"] as? [String: Any])?["records"] as? [[String: Any]] ?? [])
+            .map { number($0["capture_id"]) }.filter { $0 > 0 }
     }
     /// Either check saying so is enough: a possible ring is never restarted away.
     var target: Bool { outcome == "target" || assessed == "target" }
@@ -521,11 +524,16 @@ final class NG2LoopDriver {
         let captures = images.map { number($0, "capture_id") }
         let chosen = captures.contains(facts.shopCapture) && facts.shopCapture > 0 && kind != .unreadable
             ? facts.shopCapture : (captures.max() ?? 0)
-        for row in images where pictured || number(row, "capture_id") == chosen {
+        // TEST170: with the records of an ordinary run stay the pictures its
+        // cracked-wall judgements were made on, so that they can be looked at.
+        let kept = images.filter { pictured || facts.crackCaptures.contains(number($0, "capture_id")) }
+        for row in images where pictured || number(row, "capture_id") == chosen || facts.crackCaptures.contains(number(row, "capture_id")) {
             let capture = number(row, "capture_id"), size = number(row, "bytes")
             guard capture > 0, size > 0, size <= 8 * 1024 * 1024, let sha = row["sha256"] as? String else { throw Collect.refused("image") }
             let data = try bytes(id, mode: "batch", key: ["capture_id": .int(capture)], export: export, size: size, sha: sha, method: method)
-            if pictured { try zip.add(folder + String(format: "images/capture-%06d.png", capture), data) }
+            if pictured || facts.crackCaptures.contains(capture) {
+                try zip.add(folder + String(format: "images/capture-%06d.png", capture), data)
+            }
             if capture == chosen {
                 let name = id + ".png"
                 if (try? data.write(to: store.pictureURL(name), options: .atomic)) != nil { picture = name }
@@ -534,7 +542,7 @@ final class NG2LoopDriver {
         let name = "test-126-" + id + (whole ? ".zip" : ".records.zip")
         let url = store.archiveURL(name)
         try zip.add(folder + "archive-journal.json", try Self.journal(id, manifest: manifest, export: export, digest: digest,
-            completed: NG2LoopPolicy.boundaryReasons.contains(facts.reason), pictured: pictured))
+            completed: NG2LoopPolicy.boundaryReasons.contains(facts.reason), images: kept))
         try zip.add(folder + "native-manifest.json", Data(text.utf8))
         try zip.close()
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
@@ -586,10 +594,11 @@ final class NG2LoopDriver {
     }
     /// The same journal an iSH client writes beside the manifest, so that the
     /// tools read both the same way.
+    /// `images`: the rows of the manifest whose pictures the archive holds.
     private static func journal(_ id: String, manifest: [String: Any], export: String, digest: String,
-                                completed: Bool, pictured: Bool) throws -> Data {
-        func rows(_ key: String) -> [[String: Any]] {
-            (manifest[key] as? [[String: Any]] ?? []).map { row in
+                                completed: Bool, images: [[String: Any]]) throws -> Data {
+        func rows(_ list: [[String: Any]]) -> [[String: Any]] {
+            list.map { row in
                 var value = row
                 value["offset"] = row["bytes"]; value["prefix_sha256"] = row["sha256"]; return value
             }
@@ -598,7 +607,7 @@ final class NG2LoopDriver {
             "profile": manifest["profile"] ?? "normal-1-1-irregular-v1", "revision": "native-irregular-v1",
             "source": "loopctrl-app", "start_intent": true, "cancel_intent": false, "resolved": true, "published": false,
             "state": completed ? "completed" : "stopped", "last_error": NSNull(), "archive_sha256": NSNull(),
-            "manifest_sha256": digest, "export_id": export, "records": rows("records"), "images": pictured ? rows("images") : []]
+            "manifest_sha256": digest, "export_id": export, "records": rows(manifest["records"] as? [[String: Any]] ?? []), "images": rows(images)]
         return try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 

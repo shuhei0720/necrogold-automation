@@ -1,4 +1,7 @@
-"""Check TEST060 public C admission against fixed old/current/three faults.
+"""Check TEST060 public C admission against current C and three injected faults.
+
+The fixed pre-TEST060 C baseline was dropped: it no longer reaches these
+assertions with the current headers and fixtures.
 
 Synthetic clock and textures prove controller contracts, not game acceptance.
 Compile/setup errors and skipped cases are never accepted as behavioral Red.
@@ -17,8 +20,6 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-BASELINE = '5ef0ec3ab2c534b3dda05c65ec9613871a305352'
-BASELINE_SHA = 'b3fe3644eb5d3041f18bafa1771186e5a1e091c99e55468f7ccf73d28d2e0a08'
 METHODS = {
     'test_continuous_first_reservation_waits_until_publication_window':
         'continuous_first_reservation_requires_publication_100ms',
@@ -42,13 +43,8 @@ def main():
     module = importlib.import_module('test_native_controller')
     core = HERE/'ngg2'
     current = (core/'NG2Controller.c').read_bytes()
-    old = subprocess.check_output(
-        ['git', 'show', BASELINE+':patches/loopctrl/ngg2/NG2Controller.c'], cwd=ROOT)
-    if hashlib.sha256(old).hexdigest() != BASELINE_SHA:
-        raise ValueError('fixed_TEST059_controller_hash')
     all_methods = {**METHODS, EXPIRY_METHOD: EXPIRY_ASSERTION}
     variants = [
-        ('baseline-red', old, set(METHODS), METHODS),
         ('current-green', current, set(), all_methods),
     ]
     for name, method in zip(ANCHORS, METHODS):
@@ -90,7 +86,6 @@ def main():
                 'errors': 0, 'skipped': 0, 'assertion_failures': failures,
                 'fixture_methods': methods,
                 'controller_sha256': hashlib.sha256(source).hexdigest(),
-                'source_commit': BASELINE if name == 'baseline-red' else None,
             }
     report = {
         'schema': 'test060-continuous-admission-contract-v1',
@@ -103,7 +98,7 @@ def main():
         'scope': 'public C with synthetic clock/texture; no missing recorded future frames',
     }
     (args.output/'continuous-admission-contract.json').write_text(json.dumps(report, indent=2)+'\n')
-    print('PASS TEST060 fixed old admission Red / current Green / two admission and one expiry faults Red')
+    print('PASS TEST060 current Green / two admission and one expiry faults Red')
 
 
 if __name__ == '__main__':

@@ -122,3 +122,64 @@ jobs:
             ${{ runner.temp }}/test166-save/
           if-no-files-found: error
           retention-days: 30
+
+  earlier:
+    # The checkers of earlier versions (patches/loopctrl/run_earlier_checkers.py).
+    name: Swift checkers of earlier versions
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The upstream that release/product-identity.json names
+        id: upstream
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          repository=$(python3 tools/release.py upstream repository)
+          commit=$(python3 tools/release.py upstream commit)
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.upstream.outputs.repository }}
+          ref: ${{ steps.upstream.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - name: Apply the patches and check every staged native source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/earlier"
+          python3 driver/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g1-applied.txt"
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g2-applied.txt"
+          cd driver
+          python3 tools/release.py verify-sources ../upstream
+      - name: Pillow for the checkers that draw their pictures
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet 'Pillow==11.3.0'
+      - name: 'Swift: every checker of an earlier version, one after the other'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" 2>&1 | tee "$RUNNER_TEMP/earlier/earlier.txt"
+      - name: Every earlier checker ran and passed
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          python3 tools/release.py mac-cases run_earlier_checkers.py "$RUNNER_TEMP/earlier/out"
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: swift-earlier
+          include-hidden-files: true
+          path: |
+            ${{ runner.temp }}/earlier/earlier.txt
+            ${{ runner.temp }}/earlier/out/*.txt
+            ${{ runner.temp }}/earlier/out/earlier-evidence.json
+          if-no-files-found: error
+          retention-days: 30

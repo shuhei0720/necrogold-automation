@@ -84,7 +84,7 @@
     },
     "LoopCtrlUITests/NG2CycleExport.swift": {
       "source": "NG2CycleExport.swift",
-      "sha256": "d52dc8001eb7a08078984488e24033f07b454db23e37c8e174aaa5333ae06a1c"
+      "sha256": "dfecf2ff5e667a9b5cc82cc6b4491850b427da0ec4d8fa01e9d681926db86650"
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
@@ -100,7 +100,7 @@
     },
     "LoopCtrlUITests/NG2LoopDriver.swift": {
       "source": "NG2LoopDriver.swift",
-      "sha256": "6f7daf8a7fa4389089c412c40232a62173b89e50c9092e028971b59e4a47eb67"
+      "sha256": "87cff6a656f74b7ab47ffacdf936d1680a9643f721a6f86f4a7b6aae1c0211f7"
     },
     "LoopCtrlApp/NG2LoopModel.swift": {
       "source": "NG2LoopModel.swift",
