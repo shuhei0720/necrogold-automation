@@ -15,6 +15,8 @@ import check_runtime115 as retained
 import check_runtime116 as prefix116
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from tests.native_layers import earlier_rules_core
 CURRENT_SCOPE_FINALIZED = True  # DATA synchronous snapshot source review pending; Mac execution is separate.
 SWIFT_CASES = ('preinput_refresh', 'upper_side_hhddd', 'full_data_palette')
 GREEN_CASES = SWIFT_CASES
@@ -43,6 +45,28 @@ def replace_once(source, old, new):
     if source.count(old) != 1:
         raise ValueError('retained TEST115 builder boundary changed: '+old[:100])
     return source.replace(old, new)
+
+
+def slowed_fakes(stage):
+    """This checker's own copy of the shared fakes, whose running clock can be
+    slowed (NG2Fake.slowdown; 1 is the shared behaviour). The shared file stays
+    byte-identical: check_runtime120 pins it."""
+    text = (HERE / 'ngg2_runtime_fakes.swift').read_text()
+    text = replace_once(text, '    static var fixedClock: UInt64?\n',
+        '    static var fixedClock: UInt64?\n'
+        '    static var slowdown: UInt64 = 1, slowdownBase: UInt64 = 0\n')
+    text = replace_once(text, 'offset = 0; fixedClock = nil; fixedCaptureAdvance',
+        'offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance')
+    text = replace_once(text,
+        'lock.fixtureLocked { fixedClock ?? (DispatchTime.now().uptimeNanoseconds + offset) }',
+        'lock.fixtureLocked {\n'
+        '            if let value = fixedClock { return value }\n'
+        '            let host = DispatchTime.now().uptimeNanoseconds\n'
+        '            return (slowdown == 1 ? host : slowdownBase + (host - slowdownBase) / slowdown) + offset\n'
+        '        }')
+    target = stage / 'ngg2_runtime_fakes.swift'
+    target.write_text(text)
+    return target
 
 
 def preparation_evidence(lines, case):
@@ -104,6 +128,8 @@ def runtime_main():
     source = replace_once(source,
         "HERE / 'ngg2_runtime115_begin_fixture.c', stage / 'pause.c']",
         "HERE / 'ngg2_runtime115_begin_fixture.c', HERE / 'ngg2_runtime118_fixture.c', stage / 'pause.c']")
+    source = replace_once(source, "HERE / 'ngg2_runtime_fakes.swift',\n            runtime_source",
+        "slowed_fakes(stage),\n            runtime_source")
     source = replace_once(source, "fixture_inputs.update(upper_generation['source_sha256'])",
         "fixture_inputs.update(upper_generation['source_sha256'])\n"
         "        fixture_inputs.update(shop_generation['source_sha256'])\n"
@@ -138,7 +164,8 @@ def runtime_main():
     # not read as the same still picture. Since TEST142 the block-consensus
     # motion reads it as still (the class of tests/test_native_current_view114
     # runs on the earlier rules for the same reason), so this one case runs on
-    # the same sources with NG2Navigation.c built without that rule.
+    # the same sources with NG2Navigation.c taken from the earlier-rules layer
+    # copy of tests/native_layers.py.
     source = replace_once(source,
         "commands.append(cmd)\n        fixture_inputs = {name: digest(HERE / name) for name in IMMUTABLE_FIXTURES}",
         "commands.append(cmd)\n"
@@ -146,8 +173,8 @@ def runtime_main():
         "        at = [path.name for path in sources_c].index('NG2Navigation.c')\n"
         "        obj = stage / 'native-earlier-motion.o'\n"
         "        one = ['clang', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off',\n"
-        "               '-DNG2_TEST_EARLIER_RULES_ONLY', '-I', str(native), '-I', str(HERE),\n"
-        "               '-I', str(stage), '-c', str(sources_c[at]), '-o', str(obj)]\n"
+        "               '-I', str(native), '-I', str(HERE), '-I', str(stage),\n"
+        "               '-c', str(earlier_rules_core(native) / 'NG2Navigation.c'), '-o', str(obj)]\n"
         "        link = [str(earlier) if part == str(stage / 'runtime118') else\n"
         "                str(obj) if part == str(objects[at]) else part for part in cmd]\n"
         "        for command in (one, link):\n"
@@ -155,22 +182,12 @@ def runtime_main():
         "            if result.returncode:\n"
         "                raise SystemExit('Earlier-motion build failure is not assertion Red:\\n' + result.stdout + result.stderr)\n"
         "            commands.append(command)\n"
-        "        earlier_motion_layer = {'macro': 'NG2_TEST_EARLIER_RULES_ONLY', 'source': 'NG2Navigation.c',\n"
+        "        earlier_motion_layer = {'layer': 'earlier_rules_core (tests/native_layers.py)', 'source': 'NG2Navigation.c',\n"
         "            'cases': ['full_data_palette'], 'object_sha256': digest(obj), 'executable_sha256': digest(earlier)}\n"
         "        fixture_inputs = {name: digest(HERE / name) for name in IMMUTABLE_FIXTURES}")
     source = replace_once(source, "result = subprocess.run([str(stage / 'runtime118'), case],",
         "binary = earlier if case == 'full_data_palette' else stage / 'runtime118'\n"
         "                result = subprocess.run([str(binary), case],")
-    # Two of the three cases put the normal Ring worker under its real 100 ms
-    # bound and the 150 ms picture budget.  Built without optimisation the
-    # fixture's own picture drawing and the controller spend half of that
-    # budget on a shared runner, so this binary is built optimised, as the
-    # app is.
-    source = replace_once(source, "cmd = ['swiftc', '-Onone',", "cmd = ['swiftc', '-O',")
-    source = replace_once(source, "result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)",
-        "result = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)")
-    source = replace_once(source, "flags = ['-O0'] if source.name in ('NG2Controller.c', 'NG2Beat.c')",
-        "flags = ['-O2', '-fno-fast-math', '-ffp-contract=off'] if source.name in ('NG2Controller.c', 'NG2Beat.c')")
     # A sub-run that reaches the timeout has printed nothing that says where it
     # waits: its threads are sampled before it is killed (run_sampled).
     source = replace_once(source,
@@ -184,6 +201,7 @@ def runtime_main():
         "                for path in sorted((output / 'upper-ticket-ledger').glob('*.json'))},")
     namespace = dict(vars(retained))
     namespace.update(__file__=__file__, fixture_source=fixture_source, run_sampled=run_sampled,
+        earlier_rules_core=earlier_rules_core, slowed_fakes=slowed_fakes,
         preparation_evidence=preparation_evidence,
         SCOPE_FINALIZED=CURRENT_SCOPE_FINALIZED, GREEN_CASES=SWIFT_CASES, DATA_CASES=DATA_CASES,
         HOST_ALIASES=retained.HOST_ALIASES+('NG2RuntimeContinuousTestHooks',
@@ -245,6 +263,8 @@ def main():
         controller_preparation_epoch_symbol_alias='ng2_controller_preparation_epoch118_actual',
         controller_observe_irregular_symbol_alias='ng2_controller_observe_irregular_at118_actual',
         final_scope_finalized=CURRENT_SCOPE_FINALIZED, phone_acceptance=False,
+        # runtime118Slowdown in the Swift fixture; preinput_refresh runs unslowed.
+        host_clock_slowdown={'upper_side_hhddd': 4, 'full_data_palette': 4},
         scope='selected current Runtime callback/normal RGBA boundaries with public procedural future and charged host native cost; no complete recorded-game replay or old fault suite')
     receipt.write_text(json.dumps(proof, indent=2)+'\n')
 

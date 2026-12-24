@@ -4,6 +4,55 @@
 func runtime118Fake<T>(_ body: () -> T) -> T {
     NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }; return body()
 }
+// A shared host must not decide the two ordinary-worker cases: the product
+// bounds a send to 10 ms after not_before and a judgement to 150 ms after its
+// picture. Those cases run as on a host this many times faster, with every
+// bound the product's own in the clock Runtime reads. The upper route's running
+// clock advances this many times slower than the host's and its real waits
+// for world time are stretched by the same factor. The palette case runs on
+// the fixed capture clock, where host time enters only as charged cost, and
+// that charge is divided by the factor.
+let runtime118Slowdown: UInt64 = 4
+func runtime118SlowClock() {
+    NG2Fake.lock.lock()
+    NG2Fake.slowdown = runtime118Slowdown; NG2Fake.slowdownBase = DispatchTime.now().uptimeNanoseconds
+    NG2Fake.lock.unlock()
+}
+func runtime118Charged(_ host: UInt64) -> UInt64 { host / runtime118Fake { NG2Fake.slowdown } }
+// Runtime turns "not_before minus now" straight into a host delay, which on
+// the slowed clock would fire early. The actual C tick names each ticket's
+// not_before; the same ticket's callback is then dispatched at that instant.
+// A ticket already due keeps Runtime's own inline path.
+final class Runtime118Schedule {
+    static let shared = Runtime118Schedule()
+    private let gate = NSLock()
+    private var notBefore = [UInt64: UInt64]()
+    func record(_ command: NG2Command) {
+        gate.lock(); defer { gate.unlock() }; notBefore[command.id] = command.not_before_ns
+    }
+    func take(_ ticket: UInt64, _ run: @escaping () -> Void) -> Bool {
+        gate.lock(); let target = notBefore[ticket]; gate.unlock()
+        let now = NG2Fake.virtualClock()
+        guard let target, target > now else { return false }
+        let delay = (target - now) * runtime118Fake { NG2Fake.slowdown }
+        // Strict: an ordinary delayed block may be coalesced by a tenth of
+        // its delay, which is more than the 10 ms send window here.
+        let timer = DispatchSource.makeTimerSource(flags: .strict,
+            queue: DispatchQueue.global(qos: .userInteractive))
+        timer.schedule(deadline: .now() + .nanoseconds(Int(delay)), leeway: .nanoseconds(0))
+        timer.setEventHandler { timer.cancel(); run() }
+        timer.resume()
+        return true
+    }
+    func keep() {
+        ng2_fixture_trace118_install(runtime118ScheduleTick, nil, nil)
+        NG2RuntimeTestHooks.scheduleTicket = { ticket, run in self.take(ticket, run) }
+    }
+}
+func runtime118ScheduleTick(_ context: UnsafeMutableRawPointer?, _ now: UInt64, _ elapsed: UInt64,
+        _ result: Int32, _ pointer: UnsafePointer<NG2Command>?) {
+    if result == 1, let command = pointer?.pointee { Runtime118Schedule.shared.record(command) }
+}
 final class Runtime118Cost {
     var observeStart: UInt64 = 0, totalObserveCost: UInt64 = 0, totalTickCost: UInt64 = 0
     var tickCalls = 0, zeroTickCalls = 0
@@ -14,7 +63,7 @@ final class Runtime118Cost {
         NG2RuntimeObserveTestHooks.afterObserve = {
             let elapsed = DispatchTime.now().uptimeNanoseconds-self.observeStart
             require(elapsed > 0, "test118_actual_C_observe_has_measured_cost")
-            self.totalObserveCost += elapsed; NG2Fake.advance(elapsed)
+            self.totalObserveCost += elapsed; NG2Fake.advance(runtime118Charged(elapsed))
         }
         ng2_fixture_begin115_install(runtime118BeginReturned, Unmanaged.passUnretained(self).toOpaque())
         ng2_fixture_tick118_install(runtime118TickReturned, Unmanaged.passUnretained(self).toOpaque())
@@ -31,7 +80,7 @@ func runtime118TickReturned(_ context: UnsafeMutableRawPointer?, _ elapsed: UInt
     // that observed zero; never substitute an invented positive duration.
     value.tickCalls += 1
     if elapsed == 0 { value.zeroTickCalls += 1 }
-    value.totalTickCost += elapsed; NG2Fake.advance(elapsed)
+    value.totalTickCost += elapsed; NG2Fake.advance(runtime118Charged(elapsed))
 }
 func runtime118TickEvidence(_ value: Runtime118Cost) {
     require(value.tickCalls > 0 && value.zeroTickCalls <= value.tickCalls && value.totalTickCost > 0,
@@ -480,7 +529,7 @@ final class Runtime118UpperWorld {
             // Recorded touch ACK duration is charged to the wall clock; it
             // grants no movement credit. No fixture RPC/report runs inside
             // this actual input interval. Later normal pixels prove motion.
-            Thread.sleep(forTimeInterval: 0.278756083)
+            Thread.sleep(forTimeInterval: 0.278756083 * Double(runtime118Slowdown))
             return true
         }
         NG2RuntimeCycleTestHooks.beforeClassification = { job in
@@ -662,7 +711,7 @@ final class Runtime118UpperTrace {
     func install() {
         ng2_fixture_trace118_install(runtime118TraceTick, runtime118TraceEpoch, Unmanaged.passUnretained(self).toOpaque())
         ng2_fixture_begin115_install(runtime118TraceBegin, Unmanaged.passUnretained(self).toOpaque())
-        NG2RuntimeTestHooks.scheduleTicket = { ticket, _ in
+        NG2RuntimeTestHooks.scheduleTicket = { ticket, run in
             self.mark(1,ticket)
             // ownsTicket precedes the main hook, and controlQueue synchronously
             // waits for main. No later ticket can replace this captured ID.
@@ -671,7 +720,8 @@ final class Runtime118UpperTrace {
                 let lease = runtime.testPreparedAuthority(self.id, commandID: ticket)
                 self.mark(5,ticket,[lease == nil ? 0 : 1] + (lease ?? []).map { Int64(bitPattern:$0) })
             }
-            return false // Preserve actual Runtime dispatch, due-inline or asyncAfter.
+            // Due tickets keep Runtime's inline path.
+            return Runtime118Schedule.shared.take(ticket, run)
         }
         NG2RuntimeTestHooks.beforeAnalysisFrameCommit = { ticket,start,end,prefix,stable in
             self.gate.lock(); self.capture = (ticket,start,end,prefix,stable); self.gate.unlock()
@@ -698,8 +748,8 @@ final class Runtime118UpperTrace {
     func stop() {
         gate.lock(); let wasActive = active; active = false; gate.unlock()
         guard wasActive else { return }
-        ng2_fixture_trace118_install(nil,nil,nil); ng2_fixture_begin115_install(nil,nil)
-        NG2RuntimeTestHooks.scheduleTicket = nil
+        ng2_fixture_begin115_install(nil,nil)
+        Runtime118Schedule.shared.keep() // The child's tickets need the same dispatch.
         NG2RuntimeTestHooks.beforeMainAdmission = nil; NG2RuntimeTestHooks.afterForegroundQuery = nil
         NG2RuntimeTestHooks.beforeMainAuthority = nil; NG2RuntimeTestHooks.beforeAnalysisFrameCommit = nil
         NG2RuntimeObserveTestHooks.beforeObserve = nil; NG2RuntimeObserveTestHooks.afterObserve = nil
@@ -716,7 +766,7 @@ final class Runtime118UpperTrace {
             "total_rows": .int(Int(total)),"dropped_rows": .int(max(0,Int(total)-capacity)),
             "row_prefix": .array(["sequence","kind","Dispatch_uptime_ns","immutable_ID"].map { .string($0) }),
             "unsigned_encoding": .string("uint64 bits encoded as signed int64; no hot overflow trap"),
-            "kinds": .object(["1": .string("schedule_hook_return_FALSE_actual_dispatch_path_preserved_may_due_inline; no extra values"),
+            "kinds": .object(["1": .string("schedule_hook; FALSE_keeps_due_inline, TRUE_is_fixture_delayed_dispatch_on_slowed_clock; no extra values"),
                 "2": .string("prepare_main_hook; no extra values"),"3": .string("AX_return_hook; no extra values"),
                 "4": .string("beforeMainAuthority_hook_not_final_gate; no extra values"),
                 "5": .string("cached_shared_lease_present[,authority_start,end,prepared_ID,epoch]; nil_is_not_local_queued_lease_absence"),
@@ -750,6 +800,7 @@ func runtime118TraceTick(_ context: UnsafeMutableRawPointer?, _ now: UInt64, _ e
         _ result: Int32, _ pointer: UnsafePointer<NG2Command>?) {
     guard let context else { return }
     let trace = Unmanaged<Runtime118UpperTrace>.fromOpaque(context).takeUnretainedValue()
+    runtime118ScheduleTick(nil, now, elapsed, result, pointer)
     var values = [Int64(bitPattern:now),Int64(bitPattern:elapsed),Int64(result)]
     var ticket: UInt64 = 0
     if result == 1, let command = pointer?.pointee {
@@ -776,6 +827,7 @@ func runtime118TraceBegin(_ context: UnsafeMutableRawPointer?, _ ticket: UInt64,
 func testRuntime118Upper(_ root: URL) {
     runtime116Reset(root)
     NG2Fake.lock.lock(); NG2Fake.fixedClock = nil; NG2Fake.offset = 0; NG2Fake.lock.unlock()
+    runtime118SlowClock()
     NG2RuntimeTestHooks.scheduleTicket = nil
     NG2RuntimeCycleTestHooks.classificationResult = nil
     let id = identity()
@@ -902,6 +954,7 @@ func testRuntime118Upper(_ root: URL) {
         "classification_override": .bool(false), "fit_phase_adjustments": .int(0),
         "physical_period_ns": .int(520_000_000), "physical_epoch_ns": .int(Int(actual.physicalEpoch)),
         "wall_clock_charged": .bool(true), "ACK_model_ns": .int(278_756_083),
+        "host_clock_slowdown": .int(Int(runtime118Slowdown)),
         "base_parent_ns": .int(Int(actual.locked { actual.baseParent })),
         "allocated_parent_ns": .int(Int(actual.locked { actual.allocatedParent })),
         "allocation_period_ns": .int(Int(actual.locked { actual.allocationPeriod })),
@@ -1026,6 +1079,7 @@ func runtime118DataSnapshotReturned(_ context: UnsafeMutableRawPointer?, _ captu
 
 func testRuntime118Palette(_ root: URL) {
     runtime116Reset(root)
+    runtime118SlowClock()
     let id = identity()
     let actual = Runtime114CurrentWorld(id), cost = Runtime118Cost(), watch = Runtime118CampaignWatch(id)
     let dataSnapshot = Runtime118DataSnapshot(id)
@@ -1112,7 +1166,7 @@ func testRuntime118Palette(_ root: URL) {
         if first {
             let deadline = UInt64(state["deadline_ns"]?.intValue ?? 0), now = NG2Fake.virtualClock()
             require(deadline > now && oldObservationRelease.wait(
-                timeout: .now() + .nanoseconds(Int(deadline-now))) == .success,
+                timeout: .now() + .nanoseconds(Int((deadline-now)*runtime118Slowdown))) == .success,
                 "test118_old_worker_waits_for_one_actual_new_source_C_observation_within_original_deadline")
             let current = cycleCompanion(id), proof = locked { oldOrder }
             require(["job_id","capture_id","capture_start_ns","prefix","level_id","worker_started_ns",
@@ -1141,7 +1195,7 @@ func testRuntime118Palette(_ root: URL) {
         // least the whole actual hook elapsed without counting it twice.
         let logical = UInt64(state["worker_started_ns"]?.intValue ?? 0)
         let now = NG2Fake.virtualClock()
-        if now < logical+elapsed { NG2Fake.advance(logical+elapsed-now) }
+        if now < logical+runtime118Charged(elapsed) { NG2Fake.advance(logical+runtime118Charged(elapsed)-now) }
         require(NG2Fake.virtualClock() <= UInt64(state["deadline_ns"]?.intValue ?? 0),
             "test118_procedural_order_fence_does_not_extend_worker_deadline")
         if first { locked {
@@ -1154,7 +1208,7 @@ func testRuntime118Palette(_ root: URL) {
     NG2RuntimeCycleTestHooks.afterClassificationCall = { mode, status, outcome in
         let elapsed = DispatchTime.now().uptimeNanoseconds-locked { ringStarted }
         require(elapsed > 0 && elapsed < 100_000_000, "test118_normal_Ring_computation_measured_within_worker_bound")
-        NG2Fake.advance(elapsed)
+        NG2Fake.advance(runtime118Charged(elapsed))
         if actual.locked({ actual.activeJob == actual.oldJob }) {
             require(mode == Int32(NG2_RING_MODE_TARGET_ONLY) && status == 0 && outcome == UInt32(NG2_RING_UNKNOWN),
                 "test118_old_normal_UNKNOWN_returns_without_result_override_or_post_producer_parking")
