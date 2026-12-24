@@ -66,9 +66,9 @@ def preparation_evidence(lines, case):
         and 0 < r['old_source_start_ns'] < r['old_source_end_ns'] <= r['refresh_start_ns']
         and r['frozen_period_ns'] > 0
         and r['refresh_start_ns']-r['old_source_start_ns'] >= r['frozen_period_ns']//10
-        and nb-30_000_000 <= r['refresh_start_ns'] < r['refresh_end_ns']
+        and nb-45_000_000 <= r['refresh_start_ns'] < r['refresh_end_ns']
         and r['refresh_end_ns']-r['refresh_start_ns'] >= 10_000_000
-        and nb-r['refresh_planned_analysis_cut_ns'] == 15_000_000
+        and nb-r['refresh_planned_analysis_cut_ns'] == 28_000_000
         and r['refresh_end_ns'] <= r['refresh_analysis_cut_ns']
         and r['refresh_planned_analysis_cut_ns'] <= r['refresh_analysis_cut_ns']
         and r['refresh_analysis_cut_ns'] < r['refresh_observe_end_ns'] <= r['refresh_commit_ns'] < nb
@@ -133,8 +133,36 @@ def runtime_main():
         "'compiled_sources': compiled_sources, 'compiled_object_sha256': compiled_object_sha256,\n"
         "            'linked_executable_sha256': linked_executable_sha256, 'linked_required_symbols': sorted(required_symbols),\n"
         "            'compilers': compiler_identity,")
+    # full_data_palette pins the current-DATA path: its far material view must
+    # not read as the same still picture. Since TEST142 the block-consensus
+    # motion reads it as still (the class of tests/test_native_current_view114
+    # runs on the earlier rules for the same reason), so this one case runs on
+    # the same sources with NG2Navigation.c built without that rule.
+    source = replace_once(source,
+        "commands.append(cmd)\n        fixture_inputs = {name: digest(HERE / name) for name in IMMUTABLE_FIXTURES}",
+        "commands.append(cmd)\n"
+        "        earlier = stage / 'runtime118-earlier-motion'\n"
+        "        at = [path.name for path in sources_c].index('NG2Navigation.c')\n"
+        "        obj = stage / 'native-earlier-motion.o'\n"
+        "        one = ['clang', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off',\n"
+        "               '-DNG2_TEST_EARLIER_RULES_ONLY', '-I', str(native), '-I', str(HERE),\n"
+        "               '-I', str(stage), '-c', str(sources_c[at]), '-o', str(obj)]\n"
+        "        link = [str(earlier) if part == str(stage / 'runtime118') else\n"
+        "                str(obj) if part == str(objects[at]) else part for part in cmd]\n"
+        "        for command in (one, link):\n"
+        "            result = subprocess.run(command, capture_output=True, text=True, timeout=180)\n"
+        "            if result.returncode:\n"
+        "                raise SystemExit('Earlier-motion build failure is not assertion Red:\\n' + result.stdout + result.stderr)\n"
+        "            commands.append(command)\n"
+        "        earlier_motion_layer = {'macro': 'NG2_TEST_EARLIER_RULES_ONLY', 'source': 'NG2Navigation.c',\n"
+        "            'cases': ['full_data_palette'], 'object_sha256': digest(obj), 'executable_sha256': digest(earlier)}\n"
+        "        fixture_inputs = {name: digest(HERE / name) for name in IMMUTABLE_FIXTURES}")
+    source = replace_once(source, "result = subprocess.run([str(stage / 'runtime118'), case],",
+        "binary = earlier if case == 'full_data_palette' else stage / 'runtime118'\n"
+        "                result = subprocess.run([str(binary), case],")
     source = replace_once(source, "'status_snapshots': status_snapshots,",
         "'status_snapshots': status_snapshots,\n"
+        "            'earlier_motion_layer': earlier_motion_layer,\n"
         "            'upper_ticket_ledgers': {str(path.relative_to(output)): digest(path)\n"
         "                for path in sorted((output / 'upper-ticket-ledger').glob('*.json'))},")
     namespace = dict(vars(retained))

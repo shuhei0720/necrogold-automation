@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Five TEST117 boundaries: three actual Runtime/RGBA, two public C Scene cuts.
+"""Four TEST117 boundaries: two actual Runtime/RGBA, two public C Scene cuts.
 
+The mixed_price_partial case is retired: TEST164 (FR-164-PRICE-ROW-VIEW) reads
+its drawing (three wares, one lower price) as a full row, so it no longer has a
+partial view to walk from; tests/test_native_price_row_view164.py holds that
+reading on the same pixels.
 No private PNG/Scene is an input. Recorded relative timing constants constrain
 the Scene cuts; their later procedural captures are not captured-game replay.
 """
@@ -23,11 +27,11 @@ import generate_shop117_pixels as shop_pixels
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CURRENT_SCOPE_FINALIZED = True  # Exact five-case author scope; Mac execution is separate.
-SWIFT_CASES = ('single_face_restart', 'mixed_price_partial', 'root_floor_restart')
+CURRENT_SCOPE_FINALIZED = True  # Exact four-case scope; Mac execution is separate.
+SWIFT_CASES = ('single_face_restart', 'root_floor_restart')
 SCENE_CASES = ('unsent_clear_reproof', 'unsent_gold1_reproof')
 GREEN_CASES = SWIFT_CASES + SCENE_CASES
-DATA_CASES = SWIFT_CASES[:2]
+DATA_CASES = ('single_face_restart',)
 INITIAL_RUNTIME_RED_ASSERTION = 'FAIL test117_initial_root_never_RESUMEs_old_floor'
 INITIAL_ENABLE_CALL = 'ng2_controller_enable_initial_restart(core)'
 
@@ -333,7 +337,7 @@ def main():
         proof['cases'][case]=scene_case(case,output)
         print(case+(': productive Green' if proof['cases'][case]['recovery_pass'] else ': safe deadline refusal only'),flush=True)
     proof.update(schema='ngg2-runtime117-host-proof-v1',
-        scope='three actual Swift Runtime/normal RGBA/Ring/Spool procedural-world cases; two public C Scene cuts with measured host cost; no phone acceptance',
+        scope='two actual Swift Runtime/normal RGBA/Ring/Spool procedural-world cases; two public C Scene cuts with measured host cost; no phone acceptance',
         required_cases=list(GREEN_CASES), final_scope_finalized=CURRENT_SCOPE_FINALIZED,
         diagnostic_only=diagnostic, product_pass=(not diagnostic and tuple(proof['cases'])==GREEN_CASES
             and all(row['qualified'] for row in proof['cases'].values())
@@ -344,7 +348,7 @@ def main():
     receipt.write_text(json.dumps(proof,indent=2)+'\n')
     if not diagnostic and not proof['product_pass']:
         raise SystemExit('TEST117 final boundary proof incomplete')
-    print('PASS TEST117 '+('C Scene diagnostic only' if diagnostic else 'five selected boundary cases'))
+    print('PASS TEST117 '+('C Scene diagnostic only' if diagnostic else 'four selected boundary cases'))
 
 
 if __name__=='__main__': main()

@@ -198,6 +198,7 @@ jobs:
             ${{ runner.temp }}/earlier/earlier.txt
             ${{ runner.temp }}/earlier/out/*.txt
             ${{ runner.temp }}/earlier/out/*/*.txt
+            ${{ runner.temp }}/earlier/out/*/*.json
             ${{ runner.temp }}/earlier/out/earlier-evidence.json
           if-no-files-found: error
           retention-days: 30

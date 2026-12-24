@@ -63,8 +63,10 @@ func testRuntime118Preinput(_ root: URL) {
     NG2Fake.freshRevalidationWorld = false
     NG2Fake.lock.unlock()
     let id = identity()
-    let captureOffset: UInt64 = 30_000_000, captureDuration: UInt64 = 10_000_000
-    let beforeNotBefore: UInt64 = 15_000_000, afterNotBefore: UInt64 = 3_610_361
+    // TEST159 keeps the planned ticket when a same view comes closer than
+    // 17ms to not_before, so the refresh is captured and analysed earlier.
+    let captureOffset: UInt64 = 45_000_000, captureDuration: UInt64 = 10_000_000
+    let beforeNotBefore: UInt64 = 28_000_000, afterNotBefore: UInt64 = 3_610_361
     let cost = Runtime118Cost(); cost.install()
     defer { cost.uninstall() }
     var oldNotBefore: UInt64 = 0, frozenPeriod: UInt64 = 0
