@@ -280,6 +280,12 @@ def main():
                 lines = answer.stdout.splitlines()
                 rows = [json.loads(line.removeprefix('EVIDENCE TEST120 SUBRUN ')) for line in lines
                         if line.startswith('EVIDENCE TEST120 SUBRUN ')]
+                if (answer.returncode or len(rows) != 1 or any(line.startswith('FAIL ') for line in lines)
+                        or lines[-1:] != ['PASS TEST120 CASE '+CASE+' '+variant]):
+                    # A real-clock sub-run can fail once; say why in the log.
+                    print('TEST120 subrun', variant, 'returncode', answer.returncode, 'rows', len(rows))
+                    print('\n'.join(line[:400] for line in lines if not line.startswith('EVIDENCE '))[-3000:])
+                    print(answer.stderr[-3000:], flush=True)
                 require(answer.returncode == 0 and len(rows) == 1
                     and not any(line.startswith('FAIL ') for line in lines)
                     and lines[-1:] == ['PASS TEST120 CASE '+CASE+' '+variant], 'TEST120 actual subrun failed: '+variant)

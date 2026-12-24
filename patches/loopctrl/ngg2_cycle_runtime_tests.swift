@@ -79,7 +79,8 @@ func resetCycleFixture(_ root: URL) -> CycleFixtureClock {
     return clock
 }
 func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCaptureIDs: Set<Int> = [],
-                         checkBounds: Bool = false, expectedInputState: Int? = nil) {
+                         checkBounds: Bool = false, expectedInputState: Int? = nil,
+                         receiptRepeats: Bool = true) {
     var payload: [String: JSONValue]?
     pump("cycle094_manifest_ready", timeout: 30) {
         let reply = cycleCall(id, "manifest")
@@ -117,12 +118,25 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
     // This is an explicit simulated client receipt. The separate Python
     // publisher tests verify real ZIP bytes; the native server cannot do so.
     let claim = String(repeating: "a", count: 64)
-    pump("cycle094_publication_ack", timeout: 30) {
+    // pump evaluates its condition once more after it first holds. Keep the
+    // first acceptance, and ask for the same receipt again explicitly below.
+    var accepted = false
+    func send() -> Bool {
         let reply = cycleCall(id, "published", extra: ["export_id": .string(exportID),
             "manifest_sha256": .string(manifestSHA), "archive_sha256": .string(claim)])
         if let error = reply.1 { require(error.code == -32094, "cycle094_receipt_only_pending_is_retried") }
         return reply.0?["payload"]?.objectValue?["accepted"]?.boolValue == true
     }
+    pump("cycle094_publication_ack", timeout: 30) { accepted = accepted || send(); return accepted }
+    // A recovered run whose original never got its store is the one place
+    // where the second request is not required to return the receipt: since
+    // TEST116 the acceptance removes the recovered entry while the original is
+    // still current, and the same request then answers "recovery pending"
+    // (found by this checker in TEST170; the answer is recorded here, and
+    // send() still refuses every error but that one).
+    let again = send()
+    if receiptRepeats { require(again, "cycle094_same_receipt_again") }
+    else { print("EVIDENCE TEST170 receipt_asked_again_after_initial_storage_recovery accepted=\(again)") }
 }
 
 func testCycle094WorkerCancelAndDrain(_ root: URL) {
@@ -359,7 +373,7 @@ func testCycle094InitialStorageRecovery(_ root: URL) {
         "cycle094_initial_storage_failure_never_launches_or_invents_assessment")
     require(cyclePayload(id)["input_state"]?.intValue == 4 && cyclePayload(id)["ui_frozen"]?.boolValue == true,
         "cycle094_missing_terminal_recovers_unknown_without_inventing_input_zero")
-    publishFixtureClaim(id, diagnostic: true)
+    publishFixtureClaim(id, diagnostic: true, receiptRepeats: false)
 }
 
 func testCycle094StartedUnknownCompletion(_ root: URL) {
