@@ -138,30 +138,6 @@ uint64_t ng2_partial120_raw_epoch(const NG2Controller *p){return p->preparation_
     def begin(self, command, *, front=1, owner=1):
         return self.lib.ng2_controller_begin(self.h.engine, command.id, self.h.now, front, 0, owner)
 
-    def test_reserved_partial_new_current_reuses_zero_without_changing_the_move(self):
-        for direction in (1, 2):
-            with self.subTest(direction=direction):
-                self.fresh()
-                source, _, command = self.ready(direction=direction)
-                latest = deepcopy(source)
-                latest.tiles[((1 if direction == 1 else -1)*8, 1)] = 'dirt'
-                ticket = bytes(command)
-                before = self.h.status().inputs, self.h.status().moves
-                self.reset_count()
-                self.assertEqual(1, self.frame(latest, 1))
-                self.assertGreater(self.count(), 0, 'every new image still needs its original-anchor normal proof')
-                self.reset_count()
-                self.assertEqual(1, self.begin(command))
-                self.assertEqual(0, self.count(), 'begin must reuse this exact already-earned zero')
-                self.assertEqual(before, (self.h.status().inputs, self.h.status().moves))
-                self.assertEqual(ticket, bytes(self.h.events()[-1].command))
-                self.h.now += 1
-                self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, command.id, self.h.now, 1))
-                self.h.prefix = command.id
-                self.h.observed_result(command, native.translated(latest, direction))
-                self.assertEqual((before[0]+1, before[1]+1),
-                                 (self.h.status().inputs, self.h.status().moves))
-
     def test_each_identity_full_scene_and_epoch_mismatch_uses_fallback_or_refuses(self):
         for fault in range(1, 19):
             with self.subTest(fault=fault):
@@ -240,6 +216,43 @@ uint64_t ng2_partial120_raw_epoch(const NG2Controller *p){return p->preparation_
                 self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, command.id, self.h.now, outcome))
                 self.assertEqual(0, self.begin(command))
                 self.assertEqual(0, self.count(), 'NOT_SENT/UNKNOWN may not rearm this proof')
+
+
+class NativePartialBeginPalette170Tests(NativePartialBegin120Tests):
+    # TEST170: the far DIRT of this test was kept by the side row's palette
+    # permission of TEST109, which is removed; the one still-view cell rule
+    # (TEST154) keeps it, so the test runs on the product's partial rules,
+    # unchanged.  The other tests stay above, on the relation before TEST154.
+    WITHOUT_TEST154_PARTIAL = False
+    test_each_identity_full_scene_and_epoch_mismatch_uses_fallback_or_refuses = None
+    test_unproved_or_discarded_current_keeps_the_old_normal_motion = None
+    test_new_static_or_nonzero_observation_cannot_use_the_previous_fact = None
+    test_candidate_job_owner_cancel_and_original_deadline_preempt_begin = None
+    test_stale_id_is_inert_true_begin_consumes_and_post_getter_does_not_recalculate = None
+
+    def test_reserved_partial_new_current_reuses_zero_without_changing_the_move(self):
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.fresh()
+                source, _, command = self.ready(direction=direction)
+                latest = deepcopy(source)
+                latest.tiles[((1 if direction == 1 else -1)*8, 1)] = 'dirt'
+                ticket = bytes(command)
+                before = self.h.status().inputs, self.h.status().moves
+                self.reset_count()
+                self.assertEqual(1, self.frame(latest, 1))
+                self.assertGreater(self.count(), 0, 'every new image still needs its original-anchor normal proof')
+                self.reset_count()
+                self.assertEqual(1, self.begin(command))
+                self.assertEqual(0, self.count(), 'begin must reuse this exact already-earned zero')
+                self.assertEqual(before, (self.h.status().inputs, self.h.status().moves))
+                self.assertEqual(ticket, bytes(self.h.events()[-1].command))
+                self.h.now += 1
+                self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, command.id, self.h.now, 1))
+                self.h.prefix = command.id
+                self.h.observed_result(command, native.translated(latest, direction))
+                self.assertEqual((before[0]+1, before[1]+1),
+                                 (self.h.status().inputs, self.h.status().moves))
 
 
 if __name__ == '__main__':

@@ -6253,52 +6253,6 @@ static int cycle_partial_distant_dirt(const NG2Controller *p,const NG2Scene *sou
         if(!cycle_partial_quiet_cell(p,source,scene,d,i,wall))return 0;
     return 1;
 }
-/* A same-opening clipped side row may flicker between the three ordinary
- * floor palette labels outside the actual MOVE footprint. Preserve its
- * classified source instead of repeatedly discarding the upcoming input.
- * This is only a material relation: cycle_partial_comparison still requires
- * normal strict zero directly from that immutable source on every image. */
-static int cycle_partial_side_palette(const NG2Controller *p,const NG2Scene *scene,int d){
-    const NG2Scene *a=&p->cycle_anchor;const NG2ControllerEvent *e;
-    int i,y,rail=0,items=0,left=12,right=-12,row=5;
-    if((d!=NG2_LEFT&&d!=NG2_RIGHT)||!p->cycle_refresh_safe||!p->cycle.partial
-        ||p->cycle.full_seen||p->cycle.pending||p->cycle.candidate_latched
-        ||p->cycle.status!=NG2_RING_OK||p->cycle.outcome!=NG2_RING_UNKNOWN
-        ||p->cycle.coverage!=NG2_RING_COVERAGE_INCOMPLETE
-        ||p->cycle_framing_credit||p->cycle_full_framing||p->cycle_full_spent
-        ||p->entry.active||p->lower.active||p->cycle_restart_unproved
-        ||p->cycle_pause_attempted||p->cycle_storage_error||p->finish_requested||p->s.terminal
-        ||!p->s.lead_confirmed||level_moves(p)<=0||p->s.input_state>1
-        ||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
-        ||!cycle_opened_partial(p,d)||a->state!=NG2_FLOOR||scene->state!=NG2_FLOOR
-        ||a->goods!=NG2_GOODS_PARTIAL||scene->goods!=NG2_GOODS_PARTIAL
-        ||!cycle_exact_item_protection(a)||!cycle_exact_item_protection(scene))return 0;
-    e=p->event_count?&p->events[p->event_count-1]:NULL;
-    if(p->s.input_state==1&&(!e||e->begin_ns||e->outcome||p->command.kind!=NG2_ACTION_MOVE))return 0;
-    /* A separate observed outside rail supports the clipped side-room
-     * geometry. The later all-cell relation preserves every one of its GOLD
-     * cells; an entry bracket or newly exposed ITEM alone cannot supply it. */
-    for(i=-11;i<=11;++i)if(i*dx[d]>=3){
-        int complete=1;
-        for(y=-2;y<=1;++y)complete&=tile(a,i,y)==NG2_TILE_GOLD;
-        rail|=complete;
-    }
-    if(!rail)return 0;
-    for(i=0;i<NG2_TILE_COUNT;++i){
-        int old=a->tiles[i],latest=scene->tiles[i],x=i%23-11,y=i/23-5;
-        if(old==NG2_TILE_ITEM){
-            if(items&&row!=y)return 0;
-            row=y;++items;if(x<left)left=x;if(x>right)right=x;
-        }
-        if(a->protected_cells[i]!=scene->protected_cells[i])return 0;
-        if(old==latest)continue;
-        if(a->protected_cells[i]||(abs(x)<=1&&abs(y)<=1)
-            ||(abs(x-dx[d])<=1&&abs(y-dy[d])<=1)
-            ||(old!=NG2_TILE_UNKNOWN&&old!=NG2_TILE_FLOOR&&old!=NG2_TILE_DIRT)
-            ||(latest!=NG2_TILE_UNKNOWN&&latest!=NG2_TILE_FLOOR&&latest!=NG2_TILE_DIRT))return 0;
-    }
-    return items>=3&&right-left+1==items;
-}
 enum { CYCLE_TOP_ALIAS=1,CYCLE_TOP_ITEM=2,CYCLE_TOP_DATA=4,CYCLE_TOP_RETURN=8 };
 /* A material change that asks for a new classification, never for a stop:
  * away from the step's two 3x3 neighbourhoods, no ITEM or protection change,
@@ -6448,8 +6402,11 @@ static int cycle_partial_static(const NG2Controller *p,const NG2Scene *scene,NG2
     if(!p->cycle_choice_valid||!cycle_partial_choice(p,scene,latest)
         ||!same_choice(&p->cycle_choice,latest))return NG2_REVALIDATE_ROUTE;
     if(cycle_partial_top_alias(p,scene))return NG2_REVALIDATE_NONE;
-    if(!cycle_partial_distant_dirt(p,&p->cycle_anchor,scene,latest->direction)
-        &&!cycle_partial_side_palette(p,scene,latest->direction))return NG2_REVALIDATE_ROUTE;
+    /* TEST170: the side row's palette permission of TEST109 is gone.  Every
+     * view it kept (UNKNOWN, FLOOR and DIRT readings away from the player's
+     * and the destination's 3x3, the protection unchanged) is a view the one
+     * still-view cell rule keeps (cycle_partial_quiet_cell, TEST154). */
+    if(!cycle_partial_distant_dirt(p,&p->cycle_anchor,scene,latest->direction))return NG2_REVALIDATE_ROUTE;
     if(memcmp(p->cycle_anchor.protected_cells,scene->protected_cells,NG2_TILE_COUNT))return NG2_REVALIDATE_PROTECTED;
     return NG2_REVALIDATE_NONE;
 }

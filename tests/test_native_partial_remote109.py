@@ -95,48 +95,6 @@ class NativePartialRemote109Tests(unittest.TestCase):
         ready, command = self.h.tick()
         self.assertFalse(ready and command.kind in (3, 4))
 
-    def test_remote_palette_keeps_classified_anchor_then_future_entry_ack(self):
-        for direction in (1, 2):
-            with self.subTest(direction=direction):
-                self.fresh()
-                source, opening = self.pending(direction=direction)
-                frozen = deepcopy(source)
-                latest = self.changed(source, direction=direction)
-                old = self.quiet(source, latest)
-                another = self.changed(source, direction=direction, variant=1)
-                self.quiet(source, another)
-                command = self.h.next_move(another)
-                self.assertEqual((4, direction), (command.kind, command.direction))
-                self.assertGreater(command.id, opening.id)
-                self.assertGreater(command.source_capture_id, old.capture_id)
-                self.assertGreater(command.target_ns, self.h.now + 50_000_000)
-                self.assertLessEqual(command.deadline_ns, old.continuation_deadline_ns)
-                before = self.h.status()
-                self.h.ack(command)
-                self.assertEqual((before.inputs+1, before.moves),
-                    (self.h.status().inputs, self.h.status().moves), 'ACK is not displacement')
-                moved = native.translated(another, direction)
-                self.h.observed_result(command, moved)
-                event = next(e for e in self.h.events() if e.command.id == command.id)
-                self.assertEqual((2, 1, *native.DIRS[direction]),
-                    (event.outcome, event.motion, event.dx, event.dy))
-                self.assertEqual(before.moves+1, self.h.status().moves)
-                self.assertEqual((frozen.tiles, frozen.protected, frozen.signature),
-                                 (source.tiles, source.protected, source.signature))
-
-    def test_reserved_palette_observation_keeps_original_ticket_and_deadline(self):
-        source, _ = self.pending()
-        old = self.quiet(source, self.changed(source))
-        command = self.h.next_move(self.changed(source))
-        before_event = next(e for e in self.h.events() if e.command.id == command.id)
-        self.quiet(source, self.changed(source, variant=1))
-        self.assertEqual(1, self.h.status().input_state)
-        latest = next(e for e in self.h.events() if e.command.id == command.id)
-        self.assertEqual(bytes(before_event.command), bytes(latest.command))
-        self.assertEqual((0, 0), (latest.begin_ns, latest.outcome))
-        self.assertEqual(old.continuation_deadline_ns, self.q.cycle().continuation_deadline_ns)
-        self.h.ack(command)
-
     def test_nearby_material_and_each_protected_role_cannot_use_remote_palette(self):
         faults = ('origin', 'destination', 'near_origin', 'near_destination',
                   'gold', 'item', 'protection', 'new_item', 'new_door', 'new_stone')
@@ -203,6 +161,62 @@ class NativePartialRemote109Tests(unittest.TestCase):
                 self.assertEqual(counts, self.counts())
                 ready, command = self.h.tick()
                 self.assertFalse(ready and command.kind in (3, 4))
+
+
+class NativePartialRemotePalette170Tests(NativePartialRemote109Tests):
+    # TEST170: the side row's palette permission of TEST109
+    # (cycle_partial_side_palette) is removed.  Every view it kept is a view
+    # the one still-view cell rule keeps (TEST154, FR-154-PARTIAL-STILL-VIEW),
+    # so the tests of what it permitted run on the product's partial rules,
+    # with their fixtures and assertions unchanged.  The tests of what it
+    # refused stay above, on the relation as it was before TEST154.
+    WITHOUT_TEST154_PARTIAL = False
+    test_nearby_material_and_each_protected_role_cannot_use_remote_palette = None
+    test_actual_opening_exact_mask_and_binary_safe_result_are_required = None
+    test_each_independent_outer_wall_cell_and_horizontal_opening_are_required = None
+    test_target_candidate_or_invalid_frame_never_create_observation_credit = None
+
+    def test_remote_palette_keeps_classified_anchor_then_future_entry_ack(self):
+        for direction in (1, 2):
+            with self.subTest(direction=direction):
+                self.fresh()
+                source, opening = self.pending(direction=direction)
+                frozen = deepcopy(source)
+                latest = self.changed(source, direction=direction)
+                old = self.quiet(source, latest)
+                another = self.changed(source, direction=direction, variant=1)
+                self.quiet(source, another)
+                command = self.h.next_move(another)
+                self.assertEqual((4, direction), (command.kind, command.direction))
+                self.assertGreater(command.id, opening.id)
+                self.assertGreater(command.source_capture_id, old.capture_id)
+                self.assertGreater(command.target_ns, self.h.now + 50_000_000)
+                self.assertLessEqual(command.deadline_ns, old.continuation_deadline_ns)
+                before = self.h.status()
+                self.h.ack(command)
+                self.assertEqual((before.inputs+1, before.moves),
+                    (self.h.status().inputs, self.h.status().moves), 'ACK is not displacement')
+                moved = native.translated(another, direction)
+                self.h.observed_result(command, moved)
+                event = next(e for e in self.h.events() if e.command.id == command.id)
+                self.assertEqual((2, 1, *native.DIRS[direction]),
+                    (event.outcome, event.motion, event.dx, event.dy))
+                self.assertEqual(before.moves+1, self.h.status().moves)
+                self.assertEqual((frozen.tiles, frozen.protected, frozen.signature),
+                                 (source.tiles, source.protected, source.signature))
+
+    def test_reserved_palette_observation_keeps_original_ticket_and_deadline(self):
+        source, _ = self.pending()
+        old = self.quiet(source, self.changed(source))
+        command = self.h.next_move(self.changed(source))
+        before_event = next(e for e in self.h.events() if e.command.id == command.id)
+        self.quiet(source, self.changed(source, variant=1))
+        self.assertEqual(1, self.h.status().input_state)
+        latest = next(e for e in self.h.events() if e.command.id == command.id)
+        self.assertEqual(bytes(before_event.command), bytes(latest.command))
+        self.assertEqual((0, 0), (latest.begin_ns, latest.outcome))
+        self.assertEqual(old.continuation_deadline_ns, self.q.cycle().continuation_deadline_ns)
+        self.h.ack(command)
 
     def test_unknown_intermediate_pair_never_bridges_the_frozen_motion_proof(self):
         source, _ = self.pending()
