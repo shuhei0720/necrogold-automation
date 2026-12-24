@@ -354,17 +354,20 @@ final class NG2LoopStore {
         // Notable runs first, newest first, then the newest ordinary whole runs.
         let whole = rows.reversed().filter { $0.whole && $0.archive != nil }
         let ordered = whole.filter { $0.notable } + whole.filter { !$0.notable }
-        // TEST170: one rule for whatever did not fit, a whole run or the
-        // records of one: it stays unsent and is counted, so that the next
-        // sending takes it.  Nothing waits when the latest are sent again.
-        var files: [URL] = [], returned = Set<String>(), left = 0, later = Set<String>()
+        // TEST170: one rule for whatever was not put into the files, a whole
+        // run or the records of one, because it did not fit or because its
+        // file could not be read or copied: it stays unsent and is counted,
+        // so that the next sending takes it.  Nothing waits when the latest
+        // are sent again, and nothing waits for what no sending can take
+        // (records larger than a whole session file, a file that is gone).
+        var files: [URL] = [], returned = Set<String>(), waiting = Set<String>()
+        func wait(_ row: NG2LoopRun) {
+            if !resent && FileManager.default.fileExists(atPath: archiveURL(row.archive!).path) { waiting.insert(row.runID) }
+        }
         for row in ordered {
-            guard files.count < limits.shareWhole else {
-                if !resent { left += 1; if !row.notable { later.insert(row.runID) } }
-                continue
-            }
+            guard files.count < limits.shareWhole else { wait(row); continue }
             let target = folder.appendingPathComponent(row.archive!)
-            do { try FileManager.default.copyItem(at: archiveURL(row.archive!), to: target) } catch { continue }
+            do { try FileManager.default.copyItem(at: archiveURL(row.archive!), to: target) } catch { wait(row); continue }
             files.append(target); returned.insert(row.runID)
         }
         let session = Self.stamp(now)
@@ -372,22 +375,19 @@ final class NG2LoopStore {
         let zip = try NG2LoopZip(url)
         var budget = limits.shareSessionBytes, records = Set<String>()
         for row in rows.reversed() where !row.whole && row.archive != nil {
-            // Records that no file could take are not waited for.
             guard row.bytes <= budget else {
-                if !resent && row.bytes <= limits.shareSessionBytes { later.insert(row.runID); left += 1 }
+                if row.bytes <= limits.shareSessionBytes { wait(row) }
                 continue
             }
-            guard let data = try? Data(contentsOf: archiveURL(row.archive!)) else { continue }
+            guard let data = try? Data(contentsOf: archiveURL(row.archive!)) else { wait(row); continue }
             try zip.add("runs/" + row.archive!, data); budget -= data.count; records.insert(row.runID)
         }
         if let data = try? Data(contentsOf: stateURL) { try zip.add("loop/state.json", data) }
         try zip.add("session.json", try Self.sessionRecord(rows, session: session, build: build,
             closedBy: loadState()?.end?.code ?? "", whole: returned, records: records))
         try zip.close()
-        // A run that did not fit stays unsent, so the next sending takes it.
-        let waiting = Set(ordered.filter { $0.notable && !returned.contains($0.runID) }.map { $0.runID }).union(later)
         return Share(files: files + [url], runIDs: rows.map { $0.runID }.filter { !waiting.contains($0) },
-                     left: left, resent: resent)
+                     left: waiting.count, resent: resent)
     }
     static func stamp(_ date: Date) -> String {
         let format = DateFormatter()
