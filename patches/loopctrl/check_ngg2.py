@@ -368,13 +368,21 @@ EARLIER_LAYER_NAME = 'earlier motion rules (tests/native_layers.py copy of NG2Na
 def runtime_case_names(tests):
     block = re.search(r'^let ngg2Cases = \[\n(.*?)^\]\n', tests, flags=re.MULTILINE | re.DOTALL)
     names = re.findall(r'"(\w+)"', block.group(1)) if block else []
-    if not names or len(set(names)) != len(names) or any(tests.count('runsCase("%s")' % name) < 1 for name in names):
-        raise ValueError('runtime_case_inventory')
+    # Code only: string literals are kept, comments are dropped. Every guard
+    # names a listed case and every listed case has a guard; a guard that is not
+    # listed would be skipped silently by every per-case process.
+    code = re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', lambda found: found.group(1) or '',
+                  tests, flags=re.DOTALL)
+    calls = code.count('runsCase(') - code.count('func runsCase(')
+    guards = re.findall(r'(?<!func )runsCase\("(\w+)"\)', code)
+    if not names or len(set(names)) != len(names) or len(guards) != calls or set(guards) != set(names):
+        raise ValueError('runtime_case_inventory: unlisted=%s unguarded=%s' % (
+            sorted(set(guards) - set(names)), sorted(set(names) - set(guards))))
     return tuple(names)
 
 
-def layer_executable(sources, executable, native, output, extra):
-    """The same Swift sources, with the one C object built from the layer copy."""
+def earlier_rules_extra(folder, native, output, extra):
+    """The link arguments with the one C object built from the layer copy."""
     sys.path.insert(0, str(HERE.parents[1]))
     try:
         from tests.native_layers import earlier_rules_core
@@ -382,7 +390,7 @@ def layer_executable(sources, executable, native, output, extra):
         sys.path.pop(0)
     layer = earlier_rules_core(native)
     stem = Path(EARLIER_LAYER_SOURCE).stem
-    target = executable.parent / (stem + '-earlier-rules.o')
+    target = folder / (stem + '-earlier-rules.o')
     built = subprocess.run(['clang', '-std=c11', *native_object_flags(EARLIER_LAYER_SOURCE), '-I', str(layer),
         '-c', str(layer / EARLIER_LAYER_SOURCE), '-o', str(target)], capture_output=True, text=True, timeout=120)
     (output / 'runtime-earlier-rules-compile.txt').write_text(built.stdout + built.stderr)
@@ -390,15 +398,20 @@ def layer_executable(sources, executable, native, output, extra):
     original = [value for value in extra if Path(str(value)).name == stem + '.o']
     if len(original) != 1:
         raise ValueError('runtime_case_layer_single_object_required')
-    layered = executable.parent / (executable.name + '-earlier-rules')
-    built = subprocess.run(['swiftc', *map(str, sources),
-        *[str(target if value == original[0] else value) for value in extra], '-o', str(layered)],
-        capture_output=True, text=True, timeout=180)
-    (output / 'runtime-earlier-rules-swift-compile.txt').write_text(built.stdout + built.stderr)
-    checked(built)
     (output / 'runtime-earlier-rules-layer.json').write_text(json.dumps({'layer': EARLIER_LAYER_NAME,
         'source': EARLIER_LAYER_SOURCE, 'cases': list(EARLIER_LAYER_CASES),
         'source_sha256': hashlib.sha256((layer / EARLIER_LAYER_SOURCE).read_bytes()).hexdigest()}, indent=2) + '\n')
+    return [target if value == original[0] else value for value in extra]
+
+
+def layer_executable(sources, executable, native, output, extra):
+    """The same Swift sources, linked against the earlier-rules layer."""
+    layered = executable.parent / (executable.name + '-earlier-rules')
+    built = subprocess.run(['swiftc', *map(str, sources),
+        *map(str, earlier_rules_extra(executable.parent, native, output, extra)), '-o', str(layered)],
+        capture_output=True, text=True, timeout=180)
+    (output / 'runtime-earlier-rules-swift-compile.txt').write_text(built.stdout + built.stderr)
+    checked(built)
     return layered
 
 
@@ -1189,6 +1202,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
     full_fixture = ((stage/'main.swift').read_bytes() == (HERE/'ngg2_runtime_tests.swift').read_bytes()
         and not any((expect_capture_red, expect_dispatch_red, expect_observe_red, expect_manifest_red,
                      expect_retention_red, expect_evidence_red, expect_preparation_red)))
+    if public054_only or new054_mutations_only:
+        # The whole fixture is the TEST054 pair, which tests the earlier rules.
+        extra = earlier_rules_extra(stage, native, output, extra)
     green = run_runtime_cases(sources, stage/'runtime-tests', native, output, extra,
         runtime_case_names((stage/'main.swift').read_text())) if full_fixture else compile_run(
         sources, stage/'runtime-tests', output,
@@ -1448,7 +1464,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                                'FAIL legacy_timeout_actual_request_blocks_native_run'),
             'stale-cleanup': ('run.lock.ng2Locked { run.mainCallbacks.remove(command.id) }',
                               'run.lock.ng2Locked { run.mainCallbacks.remove(command.id); run.mainCommandID = 0 }',
-                              'FAIL replan_replacement_is_only_direction_synth'),
+                              # TEST061: with no input the run now reacquires instead of ending,
+                              # so the wait for the replacement's input is what fails.
+                              'FAIL replan_replacement_only_one_input'),
             'callback-drain': ('mainOutstanding: run.mainOutstanding, legacyCaptures: legacy)',
                                'mainOutstanding: false, legacyCaptures: legacy)',
                                'FAIL replan_queued_stale_callback_keeps_core_and_lease'),
@@ -1727,7 +1745,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             'FAIL target_drift_revalidation_actual_detail_producer'),
         'target-drift-pending-action': (
             'same_continuous_action(&choice,&p->command_choice)', 'same_choice(&choice,&p->command_choice)',
-            'FAIL target_drift_revalidation_follows_two_actual_confirmed_moves'),
+            # The retired third move is now waited on instead of ending the run,
+            # so the wait for the replacement ticket is what fails.
+            'FAIL target_drift_revalidation_two_MOVED_then_replacement'),
     }
     controller = (native/'NG2Controller.c').read_text()
     target_mutation_sources = {}
@@ -1811,6 +1831,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             'FAIL motion_reference_original_source_confirms_actual_third_move'),
     }
     reference_mutation_sources = {}
+    # Their fixture is the TEST054 pair, which runs on the earlier-rules layer.
+    reference_extra = (earlier_rules_extra(stage, native, output, extra)
+        if reference_mutations and not (public054_only or new054_mutations_only) else extra)
     if reference_mutations:
         (stage/'main.swift').write_text(test054_public_fixture_source(all_tests))
         (stage/'NG2Runtime.swift').write_text(source)
@@ -1832,7 +1855,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 (output/('runtime-'+label+'-C-compile.txt')).write_text(built.stdout+built.stderr)
                 checked(built)
                 result = compile_run(sources, stage/(label+'-tests'), output,
-                    'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                    'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120)
                 require_red(result, expected); reds[label] = result.stdout.strip()
                 reference_mutation_sources[label] = hashlib.sha256(mutated_controller.encode()).hexdigest()
                 print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1851,7 +1874,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             (stage/'NG2Runtime.swift').write_text(source.replace(old, new))
             print('Runtime mutation: '+label, flush=True)
             result = compile_run(sources, stage/(label+'-tests'), output,
-                'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120)
             require_red(result, expected); reds[label] = result.stdout.strip()
             print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
     if len(reds) != baseline_count + len(new_mutations) + len(target_mutations) + len(startup_mutations) + len(reference_mutations) + len(reference_producer_mutations):
@@ -1860,7 +1883,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         'fresh-revalidation-disabled': (
             'if(strict)return NG2_REVALIDATE_FRESH_ALLOWED;',
             'if(strict)return NG2_REVALIDATE_ROUTE;',
-            'FAIL fresh_revalidation_follows_two_actual_confirmed_moves'),
+            # TEST061: the refused third move is now reacquired instead of ending
+            # the run, so the wait for the replacement ticket is what fails.
+            'FAIL fresh_revalidation_two_MOVED_then_replacement'),
         'fresh-old-direction-reused': (
             'p->command.direction=direction; /* Latest action; frozen ticket supplies time only. */',
             'p->command.direction=p->continuous_ticket.direction; /* Latest action; frozen ticket supplies time only. */',

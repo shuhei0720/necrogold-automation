@@ -1253,6 +1253,11 @@ fixtureFailureSnapshot = nil
 // while its request and analysis end remain before it. The next production tick
 // must use its actual clock. A second tick may never repair a missed first one.
 if runsCase("motion_deadline_late") {
+// Two places must use the actual clock. Since TEST061 the observation commit
+// itself ends an expired wait, so a crossing before that commit never reaches
+// the tick's own check: the second pass crosses after the commit, before the tick.
+for crossAtTick in [false, true] {
+var crossBeforeTick: (() -> Void)?
 NG2Fake.reset(.walk)
 let motionLate = identity()
 diagnoseFixture(motionLate)
@@ -1296,11 +1301,12 @@ NG2RuntimeTestHooks.afterTicketReturned = { id in
     motionFixtureClock = max(eligible, motionFixtureLastClock+1)
     motionFixtureClockLock.unlock()
     NG2RuntimeTestHooks.afterTicketReturned = nil
+    if crossAtTick { NG2RuntimeTestHooks.beforeControlTick = crossBeforeTick }
 }
 scheduleFirstFixtureMove(motionLate, holdingPause: true)
 var crossedMotionDeadline = false
 var deadlineTicks = 0
-NG2RuntimeTestHooks.beforeAnalysisCommit = {
+let crossMotionDeadline: () -> Void = {
     let wait = report(motionLate)["motion_wait"]?.objectValue ?? [:]
     guard !crossedMotionDeadline, wait["active"]?.boolValue == true && wait["attempts"]?.intValue == 1 else { return }
     let deadline = UInt64(wait["deadline_ns"]!.intValue!)
@@ -1319,6 +1325,12 @@ NG2RuntimeTestHooks.beforeAnalysisCommit = {
             require(events.contains(where: { $0["kind"]?.intValue == 2 }), "motion_deadline_rechecked_after_analysis_before_next_tick")
         }
     }
+}
+if crossAtTick {
+    // This hook call itself precedes the first tick after the crossing.
+    crossBeforeTick = { crossMotionDeadline(); if crossedMotionDeadline { deadlineTicks = 1 } }
+} else {
+    NG2RuntimeTestHooks.beforeAnalysisCommit = crossMotionDeadline
 }
 require(call("necro_native_start", motionLate).1 == nil, "motion_deadline_walk_start")
 pump("motion_deadline_fresh_prefix_holding_pause", timeout: 12) {
@@ -1350,6 +1362,7 @@ pump("motion_deadline_known_ACK_fresh_cleanup_drained") { drained(motionLate) }
 require(report(motionLate)["paused"]?.intValue == 1 && NG2Fake.taps().count == 1 && NG2Fake.paths().count == 1,
     "motion_deadline_cleanup_uses_new_prefix_once_without_followup_MOVE")
 fixtureFailureSnapshot = nil
+}
 } // end case motion_deadline_late
 
 // A fresh matching-prefix goods frame takes priority even while its35px
