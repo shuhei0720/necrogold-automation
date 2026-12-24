@@ -24,12 +24,15 @@ from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_doorway_step154 as doorway
 from tests import test_native_partial_entry097 as entry
+from tests.native_layers import without_doorway_first
 
 OBSERVE_MORE, SEARCH, HELD = 3, 0, 7
 SCREEN = 17
 ROW = {(x, y) for x in (-1, 0, 1) for y in (-4, -5)}  # above the doorway, at the top edge
 
 
+# TEST166: the step now goes before that wait (tests/test_native_doorway_first166.py).
+@without_doorway_first('test_a_change_that_can_be_waited_for_is_waited_for_first')
 class NativeDoorwayWait164Tests(unittest.TestCase):
     D = doorway.NativeDoorwayStep154Tests
     new_wall = staticmethod(D.new_wall)
@@ -51,7 +54,7 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
         self.addCleanup(self.q.doCleanups)
         self.h = self.q.h
 
-    def waiting(self, opened=True, extra=(), judged=None):
+    def waiting(self, opened=True, extra=(), judged=None, without=()):
         """One step up, the door opened, a partial row bound on the next still frame and judged once."""
         h = self.h
         tiles = {(0, 0): 'floor', (0, -1): 'floor', (0, -2): 'door' if opened else 'floor',
@@ -70,6 +73,8 @@ class NativeDoorwayWait164Tests(unittest.TestCase):
             terrain.tiles[(0, -1)] = 'floor'
         terrain.tiles.update({(1, -2): 'dirt', (8, 3): 'stone', (-2, 4): 'stone'})
         terrain.tiles.update(dict(extra))
+        for cell in without:
+            terrain.tiles.pop(cell, None)
         terrain.protected.update(ROW)
         terrain.goods = 'partial'
         h.observed_result(last, terrain)

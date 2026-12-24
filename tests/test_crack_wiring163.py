@@ -98,7 +98,7 @@ class CrackWiring163Tests(unittest.TestCase):
         self.assertIn('for id in [run.terminalCaptureID, run.found?.id].compactMap({ $0 }) + initial '
                       '+ run.diagnosticCaptureIDs + [run.initialRejectedCaptureID].compactMap({ $0 }) '
                       '+ decisions + run.cycleDiagnosticCaptureIDs + run.crackCaptureIDs {', self.flat)
-        self.assertIn('run.crackCaptureIDs = snapshot.cracks.map { $0.capture_id }.filter { $0 != 0 } '
+        self.assertIn('run.crackCaptureIDs = snapshot.cracks.suffix(12).map { $0.capture_id }.filter { $0 != 0 } '
                       'required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)', self.flat)
 
 

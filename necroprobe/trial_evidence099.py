@@ -98,7 +98,7 @@ def _handoff(payload, frames, checkpoints):
             'current_command_id','last_completed_id','reason','ended_ns','restarts','inputs','moves'))
         and controller['terminal']==1 and controller['phase']==7 and controller['paused']==1
         and controller['input_state']==0 and controller['current_command_id']==0 and controller['reason']==14
-        and 0 <= controller['restarts'] <= 12 and 0 <= controller['inputs'] <= 16
+        and 0 <= controller['restarts'] <= max(cycle.RESTART_BUDGETS) and 0 <= controller['inputs'] <= 16
         and 0 <= controller['moves'] <= 16 and state.get('state')=='done'
         and state.get('pending') is False and state.get('candidate_latched') is False,
         'campaign_handoff_invalid')
@@ -109,7 +109,7 @@ def _handoff(payload, frames, checkpoints):
         and pause['capture_end_ns'] <= controller['ended_ns']
         and value['completed_prefix']==controller['last_completed_id'], 'campaign_handoff_invalid')
     events=controller.get('events')
-    cycle.require(type(events) is list and len(events)<=64, 'campaign_handoff_invalid')
+    cycle.require(type(events) is list and len(events)<=cycle.MAX_EVENTS, 'campaign_handoff_invalid')
     matched=[event for event in events if type(event) is dict and event.get('id')==value['completed_prefix']]
     cycle.require(len(matched)==1, 'campaign_handoff_invalid')
     event=matched[0]
@@ -130,9 +130,9 @@ def _handoff(payload, frames, checkpoints):
             and payload.get('assessment_adopted') is True and type(assessment) is dict
             and assessment.get('status')=='ok' and assessment.get('outcome')=='negative'
             and assessment.get('coverage')=='complete'
-            and (state.get('completed_shops')==4 or controller['restarts']==12), 'campaign_handoff_invalid')
+            and (state.get('completed_shops')==4 or controller['restarts'] in cycle.RESTART_BUDGETS), 'campaign_handoff_invalid')
     else:
-        cycle.require(controller['restarts']==12 and controller.get('x')==controller.get('y')==0
+        cycle.require(controller['restarts'] in cycle.RESTART_BUDGETS and controller.get('x')==controller.get('y')==0
             and value['source_capture_id']==event['source_capture_id'], 'campaign_handoff_invalid')
         if state.get('job_id')==0:
             cycle.require(all(state.get(k)==0 for k in ('capture_id','worker_started_ns','assessment_ns','durable_ns'))
@@ -199,7 +199,7 @@ def _restarted_handoff(payload, frames, checkpoints, records, session):
         and controller['input_state'] == controller['current_command_id'] == 0 and controller['reason'] == 14
         and controller['x'] == controller['y'] == 0
         and 1 <= controller['inputs'] <= 16 and 0 <= controller['moves'] <= controller['inputs']
-        and 1 <= controller['restarts'] <= 12
+        and 1 <= controller['restarts'] <= max(cycle.RESTART_BUDGETS)
         and provenance['accepted_started_ns'] <= controller['started_ns'] <= controller['walk_started_ns'] < controller['ended_ns']
         and controller['ended_ns']-controller['started_ns'] < 180_000_000_000
         and controller['ended_ns']-controller['walk_started_ns'] < 45_000_000_000
@@ -219,7 +219,7 @@ def _restarted_handoff(payload, frames, checkpoints, records, session):
         and pause['capture_end_ns'] <= controller['ended_ns']
         and value['source_prefix'] < value['completed_prefix'] == controller['last_completed_id'], invalid)
     events = controller.get('events')
-    cycle.require(type(events) is list and len(events) <= 64
+    cycle.require(type(events) is list and len(events) <= cycle.MAX_EVENTS
         and all(type(e) is dict and cycle.ns(e.get('id')) and e['id'] > 0 for e in events)
         and len({e['id'] for e in events}) == len(events)
         and not any(e.get('outcome') == 4 for e in events), invalid)

@@ -249,7 +249,8 @@ int ng2_controller_continuous_finish(NG2Controller *, uint64_t capture_id,
     uint64_t start_ns, uint64_t prefix, uint64_t now);
 void ng2_controller_continuous_status(const NG2Controller *, NG2ControllerContinuousStatus *out);
 
-/* Defaults: 16 directions, 12 restarts, 45s walking, 180s session. */
+/* Defaults: 16 directions, 12 restarts (48 in the campaign profile, TEST166),
+ * 45s walking, 180s session. */
 NG2Controller *ng2_controller_create(uint64_t now);
 NG2Controller *ng2_controller_create_cycle(uint64_t now);
 void ng2_controller_destroy(NG2Controller *controller);
@@ -322,7 +323,7 @@ const char *ng2_reason_name(int32_t reason);
  * view, a wall reading at the cell, the level in play (SEARCH, FLOOR, SYNC
  * or WALK) with nothing sent that is not resolved, no goods judgement, shop
  * route, held candidate or irregular handling, and (3) a restart is left in
- * the run's budget of 12.  Goods in view keep their priority: the goods
+ * the run's budget (12, or 48 in the campaign profile).  Goods in view keep their priority: the goods
  * judgement is not interrupted, and goods that come into view before the
  * PAUSE are judged first.
  * Otherwise 0 and nothing changes; a later frame may be reported again.

@@ -81,6 +81,14 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define DOORWAY_WAIT_RULES 1
 #endif
+/* TEST166: the doorway step also goes before the wait for the judged view.
+ * The test of that wait's place before it builds with
+ * NG2_TEST_WITHOUT_DOORWAY_FIRST (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_DOORWAY_FIRST
+#define DOORWAY_FIRST_RULES 0
+#else
+#define DOORWAY_FIRST_RULES 1
+#endif
 /* TEST165: the newest still view accepted before BEGIN is a second picture
  * of the place the step leaves.  Tests of the step check with one picture
  * build with NG2_TEST_WITHOUT_STEP_PROOF (tests/native_layers.py). */
@@ -89,12 +97,20 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define TEST165_RULES 1
 #endif
+/* TEST166 (TEST165 918e09f1): a run of the campaign profile ends only at a
+ * shop, a stop or a time limit, not at the 12 restarts that bound the earlier
+ * profiles.  Twelve levels without a candidate in a row are ordinary (5 of
+ * 106 received runs) and take 16 s of the 180 s session; each such end cost
+ * a pause to save the run.  Forty-eight take 64 s and two events each, which
+ * leaves room for the 16 inputs, their pauses and resumes (EVENT_CAP). */
+#define RUN_RESTARTS 12
+#define CAMPAIGN_RESTARTS 48
 #define NS_LIMIT (UINT64_C(1)<<63)
-#define CRACK_CAP 12
+#define CRACK_CAP 48
 #define SECOND UINT64_C(1000000000)
 #define FRESH (3*SECOND)
 #define TRANSITION (4*SECOND)
-#define EVENT_CAP 64
+#define EVENT_CAP 128
 #define MOTION_REFERENCE_CAP 16
 #define MOTION_ASSESSMENTS 8
 #define UI_SETTLE_NS UINT64_C(200000000)
@@ -1164,11 +1180,14 @@ static void revoke_clear_handoff(NG2Controller *p,const NG2Scene *accepted,uint6
         &&(!handoff_original_bounds(p,now)
             ||(accepted&&accepted->state==NG2_FLOOR&&!clear_handoff_scene(accepted))))p->handoff_fault=1;
 }
+static int restart_budget(const NG2Controller *p){
+    return p->campaign.enabled?CAMPAIGN_RESTARTS:RUN_RESTARTS;
+}
 static int clear_handoff_source(NG2Controller *p,uint64_t now){
     if(!p->cycle_enabled||p->handoff_fault||p->cycle.state!=NG2_CYCLE_SEARCH
         ||p->cycle.pending||p->cycle.candidate_latched||p->cycle_storage_error||p->cycle_restart_unproved
         ||p->s.input_state||p->s.x||p->s.y||p->s.lead_confirmed||level_inputs(p)||level_moves(p)
-        ||p->s.restarts<12||!p->restart_intent||p->restart_pending
+        ||p->s.restarts<restart_budget(p)||!p->restart_intent||p->restart_pending
         ||p->initial_view_pending||p->initial_candidate_waiting||p->initial_scene_reacquiring
         ||p->passage_active||p->passage_pending||p->passage_wait_kind||p->passage_unresolved
         ||p->passage_unlocalized_gold||p->initial_candidate_unlocalized||p->passage_inspected||p->passage_closed
@@ -6879,7 +6898,7 @@ static int restart_yield_basis(const NG2Controller *p,uint64_t now){
         &&old->next_floor_capture_id==y->s.new_floor_capture_id
         &&p->cycle.level_id==y->s.level_id&&p->s.x==0&&p->s.y==0&&!level_inputs(p)&&!level_moves(p)
         &&p->s.inputs==y->inputs&&p->s.moves==y->moves&&p->s.restarts==y->restarts
-        &&p->s.inputs<=16&&p->s.restarts<=12&&!p->cycle_storage_error&&!p->cycle.candidate_latched
+        &&p->s.inputs<=16&&p->s.restarts<=restart_budget(p)&&!p->cycle_storage_error&&!p->cycle.candidate_latched
         &&(!p->irregular.enabled||p->irregular.stage==NG2_IRREGULAR_IDLE
             ||(p->irregular.stage==NG2_IRREGULAR_OUTCOME&&p->irregular.outcome_ns));
 }
@@ -9474,16 +9493,22 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
                 if(cycle_rebind_changed_partial(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_top_wall123(p,scene,id,start,end,prefix,commit))return 1;
                 if(cycle_rebind_framing144(p,scene,id,start,end,prefix,commit))return 1;
-                /* TEST162: a still frame that keeps the goods evidence waits
-                 * like the unproved zero above; nothing is refreshed.
-                 * TEST164 (TEST163 lap 7 4b912638): where no rule reads the
-                 * changed row afresh or waits for it, the doorway step goes
-                 * on as it does once reserved (FR-154-DOORWAY-STEP). */
-                if(!partial_wait162(p,scene,commit,validation)){
-                    if(TEST154_RULES&&DOORWAY_WAIT_RULES
-                        &&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
-                        &&cycle_doorway_relation(p,scene))
-                        cycle_partial_release(p,scene,id,start,end,prefix);
+                /* TEST164 (TEST163 lap 7 4b912638): where no rule reads the
+                 * changed row afresh, the doorway step goes on as it does
+                 * once reserved (FR-154-DOORWAY-STEP).  TEST166 (TEST165
+                 * fcc9ed37: two floors of the opened shop lit up for good, so
+                 * the view waited for never came back and the run ended with
+                 * LATE): it goes before the wait; its relation is the one
+                 * that its reservation and BEGIN check.
+                 * TEST162: another still frame that keeps the goods evidence
+                 * waits like the unproved zero above; nothing is refreshed. */
+                int doorway=TEST154_RULES&&DOORWAY_WAIT_RULES
+                    &&(validation==NG2_REVALIDATE_ROUTE||validation==NG2_REVALIDATE_PROTECTED)
+                    &&cycle_doorway_relation(p,scene);
+                if(doorway&&DOORWAY_FIRST_RULES)
+                    cycle_partial_release(p,scene,id,start,end,prefix);
+                else if(!partial_wait162(p,scene,commit,validation)){
+                    if(doorway)cycle_partial_release(p,scene,id,start,end,prefix);
                     else cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);
                 }
             }
@@ -10022,7 +10047,7 @@ static void irregular_start(NG2Controller *p,int kind,uint64_t id,uint64_t now){
     p->cycle.state=NG2_CYCLE_HELD;
     if(p->cycle.candidate_latched)irregular_hold(p,now,NG2_IRREGULAR_CANDIDATE);
     else if(!p->irregular_live_id)irregular_hold(p,now,NG2_IRREGULAR_BASELINE_UNAVAILABLE);
-    else if(p->s.restarts>=12||p->s.inputs>=16||episodes>12||now>=parent)
+    else if(p->s.restarts>=restart_budget(p)||p->s.inputs>=16||episodes>12||now>=parent)
         irregular_hold(p,now,NG2_IRREGULAR_LIMIT);
 }
 static int irregular_blocked(NG2Controller *p,const NG2Scene *scene,uint64_t id,
@@ -11045,7 +11070,7 @@ static int irregular_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         if(now>p->command.deadline_ns)irregular_hold(p,now,NG2_IRREGULAR_DEADLINE);
         return 0;
     }
-    if(!p->irregular.durable_ns||!fresh(p,now)||p->s.restarts>=12||p->s.inputs>=16)return 0;
+    if(!p->irregular.durable_ns||!fresh(p,now)||p->s.restarts>=restart_budget(p)||p->s.inputs>=16)return 0;
     kind=p->irregular.stage==NG2_IRREGULAR_PAUSE?NG2_ACTION_PAUSE:
         p->irregular.stage==NG2_IRREGULAR_DEATH_CONTINUE?NG2_ACTION_DEATH_CONTINUE:
         p->irregular.stage==NG2_IRREGULAR_RESTART_READY?NG2_ACTION_RESTART:0;
@@ -11091,7 +11116,7 @@ static int irregular_begin(NG2Controller *p,uint64_t id,uint64_t now,int front,i
             irregular_hold(p,now,NG2_IRREGULAR_INVALID_UI);return 0;
         }
     }else return 0;
-    if(p->s.restarts>=12||p->s.inputs>=16||now-p->s.started_ns>=180*SECOND
+    if(p->s.restarts>=restart_budget(p)||p->s.inputs>=16||now-p->s.started_ns>=180*SECOND
         ||(p->s.walk_started_ns&&now-p->s.walk_started_ns>=45*SECOND)){
         irregular_hold(p,now,NG2_IRREGULAR_LIMIT);return 0;}
     p->last_now=now;p->s.input_state=2;p->preparation_epoch=0;
@@ -11568,7 +11593,7 @@ static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         if(p->cycle.outcome==NG2_RING_NEGATIVE&&p->cycle.status==NG2_RING_OK
             &&p->cycle.durable_ns&&!p->cycle_storage_error&&!p->cycle_restart_unproved){
             int result;
-            if(p->cycle.completed_shops>=4||p->s.restarts>=12){
+            if(p->cycle.completed_shops>=4||p->s.restarts>=restart_budget(p)){
                 mint_negative_handoff(p,now);terminal(p,now,NG2_REASON_LIMIT);return 0;
             }
             if(!p->scene.restart_label||now<p->ack_ns||now-p->ack_ns<UI_SETTLE_NS)return 0;
@@ -11642,7 +11667,7 @@ static int initial_restart_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         return result;
     }
     if(initial->stage==NG2_INITIAL_RESTART&&p->scene.state==NG2_PAUSE&&p->scene.restart_label
-        &&!p->cycle.pending&&!p->cycle_late_worker&&p->s.restarts<12
+        &&!p->cycle.pending&&!p->cycle_late_worker&&p->s.restarts<restart_budget(p)
         &&(!initial->pause||(now>=p->ack_ns&&now-p->ack_ns>=UI_SETTLE_NS))){
         result=reserve(p,now,NG2_ACTION_RESTART,0,0,out);
         if(result==1){initial->restart=out->id;initial->stage=NG2_INITIAL_FLOOR;
@@ -11783,7 +11808,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     if(p->s.phase==NG2_PHASE_SEARCH&&p->scene.state==NG2_PAUSE)return reserve(p,now,NG2_ACTION_RESUME,0,0,out);
     if(p->s.phase==NG2_PHASE_PAUSE){
         if(p->scene.state==NG2_PAUSE&&p->scene.restart_label&&now>=p->ack_ns&&now-p->ack_ns>=UI_SETTLE_NS){
-            if(p->s.restarts>=12){finish(p,now,NG2_REASON_LIMIT);return 0;}
+            if(p->s.restarts>=restart_budget(p)){finish(p,now,NG2_REASON_LIMIT);return 0;}
             p->restart_pending=1;return reserve(p,now,NG2_ACTION_RESTART,0,0,out);}
         if(now>=p->ack_ns&&now-p->ack_ns>=TRANSITION)terminal(p,now,NG2_REASON_RESTART);
         return 0;
@@ -11800,7 +11825,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         if(p->passage_unlocalized_gold&&!p->crack_leave164){finish(p,now,NG2_REASON_NO_PATH);return 0;}
         if(p->scene.goods!=NG2_GOODS_UNKNOWN){finish(p,now,NG2_REASON_PARTIAL_GOODS);return 0;}
         if(!p->crack_leave164&&!clear_gold_floor(&p->scene)){finish(p,now,NG2_REASON_SCREEN);return 0;}
-        if(p->s.restarts>=12){mint_clear_handoff(p,now);finish(p,now,NG2_REASON_LIMIT);return 0;}
+        if(p->s.restarts>=restart_budget(p)){mint_clear_handoff(p,now);finish(p,now,NG2_REASON_LIMIT);return 0;}
         if(!pause_ui_ready(p,now))return 0;
         /* restart_intent is the authority of "no candidate here", which a
          * later gold wall or passage withdraws; a crack's is not. */
@@ -12432,8 +12457,8 @@ static int impl_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,int k
         ||p->upper.active||p->lower.active||p->entry.active||p->cycle_entered.active
         ||p->cycle_full_framing||p->cycle_framing_credit||p->cycle_partial_credit||p->cycle_full_data_active
         ||p->restart_yield.s.pending||irregular_active(p)||(p->irregular.enabled&&p->irregular_death_wait))return 0;
-    /* The restart budget of a run (12) is spent: the level is played on. */
-    if(TEST164_RULES&&p->s.restarts>=12)return 0;
+    /* The restart budget of the run is spent: the level is played on. */
+    if(TEST164_RULES&&p->s.restarts>=restart_budget(p))return 0;
     taken=&p->crack164[p->crack_count164++];memset(taken,0,sizeof(*taken));
     taken->abi_version=1;taken->struct_size=sizeof(*taken);
     taken->valid=1;taken->kind=kind;taken->x=x;taken->y=y;taken->score=score;

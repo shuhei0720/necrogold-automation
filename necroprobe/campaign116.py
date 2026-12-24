@@ -57,7 +57,7 @@ STOP_NOTICE = '自動周回が停止しました。ここから全周の画像�
 BOUNDARY_WORDS = {
     'escrow_quota': '記録の保存の区切り（1周16回まで、iPhoneの空き容量など）',
     'run_limit': '記録の数の区切り（LoopCtrlの1回の起動で128回まで、または1周の時間）',
-    'native_limit': '1回の上限（リスタート12回・入力16回・歩き45秒など）',
+    'native_limit': '1回の上限（リスタート48回・入力16回・歩き45秒など）',
     'session': '時間の上限（1周48分、または1回3分）',
 }
 
@@ -410,7 +410,7 @@ def _continuation_chain(base, record, c, terminal):
         and terminal['last_completed_id']==c['source_prefix']
         and c['qualified_ns']<=terminal['ended_ns']<=c['parent_deadline_ns']
         and terminal['ended_ns']<c['root_deadline_ns']
-        and 0<=terminal['moves']<=terminal['inputs']<=16 and 1<=terminal['restarts']<=12,invalid)
+        and 0<=terminal['moves']<=terminal['inputs']<=16 and 1<=terminal['restarts']<=max(cycle.RESTART_BUDGETS),invalid)
     frames={};checkpoints=[];intents=[];outcomes=[]
     for item in record['records']:
         if item['kind']=='session':

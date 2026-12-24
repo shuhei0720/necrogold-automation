@@ -5429,7 +5429,7 @@ final class NG2Runtime {
             lock.ng2Locked { poisoned = true }
             run.lock.ng2Locked { run.uiFrozen = true }
         }
-        var events = [NG2ControllerEvent](repeating: NG2ControllerEvent(), count: 64)
+        var events = [NG2ControllerEvent](repeating: NG2ControllerEvent(), count: 128)
         var count = events.withUnsafeMutableBufferPointer { ng2_controller_events(core, $0.baseAddress, $0.count) }
         var changes = [NG2ControllerSceneChange](repeating: NG2ControllerSceneChange(), count: 3)
         var changeCount = changes.withUnsafeMutableBufferPointer { ng2_controller_scene_changes(core, $0.baseAddress, $0.count) }
@@ -5460,7 +5460,7 @@ final class NG2Runtime {
         ng2_controller_stop_detail(core, &stopDetail)
         ng2_controller_handoff(core, &handoff)
         var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack()
-        while cracks.count < 12, ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }
+        while cracks.count < 48, ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }
         // TEST056 HOST SNAPSHOT BEGIN.
         #if NG2_RUNTIME_HOST_TEST
         if let fixture = NG2RuntimeEvidenceTestHooks.snapshot {
@@ -5640,7 +5640,7 @@ final class NG2Runtime {
                            stop.last_comparison_capture_id, handoff.source_capture_id, handoff.pause_capture_id]
                     where id != 0 && !cycleIDs.contains(id) { cycleIDs.append(id) }
                 run.cycleDiagnosticCaptureIDs = cycleIDs
-                run.crackCaptureIDs = snapshot.cracks.map { $0.capture_id }.filter { $0 != 0 }
+                run.crackCaptureIDs = snapshot.cracks.suffix(12).map { $0.capture_id }.filter { $0 != 0 }
                 required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)
             }
             run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil

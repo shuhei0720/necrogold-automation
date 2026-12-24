@@ -237,6 +237,16 @@ class Campaign099Tests(unittest.TestCase):
         self.assertEqual('target',result.get('stop_reason'))
         self.assertEqual(2,len(self.starts()))
 
+    def test_TEST166_a_clear_search_hands_over_at_a_budget_only(self):
+        """12 restarts, or 48 for a run of a campaign (TEST166); no other number proves the cutoff."""
+        for restarts,starts in ((12,2),(48,2),(11,1),(13,1),(47,1),(49,1)):
+            with self.subTest(restarts=restarts):
+                self.setUp()
+                def spent(terminal,checkpoint,restarts=restarts):terminal['controller']['restarts']=restarts
+                self.server.fault=spent;self.server.cases=['clear_search_limit','target']
+                self.invoke(until_target=True)
+                self.assertEqual(starts,len(self.starts()))
+
     def test_collection_interruption_recovers_same_uuid_without_new_start(self):
         self.server.cases=['target'];self.server.fail_export=True
         first=self.invoke(until_target=True)

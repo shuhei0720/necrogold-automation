@@ -38,6 +38,9 @@ MAX_TOTAL = 88 * 1024 * 1024
 MAX_MANIFEST = 384 * 1024
 MAX_RECORD = 2 * 1024 * 1024
 MAX_RECORD_TOTAL = 4 * 1024 * 1024
+MAX_EVENTS = 128  # NG2Controller.c EVENT_CAP
+# 1回の中のリスタートの上限: 単独の回とTEST165までは12、まとまりの中の回はTEST166から48
+RESTART_BUDGETS = (12, 48)
 # TEST146: the run's controller trace from the creation call, as
 # `trace_part` records in their own room beside the other records: 64 MiB
 # compressed as base64 with its records (NG2CycleSpool.maximumTraceBytes).

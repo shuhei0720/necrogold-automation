@@ -286,10 +286,10 @@ class CrackRestarts(Folder):
     def test_a_record_that_is_not_a_proper_reading_is_not_shown_as_one(self):
         self.assertEqual([], self.readings(None), 'an app from before the record')
         self.assertEqual([], self.readings(cracks()))
-        self.assertEqual(12, len(self.readings(cracks(*[CRACK] * 12))))
+        self.assertEqual(48, len(self.readings(cracks(*[CRACK] * 48))))  # TEST166: 48 restarts
         cases = {'another schema': dict(cracks(CRACK), schema='ngg2-crack-v1'),
                  'no records': {'schema': 'ngg2-crack-v2'}, 'records not a list': dict(cracks(), records={}),
-                 'more than the restarts of a run': cracks(*[CRACK] * 13), 'a record not an object': cracks([1]),
+                 'more than the restarts of a run': cracks(*[CRACK] * 49), 'a record not an object': cracks([1]),
                  'not an object': [1, 2]}
         for name, change in {'a stone-mixed wall': dict(kind='cobble'), 'no kind': dict(kind=None),
                              'the player\'s cell': dict(x=0, y=0), 'right of the view': dict(x=12),

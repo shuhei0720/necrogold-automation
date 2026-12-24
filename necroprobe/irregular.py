@@ -295,7 +295,7 @@ def validate_controller(value, *, allow_irregular):
         return
     require(type(value) is dict)
     events = value.get('events', [])
-    require(type(events) is list and len(events) <= 64)
+    require(type(events) is list and len(events) <= 128)  # NG2Controller.c EVENT_CAP
     acknowledgements = set()
     previous = 0
     moves = []

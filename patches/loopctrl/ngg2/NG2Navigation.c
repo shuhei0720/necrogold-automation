@@ -2913,7 +2913,11 @@ static int block_votes(const View *a,const View *b,int sx,int sy,int *valid,
  * items are not compared: a door opens, light changes the gold. The tile
  * map registers at a shift when at least 16 such cells are known there, at
  * most a tenth of them differ, and at every other shift of up to two tiles
- * more than a quarter differ (a uniform or striped map registers nowhere). */
+ * more than a quarter differ (a uniform or striped map registers nowhere).
+ * TEST166 (TEST165 addb62c1): the other shifts are the ones a camera that
+ * follows one step can show, along one axis, as in the block comparison. A
+ * thin lit room overlaps few cells at a diagonal shift (5 of 29 different)
+ * and kept a plain step UNKNOWN. */
 static void terrain_registration(const NG2Scene *a,const NG2Scene *b,int tx,int ty,int *known,int *disagree){
     int dirt,noncollinear;  /* The TEST140 count of the same cells. */
     material_translation140(a,b,tx,ty,known,disagree,&dirt,&noncollinear);
@@ -2923,7 +2927,7 @@ static int tile_map_registers(const NG2Scene *a,const NG2Scene *b,int tx,int ty)
     terrain_registration(a,b,tx,ty,&known,&disagree);
     if(known<16||10*disagree>known)return 0;
     for(y=-2;y<=2;++y)for(x=-2;x<=2;++x){
-        if(abs(x)+abs(y)>2||(x==tx&&y==ty))continue;
+        if((x&&y)||(x==tx&&y==ty))continue;
         terrain_registration(a,b,x,y,&known,&disagree);
         if(!(4*disagree>known))return 0;
     }

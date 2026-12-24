@@ -130,6 +130,13 @@ shows an earlier rule by a step these rules now resolve compiles a copy whose
 NG2Controller.c and NG2Navigation.c define WITHOUT_STEP_PROOF, with fixtures
 and assertions unchanged (without_step_proof, as above);
 tests/test_native_step_proof165.py tests the rules on the product.
+
+TEST166 puts the step into a just-opened door before the wait for the judged
+view (FR-154-DOORWAY-STEP, recurrence 2).  The one test that shows that the
+wait came first compiles a copy whose NG2Controller.c defines
+WITHOUT_DOORWAY_FIRST, with fixtures and assertions unchanged
+(without_doorway_first, as above); tests/test_native_doorway_first166.py
+tests the rule on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -148,6 +155,7 @@ WITHOUT_IDLE_BAND_LATE_RETAKE = 'NG2_TEST_WITHOUT_IDLE_BAND_LATE_RETAKE'
 WITHOUT_CRACK_RESTART = 'NG2_TEST_WITHOUT_CRACK_RESTART'
 WITHOUT_DOORWAY_WAIT = 'NG2_TEST_WITHOUT_DOORWAY_WAIT'
 WITHOUT_STEP_PROOF = 'NG2_TEST_WITHOUT_STEP_PROOF'
+WITHOUT_DOORWAY_FIRST = 'NG2_TEST_WITHOUT_DOORWAY_FIRST'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -260,6 +268,12 @@ def without_doorway_wait_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_DOORWAY_WAIT.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_WAIT)
+
+
+def without_doorway_first_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_DOORWAY_FIRST.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_FIRST)
 
 
 def without_step_proof_core(core):
@@ -455,6 +469,8 @@ doorway_wait_layer, without_doorway_wait = _rule_layer(
     without_doorway_wait_core, 'WITHOUT_DOORWAY_WAIT', 'without_doorway_wait', 'TEST164')
 step_proof_layer, without_step_proof = _rule_layer(
     without_step_proof_core, 'WITHOUT_STEP_PROOF', 'without_step_proof', 'TEST165')
+doorway_first_layer, without_doorway_first = _rule_layer(
+    without_doorway_first_core, 'WITHOUT_DOORWAY_FIRST', 'without_doorway_first', 'TEST166')
 
 
 _still_frame_chosen = []

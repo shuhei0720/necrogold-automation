@@ -32,7 +32,7 @@ MAX_TOTAL_IMAGES = 4 * 1024 * 1024
 MAX_EVIDENCE_IMAGES = MAX_IMAGES * MAX_IMAGE
 MAX_HTTP_EVENTS = 128
 MAX_CAPTURES = 256
-MAX_NATIVE_EVENTS = 64
+MAX_NATIVE_EVENTS = 128
 MAX_RASTER_SAMPLES = 32
 MAX_CANCEL_ATTEMPTS = 3
 MAX_SCHEMA = 512 * 1024
@@ -704,7 +704,7 @@ def _report(value, depth=0, *, require_motion_references=False, require_recovery
         if key in NUMERIC_KEYS:
             low = -64 if key in ('x', 'y', 'dx', 'dy', 'direction', 'motion') else 0
             _require(type(item) is int and low <= item < 2**63, 'invalid_native_report')
-            limits = {'input_state': 4, 'inputs': 16, 'moves': 16, 'restarts': 12,
+            limits = {'input_state': 4, 'inputs': 16, 'moves': 16, 'restarts': 48,
                       'phase': 7, 'reason': 20, 'terminal': 1, 'goods': 1, 'paused': 1,
                       'lead_confirmed': 1, 'inflight': 1}
             _require(key not in limits or item <= limits[key], 'invalid_native_report')

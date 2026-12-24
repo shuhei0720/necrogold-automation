@@ -386,7 +386,7 @@ def read_index(path):
 
 CRACK_WALLS = {'dirt': '土壁', 'brick': '1番硬い壁'}
 CRACK_SCHEMA = 'ngg2-crack-v2'
-MAX_CRACKS = 12  # 1回の中のリスタートの上限と同じ
+MAX_CRACKS = 48  # 1回の中のリスタートの上限と同じ（TEST166）
 MAX_TERMINAL = 16 * 1024 * 1024
 TERMINAL_RECORD = re.compile(r'(test-126/cycle-[0-9a-f]{32})/records/record-[0-9]+-terminal\.json')
 

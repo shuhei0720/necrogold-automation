@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-real-corpus-v1",
- "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。 2026-12-23（TEST164）: TEST163の1周目（82e9c2f7）で8回とも移動不明だった一歩の3組を足した。最後の判定の規則（FR-164-SETTLED-STEP）の確認用。 2026-12-24（TEST165）: TEST164の2周目（9fb29766）と5周目（ccf0d9e0）で止まった一歩の各3組を足した。押す直前の絵との比較（FR-165-SECOND-VIEW）と、入った先のマスの読みの扱い（FR-165-ENTERED-READING）の確認用。",
+ "note": "生ZIP・画像はGit外。zip_sha256の受領ZIPを tools/real_corpus.py check に渡して計測する。sourceがdeviceのラベルは受領記録の確定事実（ACK後に実機が確認した移動・静止、入力のない保存画像の対）から自動生成した。 2026-12-17（利用者の指示）: 今の表示設定（商品名と拍の心臓を出さない、TEST150以降）の受領ZIPだけを残し、それより前のラベルは外した。 2026-12-22（TEST162）: マスの読みのラベル（kind=tile）を足した。利用者が床と確認した入口3か所（c557279e・e515eca8・ab185e04、計5枚）と、同じ画像の本物の壁のマス。壁の下の床の読み（FR-161-WALL-FACE-FLOOR）の確認用。 2026-12-23（TEST164）: TEST163の1周目（82e9c2f7）で8回とも移動不明だった一歩の3組を足した。最後の判定の規則（FR-164-SETTLED-STEP）の確認用。 2026-12-24（TEST165）: TEST164の2周目（9fb29766）と5周目（ccf0d9e0）で止まった一歩の各3組を足した。押す直前の絵との比較（FR-165-SECOND-VIEW）と、入った先のマスの読みの扱い（FR-165-ENTERED-READING）の確認用。 2026-12-24（TEST166）: TEST165で移動を認められなかった一歩（addb62c1、命令12の左）の3組を足した。並びの判定で比べるずれを上下左右だけにした規則（FR-154-TILE-REGISTRATION）の確認用。",
  "labels": [
   {
    "kind": "motion",
@@ -4018,6 +4018,54 @@
    },
    "source": "image",
    "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機はUNKNOWN。TEST164 5周目の停止した一歩。22区画中17区画と地形の対応が1マス上へのずれで一致するが、入った先のマスがトーチの炎の色で土壁に読まれ、移動が否定されていた（FR-165-ENTERED-READING）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "98821ada8c4ec6702f3f5d6f1f4e74524e5d4602d86755b319ed4eba1d0b01f5",
+   "run_id": "addb62c11159443faca4a3c76063e4ac",
+   "before": 118,
+   "after": 126,
+   "command_id": 12,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機は8回ともUNKNOWN。TEST165で読めずに続けた一歩。比べられる3区画が全部1マスのずれで一致し、壁と床の並びも36マス中34マスが一致。斜めのずれとの差だけが足りなかった（FR-154-TILE-REGISTRATION）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "98821ada8c4ec6702f3f5d6f1f4e74524e5d4602d86755b319ed4eba1d0b01f5",
+   "run_id": "addb62c11159443faca4a3c76063e4ac",
+   "before": 118,
+   "after": 131,
+   "command_id": 12,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機は8回ともUNKNOWN。TEST165で読めずに続けた一歩。比べられる3区画が全部1マスのずれで一致し、壁と床の並びも36マス中34マスが一致。斜めのずれとの差だけが足りなかった（FR-154-TILE-REGISTRATION）"
+  },
+  {
+   "kind": "motion",
+   "zip_sha256": "98821ada8c4ec6702f3f5d6f1f4e74524e5d4602d86755b319ed4eba1d0b01f5",
+   "run_id": "addb62c11159443faca4a3c76063e4ac",
+   "before": 118,
+   "after": 137,
+   "command_id": 12,
+   "direction": 1,
+   "expect": {
+    "motion": "moved",
+    "dx": -1,
+    "dy": 0
+   },
+   "source": "image",
+   "basis": "画像確認（Claude、画像つきで利用者へ説明）: ACK済みで実機は8回ともUNKNOWN。TEST165で読めずに続けた一歩。比べられる3区画が全部1マスのずれで一致し、壁と床の並びも36マス中34マスが一致。斜めのずれとの差だけが足りなかった（FR-154-TILE-REGISTRATION）"
   }
  ]
 }
