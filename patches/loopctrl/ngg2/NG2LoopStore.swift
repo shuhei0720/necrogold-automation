@@ -338,7 +338,7 @@ final class NG2LoopStore {
     struct Share {
         var files: [URL]
         var runIDs: [String]
-        var left: Int       // notable recordings that did not fit in this one
+        var left: Int       // recordings that did not fit in this one and wait for the next
         var resent: Bool    // nothing new: the latest recordings again
     }
     /// The recordings not sent yet, as the files tools/device_data.py takes:
@@ -354,9 +354,15 @@ final class NG2LoopStore {
         // Notable runs first, newest first, then the newest ordinary whole runs.
         let whole = rows.reversed().filter { $0.whole && $0.archive != nil }
         let ordered = whole.filter { $0.notable } + whole.filter { !$0.notable }
-        var files: [URL] = [], returned = Set<String>(), left = 0
+        // TEST170: one rule for whatever did not fit, a whole run or the
+        // records of one: it stays unsent and is counted, so that the next
+        // sending takes it.  Nothing waits when the latest are sent again.
+        var files: [URL] = [], returned = Set<String>(), left = 0, later = Set<String>()
         for row in ordered {
-            guard files.count < limits.shareWhole else { if row.notable { left += 1 }; continue }
+            guard files.count < limits.shareWhole else {
+                if row.notable { left += 1 } else if !resent { later.insert(row.runID); left += 1 }
+                continue
+            }
             let target = folder.appendingPathComponent(row.archive!)
             do { try FileManager.default.copyItem(at: archiveURL(row.archive!), to: target) } catch { continue }
             files.append(target); returned.insert(row.runID)
@@ -365,7 +371,12 @@ final class NG2LoopStore {
         let url = folder.appendingPathComponent("session-" + session + ".zip")
         let zip = try NG2LoopZip(url)
         var budget = limits.shareSessionBytes, records = Set<String>()
-        for row in rows.reversed() where !row.whole && row.archive != nil && row.bytes <= budget {
+        for row in rows.reversed() where !row.whole && row.archive != nil {
+            // Records that no file could take are not waited for.
+            guard row.bytes <= budget else {
+                if !resent && row.bytes <= limits.shareSessionBytes { later.insert(row.runID); left += 1 }
+                continue
+            }
             guard let data = try? Data(contentsOf: archiveURL(row.archive!)) else { continue }
             try zip.add("runs/" + row.archive!, data); budget -= data.count; records.insert(row.runID)
         }
@@ -374,7 +385,7 @@ final class NG2LoopStore {
             closedBy: loadState()?.end?.code ?? "", whole: returned, records: records))
         try zip.close()
         // A run that did not fit stays unsent, so the next sending takes it.
-        let waiting = Set(ordered.filter { $0.notable && !returned.contains($0.runID) }.map { $0.runID })
+        let waiting = Set(ordered.filter { $0.notable && !returned.contains($0.runID) }.map { $0.runID }).union(later)
         return Share(files: files + [url], runIDs: rows.map { $0.runID }.filter { !waiting.contains($0) },
                      left: left, resent: resent)
     }
