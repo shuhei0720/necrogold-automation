@@ -16,7 +16,10 @@ let runtime118Slowdown: UInt64 = 4
 func runtime118SlowClock() {
     NG2Fake.lock.lock()
     NG2Fake.slowdown = runtime118Slowdown; NG2Fake.slowdownBase = DispatchTime.now().uptimeNanoseconds
+    let factor = NG2Fake.slowdown
     NG2Fake.lock.unlock()
+    // The receipt records the factor from this line, not from a constant of the checker.
+    runtime118Emit("SLOWED_CLOCK", ["host_clock_slowdown": .int(Int(factor))])
 }
 func runtime118Charged(_ host: UInt64) -> UInt64 { host / runtime118Fake { NG2Fake.slowdown } }
 // Runtime turns "not_before minus now" straight into a host delay, which on
@@ -949,7 +952,8 @@ func testRuntime118Upper(_ root: URL) {
         "test118_H1_keeps_the_base_plus_one_period_budget")
     let jobDeadlines = actual.locked { Array(zip(actual.parentStarts, actual.parents)) }
     let h1Begin = UInt64(max(0, acknowledged[3]["begin_ns"]?.intValue ?? 0))
-    require(h1Begin > 0 && jobDeadlines.filter { $0.0 < h1Begin }.allSatisfy { $0.1 <= routeState.1 },
+    let beforeH1 = jobDeadlines.filter { $0.0 < h1Begin }
+    require(h1Begin > 0 && !beforeH1.isEmpty && beforeH1.allSatisfy { $0.1 <= routeState.1 },
         "test118_each_job_before_H1_stays_within_the_first_freeze")
     require(acknowledged.dropFirst(4).allSatisfy { event in
         let begin = UInt64(max(0, event["begin_ns"]?.intValue ?? 0))

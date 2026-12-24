@@ -191,7 +191,7 @@ def runtime_main():
             'ng2_controller_observe_irregular_at118_actual'),
         IMMUTABLE_FIXTURES=retained.IMMUTABLE_FIXTURES+('check_runtime115.py','check_runtime116.py',
             'ngg2_runtime116_tests.swift','ngg2_runtime118_tests.swift',
-            'ngg2_runtime118_fixture.c','generate_shop118_pixels.py'))
+            'ngg2_runtime118_fixture.c','generate_shop118_pixels.py','slowed_clock.py'))
     staged = replace_once(inspect.getsource(retained.stage_files),
         "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
         "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
@@ -238,12 +238,18 @@ def main():
     runtime_main()
     receipt = Path(sys.argv[2]).resolve()/'runtime118-result.json'
     proof = json.loads(receipt.read_bytes())
+    # The factor is read from what each case printed (runtime118SlowClock);
+    # preinput_refresh runs unslowed and must not print it.
+    marker = 'EVIDENCE TEST118 SLOWED_CLOCK '
+    slowed = {case: slowed_clock.emitted_factor(receipt.parent/('runtime118-'+case+'.txt'), marker)
+        for case in ('upper_side_hhddd', 'full_data_palette')}
+    if marker in (receipt.parent/'runtime118-preinput_refresh.txt').read_text():
+        raise SystemExit('TEST118 preinput_refresh ran on a slowed clock')
     proof.update(controller_tick_symbol_alias='ng2_controller_tick118_actual',
         controller_preparation_epoch_symbol_alias='ng2_controller_preparation_epoch118_actual',
         controller_observe_irregular_symbol_alias='ng2_controller_observe_irregular_at118_actual',
         final_scope_finalized=CURRENT_SCOPE_FINALIZED, phone_acceptance=False,
-        # runtime118Slowdown in the Swift fixture; preinput_refresh runs unslowed.
-        host_clock_slowdown={'upper_side_hhddd': 4, 'full_data_palette': 4},
+        host_clock_slowdown=slowed,
         scope='selected current Runtime callback/normal RGBA boundaries with public procedural future and charged host native cost; no complete recorded-game replay or old fault suite')
     receipt.write_text(json.dumps(proof, indent=2)+'\n')
 

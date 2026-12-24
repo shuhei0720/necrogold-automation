@@ -354,8 +354,9 @@ def main():
             and all(proof['cases'][case]['recovery_pass'] for case in SCENE_CASES)),
         productive_recovery_cases={case:proof['cases'][case]['recovery_pass'] for case in SCENE_CASES},
         scene_compiler_identity=compiler.stdout+compiler.stderr,
-        # runtime117Slowdown in the Swift fixture; the C Scene cuts are not slowed.
-        host_clock_slowdown={case: slowed_clock.FACTOR for case in SWIFT_CASES},
+        # What each Swift case printed (runtime117Slowdown); the C Scene cuts are not slowed.
+        host_clock_slowdown={} if diagnostic else {case: slowed_clock.emitted_factor(
+            output/('runtime117-'+case+'.txt'), 'EVIDENCE TEST116 BOUNDARY117 ') for case in SWIFT_CASES},
         scene_source_sha256={name:digest(native/name) for name in ('NG2Controller.c','NG2Perception.c','NG2Navigation.c','NG2Beat.c')})
     receipt.write_text(json.dumps(proof,indent=2)+'\n')
     if not diagnostic and not proof['product_pass']:

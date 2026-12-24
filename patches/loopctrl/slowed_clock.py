@@ -7,6 +7,7 @@ The product's time bounds (a 10 ms send window, a worker's 100 ms bound, a
 moment of a shared runner no longer fails a case that the same sources pass.
 The shared file stays byte-identical: check_runtime120 pins it.
 """
+import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,3 +37,17 @@ def slowed_fakes(stage):
     target = stage / 'ngg2_runtime_fakes.swift'
     target.write_text(text)
     return target
+
+
+def emitted_factor(path, marker):
+    """The factor that the Swift fixture itself printed in a case's output.
+
+    A receipt records this, not the constant above alone: every line that
+    starts with ``marker`` has to carry host_clock_slowdown == FACTOR, and
+    there has to be at least one.
+    """
+    values = [json.loads(line.split(marker, 1)[1]).get('host_clock_slowdown')
+              for line in Path(path).read_text().splitlines() if line.startswith(marker)]
+    if not values or any(value != FACTOR for value in values):
+        raise ValueError('slowed clock factor in %s: %r, expected %d' % (Path(path).name, values, FACTOR))
+    return FACTOR
