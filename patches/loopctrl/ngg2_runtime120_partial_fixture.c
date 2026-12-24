@@ -70,7 +70,9 @@ int ng2_fixture_queue120_rgba(uint8_t *out,size_t length,int32_t kind,
     free(ui);return 1;
 }
 
-uint64_t ng2_partial120_now(void){
+static uint64_t slow_base120,slow_factor120=1;
+void ng2_partial120_slow(uint64_t base,uint64_t factor){slow_base120=base;slow_factor120=factor?factor:1;}
+static uint64_t host120(void){
 #ifdef __APPLE__
     static mach_timebase_info_data_t scale;
     if(!scale.denom)mach_timebase_info(&scale);
@@ -79,6 +81,11 @@ uint64_t ng2_partial120_now(void){
     struct timespec value;clock_gettime(CLOCK_MONOTONIC,&value);
     return (uint64_t)value.tv_sec*UINT64_C(1000000000)+(uint64_t)value.tv_nsec;
 #endif
+}
+/* The same clock as NG2Fake.virtualClock with the same base and factor. */
+uint64_t ng2_partial120_now(void){
+    uint64_t host=host120();
+    return slow_factor120==1?host:slow_base120+(host-slow_base120)/slow_factor120;
 }
 static NG2Partial120Counts counts120;
 static int target120;

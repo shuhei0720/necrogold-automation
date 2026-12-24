@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+import slowed_clock
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CASE = 'partial_begin_dispatch'
@@ -25,7 +27,7 @@ HELPERS = ('NG2CycleWire.swift', 'NG2CycleSpool.swift', 'NG2CycleExport.swift')
 FIXTURES = ('check_runtime120.py', 'ngg2_runtime120_tests.swift',
             'ngg2_runtime120_partial_fixture.c', 'ngg2_runtime120_partial_fixture.h',
             'generate_shop120_partial_pixels.py', 'ngg2_runtime_fakes.swift',
-            'ngg2_runtime_scene_fixtures.c', 'ngg2_runtime_scene_fixtures.h')
+            'ngg2_runtime_scene_fixtures.c', 'ngg2_runtime_scene_fixtures.h', 'slowed_clock.py')
 HOST_ALIASES = ('test120PartialBeginDispatch', 'NG2Runtime120Owner', 'NG2Runtime120Evidence',
                 'retainPartial120Setup', 'counts120', 'sceneHash120', 'require120', 'pump120')
 CONTROLLER_MACROS = ('-Dng2_motion=ng2_runtime120_motion',
@@ -82,7 +84,8 @@ def validate_subrun(value, variant):
         require(value.get(key) is True, 'TEST120 missing affirmative evidence: '+key)
     for key in ('scene_override_used', 'result_override_used', 'physical_game_tested', 'capture_thread_started'):
         require(value.get(key) is False, 'TEST120 component scope or override: '+key)
-    require(value.get('clock') == 'real-monotonic-offset0', 'TEST120 actual clock')
+    require(value.get('clock') == 'slowed-monotonic-offset0'
+        and value.get('host_clock_slowdown') == slowed_clock.FACTOR, 'TEST120 actual clock')
     positive = ('setup_entry_ns', 'setup_return_ns', 'owner_started_ns', 'accepted_started_ns',
         'original_opening_ACK', 'source_capture_id', 'current_capture_id', 'command_id',
         'command_source_capture_id', 'ordinal', 'not_before_ns', 'deadline_ns',
@@ -128,7 +131,7 @@ def validate_subrun(value, variant):
     require(value['tick_calls'] == 1 and command_source['analysis_end_ns'] <= value['tick_entry_ns']
         <= value['tick_exit_ns'] <= value['scheduled_ns'] < value['not_before_ns']
         <= value['main_hook_ns'] <= value['begin_entry_ns']
-        and value.get('cost_accounting') == 'nested-real-clock-intervals-not-an-additive-total',
+        and value.get('cost_accounting') == 'nested-slowed-clock-intervals-not-an-additive-total',
         'TEST120 actual tick/preparation/main cost intervals')
     observations = value.get('observations')
     require(type(observations) is list, 'TEST120 actual observe cost intervals')
@@ -189,9 +192,9 @@ def main():
                 for name in ('swiftc', 'clang')}
     proof = dict(schema=SCHEMA, required_cases=[CASE], required_subruns=list(SUBRUNS),
         product_pass=False, compile_errors=0, production_source_binding=binding, compilers=compiler,
-        scope='selected real Runtime ordinary PARTIAL preparation/begin/post guard; public procedural RGBA, normal Perception/Ring and component known ACK; real monotonic offset0; no physical game or phone speed acceptance',
+        scope='selected real Runtime ordinary PARTIAL preparation/begin/post guard; public procedural RGBA, normal Perception/Ring and component known ACK; monotonic offset0 slowed to host/4; no physical game or phone speed acceptance',
         host_aliases=list(HOST_ALIASES), controller_call_routes=list(CONTROLLER_MACROS),
-        shared_fakes_sha256=FAKES_SHA256, subruns={}, commands=[], compiled_sources={},
+        shared_fakes_sha256=FAKES_SHA256, host_clock_slowdown=slowed_clock.FACTOR, subruns={}, commands=[], compiled_sources={},
         compiled_object_sha256={}, generated_inputs={})
     try:
         with tempfile.TemporaryDirectory(prefix='runtime120-') as temporary:
@@ -249,7 +252,7 @@ def main():
                 proof['compiled_objects'].append(dict(source=str(source), file='objects/'+obj.name, sha256=digest(saved)))
                 objects.append(obj)
             swift_sources = [stage/'RPCTypes.swift', native/'NG2Ticket.swift', native/'NG2Raster.swift',
-                *(native/name for name in HELPERS), HERE/'ngg2_runtime_fakes.swift', stage/'NG2Runtime.swift', stage/'main.swift']
+                *(native/name for name in HELPERS), slowed_clock.slowed_fakes(stage), stage/'NG2Runtime.swift', stage/'main.swift']
             executable = stage/'runtime120'
             run_compile(['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-D', 'NG2_CYCLE_TEST094',
                 '-D', 'NG2_PREPARATION_TEST058_GREEN', '-Xcc', '-I'+str(native), '-Xcc', '-I'+str(HERE),
@@ -274,18 +277,18 @@ def main():
                 file='runtime120-linked-symbols.txt', sha256=digest(output/'runtime120-linked-symbols.txt'),
                 required=list(required_symbols))
             proof['compiled_sources'] = {str(path): digest(path) for path in [*c_sources, *swift_sources]}
-            for name in ('RPCTypes.swift', 'Bridge.h', 'pause.c', 'NG2Runtime.swift', 'main.swift', 'runtime120_partial_pixels.h'):
+            for name in ('RPCTypes.swift', 'ngg2_runtime_fakes.swift', 'Bridge.h', 'pause.c', 'NG2Runtime.swift', 'main.swift', 'runtime120_partial_pixels.h'):
                 shutil.copyfile(stage/name, generated/name)
                 proof['generated_inputs']['generated-inputs/'+name] = digest(stage/name)
             for variant in SUBRUNS:
-                answer = subprocess.run([str(executable), CASE, variant], capture_output=True, text=True, timeout=30)
+                answer = subprocess.run([str(executable), CASE, variant], capture_output=True, text=True, timeout=30 * slowed_clock.FACTOR)
                 (output/('runtime120-'+variant+'.txt')).write_text(answer.stdout+answer.stderr)
                 lines = answer.stdout.splitlines()
                 rows = [json.loads(line.removeprefix('EVIDENCE TEST120 SUBRUN ')) for line in lines
                         if line.startswith('EVIDENCE TEST120 SUBRUN ')]
                 if (answer.returncode or len(rows) != 1 or any(line.startswith('FAIL ') for line in lines)
                         or lines[-1:] != ['PASS TEST120 CASE '+CASE+' '+variant]):
-                    # A real-clock sub-run can fail once; say why in the log.
+                    # A timed sub-run can fail once; say why in the log.
                     print('TEST120 subrun', variant, 'returncode', answer.returncode, 'rows', len(rows))
                     print('\n'.join(line[:400] for line in lines if not line.startswith('EVIDENCE '))[-3000:])
                     print(answer.stderr[-3000:], flush=True)

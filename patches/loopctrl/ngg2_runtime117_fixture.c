@@ -1,8 +1,10 @@
 /* TEST117 finite physical shop model. No phone pixels, Scene injection or
  * classifier-result override. The map/pose/HUD exist independently of C. */
 #include "ngg2_runtime_scene_fixtures.h"
+#include "ngg2/NG2Controller.h"
 #include "runtime117_shop_pixels.h"
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -62,4 +64,24 @@ int ng2_fixture_shop117_rgba(uint8_t*out,size_t length,int variant,int px,int py
         out[i]=ui[i];out[i+1]=ui[i+1];out[i+2]=ui[i+2];out[i+3]=255;
     }
     free(ui);return 1;
+}
+
+/* The actual tick names each ticket's not_before, so the fixture can dispatch
+ * it at that instant of the slowed clock. The tick itself runs once, unchanged. */
+extern int ng2_controller_tick117_actual(NG2Controller *,uint64_t,int32_t,int32_t,int32_t,NG2Command *);
+static pthread_mutex_t gate117=PTHREAD_MUTEX_INITIALIZER;
+static struct {uint64_t id,not_before;} tickets117[64];
+int ng2_controller_tick(NG2Controller*p,uint64_t now,int32_t front,int32_t locked,int32_t owner,NG2Command*out){
+    int answer=ng2_controller_tick117_actual(p,now,front,locked,owner,out);
+    if(answer==1&&out){
+        pthread_mutex_lock(&gate117);
+        tickets117[out->id%64].id=out->id;tickets117[out->id%64].not_before=out->not_before_ns;
+        pthread_mutex_unlock(&gate117);
+    }
+    return answer;
+}
+uint64_t ng2_fixture_not_before117(uint64_t id){
+    pthread_mutex_lock(&gate117);
+    uint64_t value=tickets117[id%64].id==id?tickets117[id%64].not_before:0;
+    pthread_mutex_unlock(&gate117);return value;
 }

@@ -304,7 +304,6 @@
     "check_initial_rejection091",
     "check_legacy_dispatch128",
     "check_next_slot",
-    "check_ngg2",
     "check_ngg2_rpc",
     "check_runtime099",
     "check_runtime110",
@@ -327,6 +326,13 @@
     "check_storage_admission127",
     "check_storage_handover128_green",
     "check_crossbind116"
+   ]
+  },
+  {
+   "checker": "check_ngg2.py",
+   "evidence": "earlier-evidence.json",
+   "cases": [
+    "check_ngg2"
    ]
   }
  ]

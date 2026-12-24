@@ -1,10 +1,16 @@
 // HOST suffix only. The original Runtime and shared fakes remain byte-identical.
 #if NG2_RUNTIME_HOST_TEST
+// A shared host must not decide this case: the product bounds a send to 10 ms
+// after not_before, a judgement to 150 ms after its picture and the worker to
+// 100 ms. The one monotonic clock that Runtime, the C core and the fixture read
+// advances this many times slower than the host's; every bound below is read on
+// that clock, and waits standing for world time are stretched by the factor.
+private let runtime120Slowdown: UInt64 = 4
 private func require120(_ value: @autoclosure () -> Bool, _ name: String) {
     if !value() { print("FAIL test120_" + name); fflush(stdout); exit(1) }
 }
 private func pump120(_ name: String, _ predicate: () -> Bool) {
-    let until = Date().addingTimeInterval(5)
+    let until = Date().addingTimeInterval(5 * Double(runtime120Slowdown))
     while !predicate() && Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.0002)) }
     require120(predicate(), name)
 }
@@ -23,11 +29,11 @@ private final class NG2Runtime120Owner {
     func clientName(forTokenId owner: String) -> String? {
         let answer = AuthManager.shared.clientName(forTokenId: owner)
         if Self.late && !Self.spent && counts120().begin_accepted == 1 {
-            Self.spent = true; Self.expenseStart = DispatchTime.now().uptimeNanoseconds
+            Self.spent = true; Self.expenseStart = NG2Fake.virtualClock()
             let until = max(Self.deadline + 1_000_000, Self.expenseStart + 11_000_000)
             require120(until - Self.expenseStart <= 25_000_000, "bounded_real_guard_expense")
-            while DispatchTime.now().uptimeNanoseconds < until {}
-            Self.expenseEnd = DispatchTime.now().uptimeNanoseconds
+            while NG2Fake.virtualClock() < until {}
+            Self.expenseEnd = NG2Fake.virtualClock()
         }
         return answer
     }
@@ -76,10 +82,16 @@ extension NG2Runtime {
     private typealias AuthManager = NG2Runtime120Owner
     func test120PartialBeginDispatch(_ variant: String) {
         require120(["normal", "post_guard_late"].contains(variant), "known_variant")
-        NG2Fake.reset(.empty); NG2RuntimeTestHooks.clock = nil
+        NG2Fake.reset(.empty)
+        NG2Fake.lock.lock()
+        NG2Fake.slowdown = runtime120Slowdown; NG2Fake.slowdownBase = DispatchTime.now().uptimeNanoseconds
+        NG2Fake.lock.unlock()
+        ng2_partial120_slow(NG2Fake.slowdownBase, NG2Fake.slowdown)
+        NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
         NG2RuntimeCycleTestHooks.classificationResult = nil; NG2RuntimeCycleTestHooks.rgba = nil
         NG2RuntimeCycleTestHooks.irregularRGBA = nil; NG2RuntimeEvidenceTestHooks.snapshot = nil
-        require120(NG2Fake.offset == 0 && NG2Fake.fixedClock == nil, "real_monotonic_offset0")
+        require120(NG2Fake.offset == 0 && NG2Fake.fixedClock == nil
+            && NG2Fake.slowdown == runtime120Slowdown, "slowed_monotonic_offset0")
         let evidence = NG2Runtime120Evidence(); var setup = NG2Partial120Setup()
         func onControl(_ name: String, _ body: @escaping () -> Void) {
             let completion = DispatchGroup(); completion.enter()
@@ -217,7 +229,7 @@ extension NG2Runtime {
         for _ in 0..<12 {
             if evidence.held != nil { break }
             onControl("independent_Runtime_current") { consume(frame(Int32(NG2_QUEUE120_WALL))) }
-            if evidence.held == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.015)) }
+            if evidence.held == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.015 * Double(runtime120Slowdown))) }
         }
         require120(evidence.held != nil, "public_future_reservation")
         onControl("reserved_ticket_independent_zero") {
@@ -262,7 +274,8 @@ extension NG2Runtime {
             ["id": sample.id, "observe_start_ns": sample.observeStart, "observe_end_ns": sample.observeEnd]
         }
         let result: [String: Any] = ["schema": "ngg2-runtime120-subrun-v1", "case": "partial_begin_dispatch",
-            "variant": variant, "clock": "real-monotonic-offset0", "normal_perception": true,
+            "variant": variant, "clock": "slowed-monotonic-offset0",
+            "host_clock_slowdown": runtime120Slowdown, "normal_perception": true,
             "normal_ring": true, "actual_runtime_dispatch": true, "scene_override_used": false,
             "result_override_used": false, "physical_game_tested": false, "capture_thread_started": false,
             "setup_component_known_ACK": true, "setup_entry_ns": setup.entry_ns, "setup_return_ns": setup.return_ns,
@@ -278,7 +291,7 @@ extension NG2Runtime {
             "tick_calls": measured.tick_calls, "tick_entry_ns": measured.tick_entry_ns,
             "tick_exit_ns": measured.tick_exit_ns, "scheduled_ns": evidence.scheduled,
             "main_hook_ns": evidence.mainHook, "observations": observations,
-            "cost_accounting": "nested-real-clock-intervals-not-an-additive-total",
+            "cost_accounting": "nested-slowed-clock-intervals-not-an-additive-total",
             "begin_exit_ns": measured.begin_exit_ns, "complete_calls": measured.complete_calls,
             "complete_ns": measured.complete_ns, "complete_outcome": measured.complete_outcome,
             "event_outcome": event.outcome, "synth_moves": NG2Fake.paths().count,

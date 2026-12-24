@@ -11,7 +11,7 @@ to pass.  ``patches/loopctrl/mac-cases.json`` declares the same names, and
 
 Usage::
 
-    run_earlier_checkers.py UPSTREAM OUTPUT --stage STAGE [--only NAME ...]
+    run_earlier_checkers.py UPSTREAM OUTPUT --stage STAGE [--only NAME ...] [--without NAME ...]
 
 A checker is run on the upstream in the state it was written for: the G1
 baseline before any patch (``unpatched``), the G1 geometry after
@@ -82,6 +82,12 @@ CHECKERS = (
 )
 STAGE_OF = {'check_baseline': 'unpatched', 'check_geometry': 'g1'}
 LIMIT = 1500
+# check_ngg2 builds the whole Runtime again for each of its 59 deliberate
+# faults (about 40 s each on the macOS runner: 35 of them were through when
+# the common limit ended the first complete run).  It has a limit of its own,
+# and native.yml runs it in a job of its own (--only check_ngg2) beside the
+# job of all the others (--without check_ngg2).
+LIMITS = {'check_ngg2': 4800}
 # These three drive the Swift Runtime against the host's real clock (a 10 ms
 # begin window, a worker's 100 ms bound), so a slow moment of a shared runner
 # can fail a case that the same sources pass.  One of them that fails is run
@@ -112,13 +118,14 @@ def main(argv=None):
     parser.add_argument('output', type=Path)
     parser.add_argument('--stage', choices=STAGES, required=True)
     parser.add_argument('--only', nargs='+', default=None)
+    parser.add_argument('--without', nargs='+', default=(), help='checkers that another job runs')
     parser.add_argument('--defer', action='store_true',
                         help='record a failure and leave the verdict to the last stage, which fails for every stage')
     args = parser.parse_args(argv)
     upstream, output = args.upstream.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     known = [name for name, _, _ in CHECKERS]
-    unknown = sorted(set(args.only or ()) - set(known))
+    unknown = sorted((set(args.only or ()) | set(args.without)) - set(known))
     if unknown:
         parser.error('not a checker of this list: ' + ', '.join(unknown))
     environment = dict(os.environ, PYTHONPATH=os.pathsep.join(
@@ -126,13 +133,14 @@ def main(argv=None):
     evidence = output / 'earlier-evidence.json'
     cases = json.loads(evidence.read_text())['cases'] if evidence.exists() else {}
     for name, given, extra in CHECKERS:
-        if STAGE_OF.get(name, 'g2') != args.stage or (args.only is not None and name not in args.only):
+        if STAGE_OF.get(name, 'g2') != args.stage or (args.only is not None and name not in args.only) \
+                or name in args.without:
             continue
         command = [sys.executable, str(HERE / (name + '.py')), *arguments(name, given, extra, upstream, output)]
         started, failed_attempts = time.time(), []
         for attempt in range(1, (ATTEMPTS if name in HOST_TIMED else 1) + 1):
             try:
-                done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT,
+                done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMITS.get(name, LIMIT),
                                       env=environment, cwd=str(ROOT))
                 code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
             except subprocess.TimeoutExpired as error:

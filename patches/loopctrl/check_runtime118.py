@@ -13,6 +13,7 @@ import sys
 
 import check_runtime115 as retained
 import check_runtime116 as prefix116
+import slowed_clock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
@@ -45,28 +46,6 @@ def replace_once(source, old, new):
     if source.count(old) != 1:
         raise ValueError('retained TEST115 builder boundary changed: '+old[:100])
     return source.replace(old, new)
-
-
-def slowed_fakes(stage):
-    """This checker's own copy of the shared fakes, whose running clock can be
-    slowed (NG2Fake.slowdown; 1 is the shared behaviour). The shared file stays
-    byte-identical: check_runtime120 pins it."""
-    text = (HERE / 'ngg2_runtime_fakes.swift').read_text()
-    text = replace_once(text, '    static var fixedClock: UInt64?\n',
-        '    static var fixedClock: UInt64?\n'
-        '    static var slowdown: UInt64 = 1, slowdownBase: UInt64 = 0\n')
-    text = replace_once(text, 'offset = 0; fixedClock = nil; fixedCaptureAdvance',
-        'offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance')
-    text = replace_once(text,
-        'lock.fixtureLocked { fixedClock ?? (DispatchTime.now().uptimeNanoseconds + offset) }',
-        'lock.fixtureLocked {\n'
-        '            if let value = fixedClock { return value }\n'
-        '            let host = DispatchTime.now().uptimeNanoseconds\n'
-        '            return (slowdown == 1 ? host : slowdownBase + (host - slowdownBase) / slowdown) + offset\n'
-        '        }')
-    target = stage / 'ngg2_runtime_fakes.swift'
-    target.write_text(text)
-    return target
 
 
 def preparation_evidence(lines, case):
@@ -201,7 +180,7 @@ def runtime_main():
         "                for path in sorted((output / 'upper-ticket-ledger').glob('*.json'))},")
     namespace = dict(vars(retained))
     namespace.update(__file__=__file__, fixture_source=fixture_source, run_sampled=run_sampled,
-        earlier_rules_core=earlier_rules_core, slowed_fakes=slowed_fakes,
+        earlier_rules_core=earlier_rules_core, slowed_fakes=slowed_clock.slowed_fakes,
         preparation_evidence=preparation_evidence,
         SCOPE_FINALIZED=CURRENT_SCOPE_FINALIZED, GREEN_CASES=SWIFT_CASES, DATA_CASES=DATA_CASES,
         HOST_ALIASES=retained.HOST_ALIASES+('NG2RuntimeContinuousTestHooks',

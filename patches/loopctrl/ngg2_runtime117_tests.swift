@@ -14,12 +14,39 @@ func runtime117Start(_ id: String, continuous: Bool, initial: JSONValue? = .bool
 func runtime117Events(_ id: String) -> [[String: JSONValue]] {
     (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
 }
+// A shared host must not decide these cases: the product bounds a send to
+// 10 ms after not_before, a judgement to 150 ms after its picture (100 ms for
+// the worker) and the initial RS to 3 s after its source. Both Swift cases run
+// as on a host this many times faster: the clock Runtime, the C core and the
+// fixture world read advances this many times slower than the host's, and real
+// waits standing for world time are stretched by the same factor.
+let runtime117Slowdown: UInt64 = 4
+// Runtime turns "not_before minus now" straight into a host delay, which on
+// the slowed clock would fire early. A ticket with a later not_before is
+// dispatched by the fixture at that instant; a due ticket keeps Runtime's own
+// inline path. (The mechanism of TEST118's Runtime118Schedule.)
+func runtime117Schedule(_ ticket: UInt64, _ run: @escaping () -> Void) -> Bool {
+    let target = ng2_fixture_not_before117(ticket), now = NG2Fake.virtualClock()
+    guard target > now else { return false }
+    NG2Fake.lock.lock(); let factor = NG2Fake.slowdown; NG2Fake.lock.unlock()
+    // Strict: an ordinary delayed block may be coalesced by a tenth of its
+    // delay, which can exceed the send window.
+    let timer = DispatchSource.makeTimerSource(flags: .strict,
+        queue: DispatchQueue.global(qos: .userInteractive))
+    timer.schedule(deadline: .now() + .nanoseconds(Int((target - now) * factor)), leeway: .nanoseconds(0))
+    timer.setEventHandler { timer.cancel(); run() }
+    timer.resume()
+    return true
+}
 func runtime117Reset(_ root: URL) {
     runtime116Reset(root)
     // The physical epoch is fixed at reset and is never moved to a C fit.
     NG2Fake.lock.lock(); NG2Fake.fixedClock = nil; NG2Fake.offset = 0; NG2Fake.lock.unlock()
+    NG2Fake.lock.lock()
+    NG2Fake.slowdown = runtime117Slowdown; NG2Fake.slowdownBase = DispatchTime.now().uptimeNanoseconds
+    NG2Fake.lock.unlock()
     NG2RuntimeTestHooks.beforeCaptureAdmission = nil
-    NG2RuntimeTestHooks.scheduleTicket = nil
+    NG2RuntimeTestHooks.scheduleTicket = runtime117Schedule
     NG2RuntimeCycleTestHooks.classificationResult = nil
 }
 final class Runtime117World {
@@ -107,7 +134,7 @@ final class Runtime117World {
             // The existing handler updates walkX/Y from the actual gesture
             // coordinates after this return. Charge the recorded ACK duration
             // to the wall clock; neither a ticket nor a fit moves the actor.
-            Thread.sleep(forTimeInterval: 0.271861834)
+            Thread.sleep(forTimeInterval: 0.271861834 * Double(runtime117Slowdown))
             return true
         }
         NG2RuntimeCycleTestHooks.beforeClassification = { _ in
@@ -165,7 +192,7 @@ func runtime117CheckChain(_ root: URL, variant: Int32) {
     world.locked { world.actualStartAccepted = true }
     require(runtime117Start(id, continuous: true, initial: nil).1?.code == -32602,
         "test117_root_identity_cannot_drop_initial_restart")
-    pump("test117_normal_negative_persists_and_restarts_into_fresh_child", timeout: 50) {
+    pump("test117_normal_negative_persists_and_restarts_into_fresh_child", timeout: 50 * Double(runtime117Slowdown)) {
         let child = world.locked { world.childID }
         return !child.isEmpty && (report(child)["last_capture_id"]?.intValue ?? 0) > 0 || runtime116Drained(id)
     }
@@ -202,10 +229,11 @@ func runtime117CheckChain(_ root: URL, variant: Int32) {
         "direction_ACK_model_ns": .int(271_861_834),
         "negative_calls": .int(actual.2), "classification_override": .bool(false),
         "wall_clock_charged": .bool(true), "fit_phase_adjustments": .int(0),
+        "host_clock_slowdown": .int(Int(runtime117Slowdown)),
         "worker_duration_ns": .array(actual.3.map { .int(Int($0)) })]
     runtime116Emit("BOUNDARY117", evidence)
     _ = call("necro_native_cancel", id); NG2Fake.release()
-    pump("test117_actual_root_and_child_drain", timeout: 40) { runtime116Drained(id) }
+    pump("test117_actual_root_and_child_drain", timeout: 40 * Double(runtime117Slowdown)) { runtime116Drained(id) }
     runtime116ExportAll(root, id, label: variant == 0 ? "single_face_restart" : "mixed_price_partial")
 }
 func testRuntime117RootFloor(_ root: URL) {
@@ -229,11 +257,11 @@ func testRuntime117RootFloor(_ root: URL) {
         "test117_initial_floor_finite_start_is_explicit")
     require(runtime117Start(id, continuous: false, initial: nil, finite: true).1?.code == -32602,
         "test117_current_identity_cannot_drop_initial_restart")
-    pump("test117_initial_floor_actual_PAUSE_then_RS", timeout: 20) {
+    pump("test117_initial_floor_actual_PAUSE_then_RS", timeout: 20 * Double(runtime117Slowdown)) {
         world.locked { world.restarts >= 1 } && report(id)["restarts"]?.intValue == 1 || drained(id)
     }
     _ = call("necro_native_cancel", id); NG2Fake.release()
-    pump("test117_initial_floor_cancel_drains", timeout: 30) { drained(id) }
+    pump("test117_initial_floor_cancel_drains", timeout: 30 * Double(runtime117Slowdown)) { drained(id) }
     let kinds = runtime117Events(id).filter { $0["outcome"]?.intValue == 2 }.compactMap { $0["kind"]?.intValue }
     require(Array(kinds.prefix(2)) == [2,3] && !kinds.contains(1) && world.locked { world.restarts == 1 },
         "test117_initial_FLOOR_PAUSE_RS_and_RESUME_zero")
@@ -253,7 +281,7 @@ func testRuntime117RootFloor(_ root: URL) {
     require(runtime117Start(auxiliary, continuous: false, finite: true).1?.code == -32602,
         "test117_current_false_cannot_be_changed_to_true")
     _ = call("necro_native_cancel", auxiliary)
-    pump("test117_auxiliary_legacy_run_cancel_drains", timeout: 30) { drained(auxiliary) }
+    pump("test117_auxiliary_legacy_run_cancel_drains", timeout: 30 * Double(runtime117Slowdown)) { drained(auxiliary) }
     require(runtime117Start(id, continuous: false, initial: nil, finite: true).1?.code == -32602 &&
         runtime117Start(id, continuous: false, initial: .bool(false), finite: true).1?.code == -32602 &&
         runtime117Start(id, continuous: true).1?.code == -32602,
@@ -405,6 +433,7 @@ func testRuntime117RootFloor(_ root: URL) {
             expectedError: -32602, layer: "Spool_uncertified_diagnostic_profile")
     }
     runtime116Emit("BOUNDARY117", ["scope": .string("actual_Runtime_initial_floor_finite_UI"),
+        "host_clock_slowdown": .int(Int(runtime117Slowdown)),
         "completed_kinds": .array(kinds.map(JSONValue.int)), "restarts": .int(world.locked { world.restarts }),
         "mode_metadata_checks": .array(recoveryEvidence.map(JSONValue.object))])
 }

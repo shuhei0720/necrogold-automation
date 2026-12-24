@@ -23,6 +23,8 @@ typedef struct {
     int32_t complete_outcome,motion_kind,motion_dx,motion_dy;
 } NG2Partial120Counts;
 uint64_t ng2_partial120_now(void);
+/* ng2_partial120_now advances `factor` times slower than the host after base. */
+void ng2_partial120_slow(uint64_t base,uint64_t factor);
 void ng2_partial120_select(uint64_t);
 void ng2_partial120_arm_target(void);
 void ng2_partial120_counts(NG2Partial120Counts *);

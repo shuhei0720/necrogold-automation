@@ -24,6 +24,7 @@ import unittest
 import check_runtime115 as retained
 import check_runtime116 as prefix116
 import generate_shop117_pixels as shop_pixels
+import slowed_clock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -71,6 +72,13 @@ def runtime_main(*, feature_off_sha=None):
     source = replace_once(source,
         "HERE / 'ngg2_runtime115_begin_fixture.c', stage / 'pause.c']",
         "HERE / 'ngg2_runtime115_begin_fixture.c', HERE / 'ngg2_runtime117_fixture.c', stage / 'pause.c']")
+    source = replace_once(source, "HERE / 'ngg2_runtime_fakes.swift',\n            runtime_source",
+        "slowed_fakes(stage),\n            runtime_source")
+    # The actual tick names each ticket's not_before for the slowed dispatch.
+    source = replace_once(source,
+        "flags.append('-Dng2_controller_begin='+CONTROLLER_BEGIN_ALIAS)",
+        "flags.append('-Dng2_controller_begin='+CONTROLLER_BEGIN_ALIAS)\n"
+        "                flags.append('-Dng2_controller_tick=ng2_controller_tick117_actual')")
     source = replace_once(source, "fixture_inputs.update(upper_generation['source_sha256'])",
         "fixture_inputs.update(upper_generation['source_sha256'])\n"
         "        fixture_inputs.update(shop_generation['source_sha256'])\n"
@@ -79,11 +87,12 @@ def runtime_main(*, feature_off_sha=None):
         "'upper_pixel_generation': upper_generation, 'shop117_pixel_generation': shop_generation,")
     namespace = dict(vars(retained))
     namespace.update(__file__=__file__, fixture_source=fixture_source,
+        slowed_fakes=slowed_clock.slowed_fakes,
         SCOPE_FINALIZED=True, GREEN_CASES=SWIFT_CASES, DATA_CASES=DATA_CASES,
         HOST_ALIASES=retained.HOST_ALIASES+('NG2RuntimeContinuousTestHooks','ng2_fixture_shop117_rgba'),
         IMMUTABLE_FIXTURES=retained.IMMUTABLE_FIXTURES+('check_runtime115.py','check_runtime116.py',
             'ngg2_runtime116_tests.swift','ngg2_runtime117_tests.swift',
-            'ngg2_runtime117_fixture.c','generate_shop117_pixels.py'))
+            'ngg2_runtime117_fixture.c','generate_shop117_pixels.py','slowed_clock.py'))
     if feature_off_sha is not None:
         namespace.update(RUNTIME_RED_CASE='single_face_restart', DATA_CASES=(),
             BEFORE_RUNTIME_SHA256=feature_off_sha,
@@ -91,7 +100,8 @@ def runtime_main(*, feature_off_sha=None):
     staged = replace_once(inspect.getsource(retained.stage_files),
         "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n')",
         "'void ng2_fixture_begin115_install(NG2Begin115Callback,void *);\\n'\n"
-        "            'int ng2_fixture_shop117_rgba(uint8_t *,size_t,int,int,int,double);\\n')")
+        "            'int ng2_fixture_shop117_rgba(uint8_t *,size_t,int,int,int,double);\\n'\n"
+        "            'uint64_t ng2_fixture_not_before117(uint64_t);\\n')")
     exec(compile(staged, __file__+'::retained-stage', 'exec'), namespace)
     exec(compile(source, __file__+'::retained-main', 'exec'), namespace)
     namespace['main']()
@@ -344,6 +354,8 @@ def main():
             and all(proof['cases'][case]['recovery_pass'] for case in SCENE_CASES)),
         productive_recovery_cases={case:proof['cases'][case]['recovery_pass'] for case in SCENE_CASES},
         scene_compiler_identity=compiler.stdout+compiler.stderr,
+        # runtime117Slowdown in the Swift fixture; the C Scene cuts are not slowed.
+        host_clock_slowdown={case: slowed_clock.FACTOR for case in SWIFT_CASES},
         scene_source_sha256={name:digest(native/name) for name in ('NG2Controller.c','NG2Perception.c','NG2Navigation.c','NG2Beat.c')})
     receipt.write_text(json.dumps(proof,indent=2)+'\n')
     if not diagnostic and not proof['product_pass']:
