@@ -98,6 +98,31 @@ func testSave166Limited(_ folder: URL) throws {
     again.prepare()
     require(save166Answer("save166_recovered_manifest") { again.manifest() } == payload, "save166_the_frozen_manifest_says_itself_what_it_has")
 }
+/// TEST170: the pictures the cracked-wall judgements of an ordinary run were
+/// made on are kept with its shop: every one that is stored.
+func testSave170CrackPictures(_ folder: URL) throws {
+    let stored = Set((1...6).map { UInt64($0) })
+    require(NG2CycleExport.ordinaryPictures(shop: 4, cracks: [], stored: stored) == [4], "save170_a_run_without_a_crack_keeps_its_shop_alone")
+    require(NG2CycleExport.ordinaryPictures(shop: 4, cracks: [2, 5], stored: stored) == [2, 4, 5], "save170_the_judged_pictures_go_with_the_shop")
+    require(NG2CycleExport.ordinaryPictures(shop: 4, cracks: [2, 9], stored: stored) == [2, 4], "save170_a_picture_that_is_not_stored_is_not_promised")
+    require(NG2CycleExport.ordinaryPictures(shop: 6, cracks: [1, 2, 3, 4, 5], stored: stored) == [1, 2, 3, 4, 5, 6], "save170_every_judged_picture")
+    require(NG2CycleExport.ordinaryPictures(shop: 4, cracks: [4, 4], stored: stored) == [4], "save170_a_judgement_on_the_shop_picture_is_one_picture")
+    let spool = try save166Spool(folder, 6)
+    let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: "fixture-owner",
+        pictures: NG2CycleExport.ordinaryPictures(shop: 4, cracks: [2, 5], stored: stored))
+    exporter.prepare()
+    let manifest = save166Object(save166Answer("save170_manifest") { exporter.manifest() }["manifest_json"])
+    let images = manifest["images"] as? [[String: Any]] ?? [], records = manifest["records"] as? [[String: Any]] ?? []
+    require(images.compactMap({ ($0["capture_id"] as? NSNumber)?.intValue }).sorted() == [2, 4, 5], "save170_the_shop_and_the_judged_pictures_are_listed")
+    require(records.filter({ $0["kind"] as? String == "frame" }).count == 6, "save170_every_frame_stays_in_the_records")
+    for row in images {
+        let capture = (row["capture_id"] as! NSNumber).intValue
+        require(NG2Raster.decode(save166Picture(exporter, row)) == save166Pixels(capture), "save170_each_picture_is_the_original")
+    }
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("NGG2Cycles/" + spool.runID).path)
+    require(files.filter({ $0.hasSuffix(".png") }).count == 3 && files.filter({ $0.hasSuffix(".rgba") }).count == 6,
+        "save170_no_other_picture_is_converted")
+}
 /// Side by side or one after another: the same pictures.
 func testSave166Parallel(_ folder: URL) throws {
     var hashes: [[String]] = []
@@ -284,6 +309,7 @@ case "quota": try testSave166Quota(folder166)
 case "alpha": try testSave166Alpha(folder166)
 case "limited": try testSave166Limited(folder166)
 case "parallel": try testSave166Parallel(folder166)
+case "crack_pictures": try testSave170CrackPictures(folder166)
 case "during_play", "refused_next", "loop":
     NG2RuntimeCycleTestHooks.spoolRoot = root166
     NG2RuntimeCycleTestHooks.notificationAuthorization = "authorized"

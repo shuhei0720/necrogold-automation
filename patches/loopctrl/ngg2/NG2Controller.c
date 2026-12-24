@@ -4099,6 +4099,14 @@ static int update_stationary_wait(NG2Controller *p,const NG2Scene *scene,uint64_
     }
     return 1;
 }
+/* The step a re-look issued is gone without having been sent: no input is
+ * reserved or in flight, and the newest event is a MOVE that never began
+ * and ended as not-sent. */
+static int issued_step_retired_unsent(NG2Controller *p){
+    NG2ControllerEvent *e=event(p);
+    return p->gate_refresh_state==NG2_GATE_REFRESH_ISSUED&&!p->s.input_state&&!p->s.current_command_id
+        &&e&&e->command.kind==NG2_ACTION_MOVE&&!e->begin_ns&&e->outcome==3;
+}
 static int update_gate_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t now){
     NG2Motion still,texture;int d=p->gate_refresh_choice.direction;
@@ -4114,13 +4122,17 @@ static int update_gate_refresh(NG2Controller *p,const NG2Scene *scene,uint64_t i
      * issued on an earlier proof is withdrawn only while certainly unsent;
      * none is sent until a later frame reads the destination again. However
      * the re-look began, it ends two beats after the first unreadable frame
-     * (review P1-1): the deadline is only ever shortened, never extended. */
+     * (review P1-1): the deadline is only ever shortened, never extended.
+     * TEST170: the same holds when that step was already retired unsent by
+     * the missed-window recovery (nothing reserved, nothing begun, outcome
+     * not-sent): there is nothing left to withdraw. */
     if(!opened&&p->observation_refresh_active&&p->s.last_completed_id==p->gate_refresh_prefix
         &&start>=p->gate_refresh_previous_end&&now>=p->gate_refresh_previous_start
         &&now-p->gate_refresh_previous_start<=FRESH
         &&(p->gate_refresh_state!=NG2_GATE_REFRESH_ISSUED
             ||(p->s.input_state==1&&p->s.current_command_id==p->command.id&&event(p)
-                &&event(p)->command.id==p->command.id&&!event(p)->begin_ns&&!event(p)->outcome))
+                &&event(p)->command.id==p->command.id&&!event(p)->begin_ns&&!event(p)->outcome)
+            ||issued_step_retired_unsent(p))
         &&!observation_refresh_scene(p,scene,NULL)
         &&unreadable_destination(p,&p->gate_refresh_anchor,scene,&p->gate_refresh_choice)){
         if(p->gate_refresh_state==NG2_GATE_REFRESH_ISSUED){

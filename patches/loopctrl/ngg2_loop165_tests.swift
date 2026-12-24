@@ -56,8 +56,15 @@ private struct Script {
 }
 private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown", goods: Int = 0, restarts: Int = 3,
                       shops: Int? = nil, latched: Bool = false, full: Bool? = nil, assessed: String? = nil,
-                      held: String = "none", inputs: Int = 5, paused: Int = 1) -> [String: Any] {
-    ["controller": ["reason": reason, "reason_name": name, "goods": goods, "restarts": restarts, "moves": 4, "inputs": inputs, "paused": paused],
+                      held: String = "none", inputs: Int = 5, paused: Int = 1, cracks: [Int] = []) -> [String: Any] {
+    var controller: [String: Any] = ["reason": reason, "reason_name": name, "goods": goods, "restarts": restarts, "moves": 4,
+                                     "inputs": inputs, "paused": paused]
+    // The captures the cracked-wall judgements of the run were made on, as the native side reports them.
+    if !cracks.isEmpty {
+        controller["crack"] = ["schema": "ngg2-crack-v2",
+                               "records": cracks.map { ["kind": "dirt", "capture_id": $0] as [String: Any] }] as [String: Any]
+    }
+    return ["controller": controller,
      "cycle": ["completed_shops": shops ?? (outcome == "negative" ? 1 : 0), "outcome": outcome, "candidate_latched": latched,
                "full_seen": full ?? (outcome == "negative"), "capture_id": outcome == "unknown" && assessed == nil ? 0 : 2],
      "assessment": assessed.map { ["outcome": $0] as Any } ?? NSNull(),
@@ -211,13 +218,16 @@ private final class FakePort: NG2LoopPort {
             // The native side leaves pictures out of an ordinary run only, and only when asked.
             let controller = payload["controller"] as? [String: Any], cycle = payload["cycle"] as? [String: Any]
             let ordinary = cycle?["outcome"] as? String == "negative" && [0, 14, 15].contains(controller?["reason"] as? Int ?? -1)
-            let only = (params["images"] == .string("shop") || asked.contains(id)) && ordinary ? cycle?["capture_id"] as? Int : nil
+            // With the shop go the pictures the cracked-wall judgements were made on (TEST170).
+            let judged = ((controller?["crack"] as? [String: Any])?["records"] as? [[String: Any]] ?? []).compactMap { $0["capture_id"] as? Int }
+            let only: Set<Int>? = (params["images"] == .string("shop") || asked.contains(id)) && ordinary
+                ? Set([cycle?["capture_id"] as? Int ?? 0] + judged) : nil
             let object: [String: Any] = ["run_id": id, "profile": "normal-1-1-irregular-v1", "interrupted": false,
                 "records": records.enumerated().map { ["sequence": $0, "kind": kinds[$0], "cycle": 0, "bytes": $1.count,
                                                        "sha256": NG2LoopHash.sha256($1)] as [String: Any] },
                 "images": images.enumerated().map { ["name": "capture-00000\($0 + 1).png", "capture_id": $0 + 1, "bytes": $1.count,
                     "sha256": NG2LoopHash.sha256($1), "raw_sha256": "", "width": 896, "height": 414] as [String: Any] }
-                    .filter { only == nil || $0["capture_id"] as? Int == only }]
+                    .filter { only == nil || only!.contains($0["capture_id"] as? Int ?? -1) }]
             manifests[id] = (String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self), records, images)
         }
         let stored = manifests[id]!, export = "e" + String(id.dropFirst())
@@ -282,6 +292,23 @@ private func play(_ scripts: [Script], resume: Bool = false, store: NG2LoopStore
     return (port, store, driver.snapshot)
 }
 private var current: NG2LoopDriver?
+/// The members of an archive written by NG2LoopZip (stored, front to back).
+private func members(_ url: URL) -> [String: Data] {
+    let bytes = [UInt8]((try? Data(contentsOf: url)) ?? Data())
+    var at = 0, found: [String: Data] = [:]
+    func field(_ offset: Int, _ count: Int) -> Int {
+        var value = 0
+        for index in 0..<count { value |= Int(bytes[at + offset + index]) << (8 * index) }
+        return value
+    }
+    while at + 30 <= bytes.count, field(0, 4) == 0x0403_4b50 {
+        let size = field(18, 4), name = field(26, 2), extra = field(28, 2), start = at + 30 + name + extra
+        guard start + size <= bytes.count else { break }
+        found[String(decoding: bytes[(at + 30)..<(at + 30 + name)], as: UTF8.self)] = Data(bytes[start..<(start + size)])
+        at = start + size
+    }
+    return found
+}
 
 private let cases: [(String, () -> Void)] = [
     ("ring_after_negative", {
@@ -599,6 +626,27 @@ private let cases: [(String, () -> Void)] = [
         }
         try! zip.close()
         check(try! NG2LoopHash.sha256(file: url).bytes == Data(contentsOf: url).count, "file size")
+    }),
+    ("crack_pictures_stay_with_the_records", {
+        // TEST170: an ordinary run that is not the last keeps, with its
+        // records, the pictures its cracked-wall judgements were made on.
+        let cracked = terminal(14, "limit", outcome: "negative", goods: 1, cracks: [1, 3])
+        let (_, store, state) = play([Script(stop: "target", looks: 20, runs: [cracked, negative, ring])])
+        let runs = store.runs()
+        check(state.phase == .found && runs.map { $0.whole } == [false, false, true], "ordinary runs stay records: \(runs.map { $0.whole })")
+        func pictures(_ run: NG2LoopRun) -> [String] {
+            members(store.archiveURL(run.archive ?? "none")).keys.filter { $0.contains("/images/") }.map { String($0.suffix(18)) }.sorted()
+        }
+        check(pictures(runs[0]) == ["capture-000001.png", "capture-000003.png"], "the judged pictures are in the archive: \(pictures(runs[0]))")
+        check(pictures(runs[1]).isEmpty, "a run without a cracked wall keeps no picture with its records: \(pictures(runs[1]))")
+        check(runs[0].archive?.hasSuffix(".records.zip") == true && runs[0].picture != nil, "still the records of the run, its shop on the screen")
+        let files = members(store.archiveURL(runs[0].archive ?? "none"))
+        let journal = files.first { $0.key.hasSuffix("archive-journal.json") }
+            .flatMap { (try? JSONSerialization.jsonObject(with: $0.value)) as? [String: Any] }
+        let listed = (journal?["images"] as? [[String: Any]] ?? []).compactMap { $0["capture_id"] as? Int }.sorted()
+        check(listed == [1, 3], "and are listed as the pictures it holds: \(listed)")
+        let picture = files.first { $0.key.hasSuffix("images/capture-000003.png") }?.value
+        check(picture == Data((0..<70_003).map { UInt8(truncatingIfNeeded: $0 &* 3) }), "byte for byte")
     }),
 ]
 

@@ -72,7 +72,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "3ae3de7d415e0785be2fafb17d90f73cf5b7c24d97bb39085431ecf28b6810e0"
+      "sha256": "da22e4200aba5791ef85f3ce4e737adf05614298c428124f0a1cb37679125b4b"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -84,7 +84,7 @@
     },
     "LoopCtrlUITests/NG2CycleExport.swift": {
       "source": "NG2CycleExport.swift",
-      "sha256": "d7c42e5fe503c584c0533a5a43feaad8a6b5b1567ed88f6c67e0a3a82c5dfadd"
+      "sha256": "d52dc8001eb7a08078984488e24033f07b454db23e37c8e174aaa5333ae06a1c"
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
@@ -132,7 +132,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "f13faf30bfd51edd8811b3c5c5eb8e24909e4c14ec6619617938a761f3dd93f8"
+      "sha256": "2861f8176e301b2c560278931bd02db0ff31efa2b8bb7808ca117cb04ba4f340"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
@@ -148,7 +148,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "661902e6a714bbe6af5f5dd8e33069bc093e22f27c42cdeada87e8c414963382"
+      "sha256": "7f94595fd7f66155bd2c5012f3ecbc3b6d90bf72f415fd7ce63bea47ac8aa7bc"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",

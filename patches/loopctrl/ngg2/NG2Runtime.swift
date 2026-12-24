@@ -3952,8 +3952,11 @@ final class NG2Runtime {
         let exporter: NG2CycleExport? = run.lock.ng2Locked {
             guard run.terminal, !run.lease, !cycle.workerBusy, cycle.exporter == nil, let spool = cycle.spool else { return nil }
             let shop = shopOnly ? ordinaryShopLocked(run, cycle) : nil
+            let pictures = shop.map {
+                NG2CycleExport.ordinaryPictures(shop: $0, cracks: run.crackCaptureIDs, stored: cycle.storedCaptureIDs)
+            }
             let value = NG2CycleExport(spool: spool, status: status, recovered: cycle.recovered, owner: run.owner,
-                spec: NG2CycleWire.ProtocolSpec.forProfile(run.profile)!, pictures: shop.map { [$0] }, quiet: quiet)
+                spec: NG2CycleWire.ProtocolSpec.forProfile(run.profile)!, pictures: pictures, quiet: quiet)
             cycle.exporter = value; return value
         }
         if let exporter {

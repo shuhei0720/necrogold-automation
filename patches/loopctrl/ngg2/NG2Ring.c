@@ -1491,8 +1491,9 @@ static int closed_price_recover(const unsigned char *rgba,const RingObservation 
  * in view, by a whole-screen search of its own (FR-117), so a chest seen
  * with both signs made no row and the shop stayed undecided (TEST166
  * e8279711). The places come in the order of the signs (the larger first),
- * each once. Geometry only: a row is where the goods are searched, never a
- * statement that the target is absent.
+ * each once (two measurements of one position are one place, TEST170).
+ * Geometry only: a row is where the goods are searched, never a statement
+ * that the target is absent.
  * TEST168 (FR-168-PRICE-INK-ROWS): a whole sign's box is 29 or 30 rows high,
  * as the one-sign proof reads it; the received signs are 30 rows more often
  * than 29, and with 29 alone the bottom-row shop of TEST159 da867cbe (signs
@@ -1507,7 +1508,13 @@ static int price_rule_rows(const unsigned char *rgba,const NG2RingSign signs[12]
             int left=signs[i].cx-72*side,sy=signs[i].sy,known=0,lit=1;
             if(left<18||left+72>=878||sy+24<0||sy+92>RING_HH
                ||!structural_face(&signs[i],left+72*side,sy))continue;
-            for(int r=0;r<count;r++)known|=place[r][0]==left&&place[r][1]==sy;
+            /* TEST170 (FR-166-ROW-ONCE): a sign's face measures a pixel
+             * narrower in some frames (e8279711 capture 112: 29 columns for
+             * 30), so the same row comes from its two signs a pixel apart.
+             * Two measurements within the sign-position bound used above and
+             * by the sign-pair tests (2 pixels) are one place; the first
+             * (the larger sign's) is kept. */
+            for(int r=0;r<count;r++)known|=abs(place[r][0]-left)<=2&&abs(place[r][1]-sy)<=2;
             if(known)continue;
             for(int s=0;s<3&&lit;s++) {
                 int bright=0;

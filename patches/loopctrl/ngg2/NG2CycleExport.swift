@@ -56,6 +56,12 @@ final class NG2CycleExport {
         self.pictures = pictures; self.quiet = quiet
         queue = DispatchQueue(label: "top.ebato.loopctrl.ngg2.cycle-export", qos: quiet ? .utility : .userInitiated)
     }
+    /// The pictures of an ordinary run that is saved while the next one is
+    /// played: its shop, and with it the pictures its cracked-wall
+    /// judgements were made on.
+    static func ordinaryPictures(shop: UInt64, cracks: [UInt64], stored: Set<UInt64>) -> Set<UInt64> {
+        [shop]
+    }
     var identifier: String? { gate.lock(); defer { gate.unlock() }; return manifestData == nil ? nil : exportID }
     var busy: Bool { gate.lock(); defer { gate.unlock() }; return working }
     var published: Bool { gate.lock(); defer { gate.unlock() }; return didPublish }

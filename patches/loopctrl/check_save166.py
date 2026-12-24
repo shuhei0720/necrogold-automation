@@ -21,7 +21,7 @@ import check_runtime116 as world
 import check_runtime_cycle094 as shared
 
 HERE = Path(__file__).resolve().parent
-CASES = ('quota', 'alpha', 'limited', 'parallel', 'during_play', 'refused_next', 'loop')
+CASES = ('quota', 'alpha', 'limited', 'parallel', 'crack_pictures', 'during_play', 'refused_next', 'loop')
 SWITCHES = ('NG2_RUNTIME_HOST_TEST', 'NG2_CYCLE_TEST094', 'NG2_PREPARATION_TEST058_GREEN',
             'NG2_IRREGULAR_TEST110_GREEN', 'NG2_RESTART_YIELD_TEST112_GREEN')
 
