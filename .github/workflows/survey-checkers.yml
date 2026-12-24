@@ -1,6 +1,6 @@
-# Temporary (TEST170 survey): runs the 30 checkers that no workflow has run
-# since before TEST131, each on its own, to see which still pass on the
-# current product.  Nothing is published.  Removed once each one is either
+# Temporary (TEST170 survey, round 2): the checkers no workflow has run since
+# before TEST131 that round 1 could not judge (no Pillow on the runner, a
+# required mode, inputs made by another checker), each on its own.  Nothing is published.  Removed once each one is either
 # restored to native.yml or deleted with its reason recorded.
 name: Survey of unrun checkers
 
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [0, 1, 2]
+        group: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -50,33 +50,47 @@ jobs:
           python3 driver/patches/loopctrl/apply_patch.py upstream > /dev/null
           python3 driver/patches/loopctrl/apply_ngg2.py upstream > /dev/null
           cd driver && python3 tools/release.py verify-sources ../upstream
+      - name: Pillow for the checkers that draw their pictures
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet 'Pillow==11.3.0'
       - name: Run each checker of this group
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          python3 - <<'PY'
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           import os, subprocess, sys, time
           from pathlib import Path
           temp = Path(os.environ['RUNNER_TEMP'])
           here = 'driver/patches/loopctrl/'
-          both = ['check_cycle_api094', 'check_cycle_export094', 'check_handover_runtime130',
-                  'check_handover_runtime_gates130', 'check_handover_spool130', 'check_initial_evidence081',
-                  'check_initial_rejection091', 'check_legacy_dispatch128', 'check_runtime099', 'check_runtime113',
-                  'check_runtime114', 'check_runtime117', 'check_runtime118', 'check_runtime119', 'check_runtime120',
-                  'check_runtime_observation101', 'check_runtime_partial100', 'check_runtime_pause096',
-                  'check_runtime_target_only095', 'check_startup092', 'check_storage_admission127',
-                  'check_storage_handover128', 'check_storage_handover128_green']
-          output_only = ['check_continuous_admission', 'check_cycle_spool110', 'check_cycle_spool116',
-                         'check_cycle_spool126', 'check_next_slot']
-          cases = [(name, ['upstream', str(temp/('out-'+name))]) for name in both]
-          cases += [(name, [str(temp/('out-'+name))]) for name in output_only]
-          cases += [('check_cycle_spool094', [])]
+          def out(name):
+              return str(temp/('out-'+name))
+          cases = [(name, name, ['upstream', out(name)]) for name in (
+              'check_cycle_export094', 'check_runtime_pause096', 'check_runtime_target_only095',
+              'check_runtime110', 'check_runtime111', 'check_runtime112', 'check_runtime114', 'check_runtime115')]
+          cases += [(name+' --green-only', name, ['upstream', out(name), '--green-only']) for name in (
+              'check_runtime_observation101', 'check_runtime_partial100', 'check_initial_evidence081')]
+          cases += [(name, name, [out(name)]) for name in ('check_continuous_admission', 'check_next_slot')]
+          cases += [('check_cycle_spool094', 'check_cycle_spool094', [])]
           cases.sort()
+          # One after the other in group 0: the cross-binding checker reads what the TEST116 one wrote.
+          chain = [('check_runtime116', 'check_runtime116', ['upstream', out('check_runtime116')]),
+                   ('check_crossbind116', 'check_crossbind116', None)]
           group = int(os.environ['GROUP'])
+          chosen = [case for index, case in enumerate(cases) if index % 2 == group] + (chain if group == 0 else [])
           rows = []
-          for index, (name, arguments) in enumerate(cases):
-              if index % 3 != group:
-                  continue
+          for label, name, arguments in chosen:
+              if arguments is None:
+                  made = Path(out('check_runtime116'))
+                  print('::group::what check_runtime116 wrote')
+                  print('\n'.join(sorted(str(p.relative_to(made)) for p in made.rglob('*')
+                                         if len(p.relative_to(made).parts) <= 3)[:120]))
+                  print('::endgroup::', flush=True)
+                  folders = sorted({p.parent.parent.parent for p in made.rglob('normal_chain_child*/*/receipt.json')})
+                  arguments = [str(folders[0]) if folders else str(made/'synthetic-runtime-exports'/'normal_chain'),
+                               '--runtime-proof', str(made/'runtime116-result.json'),
+                               '--output', str(temp/'crossbind116.json')]
               started = time.time()
               try:
                   done = subprocess.run([sys.executable, here+name+'.py']+arguments, stdout=subprocess.PIPE,
@@ -85,12 +99,12 @@ jobs:
               except subprocess.TimeoutExpired as error:
                   code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
               seconds = int(time.time()-started)
-              rows.append((name, code, seconds))
-              print('::group::%s exit %s (%d s)' % (name, code, seconds))
+              rows.append((label, code, seconds))
+              print('::group::%s exit %s (%d s)' % (label, code, seconds))
               lines = text.splitlines()
-              print('\n'.join(lines if code == 0 and len(lines) < 30 else lines[-80:]))
+              print('\n'.join(lines if code == 0 and len(lines) < 30 else lines[-(400 if name == 'check_runtime114' else 80):]))
               print('::endgroup::', flush=True)
           print('SURVEY RESULT')
-          for name, code, seconds in rows:
-              print('SURVEY %s %s %d' % (name, code, seconds))
+          for label, code, seconds in rows:
+              print('SURVEY %s | %s | %d' % (label, code, seconds))
           PY
