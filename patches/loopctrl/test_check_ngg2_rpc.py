@@ -37,6 +37,26 @@ class NGG2RPCVerifierTests(unittest.TestCase):
         self.execute(65, checker.EXPECTED + '\nExecuted 1 test, with 5 failures\n** TEST FAILED **\n')
         self.assertTrue((self.output / 'ngg2-rpc-callsite-contract.json').is_file())
 
+    def test_missing_project_is_generated_before_the_test_and_removed_after(self):
+        (self.root / 'project.yml').write_text('name: LoopCtrl\n')
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command[0])
+            if command[0] == 'xcodegen':
+                (self.root / 'LoopCtrl.xcodeproj').mkdir()
+                return subprocess.CompletedProcess(command, 0, '', '')
+            self.assertTrue((self.root / 'LoopCtrl.xcodeproj').is_dir())
+            return subprocess.CompletedProcess(command, 65,
+                checker.EXPECTED + '\nExecuted 1 test, with 5 failures\n** TEST FAILED **\n', '')
+
+        with patch.object(sys, 'argv', ['check_ngg2_rpc.py', str(self.root), str(self.output)]), \
+                patch.object(checker.subprocess, 'run', side_effect=run), patch('builtins.print'):
+            checker.main()
+        self.assertEqual(calls, ['xcodegen', 'xcodebuild'])
+        self.assertFalse((self.root / 'LoopCtrl.xcodeproj').exists())
+        self.assertEqual(self.source.read_bytes(), self.original)
+
     def test_compile_failure_is_not_behavioral_red(self):
         with self.assertRaisesRegex(RuntimeError, 'assertion_red_not_observed'):
             self.execute(65, 'error: could not compile JSONRPCServer.swift\n** BUILD FAILED **\n')

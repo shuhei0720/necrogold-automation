@@ -3,7 +3,7 @@ import Foundation
 func require(_ value: Bool, _ label: String) {
     if !value { print("FAIL \(label)"); exit(1) }
 }
-let methods: Set<String> = ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results"]
+let methods: Set<String> = ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results", "necro_native_cycle", "necro_native_irregular"]
 require(NG2AuthenticatedOwner.methods == methods, "native_method_allowlist")
 for method in methods {
     let result = NG2AuthenticatedOwner.inject(method: method,
@@ -21,4 +21,4 @@ require(NG2AuthenticatedOwner.inject(method: "logs", params: nil, owner: "owner"
 let keepalive = NG2AuthenticatedOwner.inject(method: "necro_native_status",
     params: ["keepalive": .bool(true)], owner: "owner")!
 require(keepalive["keepalive"]?.boolValue == true, "explicit_keepalive_preserved")
-print("PASS 16 production authenticated owner projection contracts; network/auth envelope not executed")
+print("PASS 22 production authenticated owner projection contracts; network/auth envelope not executed")

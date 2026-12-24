@@ -9,6 +9,11 @@ name: Swift checkers
 
 on:
   workflow_dispatch:
+    inputs:
+      earlier_only:
+        description: Names of the earlier checkers to run alone, separated by spaces (empty runs them all)
+        required: false
+        default: ''
   workflow_call:
 
 permissions:
@@ -127,7 +132,9 @@ jobs:
     # The checkers of earlier versions (patches/loopctrl/run_earlier_checkers.py).
     name: Swift checkers of earlier versions
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      EARLIER_ONLY: ${{ inputs.earlier_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -149,24 +156,34 @@ jobs:
           ref: ${{ steps.upstream.outputs.commit }}
           path: upstream
           persist-credentials: false
-      - name: Apply the patches and check every staged native source
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/earlier"
-          python3 driver/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g1-applied.txt"
-          python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g2-applied.txt"
-          cd driver
-          python3 tools/release.py verify-sources ../upstream
       - name: Pillow for the checkers that draw their pictures
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/earlier"
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet 'Pillow==11.3.0'
-      - name: 'Swift: every checker of an earlier version, one after the other'
+      - name: 'Swift: the G1 baseline, on the upstream as it is'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" 2>&1 | tee "$RUNNER_TEMP/earlier/earlier.txt"
+          "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" --stage unpatched --defer ${EARLIER_ONLY:+--only $EARLIER_ONLY} 2>&1 | tee "$RUNNER_TEMP/earlier/earlier.txt"
+      - name: 'Swift: the G1 geometry, after the G1 patch alone'
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/apply_patch.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g1-applied.txt"
+          "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" --stage g1 --defer ${EARLIER_ONLY:+--only $EARLIER_ONLY} 2>&1 | tee -a "$RUNNER_TEMP/earlier/earlier.txt"
+      - name: Apply the G2 patch and check every staged native source
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g2-applied.txt"
+          cd driver
+          python3 tools/release.py verify-sources ../upstream
+      - name: 'Swift: every other checker of an earlier version, one after the other'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" --stage g2 ${EARLIER_ONLY:+--only $EARLIER_ONLY} 2>&1 | tee -a "$RUNNER_TEMP/earlier/earlier.txt"
       - name: Every earlier checker ran and passed
+        if: ${{ inputs.earlier_only == '' }}
         working-directory: driver
         run: |
           set -euo pipefail

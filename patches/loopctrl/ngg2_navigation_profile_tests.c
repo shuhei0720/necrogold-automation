@@ -13,13 +13,37 @@
 #define ng2_profile_strong ref_ng2_profile_strong
 #define ng2_profile_texture_strength ref_ng2_profile_texture_strength
 #define ng2_profile_texture_lead ref_ng2_profile_texture_lead
+#define ng2_passage_candidates ref_ng2_passage_candidates
+#define ng2_choose_passage ref_ng2_choose_passage
+#define ng2_clear_singleton_stationary_zero ref_ng2_clear_singleton_stationary_zero
+#define ng2_clear_plural_stationary_zero ref_ng2_clear_plural_stationary_zero
+#define ng2_clear_singleton_phase_stationary_zero ref_ng2_clear_singleton_phase_stationary_zero
+#define ng2_clear_plural_palette_stationary_zero ref_ng2_clear_plural_palette_stationary_zero
+#define ng2_unlocalized_passage_stationary_zero ref_ng2_unlocalized_passage_stationary_zero
+#define ng2_motion_settled ref_ng2_motion_settled
+#define ng2_unlocalized_passage_motion_zero ref_ng2_unlocalized_passage_motion_zero
+#define ng2_single_gold_dirt_motion_zero ref_ng2_single_gold_dirt_motion_zero
+#define ng2_single_gold_dirt_support_zero ref_ng2_single_gold_dirt_support_zero
 #else
 #define ng2_choose profile_unused_ng2_choose
 #define ng2_motion profile_unused_ng2_motion
 #define ng2_entered_gate profile_unused_ng2_entered_gate
+#define ng2_passage_candidates profile_unused_ng2_passage_candidates
+#define ng2_choose_passage profile_unused_ng2_choose_passage
+#define ng2_clear_singleton_stationary_zero profile_unused_ng2_clear_singleton_stationary_zero
+#define ng2_clear_plural_stationary_zero profile_unused_ng2_clear_plural_stationary_zero
+#define ng2_clear_singleton_phase_stationary_zero profile_unused_ng2_clear_singleton_phase_stationary_zero
+#define ng2_clear_plural_palette_stationary_zero profile_unused_ng2_clear_plural_palette_stationary_zero
+#define ng2_unlocalized_passage_stationary_zero profile_unused_ng2_unlocalized_passage_stationary_zero
+#define ng2_motion_settled profile_unused_ng2_motion_settled
+#define ng2_unlocalized_passage_motion_zero profile_unused_ng2_unlocalized_passage_motion_zero
+#define ng2_single_gold_dirt_motion_zero profile_unused_ng2_single_gold_dirt_motion_zero
+#define ng2_single_gold_dirt_support_zero profile_unused_ng2_single_gold_dirt_support_zero
 #endif
 #include "NG2Navigation.c"
 void ng2_profile_view(const uint8_t *raw,uint8_t *out){
+    /* The executable compares exactly this many bytes of every view. */
+    typedef char profile_view_byte_count[sizeof(View)==5*N?1:-1];(void)sizeof(profile_view_byte_count);
     View result;view(raw,&result);memcpy(out,&result,sizeof(result));
 }
 void ng2_profile_scores(const uint8_t *a,const uint8_t *b,double *out){
@@ -120,7 +144,7 @@ static void translate(const NG2Scene *a,NG2Scene *b,int tx,int ty,int sx,int sy)
             b->signature[(y+sy)*WIDTH+x+sx]=a->signature[y*WIDTH+x];
 }
 static void compare_view(const NG2Scene *s){
-    uint8_t old[3*LENGTH],current[3*LENGTH];NG2Scene snapshot=*s;
+    uint8_t old[5*LENGTH],current[5*LENGTH];NG2Scene snapshot=*s;
     memset(old,0xa5,sizeof(old));memset(current,0x5a,sizeof(current));
     ref_ng2_profile_view(s->signature,old);ng2_profile_view(s->signature,current);
     require(!memcmp(old,current,sizeof(old)),"strict_O2_and_unchanged_O0_entire_view_bytes");
@@ -368,7 +392,7 @@ int main(void){
     printf("PASS strict O2 Navigation matches unchanged O0; views=%u/all %u bytes; "
            "scores=%u/all 73 double bytes; Motion=%u/Decision=%u/Entrance=%u; boundaries=%u; "
            "all returns and input bytes checked; compiler=%s; arch=%s\n",
-           view_cases,3u*LENGTH,score_cases,motion_cases,decision_cases,entrance_cases,boundary_cases,compiler,architecture);
+           view_cases,5u*LENGTH,score_cases,motion_cases,decision_cases,entrance_cases,boundary_cases,compiler,architecture);
     return 0;
 }
 #endif

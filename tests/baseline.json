@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "0fcb2e2125cf50d3a4dd17bdc96559f0e5321141",
+ "recorded_at_commit": "273956121f13a61dea4d4d8003f9cf1e93734515",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -44,8 +44,8 @@
    }
   },
   "test_check_ngg2_rpc": {
-   "tests": 5,
-   "ids": "b07d8a302a84"
+   "tests": 6,
+   "ids": "f6a47ea450ff"
   },
   "test_device_ci118": {
    "tests": 5,

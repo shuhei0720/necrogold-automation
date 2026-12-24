@@ -652,7 +652,7 @@ def api_contract(upstream, output):
     sources = [stage / 'RPCTypes.swift', stage / 'NG2AuthenticatedOwner.swift', stage / 'main.swift']
     green = compile_run(sources, stage / 'api-tests', output, 'api-production-green')
     checked(green)
-    if not green.stdout.startswith('PASS 16 production authenticated owner projection contracts;') or green.stderr:
+    if not green.stdout.startswith('PASS 22 production authenticated owner projection contracts;') or green.stderr:
         raise RuntimeError('api_production_contract_missing')
     old = 'native["_necro_owner"] = .string(owner)'
     if helper.count(old) != 1: raise ValueError('api_mutation_target')
@@ -783,7 +783,10 @@ def perception_profile_contract(upstream, output, *, compiler='clang'):
     reference_object = stage / 'reference.o'
     renames = ['-Dng2_analyze_rgba=ref_ng2_analyze_rgba',
                '-Dng2_fingerprint_changed=ref_ng2_fingerprint_changed',
-               '-Dng2_orient_rgba=ref_ng2_orient_rgba']
+               '-Dng2_orient_rgba=ref_ng2_orient_rgba',
+               # Later public entry points: renamed only so both objects link.
+               '-Dng2_analyze_irregular_rgba=ref_ng2_analyze_irregular_rgba',
+               '-Dng2_crack_scan_rgba=ref_ng2_crack_scan_rgba']
     reference_command = [compiler, '-std=c11', '-O0', '-I', str(native), *renames,
                          '-c', str(native/'NG2Perception.c'), '-o', str(reference_object)]
     built = subprocess.run(reference_command, capture_output=True, text=True, timeout=120)
@@ -827,19 +830,22 @@ def perception_profile_contract(upstream, output, *, compiler='clang'):
     checked(built)
     red = run('whole-scene-mutation-red', mutation_object)
     require_red(red, 'FAIL strict_O2_and_unchanged_O0_entire_scene_bytes')
-    # Both old objects use the fixed, unmodified TEST056 classifier. Semantic
-    # expectations must reject it even when its O0/O2 outputs agree exactly.
+    # The known-colour expectations must reject the TEST056 floor boundary even
+    # when its O0/O2 outputs agree exactly. TEST057's classifier has changed
+    # since, so the fault is that boundary put back into the current tile
+    # classifier (ng2_tiles) rather than the whole frozen TEST056 file, whose
+    # hash is still recorded as the origin of the fault.
     baseline = subprocess.check_output(['git', 'show', TEST056_PERCEPTION_COMMIT+
         ':patches/loopctrl/ngg2/NG2Perception.c'], cwd=HERE)
     if hashlib.sha256(baseline).hexdigest() != TEST056_PERCEPTION_SHA256:
         raise ValueError('test057_fixed_perception_baseline_hash')
     boundary = '55*r<=100*b+155'
-    include = '#include "NG2Core.h"'
-    if original.count(boundary) != 1 or original.split(include,1)[1].replace(
-            boundary, '55*r<=100*b') != baseline.decode().split(include,1)[1]:
-        raise ValueError('test057_only_floor_boundary_differs_from_fixed_baseline')
-    baseline_source = stage/'perception-test056-baseline.c'
-    baseline_source.write_bytes(baseline)
+    head, marker, tiles = original.partition('static void ng2_tiles(')
+    if (not marker or tiles.split('\nstatic ', 1)[0].count(boundary) != 1
+            or boundary.encode() in baseline):
+        raise ValueError('test057_floor_boundary_mutation_target')
+    baseline_source = stage/'perception-test056-floor-boundary.c'
+    baseline_source.write_text(head + marker + tiles.replace(boundary, '55*r<=100*b', 1))
     baseline_objects = []
     for label, flags in (('o0', ['-O0', *renames]),
                          ('strict-o2', ['-O2', *STRICT_PERCEPTION_FP])):
@@ -857,7 +863,7 @@ def perception_profile_contract(upstream, output, *, compiler='clang'):
             'test057_baseline_stderr': baseline_red.stderr,
             'test057_baseline_commit': TEST056_PERCEPTION_COMMIT,
             'test057_baseline_sha256': TEST056_PERCEPTION_SHA256,
-            'test057_only_floor_boundary_differs': True,
+            'test057_floor_boundary_reintroduced_in_current_source': True,
             'compiled': True, 'reference_flags': ['-O0'],
             'optimized_flags': ['-O2', *STRICT_PERCEPTION_FP],
             'compiler': subprocess.check_output([compiler, '--version'], text=True, timeout=30).strip(),

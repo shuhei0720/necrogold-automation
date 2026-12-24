@@ -11,7 +11,15 @@ to pass.  ``patches/loopctrl/mac-cases.json`` declares the same names, and
 
 Usage::
 
-    run_earlier_checkers.py UPSTREAM OUTPUT [--only NAME ...]
+    run_earlier_checkers.py UPSTREAM OUTPUT --stage STAGE [--only NAME ...]
+
+A checker is run on the upstream in the state it was written for: the G1
+baseline before any patch (``unpatched``), the G1 geometry after
+``apply_patch.py`` alone (``g1``), every other one after ``apply_ngg2.py``
+too (``g2``).  The workflow calls this script once per stage; each call adds
+its results to ``OUTPUT/earlier-evidence.json``.  The first two stages are
+called with ``--defer``: the last stage fails for a failure of any stage, so
+one failing checker does not hide the results of the others.
 
 A checker whose expectation a later version changed on purpose is kept only
 if it was brought to the current rule; the ones that were removed, and why,
@@ -28,7 +36,8 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BOTH, OUTPUT, NOTHING = 'upstream and output', 'output', 'nothing'
-# name, what it is given, further arguments
+STAGES = ('unpatched', 'g1', 'g2')
+# name, what it is given, further arguments; the stage is 'g2' unless STAGE_OF names another
 CHECKERS = (
     ('check_baseline', BOTH, ()),
     ('check_continuous_admission', OUTPUT, ()),
@@ -70,6 +79,7 @@ CHECKERS = (
     # Reads what check_runtime116 wrote: after it.
     ('check_crossbind116', 'the exports of check_runtime116', ()),
 )
+STAGE_OF = {'check_baseline': 'unpatched', 'check_geometry': 'g1'}
 LIMIT = 1500
 
 
@@ -91,7 +101,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--stage', choices=STAGES, required=True)
     parser.add_argument('--only', nargs='+', default=None)
+    parser.add_argument('--defer', action='store_true',
+                        help='record a failure and leave the verdict to the last stage, which fails for every stage')
     args = parser.parse_args(argv)
     upstream, output = args.upstream.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -101,9 +114,10 @@ def main(argv=None):
         parser.error('not a checker of this list: ' + ', '.join(unknown))
     environment = dict(os.environ, PYTHONPATH=os.pathsep.join(
         [str(ROOT), str(ROOT / 'tests')] + [part for part in [os.environ.get('PYTHONPATH')] if part]))
-    cases, failed = {}, []
+    evidence = output / 'earlier-evidence.json'
+    cases = json.loads(evidence.read_text())['cases'] if evidence.exists() else {}
     for name, given, extra in CHECKERS:
-        if args.only is not None and name not in args.only:
+        if STAGE_OF.get(name, 'g2') != args.stage or (args.only is not None and name not in args.only):
             continue
         command = [sys.executable, str(HERE / (name + '.py')), *arguments(name, given, extra, upstream, output)]
         started = time.time()
@@ -121,14 +135,13 @@ def main(argv=None):
         print('::group::%s %s exit %s (%d s)' % ('PASS' if good else 'FAIL', name, code, seconds))
         print('\n'.join(lines[-8:] if good else lines[-120:]))
         print('::endgroup::', flush=True)
-        if not good:
-            failed.append(name)
+    failed = [name for name, row in cases.items() if not row['qualified']]
     for name, row in cases.items():
         print('EARLIER %-36s %s %4d s' % (name, 'pass' if row['qualified'] else 'FAIL exit %s' % row['exit'], row['seconds']))
-    (output / 'earlier-evidence.json').write_text(json.dumps(
+    evidence.write_text(json.dumps(
         {'schema': 'necrogold-earlier-checkers-v1', 'cases': cases, 'failures': failed, 'device_test': 'not_run'},
         indent=2) + '\n')
-    if failed:
+    if failed and not args.defer:
         raise SystemExit('failed: ' + ', '.join(failed))
 
 
