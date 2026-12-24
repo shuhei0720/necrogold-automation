@@ -272,6 +272,9 @@ private final class FakePort: NG2LoopPort {
 }
 
 private var storeRoot = URL(fileURLWithPath: "/")
+private func fileMode(_ store: NG2LoopStore, _ row: NG2LoopRun, _ value: Int) {
+    try! FileManager.default.setAttributes([.posixPermissions: value], ofItemAtPath: store.archiveURL(row.archive!).path)
+}
 private func freshStore(_ limits: NG2LoopStore.Limits = NG2LoopStore.Limits()) -> NG2LoopStore {
     storeRoot = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(caseName)
     try? FileManager.default.removeItem(at: storeRoot)
@@ -667,11 +670,8 @@ private let cases: [(String, () -> Void)] = [
         let ordinary = store.runs().filter { $0.whole && $0.archive != nil && !$0.notable }
         check(plain.count == 3 && ordinary.count == 1 && store.runs().count == 5,
               "three recordings without pictures, one ordinary run with its pictures, the ring's: \(plain.count) \(ordinary.count)")
-        func mode(_ row: NG2LoopRun, _ value: Int) {
-            try! FileManager.default.setAttributes([.posixPermissions: value], ofItemAtPath: store.archiveURL(row.archive!).path)
-        }
         let locked = [ordinary[0], plain[0]], gone = plain[1], fine = plain[2]
-        for row in locked { mode(row, 0) }
+        for row in locked { fileMode(store, row, 0) }
         check(locked.allSatisfy { (try? Data(contentsOf: store.archiveURL($0.archive!))) == nil }, "the two files cannot be read in this test")
         try! FileManager.default.removeItem(at: store.archiveURL(gone.archive!))
         let share = try! store.makeShare(build: "5055")
@@ -679,13 +679,36 @@ private let cases: [(String, () -> Void)] = [
         check(share.left == 2 && waiting.isDisjoint(with: now) && now.contains(fine.runID) && now.contains(gone.runID) && share.files.count == 2,
               "the two unreadable wait and are counted, the gone one is not waited for: \(share.left) \(share.runIDs.count) \(share.files.count)")
         store.markSent(share.runIDs)
-        for row in locked { mode(row, 0o644) }
+        for row in locked { fileMode(store, row, 0o644) }
         let next = try! store.makeShare(build: "5055")
         check(!next.resent && Set(next.runIDs) == waiting && next.left == 0 && next.files.count == 2,
               "once they can be read, the next sending takes both: \(next.runIDs.count) \(next.left) \(next.files.count)")
         store.markSent(next.runIDs)
         let again = try! store.makeShare(build: "5055")
         check(again.resent && again.left == 0, "nothing new: sent again, nothing waits")
+    }),
+    ("share_unreadable_for_good_ends", {
+        // TEST170: a file that can never be read must not keep the note for
+        // ever, nor keep the latest from being sent again.  A sending that
+        // could take no recording ends the waiting: the next one would take
+        // nothing either.
+        let store = freshStore()
+        _ = play([Script(stop: "escrow_quota", runs: Array(repeating: negative, count: 4)), Script(stop: "target", runs: [ring])], store: store)
+        let plain = store.runs().filter { !$0.whole && $0.archive != nil }
+        let ordinary = store.runs().filter { $0.whole && $0.archive != nil && !$0.notable }
+        check(plain.count == 3 && ordinary.count == 1, "three recordings without pictures and one ordinary run with its pictures")
+        let locked = [ordinary[0], plain[0]], waiting = Set(locked.map { $0.runID })
+        for row in locked { fileMode(store, row, 0) }
+        let first = try! store.makeShare(build: "5055")
+        check(first.left == 2 && waiting.isDisjoint(with: Set(first.runIDs)), "the two unreadable wait while others are taken: \(first.left)")
+        store.markSent(first.runIDs)
+        let second = try! store.makeShare(build: "5055")
+        check(!second.resent && second.left == 0 && Set(second.runIDs) == waiting && second.files.count == 1,
+              "a sending that could take nothing ends the waiting: \(second.left) \(second.runIDs.count) \(second.files.count)")
+        store.markSent(second.runIDs)
+        let again = try! store.makeShare(build: "5055")
+        check(again.resent && again.left == 0, "the latest can be sent again, nothing waits")
+        for row in locked { fileMode(store, row, 0o644) }
     }),
     ("unsent_recordings_go_last", {
         // TEST170: old recordings go when the store is over its limits, and
@@ -708,7 +731,17 @@ private let cases: [(String, () -> Void)] = [
         small.prune()
         let held = Set(small.runs().filter { !$0.whole && $0.archive != nil }.map { $0.runID })
         check(held == older, "room for three recordings: the three that wait stay, the two that were sent go: \(held.count) \(held.intersection(older).count)")
-        let next = try! small.makeShare(build: "5055")
+        // The same within the limit of all bytes: the ring's run, already
+        // sent, goes before a recording that waits.
+        let sentRing = small.runs().first { $0.notable && $0.archive != nil }!
+        check(Set(share.runIDs).contains(sentRing.runID), "the ring's run was sent")
+        limits.bytes = small.runs().filter { older.contains($0.runID) }.map { $0.bytes }.reduce(0, +) + sentRing.bytes - 1
+        let full = try! NG2LoopStore(root: store.root, limits: limits)
+        full.prune()
+        let stored = Set(full.runs().filter { $0.archive != nil }.map { $0.runID })
+        check(older.isSubset(of: stored) && !stored.contains(sentRing.runID),
+              "no room for all: the three that wait stay, the ring's run that was sent goes: \(stored.intersection(older).count) \(stored.contains(sentRing.runID))")
+        let next = try! full.makeShare(build: "5055")
         check(!next.resent && next.runIDs.count == 2 && Set(next.runIDs).isSubset(of: older) && next.left == 1,
               "and the next sending takes them: \(next.runIDs.count) \(next.left)")
     }),
