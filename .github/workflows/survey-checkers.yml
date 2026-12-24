@@ -1,0 +1,96 @@
+# Temporary (TEST170 survey): runs the 30 checkers that no workflow has run
+# since before TEST131, each on its own, to see which still pass on the
+# current product.  Nothing is published.  Removed once each one is either
+# restored to native.yml or deleted with its reason recorded.
+name: Survey of unrun checkers
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/survey-checkers.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  survey:
+    name: group ${{ matrix.group }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: driver
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The upstream that release/product-identity.json names
+        id: upstream
+        working-directory: driver
+        run: |
+          set -euo pipefail
+          echo "repository=$(python3 tools/release.py upstream repository)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(python3 tools/release.py upstream commit)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.upstream.outputs.repository }}
+          ref: ${{ steps.upstream.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - name: Apply the patches
+        run: |
+          set -euo pipefail
+          python3 driver/patches/loopctrl/apply_patch.py upstream > /dev/null
+          python3 driver/patches/loopctrl/apply_ngg2.py upstream > /dev/null
+          cd driver && python3 tools/release.py verify-sources ../upstream
+      - name: Run each checker of this group
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, sys, time
+          from pathlib import Path
+          temp = Path(os.environ['RUNNER_TEMP'])
+          here = 'driver/patches/loopctrl/'
+          both = ['check_cycle_api094', 'check_cycle_export094', 'check_handover_runtime130',
+                  'check_handover_runtime_gates130', 'check_handover_spool130', 'check_initial_evidence081',
+                  'check_initial_rejection091', 'check_legacy_dispatch128', 'check_runtime099', 'check_runtime113',
+                  'check_runtime114', 'check_runtime117', 'check_runtime118', 'check_runtime119', 'check_runtime120',
+                  'check_runtime_observation101', 'check_runtime_partial100', 'check_runtime_pause096',
+                  'check_runtime_target_only095', 'check_startup092', 'check_storage_admission127',
+                  'check_storage_handover128', 'check_storage_handover128_green']
+          output_only = ['check_continuous_admission', 'check_cycle_spool110', 'check_cycle_spool116',
+                         'check_cycle_spool126', 'check_next_slot']
+          cases = [(name, ['upstream', str(temp/('out-'+name))]) for name in both]
+          cases += [(name, [str(temp/('out-'+name))]) for name in output_only]
+          cases += [('check_cycle_spool094', [])]
+          cases.sort()
+          group = int(os.environ['GROUP'])
+          rows = []
+          for index, (name, arguments) in enumerate(cases):
+              if index % 3 != group:
+                  continue
+              started = time.time()
+              try:
+                  done = subprocess.run([sys.executable, here+name+'.py']+arguments, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, timeout=1500)
+                  code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
+              except subprocess.TimeoutExpired as error:
+                  code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
+              seconds = int(time.time()-started)
+              rows.append((name, code, seconds))
+              print('::group::%s exit %s (%d s)' % (name, code, seconds))
+              lines = text.splitlines()
+              print('\n'.join(lines if code == 0 and len(lines) < 30 else lines[-80:]))
+              print('::endgroup::', flush=True)
+          print('SURVEY RESULT')
+          for name, code, seconds in rows:
+              print('SURVEY %s %s %d' % (name, code, seconds))
+          PY
