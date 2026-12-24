@@ -161,6 +161,16 @@ def runtime_main():
     source = replace_once(source, "result = subprocess.run([str(stage / 'runtime118'), case],",
         "binary = earlier if case == 'full_data_palette' else stage / 'runtime118'\n"
         "                result = subprocess.run([str(binary), case],")
+    # Two of the three cases put the normal Ring worker under its real 100 ms
+    # bound and the 150 ms picture budget.  Built without optimisation the
+    # fixture's own picture drawing and the controller spend half of that
+    # budget on a shared runner, so this binary is built optimised, as the
+    # app is.
+    source = replace_once(source, "cmd = ['swiftc', '-Onone',", "cmd = ['swiftc', '-O',")
+    source = replace_once(source, "result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)",
+        "result = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)")
+    source = replace_once(source, "flags = ['-O0'] if source.name in ('NG2Controller.c', 'NG2Beat.c')",
+        "flags = ['-O2', '-fno-fast-math', '-ffp-contract=off'] if source.name in ('NG2Controller.c', 'NG2Beat.c')")
     # A sub-run that reaches the timeout has printed nothing that says where it
     # waits: its threads are sampled before it is killed (run_sampled).
     source = replace_once(source,
