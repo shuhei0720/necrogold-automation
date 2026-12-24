@@ -610,15 +610,18 @@ private let cases: [(String, () -> Void)] = [
         // kept with its pictures waits for the next sending as well.
         var limits = NG2LoopStore.Limits(); limits.shareWhole = 2
         let store = freshStore(limits)
-        _ = play(Array(repeating: Script(stop: "escrow_quota", runs: [negative]), count: 4), store: store)
+        _ = play(Array(repeating: Script(stop: "escrow_quota", runs: [negative]), count: 4) + [Script(stop: "target", runs: [ring])], store: store)
         let whole = store.runs().filter { $0.whole && $0.archive != nil && !$0.notable }
-        check(whole.count == 4, "four ordinary runs with their pictures: \(whole.count)")
+        check(whole.count == 4 && store.runs().count == 5, "four ordinary runs with their pictures and the ring's: \(whole.count)")
         let share = try! store.makeShare(build: "5055")
-        check(share.files.count == 3 && share.left == 2 && share.runIDs.count == 2, "two now, two wait: \(share.runIDs.count) \(share.left)")
+        check(share.files.count == 3 && share.left == 3 && share.runIDs.count == 2, "the ring and the newest now, three wait: \(share.runIDs.count) \(share.left)")
         store.markSent(share.runIDs)
         let next = try! store.makeShare(build: "5055")
-        check(!next.resent && next.files.count == 3 && next.runIDs.count == 2 && next.left == 0 && Set(next.runIDs).isDisjoint(with: Set(share.runIDs)),
-              "the other two the next time: \(next.runIDs.count) \(next.left)")
+        check(!next.resent && next.files.count == 3 && next.runIDs.count == 2 && next.left == 1 && Set(next.runIDs).isDisjoint(with: Set(share.runIDs)),
+              "two more the next time: \(next.runIDs.count) \(next.left)")
+        store.markSent(next.runIDs)
+        let last = try! store.makeShare(build: "5055")
+        check(!last.resent && last.runIDs.count == 1 && last.left == 0, "then the last one: \(last.runIDs.count) \(last.left)")
     }),
     ("old_recordings_go", {
         var limits = NG2LoopStore.Limits(); limits.notable = 2; limits.ordinary = 1; limits.records = 2; limits.pictures = 3
