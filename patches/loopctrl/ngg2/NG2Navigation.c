@@ -22,6 +22,14 @@
 #else
 #define TEST142_RULES 1
 #endif
+/* TEST170: sixteen earlier rules (three passage vantage rules and thirteen
+ * motion helpers) decided nothing alone, neither in the replay of all 377
+ * received runs nor in any drawn test situation on the product build: every
+ * time one of them would decide, another rule reaches the same result.  The
+ * product build no longer runs them.  They stay for the earlier-rules layer,
+ * whose suites test them directly; the measurement is in
+ * docs/validation/test170-special-cases.md. */
+#define EARLIER_LAYER_RULE (!TEST142_RULES)
 /* TEST165: one cell's wall reading does not outweigh the camera's own proof
  * of the sent step.  Tests of the earlier rule (a move needs a FLOOR reading
  * of its destination) build with NG2_TEST_WITHOUT_STEP_PROOF
@@ -568,9 +576,9 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
     path_search(s,0,1,route);
     if(passage_shadow_vantage(s,route)||passage_split_shadow_vantage(s,route))result|=UINT32_C(1);
     result|=passage_occluded_corner_vantage(s,route);
-    if(passage_observed_upper_vantage(s,route))result|=UINT32_C(1);
+    if(EARLIER_LAYER_RULE&&passage_observed_upper_vantage(s,route))result|=UINT32_C(1);
     if(passage_split_roof_vantage(s,route))result|=UINT32_C(1);
-    if(passage_observed_left_vantage(s,route))result|=UINT32_C(1)<<5;
+    if(EARLIER_LAYER_RULE&&passage_observed_left_vantage(s,route))result|=UINT32_C(1)<<5;
     if(passage_dark_side_mouth_vantage(s,route))result|=UINT32_C(1)<<5;
     if(passage_split_left_vantage(s,route))result|=UINT32_C(1)<<8;
     if(passage_lower_fringe_vantage(s,route))result|=UINT32_C(1)<<9;
@@ -614,7 +622,7 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
     }
     if(result)return result;
     if(passage_capped_left_vantage(s,route))return UINT32_C(1)<<5;
-    return passage_split_roof_left_vantage(s,route)?UINT32_C(1)<<5:0;
+    return EARLIER_LAYER_RULE&&passage_split_roof_left_vantage(s,route)?UINT32_C(1)<<5:0;
 }
 int ng2_choose_passage(const NG2Scene *s,int32_t x,int32_t y,
                        int32_t mouth_x,int32_t mouth_y,NG2Decision *out) {
@@ -3022,31 +3030,31 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
         candidates[n].score=intensity(&views[0],&views[1],candidates[n].sx,candidates[n].sy);++n;
     }
     evaluate_motion(before,after,direction,views,candidates,out);
-    gate_detail_motion(before,after,direction,views,candidates,out);
-    opening_detail_motion(before,after,direction,views,candidates,out);
-    passage_detail_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)gate_detail_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)opening_detail_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)passage_detail_motion(before,after,direction,views,candidates,out);
     opening_gradient_motion(before,after,direction,candidates,out);
-    static_floor_gradient_motion(before,after,direction,candidates,out);
+    if(EARLIER_LAYER_RULE)static_floor_gradient_motion(before,after,direction,candidates,out);
     corner_blur_motion(before,after,direction,views,candidates,out);
-    closed_gate_axis_motion(before,after,direction,candidates,out);
+    if(EARLIER_LAYER_RULE)closed_gate_axis_motion(before,after,direction,candidates,out);
     revealed_gate_axis_motion(before,after,direction,candidates,out);
     sparse_gate_motion(before,after,direction,views,candidates,out);
     side_gate_motion(before,after,direction,views,candidates,out);
     terrain_blur_motion(before,after,direction,views,candidates,out);
     corner_gradient_blur_motion(before,after,direction,views,candidates,out);
-    first_gold_terrain_blur_motion(before,after,direction,views,candidates,out);
-    stationary_terrain_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)first_gold_terrain_blur_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)stationary_terrain_motion(before,after,direction,views,candidates,out);
     singleton_gold_terrain_blur_motion(before,after,direction,views,candidates,out);
     terrain_axis_unit_motion(before,after,direction,views,candidates,out);
     opening_blur_quality_motion(before,after,direction,views,candidates,out);
-    stationary_gold_axis_motion(before,after,direction,views,candidates,out);
-    revealed_singleton_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)stationary_gold_axis_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)revealed_singleton_motion(before,after,direction,views,candidates,out);
     preserved_singleton_sparse_motion(before,after,direction,views,candidates,out);
-    first_gold_supported_phase_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)first_gold_supported_phase_motion(before,after,direction,views,candidates,out);
     revealed_dependency_unit_motion(before,after,direction,views,candidates,out);
-    revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
-    singleton_dependency_motion122(before,after,direction,views,candidates,out);
-    clear_material_unit_motion140(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)singleton_dependency_motion122(before,after,direction,views,candidates,out);
+    if(EARLIER_LAYER_RULE)clear_material_unit_motion140(before,after,direction,views,candidates,out);
     if (TEST142_RULES) block_consensus_motion(before,after,direction,views,out,settled);
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
