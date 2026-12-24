@@ -610,7 +610,7 @@ def test056_runtime_mutation_reds(source, sources, stage, output, extra, tests):
             '            let priority = [run.terminalCaptureID, run.found?.id, run.initial?.id].compactMap { $0 }',
             'FAIL stop_evidence_latest_scene_comparisons_survive_pin_saturation'),
         'stop-evidence-selection-priority': (
-            '        let priority = priorityCaptureIDs(run).compactMap { available[$0] }',
+            '        let priority = needed.compactMap { available[$0] }',
             '        let priority = [run.images.last, run.found, run.initial].compactMap { $0 }',
             'FAIL stop_evidence_latest_comparisons_precede_selection_and_4MiB_budget'),
     }
@@ -1346,8 +1346,8 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             'move-input': ('result = run.fast?.fastGesture([[(point: point, t: 0.0), (point: point, t: 0.05)]]) ?? (nil, .internalError)',
                            'result = run.fast?.fastTap(x: Double(command.x), y: Double(command.y)) ?? (nil, .internalError)',
                            'FAIL prepared_move_final_has_no_AX_and_one_50ms_gesture'),
-            'legacy-pending': ('if NG2CaptureBridge.pendingRequests != 0 { return failure("Previous daemon capture is still outstanding.") }',
-                               '// mutation: legacy pending start exclusion removed',
+            'legacy-pending': ('if NG2CaptureBridge.pendingRequests != 0 {',
+                               'if false { // mutation: legacy pending start exclusion removed',
                                'FAIL legacy_timeout_actual_request_blocks_native_run'),
             'stale-cleanup': ('run.lock.ng2Locked { run.mainCallbacks.remove(command.id) }',
                               'run.lock.ng2Locked { run.mainCallbacks.remove(command.id); run.mainCommandID = 0 }',
@@ -1355,7 +1355,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             'callback-drain': ('mainOutstanding: run.mainOutstanding, legacyCaptures: legacy)',
                                'mainOutstanding: false, legacyCaptures: legacy)',
                                'FAIL replan_queued_stale_callback_keeps_core_and_lease'),
-            'difference-reference': ('''            for change in changes.prefix(min(changeCount, changes.count)) {
+            'difference-reference': ('''            for change in changes {
                 required.insert(change.source_capture_id); required.insert(change.observed_capture_id)
             }''', '// mutation: rejected scene difference image references removed',
                                      'FAIL rejected_difference_frames_pinned_beyond_recent_window'),
@@ -1429,20 +1429,32 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             '                let observeStart = Self.now()\n'+observe_gate)
         mutations['observe-start-placement'] = (source, misplaced_observe,
             'FAIL observe_start_actual_committed_C_entry')
-        scan_begin = source.index('            #if NG2_RUNTIME_HOST_TEST\n            let analysisRGBA = NG2RuntimeTestHooks.analysisRGBA?')
-        scan_end = source.index('            let frame = NG2Frame(',scan_begin)
-        scan = source[scan_begin:scan_end]
-        if scan.count('            let analyzed = analysisRGBA.withUnsafeBytes')!=1:
+        # The controlled analysis hook and the pure analysis call it feeds. The
+        # buffer stays in scope for the later crack and companion scans.
+        scan = ('            let analysisRGBA = NG2RuntimeTestHooks.analysisRGBA?(decoded.rgba) ?? frameRGBA\n'
+            '            #else\n'
+            '            let frameRGBA = decoded.rgba\n'
+            '            let analysisRGBA = decoded.rgba\n'
+            '            #endif\n'
+            '            let analyzed = analysisRGBA.withUnsafeBytes { ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress,\n'
+            '                analysisRGBA.count, NG2Raster.stride, scene) }\n')
+        if source.count(scan)!=1:
             raise ValueError('runtime_worker_analysis_mutation_target')
         # Activate this fault only for the controlled analysis hook. Earlier
         # MOVE setup still scans on its worker, so it cannot deadlock the capture
         # boundary used to align an unrelated fixture's original dispatch time.
-        synchronous_scan = ('            let scanFrame: () -> Int32 = {\n'
-            + ''.join('    '+line for line in scan.replace(
-                '            let analyzed = analysisRGBA.withUnsafeBytes',
-                '            return analysisRGBA.withUnsafeBytes').splitlines(keepends=True))
-            + '            }\n'
-            + '            let analyzed: Int32 = NG2RuntimeTestHooks.analysisRGBA != nil ? controlQueue.sync(execute: scanFrame) : scanFrame()\n')
+        synchronous_scan = ('            let scanFrame: () -> (Data, Int32) = {\n'
+            '                let analysisRGBA = NG2RuntimeTestHooks.analysisRGBA?(decoded.rgba) ?? frameRGBA\n'
+            '                return (analysisRGBA, analysisRGBA.withUnsafeBytes { ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress,\n'
+            '                    analysisRGBA.count, NG2Raster.stride, scene) })\n'
+            '            }\n'
+            '            let (analysisRGBA, analyzed) = NG2RuntimeTestHooks.analysisRGBA != nil ? controlQueue.sync(execute: scanFrame) : scanFrame()\n'
+            '            #else\n'
+            '            let frameRGBA = decoded.rgba\n'
+            '            let analysisRGBA = decoded.rgba\n'
+            '            let analyzed = analysisRGBA.withUnsafeBytes { ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress,\n'
+            '                analysisRGBA.count, NG2Raster.stride, scene) }\n'
+            '            #endif\n')
         mutations['worker-analysis'] = (scan,synchronous_scan,'FAIL pure_analysis_hold_does_not_block_final_MOVE')
         # Exercise the new placement proof and the cases not completed by the
         # previous Mac run before the remaining established mutant inventory.
@@ -1475,7 +1487,9 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         # callback. Remove them together to exercise the actual no-synth contract.
         generation_owner = 'run.mainCommandID == command.id && run.generation == generation'
         generation_gate = 'expectedGeneration: generation, currentGeneration: run.generation'
-        if source.count(generation_owner)!=1 or source.count(generation_gate)!=1:
+        # Two send gates compare the generation: before the C begin, and again
+        # for a MOVE after native validation. The fault removes both.
+        if source.count(generation_owner)!=1 or source.count(generation_gate)!=2:
             raise ValueError('runtime_final_generation_mutation_target')
         generation_mutation = source.replace(generation_owner, 'run.mainCommandID == command.id').replace(
             generation_gate,'expectedGeneration: generation, currentGeneration: generation')
@@ -1570,16 +1584,16 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             '// mutation: an overlapping manifest build may replace the active token',
             'FAIL paged_parallel_build_and_new_run_do_not_amplify_cache'),
         'export-per-image-boundary': (
-            'if bytes.count > 512 * 1024 || total + bytes.count > 4 * 1024 * 1024 { continue }',
-            'if bytes.count >= 512 * 1024 || total + bytes.count > 4 * 1024 * 1024 { continue }',
+            'if bytes.count > 512 * 1024 || total + bytes.count > run.maximumExportBytes { continue }',
+            'if bytes.count >= 512 * 1024 || total + bytes.count > run.maximumExportBytes { continue }',
             'FAIL paged_exact_per_image_aggregate_and_image_count_budget_524288'),
         'export-total-boundary': (
-            'if bytes.count > 512 * 1024 || total + bytes.count > 4 * 1024 * 1024 { continue }',
-            'if bytes.count > 512 * 1024 || total + bytes.count >= 4 * 1024 * 1024 { continue }',
+            'if bytes.count > 512 * 1024 || total + bytes.count > run.maximumExportBytes { continue }',
+            'if bytes.count > 512 * 1024 || total + bytes.count >= run.maximumExportBytes { continue }',
             'FAIL paged_exact_per_image_aggregate_and_image_count_budget_524288'),
         'export-selection-count': (
-            'return Array(frames.prefix(20))',
-            'return Array(frames.prefix(21))',
+            'return Array(frames.prefix(evidencePinLimit(run)))',
+            'return Array(frames.prefix(evidencePinLimit(run) + 1))',
             'FAIL paged_24_retained_frames_select_only_original_20_image_budget'),
         'export-manifest-immutable': (
             'return (manifest, nil)',
@@ -1655,8 +1669,8 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             '/* mutation: initial ticket published before its bounded preparation window */',
             'FAIL startup_publication_waits_for_latest_three_changes_without_replan_budget'),
         'initial-slot-missing-preparation-margin': (
-            'ng2_next_target(&p->model,now,p->s.lead_ns+INITIAL_PREPARATION)',
-            'ng2_next_target(&p->model,now,p->s.lead_ns)',
+            'p->s.next_target_ns=ng2_next_target(&p->model,now,p->s.lead_ns+INITIAL_PREPARATION);',
+            'p->s.next_target_ns=ng2_next_target(&p->model,now,p->s.lead_ns);',
             'FAIL startup_first_slot_reserves_foreground_preparation_margin'),
     }
     startup_mutation_sources = {}
@@ -1747,8 +1761,8 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         raise RuntimeError('runtime_expected_baseline_test051_test052_test053_test054_named_mutation_reds')
     fresh_mutations = {} if new051_mutations_only or new052_mutations_only or new053_mutations_only or new054_mutations_only else {
         'fresh-revalidation-disabled': (
-            'if(strict){*latest=after;return NG2_REVALIDATE_FRESH_ALLOWED;}',
-            'if(strict){*latest=after;return NG2_REVALIDATE_ROUTE;}',
+            'if(strict)return NG2_REVALIDATE_FRESH_ALLOWED;',
+            'if(strict)return NG2_REVALIDATE_ROUTE;',
             'FAIL fresh_revalidation_follows_two_actual_confirmed_moves'),
         'fresh-old-direction-reused': (
             'p->command.direction=direction; /* Latest action; frozen ticket supplies time only. */',

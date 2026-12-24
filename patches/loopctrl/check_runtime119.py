@@ -232,6 +232,11 @@ def main():
             for index, source in enumerate(c_sources):
                 obj = stage/('native-'+str(index)+'.o')
                 flags = ['-O0'] if source.name in ('NG2Beat.c', 'NG2Controller.c') else ['-O2', '-fno-fast-math', '-ffp-contract=off']
+                # TEST155 judges goods only on a still frame. This component
+                # binds them on the frame its step resolves on, so the core is
+                # built without that rule (tests/native_layers.py).
+                if source.name == 'NG2Controller.c':
+                    flags += ['-DNG2_TEST_WITHOUT_STILL_FRAME']
                 run_compile(['clang', '-std=c11', *flags, '-I', str(native), '-I', str(HERE), '-I', str(stage),
                              '-c', str(source), '-o', str(obj)], source.stem)
                 proof['compiled_object_sha256'][str(source)] = digest(obj)

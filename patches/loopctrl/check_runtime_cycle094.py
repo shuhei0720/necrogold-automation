@@ -35,9 +35,20 @@ def fixture_source(selected=None):
             raise ValueError('cycle mutation selection')
         return prefix + fixture.split(cases)[0] + calls[selected]
     return (prefix + '\ntest058EveryPreparationIdentityField()\n'
-            'test058PreparedContinuousCase("prefix")\n'
+            'print("PASS TEST094 selected old preparation identity callbacks")\n' + fixture)
+
+
+# The two TEST058 cases test the reissue path, which TEST151 narrowed; they run
+# alone on the copy without the one-press rule (tests/native_layers.py).
+REISSUE_PASS = 'PASS TEST094 selected old preparation prefix/cancel callbacks'
+
+
+def reissue_source():
+    head = fixture_source('lease').split((HERE / 'ngg2_cycle_runtime_tests.swift').read_text()
+                                         .split('// TEST094 CASE CALLS BEGIN.\n')[0])[0]
+    return (head + '\ntest058PreparedContinuousCase("prefix")\n'
             'test058PreparedContinuousCase("cancel")\n'
-            'print("PASS TEST094 selected old preparation identity/prefix/cancel callbacks")\n' + fixture)
+            'print("' + REISSUE_PASS + '")\n')
 
 
 def main():
@@ -94,6 +105,14 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             if result.returncode:
                 raise SystemExit(result.stdout + result.stderr)
             commands.append(command); objects.append(target)
+        controller = objects[NATIVE.index('NG2Controller.c')]
+        reissue_controller = stage / 'native-reissue.o'
+        command = ['clang', '-std=c11', '-O0', '-DNG2_TEST_WITHOUT_ONE_PRESS', '-I', str(native), '-I', str(HERE),
+                   '-c', str(native / 'NG2Controller.c'), '-o', str(reissue_controller)]
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode:
+            raise SystemExit(result.stdout + result.stderr)
+        commands.append(command)
         runtime = (native / 'NG2Runtime.swift').read_text()
         runtime_path = stage / 'NG2Runtime.swift'
         sources = [stage / 'RPCTypes.swift', native / 'NG2Ticket.swift', native / 'NG2Raster.swift',
@@ -101,12 +120,13 @@ void ng2_test_pause(uint8_t *out,size_t length) {
 
         def execute(source, name, selected=None):
             runtime_path.write_text(source)
-            fixture = fixture_source(selected)
+            fixture = reissue_source() if selected == 'reissue' else fixture_source(selected)
             (stage / 'main.swift').write_text(fixture)
             (output / (name + '-fixture.swift')).write_text(fixture)
             command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-D', 'NG2_CYCLE_TEST094', '-D', 'NG2_PREPARATION_TEST058_GREEN',
                 '-Xcc', '-I' + str(native), '-Xcc', '-I' + str(HERE), '-import-objc-header', str(stage / 'Bridge.h'),
-                *map(str, sources), *map(str, objects), '-o', str(stage / name)]
+                *map(str, sources), *[str(reissue_controller if selected == 'reissue' and obj == controller else obj)
+                                      for obj in objects], '-o', str(stage / name)]
             result = subprocess.run(command, capture_output=True, text=True, timeout=180)
             (output / (name + '-compile.txt')).write_text(result.stdout + result.stderr)
             if result.returncode:
@@ -136,11 +156,16 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             expected = 'FAIL cycle094_unknown_synth_actual_drain_projection'
             if red.returncode != 1 or expected not in red.stdout:
                 raise SystemExit('meaningful UNKNOWN projection Red missing (returncode=' + str(red.returncode) + '):\n' + red.stdout + red.stderr)
+        reissued = execute(runtime, 'cycle-reissue-green', 'reissue')
+        print(reissued.stdout, end='')
+        if reissued.returncode or not reissued.stdout.strip().endswith(REISSUE_PASS):
+            raise SystemExit('reissue Runtime Green failed (returncode=' + str(reissued.returncode) + '):\n'
+                             + reissued.stdout[-4000:] + reissued.stderr)
         green = execute(runtime, 'cycle-production-green')
         print(green.stdout, end='')
         if green.returncode:
             raise SystemExit(green.stderr or green.returncode)
-        expected = 'PASS TEST094 production Runtime selected eleven cycle worker/cancel/deadline/storage/recovery/intent/two-shop/search/unknown callbacks; procedural clock/pixels/classifier'
+        expected = 'PASS TEST094 production Runtime selected ten cycle worker/cancel/deadline/storage/recovery/intent/two-shop/search/unknown callbacks; procedural clock/pixels/classifier'
         if not green.stdout.strip().endswith(expected):
             raise SystemExit('selected Runtime fixture inventory differs')
         (output / 'runtime-cycle094-evidence.json').write_text(json.dumps({
@@ -148,8 +173,11 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             'native_commands': commands, 'swift_optimization': '-Onone', 'fixture_sha256': hashlib.sha256(fixture_source().encode()).hexdigest(),
             'runtime_sha256': hashlib.sha256(runtime.encode()).hexdigest(), 'mutation_red': args.fault_red,
             'old_cases': ['preparation identity', 'prefix', 'cancel'],
+            'reissue_fixture_sha256': hashlib.sha256(reissue_source().encode()).hexdigest(),
+            'retired_case': 'intent cancel that waits for PAUSE before releasing the classifier: TEST096 adopts before '
+                            'PAUSE; testCycle096IntentCancel in check_runtime_pause096 holds the authority assertions',
             'new_cases': ['worker cancel/drain', 'initial storage recovery', 'candidate one shot', 'late result', 'storage fault',
-                          'intent cancel', 'two shops', 'search restart', 'search first partial', 'search first visible',
+                          'two shops', 'search restart', 'search first partial', 'search first visible',
                           'started unknown completion']}, indent=2) + '\n')
 
 

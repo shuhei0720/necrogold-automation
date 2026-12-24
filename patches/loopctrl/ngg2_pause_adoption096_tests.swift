@@ -104,15 +104,29 @@ func testCycle096HungWorkerDeadline(_ root: URL) {
     cycleStart(id)
     pump("cycle096_hung_worker_entered") { gate.lock(); defer { gate.unlock() }; return entered }
     let deadline = cycleCompanion(id)["deadline_ns"]?.intValue ?? 0
+    let parent = cycleCompanion(id)["continuation_deadline_ns"]?.intValue ?? 0
     let before = NG2Runtime.now()
-    require(deadline > 0, "cycle096_original_worker_deadline_available")
+    require(deadline > 0 && parent > deadline, "cycle096_original_worker_deadline_available")
     clock.advance(UInt64(max(deadline - Int(before), 0)) + 1)
+    // TEST111: a worker past its own deadline must still return before any UI
+    // input or replacement job; the frozen parent deadline bounds that wait.
+    pump("cycle096_hung_worker_frames_past_worker_deadline", timeout: 20) {
+        (report(id)["last_capture_start_ns"]?.intValue ?? 0) > deadline
+    }
+    let waiting = cycleCompanion(id)
+    require(waiting["pending"]?.boolValue == true && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty &&
+        waiting["continuation_deadline_ns"]?.intValue == parent,
+        "cycle096_hung_worker_holds_input_until_original_parent_deadline")
+    clock.advance(UInt64(max(parent - Int(NG2Runtime.now()), 0)) + 1)
     pump("cycle096_hung_worker_original_deadline_paused", timeout: 20) {
         let state = cycleCompanion(id)
         return state["assessment_status"]?.stringValue == "deadline" && (state["pause_capture_id"]?.intValue ?? 0) > 0
     }
     require(!cycleDrained(id) && runtime.hasLease && NG2Fake.taps().count == 1 && NG2Fake.paths().isEmpty,
         "cycle096_hung_worker_does_not_hold_pause_forever_or_fake_drain")
+    // A positive hint that returns while the run is still open is retained as
+    // a candidate (TEST111). This case returns it after the run has stopped.
+    pump("cycle096_hung_worker_run_stopped", timeout: 20) { cyclePayload(id)["terminal"]?.boolValue == true }
     release.signal()
     pump("cycle096_hung_worker_late_result_drained", timeout: 20) { cycleDrained(id) }
     require(cycleCompanion(id)["assessment_status"]?.stringValue == "deadline" &&
