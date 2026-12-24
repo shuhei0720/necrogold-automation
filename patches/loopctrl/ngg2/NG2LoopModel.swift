@@ -169,7 +169,7 @@ final class NG2LoopModel: ObservableObject {
         share = nil
         guard completed else { return }
         store?.markSent(value.runIDs); reloadRuns()
-        shareNote = value.left > 0 ? "一度に送れる数を超えたため、あと\(value.left)回分が残っています。もう一度「記録を送る」を押してください。" : "送りました。"
+        shareNote = value.left > 0 ? "一度に送りきれなかったため、あと\(value.left)回分が残っています。もう一度「記録を送る」を押してください。" : "送りました。"
     }
 }
 

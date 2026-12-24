@@ -104,11 +104,11 @@
     },
     "LoopCtrlApp/NG2LoopModel.swift": {
       "source": "NG2LoopModel.swift",
-      "sha256": "e06821e75c98feacbb87ee08458eb0be85ebc655e482ecc316197a54ec15ee80"
+      "sha256": "892704dc46456316996604e60a93b785d031c6d9d05bd5cb2c88a701f0669988"
     },
     "LoopCtrlKit/NG2LoopStore.swift": {
       "source": "NG2LoopStore.swift",
-      "sha256": "e88d184487b098a5dce61192d27687913588a127dda9144f2e7dc5131c79368f"
+      "sha256": "670ba080130b947db89d12819518a76e0696ca79b51337beadcba7ff17c99334"
     },
     "LoopCtrlApp/NG2LoopView.swift": {
       "source": "NG2LoopView.swift",
