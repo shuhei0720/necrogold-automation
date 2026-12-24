@@ -393,14 +393,16 @@ final class Runtime118CampaignWatch {
     }
 }
 final class Runtime118UpperWorld {
-    let gate = NSLock(), rootID: String, physicalEpoch: UInt64
+    // Recursive: a require that fails inside locked builds its diagnostic
+    // through locked again and must still reach its FAIL line.
+    let gate = NSRecursiveLock(), rootID: String, physicalEpoch: UInt64
     var x: Int32 = 2, y: Int32 = 0, opened = false
     var captureStart: UInt64 = 0, captureEnd: UInt64 = 0
     var capturePose: (Int32, Int32, Bool, Int) = (2,0,false,0), consumedPaths = 0
     var captureModels = [UInt64: [String: JSONValue]]()
     var restarts = 0, child = "", gestures = [Int](), partialJobs = 0, fullJobs = 0
     var workerStart: UInt64 = 0, normalCalls = 0, negativeCalls = 0
-    var parents = [UInt64](), jobs = [UInt64](), workerDurations = [UInt64]()
+    var parents = [UInt64](), routeParents = [UInt64](), jobs = [UInt64](), workerDurations = [UInt64]()
     var baseParent: UInt64 = 0, allocatedParent: UInt64 = 0, allocationPeriod: UInt64 = 0
     var sourceStates = [UInt64: [String: JSONValue]]()
     init(_ id: String) { rootID = id; physicalEpoch = NG2Fake.virtualClock() }
@@ -500,8 +502,11 @@ final class Runtime118UpperWorld {
                 self.parents.append(parent)
                 if self.baseParent == 0 { self.baseParent = parent }
                 if self.x < 0 {
-                    require(self.allocatedParent > 0 && parent > 0 && parent <= self.allocatedParent,
-                        "test118_each_fresh_job_parent_stays_within_one_frozen_route_cap")
+                    require(self.allocatedParent > 0 && parent > 0,
+                        "test118_each_fresh_job_has_a_frozen_route_parent")
+                    // The upper bound needs H1's target (TEST158); it is
+                    // checked after the run, outside this worker's budget.
+                    self.routeParents.append(parent)
                 }
                 self.workerStart = NG2Fake.virtualClock()
             }
@@ -520,11 +525,22 @@ final class Runtime118UpperWorld {
             let state = cycleCompanion(self.rootID), snapshot = report(self.rootID)
             let parent = UInt64(state["continuation_deadline_ns"]?.intValue ?? 0)
             let period = UInt64(snapshot["beat_period_ns"]?.intValue ?? 0)
+            let lead = UInt64(snapshot["lead_ns"]?.intValue ?? 0), now = NG2Fake.virtualClock()
             self.locked {
                 if self.allocatedParent == 0 && self.baseParent > 0 && parent > self.baseParent &&
                     self.x == 0 && self.y == 0 && self.opened {
-                    require(period > 0 && parent <= self.baseParent+period,
-                        "test118_initial_V2_allocation_adds_at_most_one_frozen_period")
+                    // TEST141 (native contract, campaign V2 route):
+                    // max(base+period, first target+10 periods), where the
+                    // first target is the next beat after now+lead+50ms.
+                    let bound = max(self.baseParent+period, now+lead+50_000_000+11*period)
+                    if !(period > 0 && lead > 0 && parent <= bound) {
+                        runtime118Emit("UPPER_ALLOCATION", ["base_parent_ns": .int(Int(self.baseParent)),
+                            "parent_ns": .int(Int(parent)), "period_ns": .int(Int(period)),
+                            "lead_ns": .int(Int(lead)), "now_ns": .int(Int(now))])
+                        fflush(stdout)
+                    }
+                    require(period > 0 && lead > 0 && parent <= bound,
+                        "test118_initial_V2_allocation_stays_within_the_campaign_cadence_cap")
                     self.allocatedParent = parent; self.allocationPeriod = period
                 }
             }
@@ -848,6 +864,27 @@ func testRuntime118Upper(_ root: URL) {
         acknowledged.map { $0["direction"]?.intValue ?? 0 } == actual.locked { actual.gestures } &&
         acknowledged.map { $0["motion"]?.intValue ?? 0 } == [1,1,3,1,1,1,1,1],
         "test118_open_then_actual_HHDDD_five_MOTION_then_normal_negative_restart")
+    // acknowledged = two lead-in LEFT, the opening, then H1. TEST141 caps the
+    // one allocation, TEST158 re-freezes it once when H1 is sent: never above
+    // H1's target+10 periods. period/20 covers the live period estimate
+    // moving between admission and that send, far below one more beat.
+    let h1Target = UInt64(max(0, acknowledged[3]["target_ns"]?.intValue ?? 0))
+    let routeState = actual.locked { (actual.baseParent, actual.allocatedParent,
+        actual.allocationPeriod, actual.routeParents) }
+    let cadenceCap = h1Target+10*routeState.2+routeState.2/20
+    let routeCap = max(routeState.1, cadenceCap)
+    if !(h1Target > 0 && routeState.1 <= max(routeState.0+routeState.2, cadenceCap) &&
+        routeState.3.allSatisfy({ $0 <= routeCap })) {
+        runtime118Emit("UPPER_ALLOCATION", ["base_parent_ns": .int(Int(routeState.0)),
+            "allocated_parent_ns": .int(Int(routeState.1)), "period_ns": .int(Int(routeState.2)),
+            "h1_target_ns": .int(Int(h1Target)),
+            "route_parents_ns": .array(routeState.3.map { .int(Int($0)) })])
+        fflush(stdout)
+    }
+    require(h1Target > 0 && routeState.1 <= max(routeState.0+routeState.2, cadenceCap),
+        "test118_campaign_V2_allocation_is_within_H1_target_plus_ten_periods")
+    require(!routeState.3.isEmpty && routeState.3.allSatisfy { $0 <= routeCap },
+        "test118_each_fresh_job_parent_stays_within_one_frozen_route_cap")
     require(actual.locked { actual.workerDurations.allSatisfy { $0 > 0 && $0 < 100_000_000 } &&
         actual.baseParent > 0 && actual.allocatedParent >= actual.baseParent } &&
         terminal["moves"]?.intValue == 7 && terminal["door_changes"]?.intValue == 1,

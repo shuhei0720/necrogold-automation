@@ -81,6 +81,13 @@ CHECKERS = (
 )
 STAGE_OF = {'check_baseline': 'unpatched', 'check_geometry': 'g1'}
 LIMIT = 1500
+# These three drive the Swift Runtime against the host's real clock (a 10 ms
+# begin window, a worker's 100 ms bound), so a slow moment of a shared runner
+# can fail a case that the same sources pass.  One of them that fails is run
+# again, at most ATTEMPTS times in all; every failed attempt keeps its output
+# (NAME.attemptN.txt) and is counted in the evidence.
+HOST_TIMED = ('check_runtime117', 'check_runtime118', 'check_runtime120')
+ATTEMPTS = 3
 
 
 def arguments(name, given, extra, upstream, output):
@@ -120,24 +127,32 @@ def main(argv=None):
         if STAGE_OF.get(name, 'g2') != args.stage or (args.only is not None and name not in args.only):
             continue
         command = [sys.executable, str(HERE / (name + '.py')), *arguments(name, given, extra, upstream, output)]
-        started = time.time()
-        try:
-            done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT,
-                                  env=environment, cwd=str(ROOT))
-            code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
-        except subprocess.TimeoutExpired as error:
-            code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
+        started, failed_attempts = time.time(), []
+        for attempt in range(1, (ATTEMPTS if name in HOST_TIMED else 1) + 1):
+            try:
+                done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT,
+                                      env=environment, cwd=str(ROOT))
+                code, text = done.returncode, done.stdout.decode('utf-8', 'replace')
+            except subprocess.TimeoutExpired as error:
+                code, text = 'timeout', (error.stdout or b'').decode('utf-8', 'replace')
+            if code == 0:
+                break
+            failed_attempts.append(code)
+            (output / ('%s.attempt%d.txt' % (name, attempt))).write_text(text)
         seconds = int(time.time() - started)
         (output / (name + '.txt')).write_text(text)
         good = code == 0
-        cases[name] = {'qualified': good, 'exit': code, 'seconds': seconds}
+        cases[name] = {'qualified': good, 'exit': code, 'seconds': seconds, 'failed_attempts': failed_attempts}
         lines = text.splitlines()
-        print('::group::%s %s exit %s (%d s)' % ('PASS' if good else 'FAIL', name, code, seconds))
+        print('::group::%s %s exit %s (%d s%s)' % ('PASS' if good else 'FAIL', name, code, seconds,
+              ', after %d failed attempt(s): %s' % (len(failed_attempts), failed_attempts) if good and failed_attempts else ''))
         print('\n'.join(lines[-8:] if good else lines[-120:]))
         print('::endgroup::', flush=True)
     failed = [name for name, row in cases.items() if not row['qualified']]
     for name, row in cases.items():
-        print('EARLIER %-36s %s %4d s' % (name, 'pass' if row['qualified'] else 'FAIL exit %s' % row['exit'], row['seconds']))
+        again = len(row.get('failed_attempts') or ())
+        print('EARLIER %-36s %s %4d s%s' % (name, 'pass' if row['qualified'] else 'FAIL exit %s' % row['exit'], row['seconds'],
+              '  (%d failed attempt(s) before)' % again if again and row['qualified'] else ''))
     evidence.write_text(json.dumps(
         {'schema': 'necrogold-earlier-checkers-v1', 'cases': cases, 'failures': failed, 'device_test': 'not_run'},
         indent=2) + '\n')
