@@ -360,7 +360,7 @@ final class NG2LoopStore {
         var files: [URL] = [], returned = Set<String>(), left = 0, later = Set<String>()
         for row in ordered {
             guard files.count < limits.shareWhole else {
-                if row.notable { left += 1 } else if !resent { later.insert(row.runID); left += 1 }
+                if row.notable { left += 1 }
                 continue
             }
             let target = folder.appendingPathComponent(row.archive!)
