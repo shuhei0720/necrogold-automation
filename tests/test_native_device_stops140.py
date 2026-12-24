@@ -41,7 +41,7 @@ from tests import test_native_partial_remote109 as remote
 from tests.test_native_controller import Scene
 from tests.test_native_motion067 import Motion
 from tests.test_native_passage_motion082 import cell, DIRS, pair as passage_pair
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_doorway_empty, without_still_frame
 
 CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
 
@@ -509,6 +509,11 @@ class NativeBeatTrackPalette140Tests(remote.NativePartialRemote109Tests):
         self.not_quiet(source, latest)
 
 
+# TEST167: an empty judgement at a just-opened door now steps in without
+# TEST097's own picture (tests/test_native_doorway_empty167.py); these two
+# show that picture's refusals on a copy without the rule.
+@without_doorway_empty('test_unexplained_low_or_changed_offset_rows_stay_held',
+                       'test_test097_witness_and_fringe_refusals_hold_through_an_independent_frame')
 @without_still_frame
 class NativeExactFraming140Tests(framing.NativePartialFraming097Tests):
     """TEST097 empty UP framing with an offset, exactly explained shop row."""

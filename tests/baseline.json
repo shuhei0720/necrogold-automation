@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "20524afc9377b1144b8c8f6bfbb86194ec840749",
+ "recorded_at_commit": "3178da3d48af6dc6fa96912f6b77e33bb93d9a9b",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -823,6 +823,10 @@
    "tests": 7,
    "ids": "16907beb6b1b"
   },
+  "tests.test_native_doorway_empty167": {
+   "tests": 8,
+   "ids": "d38f9c87d2a6"
+  },
   "tests.test_native_doorway_first166": {
    "tests": 4,
    "ids": "2d6ee9a4eec4"
@@ -842,6 +846,10 @@
   "tests.test_native_doorway_wait_earlier164": {
    "tests": 6,
    "ids": "6aee47663a05"
+  },
+  "tests.test_native_earlier_rules167": {
+   "tests": 4,
+   "ids": "2b0e61ee12e9"
   },
   "tests.test_native_earlier_rules_on_product142": {
    "tests": 3,
@@ -1720,6 +1728,14 @@
    "tests": 10,
    "ids": "3684d98a05ff"
   },
+  "tests.test_native_passage_far_gold167": {
+   "tests": 15,
+   "ids": "15e36391acb2"
+  },
+  "tests.test_native_passage_far_gold_controller167": {
+   "tests": 4,
+   "ids": "2e74e428c1c3"
+  },
   "tests.test_native_passage_ground157": {
    "tests": 5,
    "ids": "45706a2b54fb"
@@ -2074,6 +2090,10 @@
   "tests.test_native_ring_bank094": {
    "tests": 20,
    "ids": "a1d3899b52be"
+  },
+  "tests.test_native_ring_price_row167": {
+   "tests": 8,
+   "ids": "e73cbc6a3c2b"
   },
   "tests.test_native_route_observation120": {
    "tests": 9,

@@ -209,9 +209,15 @@ static inline int ng2_spg_price_row(const unsigned char *rgba,int left,int sy,
     if(choices!=1)return 0;
     *out=value;return 1;
 }
-/* Find the same canonical full SIGN in Perception and Ring. Work buffers
- * live on the heap; OOM is lack of new geometry, never a partial fallback
- * into input or absence authority. All original pixels remain untouched. */
+/* TEST167 (FR-167-RING-PRICE-ROW): the goods judgement finds its row at any
+ * whole SIGN by ng2_goods_price_row, as the image judgement has since
+ * TEST164. The whole-screen search below served a shop with exactly one
+ * SIGN in view (FR-117); it is compiled only for the tests of that earlier
+ * rule's own guards (NG2_TEST_WITHOUT_RING_PRICE_ROW, which the product
+ * never defines). Work buffers live on the heap; OOM is lack of new
+ * geometry, never a partial fallback into input or absence authority. All
+ * original pixels remain untouched. */
+#ifdef NG2_TEST_WITHOUT_RING_PRICE_ROW
 static inline int ng2_shop_lower_price_geometry(const unsigned char *rgba,size_t bytes,
                                               size_t stride,NG2ShopPriceGeometry *out){
     const size_t count=(size_t)896*414;
@@ -254,6 +260,7 @@ static inline int ng2_shop_lower_price_geometry(const unsigned char *rgba,size_t
     if(matches!=1)return 0;
     *out=selected;return 1;
 }
+#endif
 /* TEST149: the shop interior has no dirt wall (user, TEST141 and again
  * 2026-12-13). In 1-1 the GOLD walls are the shop's walls and the shop is
  * one rectangular room, 7 cells wide with its two side walls: no received

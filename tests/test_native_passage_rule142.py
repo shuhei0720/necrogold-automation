@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.native_layers import without_far_gold_gap
 from tests.test_native_controller import Scene
 
 CORE = Path(__file__).resolve().parents[1] / 'patches/loopctrl/ngg2'
@@ -86,6 +87,10 @@ def upper_passage():
     return out
 
 
+# TEST167: gold in sight that lies in no cell now lets the gap be read as a
+# mouth (tests/test_native_passage_far_gold167.py); the guard below shows the
+# earlier rule on a copy without it.
+@without_far_gold_gap('test_protection_gold_goods_or_an_unknown_gold_state_stop_the_rule')
 class NativePassageRule142Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

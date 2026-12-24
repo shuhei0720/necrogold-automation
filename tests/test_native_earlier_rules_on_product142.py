@@ -36,6 +36,13 @@ beyond is closed.  The product withdraws that step and plans again, or
 presses the mouth once; see
 ``docs/plans/test162-unsent-replan-mouth-wall-face.md`` section 4.
 
+Since TEST167 it also names one calibration negative of the TEST121 rule:
+"a gold reaction gives no passage candidate".  On the product, gold in sight
+that lies in no cell is the outside evidence of a wall gap, so that room's
+gap is a candidate; the refusals that follow in that method are asserted on
+the product by tests/test_native_passage_far_gold167.py; see
+``docs/plans/test167-doorway-price-row-far-gold.md`` section 3.
+
 Every other case of these modules must still pass on the product core.  A
 case that newly differs, or a listed case that now passes, fails this test so
 that someone looks at it before the list is changed.  A test method stops at
@@ -127,7 +134,9 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
                                          without_idle_band_late_retake_core,
                                          without_crack_restart_core,
                                          without_doorway_wait_core,
-                                         without_doorway_first_core)
+                                         without_doorway_first_core,
+                                         without_doorway_empty_core,
+                                         without_far_gold_gap_core)
         core = ROOT / 'patches/loopctrl/ngg2'
         layers = ((earlier_rules_core, 'NG2Navigation.c', '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'),
                   (without_one_press_core, 'NG2Controller.c', '#define NG2_TEST_WITHOUT_ONE_PRESS 1\n'),
@@ -144,7 +153,11 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
                   (without_doorway_wait_core, 'NG2Controller.c',
                    '#define NG2_TEST_WITHOUT_DOORWAY_WAIT 1\n'),
                   (without_doorway_first_core, 'NG2Controller.c',
-                   '#define NG2_TEST_WITHOUT_DOORWAY_FIRST 1\n'))
+                   '#define NG2_TEST_WITHOUT_DOORWAY_FIRST 1\n'),
+                  (without_doorway_empty_core, 'NG2Controller.c',
+                   '#define NG2_TEST_WITHOUT_DOORWAY_EMPTY 1\n'),
+                  (without_far_gold_gap_core, 'NG2Navigation.c',
+                   '#define NG2_TEST_WITHOUT_FAR_GOLD_GAP 1\n'))
         prior = os.environ.pop(ON_PRODUCT, None)
         try:
             for layer, name, define in layers:

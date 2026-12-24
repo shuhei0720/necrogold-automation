@@ -89,6 +89,16 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define DOORWAY_FIRST_RULES 1
 #endif
+/* TEST167: an empty goods judgement at a just-opened door releases the
+ * doorway step in every direction (FR-167-DOORWAY-EMPTY).  Tests of the
+ * earlier rule for a door above (cycle_framing_admit), whose premise is that
+ * such a judgement ends the run undecided, build with
+ * NG2_TEST_WITHOUT_DOORWAY_EMPTY (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_DOORWAY_EMPTY
+#define DOORWAY_EMPTY_RULES 0
+#else
+#define DOORWAY_EMPTY_RULES 1
+#endif
 /* TEST165: the newest still view accepted before BEGIN is a second picture
  * of the place the step leaves.  Tests of the step check with one picture
  * build with NG2_TEST_WITHOUT_STEP_PROOF (tests/native_layers.py). */
@@ -6509,6 +6519,25 @@ static int cycle_doorway_relation(const NG2Controller *p,const NG2Scene *scene){
         &&ng2_motion(&p->cycle_anchor,scene,latest.direction,&still)
         &&still.kind==NG2_BLOCKED&&!still.dx&&!still.dy;
 }
+/* TEST167 (FR-167-DOORWAY-EMPTY; TEST166 de13aed2; the user 2026-12-24):
+ * the same step when the judgement of the view at the opened door read
+ * nothing at all (no row, no single good, nothing positive): the goods lie
+ * out of view past the door (under the bottom edge on the device).  Before,
+ * only a door above had such a step (cycle_framing_admit, bound to the
+ * picture of a row cut by the top edge); with a door below or at a side the
+ * run ended undecided at the open door.  The judgement stays UNKNOWN and
+ * INCOMPLETE and no shop is counted.  The release, the reservation and BEGIN
+ * check this step as they check every step toward goods partly in view. */
+static int cycle_doorway_empty167(const NG2Controller *p,const NG2RingResult *result){
+    return DOORWAY_EMPTY_RULES&&TEST154_RULES&&p->cycle.partial&&!p->cycle.full_seen
+        &&!p->cycle.candidate_latched&&!p->cycle_restart_unproved&&!p->cycle_pause_attempted
+        &&!p->cycle_storage_error&&!p->s.input_state&&p->s.lead_confirmed&&level_moves(p)>0
+        &&p->s.last_completed_id==p->cycle.prefix&&p->last_observed_prefix==p->cycle.prefix
+        &&cycle_opened_partial(p,p->cycle_choice.direction)
+        &&result->outcome==NG2_RING_UNKNOWN&&result->coverage==NG2_RING_COVERAGE_INCOMPLETE
+        &&!result->row_count&&!result->partial_count&&!result->partial_safe_no_positive
+        &&result->selected_row== -1&&result->selected_partial== -1;
+}
 /* Record only the first independent rejected comparison per bound job. This
  * diagnostic uses the classified source, never the pre-opening MOVE source.
  * A zero change mask is meaningful when only the motion proof is missing. */
@@ -9784,6 +9813,13 @@ static int cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t 
          * needs a later independent stationary frame and a new future ticket;
          * it never certifies target absence or a completed shop. */
         p->cycle_framing_credit=1;p->cycle_queued_valid=0;
+        p->cycle.queued_capture_id=p->cycle.queued_capture_start_ns=p->cycle.queued_prefix=0;
+        p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
+    }
+    if(cycle_doorway_empty167(p,result)){
+        /* A frame queued during the judgement shows the same place: the
+         * goods come into view past the door, so it is not judged instead. */
+        p->cycle_queued_valid=0;
         p->cycle.queued_capture_id=p->cycle.queued_capture_start_ns=p->cycle.queued_prefix=0;
         p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;return 1;
     }

@@ -40,7 +40,10 @@ class NativePriceGeometry117Tests(unittest.TestCase):
         source.write_text('#include "'+str(CORE)+'"\n'
             'int price_geometry117(const unsigned char *p,size_t n,NG2ShopPriceGeometry *o)'
             '{return ng2_shop_lower_price_geometry(p,n,896*4,o);}\n')
-        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        # TEST167: the goods judgement finds its row at any whole sign by the one price-row
+        # rule; this search for a shop with one sign in view is the earlier rule, compiled
+        # for the tests of its own guards (tests/test_native_ring_price_row167.py tests the new one).
+        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-DNG2_TEST_WITHOUT_RING_PRICE_ROW',
             '-shared', '-fPIC', str(source), '-o', str(directory/'probe.so')], check=True)
         cls.lib = C.CDLL(str(directory/'probe.so'))
         cls.lib.price_geometry117.argtypes = [C.c_void_p, C.c_size_t, C.POINTER(Geometry)]

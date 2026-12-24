@@ -31,6 +31,15 @@
 #else
 #define TEST165_RULES 1
 #endif
+/* TEST167: gold in sight that lies in no cell is the outside evidence of a
+ * wall gap (FR-167-FAR-GOLD-GAP).  The test of the earlier guard (the gap
+ * rule needs a clear gold state) builds with NG2_TEST_WITHOUT_FAR_GOLD_GAP
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_FAR_GOLD_GAP
+#define TEST167_RULES 0
+#else
+#define TEST167_RULES 1
+#endif
 static const int ddx[5] = {0,-1,1,0,0};
 static const int ddy[5] = {0,0,0,-1,1};
 /* Python min(tuple) compares direction names, not DIRECTIONS insertion order. */
@@ -519,21 +528,29 @@ static int passage_split_roof_left_vantage(const NG2Scene *s,const Path route[CE
  * marked TEST095 split roof), so the dark gap alone decides nothing.  The
  * rule only lets the existing approach walk on observed floors toward the
  * mouth, so an observed FLOOR at or beside the inboard cell must be
- * reachable.  Like every other passage hypothesis it needs a clear gold
- * state and no item or protected cell anywhere: goods come first.  No cell
- * changes meaning. */
+ * reachable.  Like every other passage hypothesis it needs a passage view
+ * (passage_scene) and no item or protected cell anywhere: goods come first.
+ * No cell changes meaning.
+ *
+ * TEST167 (FR-167-FAR-GOLD-GAP, 6c71684e): the view is a passage view as for
+ * the earlier passage rules, a clear gold state or gold in sight that lies
+ * in no cell (unlocalized_passage_view).  That gold is drawn outside the
+ * room, so something lit lies outside and the room has a way out: it is
+ * outside evidence like the wall beside the mouth, which a dark surrounding
+ * does not show.  Every other condition is unchanged. */
 static int passage_wall_gap(const NG2Scene *s,const Path route[CELLS],int side,int k) {
     int mx=side ? -3 : k,my=side ? k : -3,dx=side ? -1 : 0,dy=side ? 0 : -1;
     int ax=dy,ay=-dx,ix=mx-dx,iy=my-dy,j,walls=0,d,i;
     int mouth=tile(s,mx,my),outside=tile(s,mx+dx,my+dy),inboard=tile(s,ix,iy);
-    if (s->gold_state!=NG2_GOLD_CLEAR) return 0;
+    int far_gold=TEST167_RULES && unlocalized_passage_view(s);
+    if (s->gold_state!=NG2_GOLD_CLEAR && !far_gold) return 0;
     for (i=0;i<CELLS;++i)
         if (s->protected_cells[i] || s->tiles[i]==NG2_TILE_ITEM) return 0;
     if ((mouth!=NG2_TILE_FLOOR && mouth!=NG2_TILE_UNKNOWN) ||
         (outside!=NG2_TILE_FLOOR && outside!=NG2_TILE_UNKNOWN) ||
         (inboard!=NG2_TILE_FLOOR && inboard!=NG2_TILE_UNKNOWN) ||
         !passage_wall(s,mx+ax,my+ay) || !passage_wall(s,mx-ax,my-ay) ||
-        !(passage_wall(s,mx+dx+ax,my+dy+ay) || passage_wall(s,mx+dx-ax,my+dy-ay))) return 0;
+        !(far_gold || passage_wall(s,mx+dx+ax,my+dy+ay) || passage_wall(s,mx+dx-ax,my+dy-ay))) return 0;
     for (j=-3;j<=3;++j) walls+=passage_wall(s,side ? -3 : j,side ? j : -3);
     if (walls<3) return 0;
     /* The other line passes beside the inboard only for the corner mouth. */

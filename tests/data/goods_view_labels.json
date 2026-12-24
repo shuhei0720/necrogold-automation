@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-165 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
+ "source": "TEST150-166 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -3704,6 +3704,105 @@
    "items": 3,
    "target": false,
    "why": "TEST165 (fcc9ed37, ended late below the opened door): blue rapier-like blade 150, leather 13 and monocle 88 with all three prices, seen from the cell below the door (AI label, not user-confirmed)"
+  },
+  {
+   "test": "test166",
+   "run_id": "ca7af96ce83148d0885ba1612ad470db",
+   "capture": 121,
+   "raw_sha256": "a7daa69b24c3ecc4b52194beb0c9b124eb1cb280de15a2cb51da3fc749115474",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "ca7af96ce83148d0885ba1612ad470db",
+   "capture": 122,
+   "raw_sha256": "9da472dd78a0eba04bdf69a315ee47e604e51276fc235ce7f650ea71ceb7a6ec",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "ca7af96ce83148d0885ba1612ad470db",
+   "capture": 123,
+   "raw_sha256": "217c0ee0803b489428ba7324721d580935942efa20fea2c692d9ba84d2380ec7",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "de13aed28f624c4a9e3f4c54cda8f70f",
+   "capture": 94,
+   "raw_sha256": "45bff0597ff64acdf19ff897db75aed403113264590c9f8fa57220e92209d18d",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST166 (de13aed2, ended goods below the opened iron door): the merchant and one SHOP sign above the beat bar, the goods row under it with only the tops of the goods at the bottom edge (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "de13aed28f624c4a9e3f4c54cda8f70f",
+   "capture": 95,
+   "raw_sha256": "5ff09c19573c2c28b1e08fde2e70f78d0d20da8fe936240797fe966a9e151ea3",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST166 (de13aed2, ended goods below the opened iron door): the merchant and one SHOP sign above the beat bar, the goods row under it with only the tops of the goods at the bottom edge (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "e82797116d114ddbae4d8a6aad1e62eb",
+   "capture": 110,
+   "raw_sha256": "5390209efe1de58583fe7f632f5f06d441223d1c68bf33a4849a9cec65ec9961",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST166 (e8279711, ended goods at the door on the right): chest 75 with its price drawn lower, scroll 3 and chest armour 125, all three prices read (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "e82797116d114ddbae4d8a6aad1e62eb",
+   "capture": 111,
+   "raw_sha256": "6b3d923a6a90c7c72783ee70cec9eea0187fbf5424296d0f6d5bb0fe36dfc25b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST166 (e8279711, ended goods at the door on the right): chest 75 with its price drawn lower, scroll 3 and chest armour 125, all three prices read (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "e82797116d114ddbae4d8a6aad1e62eb",
+   "capture": 112,
+   "raw_sha256": "3ba9cc9bb36808562a9e26a234622a38b6552f1896beec341679712f77459007",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST166 (e8279711, ended goods at the door on the right): chest 75 with its price drawn lower, scroll 3 and chest armour 125, all three prices read (AI label)"
+  },
+  {
+   "test": "test166",
+   "run_id": "e82797116d114ddbae4d8a6aad1e62eb",
+   "capture": 113,
+   "raw_sha256": "2d0b6bb3d14aa396601c8bcf0eb8843104b1311eb805e64f0a9c05ce7fba199b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": false,
+   "why": "TEST166 (e8279711, ended goods at the door on the right): chest 75 with its price drawn lower, scroll 3 and chest armour 125, all three prices read (AI label)"
   }
  ],
  "screenshots": [

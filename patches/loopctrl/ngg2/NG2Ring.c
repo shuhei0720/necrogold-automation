@@ -1559,20 +1559,93 @@ static int closed_price_recover(const unsigned char *rgba,const RingObservation 
     if(closed<0)return NG2_RING_OK;
     return closed_price_observe(observation,options,result,row,out,side,closed,&found);
 }
-/* Discover one row at the original full SIGN: separate complete price glyphs
- * or the existing closed-body price witness add only positive searches.
- * No row or partial search is replaced and sy is never shifted. */
+/* TEST167 (FR-167-RING-PRICE-ROW): the row search asks the image judgement's
+ * question with the image judgement's rule (TEST164). At the place of a
+ * whole SHOP sign, on either side of it, three lit goods whose evidence is
+ * in view (ng2_goods_row_seen) and whose prices make the one price row
+ * (ng2_goods_price_row: the ordinary prices on one band, at most one, a
+ * chest's, lower) are a row, for any number of signs. The lit test is the
+ * kernel's and the image judgement's (24 pixels above luma 55 in each item
+ * area). Before, a chest's lower price was read only with exactly one sign
+ * in view, by a whole-screen search of its own (FR-117), so a chest seen
+ * with both signs made no row and the shop stayed undecided (TEST166
+ * e8279711). The places come in the order of the signs (the larger first),
+ * each once. Geometry only: a row is where the goods are searched, never a
+ * statement that the target is absent. */
+static int price_rule_rows(const unsigned char *rgba,const NG2RingSign signs[12],int sign_count,
+                           int place[NG2_RING_MAX_ROWS][2]) {
+    int count=0;
+    for(int i=0;i<sign_count;i++) {
+        if(signs[i].y1-signs[i].y0!=29||signs[i].x1-signs[i].x0>36)continue;
+        for(int side=0;side<2;side++) {
+            int left=signs[i].cx-72*side,sy=signs[i].sy,known=0,lit=1;
+            if(left<18||left+72>=878||sy+24<0||sy+92>RING_HH
+               ||!structural_face(&signs[i],left+72*side,sy))continue;
+            for(int r=0;r<count;r++)known|=place[r][0]==left&&place[r][1]==sy;
+            if(known)continue;
+            for(int s=0;s<3&&lit;s++) {
+                int bright=0;
+                for(int y=sy+24;y<sy+66;y++)for(int x=left+36*s-17;x<left+36*s+18;x++) {
+                    const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
+                    bright+=((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55;
+                }
+                lit=bright>=24;
+            }
+            if(!lit||!ng2_goods_row_seen(rgba,(size_t)RING_W*4,left,sy)
+               ||!ng2_goods_price_row(rgba,(size_t)RING_W*4,left,sy))continue;
+            if(count<NG2_RING_MAX_ROWS){place[count][0]=left;place[count][1]=sy;count++;}
+        }
+    }
+    return count;
+}
+/* A discovered row takes a previously scored identical positive domain where
+ * present; a temporary closed-body identity must not overwrite it. */
+static int adopt_row(const unsigned char *rgba,const RingObservation *observation,
+                     const NG2RingOptions *options,NG2RingResult *result,int index,int left,int sy) {
+    NG2RingRow row={0};row.left=left;row.sy=sy;
+    for(int s=0;s<3;s++) {
+        int reused=0;
+        for(int p=0;p<result->partial_count;p++)if(result->partial[p].cx==left+36*s
+            &&result->partial[p].sy==sy){row.slots[s]=result->partial[p];reused=1;break;}
+        if(!reused){int status=score_slot(rgba,observation,left+36*s,sy,s,options,result,&row.slots[s]);if(status)return status;}
+        row.slots[s].slot=s;
+    }
+    result->rows[index]=row;
+    return NG2_RING_OK;
+}
+/* Discover rows the kernel's common price window did not: by the one
+ * price-row rule at every whole SIGN (TEST167), else, with one SIGN, by the
+ * closed-body price witness. Only positive searches are added: no row or
+ * partial search is replaced and sy is never shifted. With one SIGN and
+ * separate complete price glyphs the row's boxes go to the one-sign proof
+ * (separate_price, layout 3). */
 static int closed_price_row(const unsigned char *rgba,const RingObservation *observation,
                             const NG2RingSign signs[12],int sign_count,
                             const NG2RingOptions *options,NG2RingResult *result,
                             NG2ShopPriceGeometry *separate_price) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->row_count||sign_count!=1
-       ||signs[0].y1-signs[0].y0!=29)return NG2_RING_OK;
-    NG2ContainerMasks masks;NG2RingRow selected={0};int accepted=0,have_masks=0,status;
+    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->row_count)return NG2_RING_OK;
+    int status;
+#ifndef NG2_TEST_WITHOUT_RING_PRICE_ROW
+    int place[NG2_RING_MAX_ROWS][2],found=price_rule_rows(rgba,signs,sign_count,place);
+    if(found) {
+        for(int r=0;r<found;r++)
+            if((status=adopt_row(rgba,observation,options,result,r,place[r][0],place[r][1])))return status;
+        result->row_count=found;
+        if(sign_count==1&&found==1)(void)ng2_spg_price_row(rgba,place[0][0],place[0][1],separate_price);
+        return checkpoint(options,result);
+    }
+#endif
+    if(sign_count!=1||signs[0].y1-signs[0].y0!=29)return NG2_RING_OK;
+    NG2ContainerMasks masks;NG2RingRow selected={0};int accepted=0,have_masks=0;
+#ifdef NG2_TEST_WITHOUT_RING_PRICE_ROW
+    /* The earlier rule alone (FR-117), for the tests of its own guards. */
     int generic=ng2_shop_lower_price_geometry(rgba,RING_RGBA,RING_W*4,separate_price);
     if(generic){
         selected.left=separate_price->left;selected.sy=separate_price->sy;accepted=1;
     }
+#else
+    const int generic=0;
+#endif
     for(int side=0;!generic&&side<2;side++) {
         int left=signs[0].cx-72*side,sy=signs[0].sy,missing_bits=0;
         int32_t box[4]={left-54,sy+24,180,67};
@@ -1603,17 +1676,8 @@ static int closed_price_row(const unsigned char *rgba,const RingObservation *obs
         }
     }
     if(accepted!=1)return checkpoint(options,result);
-    /* Reuse a previously scored identical positive domain where present;
-     * the temporary closed-body identity above must not overwrite it. */
-    memset(selected.slots,0,sizeof(selected.slots));
-    for(int s=0;s<3;s++) {
-        int reused=0;
-        for(int p=0;p<result->partial_count;p++)if(result->partial[p].cx==selected.left+36*s
-            &&result->partial[p].sy==selected.sy){selected.slots[s]=result->partial[p];reused=1;break;}
-        if(!reused){status=score_slot(rgba,observation,selected.left+36*s,selected.sy,s,options,result,&selected.slots[s]);if(status)return status;}
-        selected.slots[s].slot=s;
-    }
-    result->rows[0]=selected;result->row_count=1;
+    if((status=adopt_row(rgba,observation,options,result,0,selected.left,selected.sy)))return status;
+    result->row_count=1;
     return checkpoint(options,result);
 }
 static int side_coverage(const unsigned char *rgba,const RingObservation *observation,

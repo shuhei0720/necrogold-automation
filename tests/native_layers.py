@@ -137,6 +137,22 @@ wait came first compiles a copy whose NG2Controller.c defines
 WITHOUT_DOORWAY_FIRST, with fixtures and assertions unchanged
 (without_doorway_first, as above); tests/test_native_doorway_first166.py
 tests the rule on the product.
+
+TEST167 releases the step into a just-opened door after an empty goods
+judgement in every direction (FR-167-DOORWAY-EMPTY, the user 2026-12-24).
+The tests of the earlier rule for a door above (TEST097's framing step),
+whose premise is that such a judgement without that rule's own picture ends
+the run undecided, compile a copy whose NG2Controller.c defines
+WITHOUT_DOORWAY_EMPTY, with fixtures and assertions unchanged
+(without_doorway_empty, as above); tests/test_native_doorway_empty167.py
+tests the rule on the product.
+
+TEST167 also lets gold in sight that lies in no cell stand as the outside
+evidence of a wall gap (FR-167-FAR-GOLD-GAP, the user 2026-12-24).  The one
+test of TEST142's guard that the gap rule needs a clear gold state compiles a
+copy whose NG2Navigation.c defines WITHOUT_FAR_GOLD_GAP, with fixtures and
+assertions unchanged (without_far_gold_gap, as above);
+tests/test_native_passage_far_gold167.py tests the rule on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -156,6 +172,8 @@ WITHOUT_CRACK_RESTART = 'NG2_TEST_WITHOUT_CRACK_RESTART'
 WITHOUT_DOORWAY_WAIT = 'NG2_TEST_WITHOUT_DOORWAY_WAIT'
 WITHOUT_STEP_PROOF = 'NG2_TEST_WITHOUT_STEP_PROOF'
 WITHOUT_DOORWAY_FIRST = 'NG2_TEST_WITHOUT_DOORWAY_FIRST'
+WITHOUT_DOORWAY_EMPTY = 'NG2_TEST_WITHOUT_DOORWAY_EMPTY'
+WITHOUT_FAR_GOLD_GAP = 'NG2_TEST_WITHOUT_FAR_GOLD_GAP'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -274,6 +292,18 @@ def without_doorway_first_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_DOORWAY_FIRST.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_FIRST)
+
+
+def without_doorway_empty_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_DOORWAY_EMPTY.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_EMPTY)
+
+
+def without_far_gold_gap_core(core):
+    """Return a copy of ``core`` whose NG2Navigation.c defines
+    WITHOUT_FAR_GOLD_GAP.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Navigation.c', WITHOUT_FAR_GOLD_GAP)
 
 
 def without_step_proof_core(core):
@@ -471,6 +501,10 @@ step_proof_layer, without_step_proof = _rule_layer(
     without_step_proof_core, 'WITHOUT_STEP_PROOF', 'without_step_proof', 'TEST165')
 doorway_first_layer, without_doorway_first = _rule_layer(
     without_doorway_first_core, 'WITHOUT_DOORWAY_FIRST', 'without_doorway_first', 'TEST166')
+doorway_empty_layer, without_doorway_empty = _rule_layer(
+    without_doorway_empty_core, 'WITHOUT_DOORWAY_EMPTY', 'without_doorway_empty', 'TEST167')
+far_gold_gap_layer, without_far_gold_gap = _rule_layer(
+    without_far_gold_gap_core, 'WITHOUT_FAR_GOLD_GAP', 'without_far_gold_gap', 'TEST167')
 
 
 _still_frame_chosen = []
