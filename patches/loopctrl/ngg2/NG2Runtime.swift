@@ -4027,9 +4027,16 @@ final class NG2Runtime {
             return failure("Native campaign evidence is deferred until all gameplay callbacks drain.", -32094)
         }
         let existing = lock.ng2Locked { current }
-        let resident = (existing?.id == id && existing?.owner == owner && existing?.cycle != nil)
-            || lock.ng2Locked({ recoveredCycles[id]?.owner == owner })
-        if mode == "published", !resident, let saved = lock.ng2Locked({ history[id] }), saved.owner == owner,
+        let run: NG2Run?
+        if let existing, existing.id == id, existing.owner == owner, existing.cycle != nil,
+           existing.lock.ng2Locked({ existing.cycle!.spool != nil || !existing.terminal || existing.lease }) { run = existing }
+        else { run = lock.ng2Locked { recoveredCycles[id] }.flatMap { $0.owner == owner ? $0 : nil } }
+        // TEST170: one rule for a publication that is asked again.  When no
+        // cycle holds this run's records any more, its durable receipt
+        // answers.  The rule used to ask whether the run was still resident,
+        // so the original of a recovered run, left without a store, sent the
+        // same request to a new read-only recovery (-32094).
+        if mode == "published", run == nil, let saved = lock.ng2Locked({ history[id] }), saved.owner == owner,
            let receipt = saved.publication {
             guard receipt.profile == spec.profile,
                   let exportID = params["export_id"]?.stringValue, lowerHexIdentity(exportID),
@@ -4042,10 +4049,6 @@ final class NG2Runtime {
             }
             return (NG2CycleWire.envelope(runID: id, mode: mode, payload: receipt.payload, spec: spec), nil)
         }
-        let run: NG2Run?
-        if let existing, existing.id == id, existing.owner == owner, existing.cycle != nil,
-           existing.lock.ng2Locked({ existing.cycle!.spool != nil || !existing.terminal || existing.lease }) { run = existing }
-        else { run = lock.ng2Locked { recoveredCycles[id] }.flatMap { $0.owner == owner ? $0 : nil } }
         guard let run, let cycle = run.cycle else {
             if let existing, existing.id == id, existing.cycle != nil, existing.lock.ng2Locked({ existing.lease }) {
                 existing.cancel(5); return failure("Previous cycle workers must drain before read-only recovery.")

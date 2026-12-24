@@ -108,7 +108,7 @@
     },
     "LoopCtrlKit/NG2LoopStore.swift": {
       "source": "NG2LoopStore.swift",
-      "sha256": "dfc1c1d615c1b93a34e2f277ee20795547c6ef59c88fb6c663042b85173209cc"
+      "sha256": "81ea879893a52baaab926bff9ab4bab1fb0973bbc9957ab92f51fe06e1fcfb8d"
     },
     "LoopCtrlApp/NG2LoopView.swift": {
       "source": "NG2LoopView.swift",
@@ -148,7 +148,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "7f94595fd7f66155bd2c5012f3ecbc3b6d90bf72f415fd7ce63bea47ac8aa7bc"
+      "sha256": "7a9e7d5f249a6ce2fe44f8acb8e6f0762e50b768059e05e68727002361c954bc"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",

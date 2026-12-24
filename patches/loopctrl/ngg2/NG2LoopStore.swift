@@ -290,11 +290,12 @@ final class NG2LoopStore {
     }
 
     /// Old recordings go; every run keeps its line.  The newest notable runs
-    /// are the last to go, because they are what a fix is made from.
+    /// are the last to go, because they are what a fix is made from, and a
+    /// recording that was already sent goes before one that was not.
     func prune() {
         gate.lock(); defer { gate.unlock() }
         let rows = readRuns()
-        let kept = Set(Self.retained(rows, limits: limits).map { $0.runID })
+        let kept = Set(Self.retained(rows, limits: limits, sent: sent()).map { $0.runID })
         let archives = Set(rows.filter { kept.contains($0.runID) }.compactMap { $0.archive })
         let pictures = Set(rows.reversed().filter { $0.picture != nil }.prefix(limits.pictures).compactMap { $0.picture })
         for (folder, names) in [("archives", archives), ("pictures", pictures)] {
@@ -311,8 +312,12 @@ final class NG2LoopStore {
         }
         if next != rows { try? write(next) }
     }
-    static func retained(_ rows: [NG2LoopRun], limits: Limits) -> [NG2LoopRun] {
-        let held = rows.reversed().filter { $0.archive != nil }
+    static func retained(_ rows: [NG2LoopRun], limits: Limits, sent: Set<String> = []) -> [NG2LoopRun] {
+        // TEST170: the sending takes the newest first, so what waits for the
+        // next sending is the oldest.  Within the same limits, what was not
+        // sent yet is kept before what was; the newest first in each.
+        let stored = rows.reversed().filter { $0.archive != nil }
+        let held = stored.filter { !sent.contains($0.runID) } + stored.filter { sent.contains($0.runID) }
         var bytes = 0
         var result: [NG2LoopRun] = []
         for group in [Array(held.filter { $0.notable }.prefix(limits.notable)),
