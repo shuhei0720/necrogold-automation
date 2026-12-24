@@ -10,6 +10,65 @@ func require(_ condition: Bool, _ name: String) {
     }
 }
 let runtime = NG2Runtime.shared
+// One case per process: argv[1] names it. No argument, "all", or an argument
+// that is not one of these names (other checkers that reuse these functions
+// with their own selector) runs everything, as before.
+let ngg2Cases = [
+    "capture_failure_nil_reply",
+    "prepared_move_final_callback",
+    "observe_start_committed_boundary",
+    "published_frame_stride",
+    "final_generation_revocation",
+    "pure_analysis_hold",
+    "capture_failure_bridge_codes",
+    "capture_failure_incomplete_png",
+    "invalid_interval",
+    "invalid_analysis",
+    "oriented_analysis",
+    "old_failure_generation",
+    "failure_revoked",
+    "first_failure_wins",
+    "capture_admission_race",
+    "ticket_race",
+    "stale_main_clock",
+    "analysis_commit_revoked",
+    "observe_generation_race",
+    "held_foreground_query",
+    "old_authority",
+    "authority_loss",
+    "queued_bootstrap_cancel",
+    "readonly_status_heartbeat",
+    "explicit_keepalive",
+    "hard_session_limit",
+    "capture_timeout",
+    "owner_pause_admission",
+    "legacy_stream_drain",
+    "legacy_actual_reply",
+    "old_terminal_metadata",
+    "native_walk",
+    "subtile_motion",
+    "motion_deadline_late",
+    "ambiguous_goods_priority",
+    "replan_stale_callback",
+    "rejected_difference_pins",
+    "raster_trace",
+    "dispatch_failure_codes",
+    "competing_dispatch_record",
+    "testContinuousRevalidationCallbacksPublic",
+    "testPagedResultsPublic",
+    "testTargetDriftPlannerProof",
+    "testTargetDriftRevalidationCallbacksPublic",
+    "testStartupRemotePixelProof",
+    "testInitialSlotPreparationPublic",
+    "testOriginalMotionReferencePixelProof",
+    "testOriginalMotionReferenceCallbacksPublic",
+    "testFreshRevalidationPixelProof",
+    "testFreshRevalidationCallbacksPublic",
+    "testStopEvidenceRetentionPublic",
+    "unknown_input_freeze",
+]
+let ngg2SelectedCase = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "all"
+func runsCase(_ name: String) -> Bool { !ngg2Cases.contains(ngg2SelectedCase) || ngg2SelectedCase == name }
 var sequence = 0
 func identity() -> String { sequence += 1; return String(format: "%032x", sequence) }
 func call(_ method: String, _ id: String, keepalive: Bool? = nil, owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
@@ -308,6 +367,7 @@ func nilReplyDiagnostic(_ value: [String: JSONValue]?) -> Bool {
         (value["end_ns"]?.intValue ?? 0) > (value["start_ns"]?.intValue ?? 0) &&
         ["encoded_bytes", "source_width", "source_height", "orientation"].allSatisfy { diagnosticIsNull(value[$0]) }
 }
+if runsCase("capture_failure_nil_reply") {
 NG2Fake.reset(.empty)
 let nilReply = identity()
 require(call("necro_native_start", nilReply).1 == nil, "capture_failure_nil_reply_fixture_start")
@@ -320,10 +380,12 @@ require(nilReplyResult.1 == nil, "capture_failure_nil_reply_fixture_results")
 require(nilReplyDiagnostic(nilReplyReport["capture_failure"]?.objectValue) &&
     nilReplyDiagnostic(nilReplyResult.0?["report"]?.objectValue?["capture_failure"]?.objectValue),
     "capture_failure_actual_nil_reply_is_reported")
+} // end case capture_failure_nil_reply
 // TEST047 RUNTIME FAILURE BASELINE END.
 
 // TEST048 public baseline. The held callback must already own a fresh foreground
 // sample; querying only after release spends the original ten-millisecond window.
+if runsCase("prepared_move_final_callback") {
 NG2Fake.reset(.walk)
 let preparedMove = identity()
 diagnoseFixture(preparedMove)
@@ -376,15 +438,21 @@ require(preparedQueriesAtSend == 1 && NG2Fake.paths().count == 1 &&
     NG2Fake.paths().first?.first?.last?.t == 0.05, "prepared_move_final_has_no_AX_and_one_50ms_gesture")
 cancelDrain(preparedMove)
 fixtureFailureSnapshot = nil
+} // end case prepared_move_final_callback
 // TEST048 RUNTIME DISPATCH BASELINE END.
 
 // TEST050 full-suite invocation; the baseline executes this fixture alone.
+if runsCase("observe_start_committed_boundary") {
 testObserveStartAtCommittedCBoundary()
+} // end case observe_start_committed_boundary
 
+if runsCase("published_frame_stride") {
 require(NG2Runtime.testFrameStride < 512, "published_Frame_keeps_large_C_scene_off_value_stack")
+} // end case published_frame_stride
 
 // Generation alone can revoke a still-owned final callback. No cancellation,
 // owner loss or old command ID may mask this final admission requirement.
+if runsCase("final_generation_revocation") {
 NG2Fake.reset(.walk)
 let finalGeneration = identity()
 diagnoseFixture(finalGeneration)
@@ -416,9 +484,11 @@ require(NG2Fake.paths().isEmpty && report(finalGeneration)["cancel_requested"]?.
     diagnosticIsNull(report(finalGeneration)["dispatch_failure"]), "final_generation_only_revocation_prevents_synth")
 cancelDrain(finalGeneration)
 fixtureFailureSnapshot = nil
+} // end case final_generation_revocation
 
 // Holding the real pure-perception call must leave the reserved control ticket
 // runnable. The fixed gate clock removes GCD wake-up jitter from this contract.
+if runsCase("pure_analysis_hold") {
 NG2Fake.reset(.walk)
 let scanningMove = identity()
 diagnoseFixture(scanningMove)
@@ -464,6 +534,7 @@ pump("pure_analysis_cancelled_worker_drained") { drained(scanningMove) }
 require(NG2Fake.paths().count == 1 && report(scanningMove)["missing_capture_ids"]?.arrayValue?.isEmpty == true,
     "pure_analysis_cancel_keeps_one_synth_and_pinned_references")
 fixtureFailureSnapshot = nil
+} // end case pure_analysis_hold
 
 // This wait deliberately never pumps main: queued bootstrap work must stay
 // queued while the independent watchdog and public status lane are exercised.
@@ -508,6 +579,7 @@ func captureFailureFixture(_ data: Data?, _ error: String?, stage: String, code:
         value?["code"]?.stringValue == code && failureRoundtrip(id), "capture_failure_public_stage_code_"+code)
     return value!
 }
+if runsCase("capture_failure_bridge_codes") {
 let bridgeFailures: [(String?, String)] = [
     (nil, "missing_data"), ("direct capture API unavailable", "api_unavailable"),
     ("direct capture session unavailable", "session_unavailable"),
@@ -530,6 +602,8 @@ for (bytes, code) in [(Data(), "encoded_empty"), (Data(count: 8*1024*1024+1), "e
         diagnosticIsNull(value["source_height"]) && diagnosticIsNull(value["orientation"]),
         "capture_failure_source_bytes_and_unknown_metadata_"+code)
 }
+} // end case capture_failure_bridge_codes
+if runsCase("capture_failure_incomplete_png") {
 // ImageIO can accept a provisional source for incomplete bytes. Observe its
 // actual factory boundary before choosing the expected production failure.
 let incompleteBytes = Data([1, 2, 3])
@@ -549,7 +623,9 @@ let invalidAspect = captureFailureFixture(NG2Fake.squarePNG, nil, stage: "metada
 require(invalidAspect["encoded_bytes"]?.intValue == NG2Fake.squarePNG.count &&
     invalidAspect["source_width"]?.intValue == 2 && invalidAspect["source_height"]?.intValue == 2 &&
     diagnosticIsNull(invalidAspect["orientation"]), "capture_failure_invalid_aspect_preserves_source_metadata")
+} // end case capture_failure_incomplete_png
 
+if runsCase("invalid_interval") {
 NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { 1_000_000_000_000 }
 let invalidInterval = identity()
@@ -560,7 +636,9 @@ require(intervalFailure?["stage"]?.stringValue == "interval" && intervalFailure?
     intervalFailure?["start_ns"]?.intValue == 1_000_000_000_000 && intervalFailure?["end_ns"]?.intValue == 1_000_000_000_000 &&
     diagnosticIsNull(intervalFailure?["encoded_bytes"]) && failureRoundtrip(invalidInterval),
     "capture_failure_equal_interval_is_preserved_without_retry")
+} // end case invalid_interval
 
+if runsCase("invalid_analysis") {
 NG2Fake.reset(.pause)
 let invalidAnalysis = identity()
 diagnoseFixture(invalidAnalysis)
@@ -577,7 +655,9 @@ require(analysisFailure?["stage"]?.stringValue == "analysis" && analysisFailure?
     analysisFailure?["source_width"]?.intValue == 896 && analysisFailure?["source_height"]?.intValue == 414 &&
     diagnosticIsNull(analysisFailure?["orientation"]) && failureRoundtrip(invalidAnalysis) && NG2Fake.countTouches() == 0,
     "capture_failure_real_C_analysis_rejection_is_reported")
+} // end case invalid_analysis
 
+if runsCase("oriented_analysis") {
 NG2Fake.reset(.reply)
 let portraitBytes = NG2Fake.portraitTIFF
 let portraitSource = CGImageSourceCreateWithData(portraitBytes as CFData, nil)!
@@ -600,9 +680,11 @@ require(orientedFailure?["stage"]?.stringValue == "analysis" && orientedFailure?
     orientedFailure?["orientation"]?.intValue == 8 && failureRoundtrip(orientedAnalysis) && NG2Fake.countTouches() == 0,
     "capture_failure_analysis_preserves_observed_EXIF8")
 fixtureFailureSnapshot = nil
+} // end case oriented_analysis
 
 // Change only the generation after decoding failed and before its production
 // commit. Cancellation and owner checks remain true at that exact boundary.
+if runsCase("old_failure_generation") {
 NG2Fake.reset(.reply)
 let oldFailureGeneration = identity()
 NG2Fake.lock.lock(); NG2Fake.replyError = "direct capture failed"; NG2Fake.lock.unlock()
@@ -620,7 +702,9 @@ require(generationChangedWhileActive, "capture_failure_generation_fixture_change
 require(diagnosticIsNull(report(oldFailureGeneration)["capture_failure"]) &&
     diagnosticIsNull(call("necro_native_results", oldFailureGeneration).0?["report"]?.objectValue?["capture_failure"]),
     "capture_failure_generation_only_revocation_does_not_publish")
+} // end case old_failure_generation
 
+if runsCase("failure_revoked") {
 for revoked in ["cancel", "owner"] {
     NG2Fake.reset(.reply)
     NG2Fake.lock.lock(); NG2Fake.replyError = "direct capture failed"; NG2Fake.lock.unlock()
@@ -639,9 +723,11 @@ for revoked in ["cancel", "owner"] {
     require(diagnosticIsNull(call("necro_native_results", id).0?["report"]?.objectValue?["capture_failure"]),
         "capture_failure_revoked_results_stay_null_"+revoked)
 }
+} // end case failure_revoked
 
 // Competing failures exercise the real first-only gate while a daemon request
 // is held. Setup submits A and B; only public status/results determine success.
+if runsCase("first_failure_wins") {
 NG2Fake.reset(.hold)
 let firstFailure = identity()
 require(call("necro_native_start", firstFailure).1 == nil, "capture_failure_first_start")
@@ -664,12 +750,15 @@ require(!staleAccepted && !laterAccepted && captureFailureRecord(firstFailure)?[
     "capture_failure_later_generations_do_not_replace_first_record")
 cancelDrain(firstFailure)
 require(failureRoundtrip(firstFailure), "capture_failure_first_record_survives_drain_and_results")
+} // end case first_failure_wins
 
 // The cancellation is deliberately placed after the capture loop's outer
 // condition and before its admission lock. This catches deletion at the actual
 // production capture call site, not merely a helper's standalone behavior.
+var captureRace = ""
+if runsCase("capture_admission_race") || runsCase("old_terminal_metadata") {
 NG2Fake.reset(.empty)
-let captureRace = identity()
+captureRace = identity()
 NG2RuntimeTestHooks.beforeCaptureAdmission = {
     _ = call("necro_native_cancel", captureRace)
     NG2RuntimeTestHooks.beforeCaptureAdmission = nil
@@ -677,7 +766,9 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
 require(call("necro_native_start", captureRace).1 == nil, "capture_race_start")
 pump("capture_cancel_drained") { drained(captureRace) }
 require(NG2Fake.countRequests() == 0 && NG2Fake.countTouches() == 0, "cancel_between_loop_and_admission_no_capture")
+} // end case capture_admission_race
 
+if runsCase("ticket_race") {
 NG2Fake.reset(.pause)
 let ticketRace = identity()
 NG2RuntimeTestHooks.beforeMainAdmission = {
@@ -687,9 +778,11 @@ NG2RuntimeTestHooks.beforeMainAdmission = {
 require(call("necro_native_start", ticketRace).1 == nil, "ticket_race_start")
 pump("main_cancel_drained") { drained(ticketRace) }
 require(NG2Fake.countRequests() > 0 && NG2Fake.countTouches() == 0, "production_capture_C_ticket_main_cancel_no_synth")
+} // end case ticket_race
 
 // Time can advance after main was entered while its final admission lock is
 // pending. The authorization must sample the clock at begin, not before it.
+if runsCase("stale_main_clock") {
 NG2Fake.reset(.pause)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let staleMainClock = identity()
@@ -709,9 +802,11 @@ pump("main_clock_admission_completed") {
 }
 require(NG2Fake.countTouches() == 0, "expired_during_main_admission_no_synth")
 cancelDrain(staleMainClock)
+} // end case stale_main_clock
 
 // An image decoded and analyzed before cancellation is still untrusted when
 // its result is committed afterwards. Such results must not reach C or export.
+if runsCase("analysis_commit_revoked") {
 for revoked in ["cancel", "owner"] {
     NG2Fake.reset(.pause)
     let analysisRace = identity()
@@ -740,10 +835,12 @@ for revoked in ["cancel", "owner"] {
     require(call("necro_native_results", analysisRace).0?["report"]?.objectValue?["captures"]?.arrayValue?.isEmpty == true,
         "revoked_analysis_public_results_have_no_observe_start_"+revoked)
 }
+} // end case analysis_commit_revoked
 
 // A generation replacement alone revokes the analyzed frame. Keep the next
 // capture outside admission until the actual cycle has rejected this one;
 // cancellation used for drain happens only after observing that rejection.
+if runsCase("observe_generation_race") {
 NG2Fake.reset(.pause)
 let observeGenerationRace = identity()
 let releaseGenerationCapture = DispatchSemaphore(value: 0)
@@ -782,9 +879,11 @@ releaseGenerationCapture.signal()
 pump("observe_start_generation_public_drain") { drained(observeGenerationRace) }
 require(call("necro_native_results", observeGenerationRace).0?["report"]?.objectValue?["captures"]?.arrayValue?.isEmpty == true &&
     NG2Fake.countTouches() == 0, "generation_only_revoked_public_results_have_no_observe_start_or_input")
+} // end case observe_generation_race
 
 // The real foreground PID lookup performs synchronous XCTest IPC. Holding it
 // must leave the public non-UI status and cancel endpoints responsive.
+if runsCase("held_foreground_query") {
 NG2Fake.reset(.pause)
 let heldForeground = identity()
 let enteredForeground = DispatchSemaphore(value: 0)
@@ -822,9 +921,11 @@ require(finishedForegroundProbe.wait(timeout: .now()+2) == .success, "foreground
 foregroundProbeLock.lock(); let foregroundResponsive = foregroundProbeResponsive; foregroundProbeLock.unlock()
 require(foregroundResponsive, "foreground_IPC_hold_keeps_status_cancel_nonblocking")
 require(NG2Fake.countTouches() == 0, "foreground_IPC_hold_cancel_no_late_synth")
+} // end case held_foreground_query
 
 // Both slow foreground IPC itself and delay after its result invalidate the
 // sampled authority, even when cancellation and owner flags remain unchanged.
+if runsCase("old_authority") {
 for delayed in ["query", "gate"] {
     NG2Fake.reset(.pause)
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
@@ -850,9 +951,11 @@ for delayed in ["query", "gate"] {
     require(report(oldAuthority)["reason"]?.intValue == 7 && NG2Fake.countTouches() == 0,
         "authority_sample_over_1s_no_synth_"+delayed)
 }
+} // end case old_authority
 
 // Fresh main-thread authority checks are made after a ticket has already been
 // reserved, and cancel before any synth rather than planning a cleanup input.
+if runsCase("authority_loss") {
 for lost in ["foreground", "lock", "owner"] {
     NG2Fake.reset(.pause)
     let authority = identity()
@@ -868,7 +971,9 @@ for lost in ["foreground", "lock", "owner"] {
     require(report(authority)["reason"]?.intValue == reason && NG2Fake.countTouches() == 0,
         "final_authority_loss_no_synth_or_cleanup_"+lost)
 }
+} // end case authority_loss
 
+if runsCase("queued_bootstrap_cancel") {
 NG2Fake.reset(.empty)
 let queued = identity()
 require(call("necro_native_start", queued).1 == nil, "queued_start")
@@ -879,7 +984,9 @@ require(call("necro_native_status", queued).1 == nil, "status_answers_while_main
 _ = call("necro_native_cancel", queued)
 pump("queued_cancel_drained") { drained(queued) }
 require(NG2Fake.countActivations() == 0 && NG2Fake.countRequests() == 0, "queued_bootstrap_cancel_no_late_activation")
+} // end case queued_bootstrap_cancel
 
+if runsCase("readonly_status_heartbeat") {
 NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let readOnly = identity()
@@ -892,7 +999,9 @@ waitWithoutMain("readonly_watchdog_cancel_observed_without_main") { report(readO
 require(report(readOnly)["cancel_requested"]?.boolValue == true, "status_default_does_not_extend_watchdog")
 pump("readonly_drained") { drained(readOnly) }
 require(report(readOnly)["reason"]?.intValue == 19 && NG2Fake.countActivations() == 0, "heartbeat_stops_queued_bootstrap")
+} // end case readonly_status_heartbeat
 
+if runsCase("explicit_keepalive") {
 NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let alive = identity()
@@ -912,7 +1021,9 @@ waitWithoutMain("active_keepalive_watchdog_checked_after_advance") {
 }
 require(report(alive)["cancel_requested"]?.boolValue == false, "active_explicit_keepalive_renews")
 cancelDrain(alive)
+} // end case explicit_keepalive
 
+if runsCase("hard_session_limit") {
 NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let hardLimit = identity()
@@ -925,7 +1036,9 @@ waitWithoutMain("hard_limit_watchdog_cancel_observed_without_main") { report(har
 require(report(hardLimit)["cancel_requested"]?.boolValue == true, "hard_session_limit_despite_keepalive")
 pump("hard_limit_drained") { drained(hardLimit) }
 require(report(hardLimit)["reason"]?.intValue == 15 && NG2Fake.countActivations() == 0, "independent_limit_prevents_late_activation")
+} // end case hard_session_limit
 
+if runsCase("capture_timeout") {
 NG2Fake.reset(.hold)
 let timeout = identity()
 require(call("necro_native_start", timeout).1 == nil, "capture_timeout_start")
@@ -935,7 +1048,9 @@ require(!drained(timeout) && runtime.hasLease, "outstanding_daemon_keeps_lease")
 require(call("necro_native_start", identity()).1 != nil, "new_run_refused_before_capture_drain")
 require(call("necro_native_start", timeout).1 == nil && NG2Fake.countRequests() == 1, "same_run_idempotent_no_second_worker")
 cancelDrain(timeout)
+} // end case capture_timeout
 
+if runsCase("owner_pause_admission") {
 NG2Fake.reset(.empty)
 let paused = identity()
 NG2RuntimeTestHooks.beforeCaptureAdmission = {
@@ -947,7 +1062,9 @@ pump("owner_pause_drained") { drained(paused) }
 require(NG2Fake.countRequests() == 0 && NG2Fake.countTouches() == 0, "owner_pause_between_capture_loop_and_admission")
 require(call("necro_native_results", paused).1 != nil, "paused_owner_cannot_export_images")
 RemoteSession.shared.paused = false
+} // end case owner_pause_admission
 
+if runsCase("legacy_stream_drain") {
 NG2Fake.reset(.empty)
 require(runtime.beginStreamCapture(), "legacy_stream_admitted_before_run")
 let legacy = identity()
@@ -958,9 +1075,11 @@ require(NG2Fake.countRequests() == 0, "native_waits_for_preexisting_capture")
 _ = call("necro_native_cancel", legacy)
 runtime.endStreamCapture()
 pump("legacy_capture_drained") { drained(legacy) }
+} // end case legacy_stream_drain
 
 // A legacy daemon wait can finish before the actual daemon request. Native
 // admission must remain blocked by that actual pending callback count.
+if runsCase("legacy_actual_reply") || runsCase("old_terminal_metadata") {
 NG2Fake.reset(.empty)
 NG2Fake.lock.lock(); NG2Fake.pending = 1; NG2Fake.lock.unlock()
 let legacyTimeout = identity()
@@ -968,8 +1087,10 @@ require(call("necro_native_start", legacyTimeout).1 != nil, "legacy_timeout_actu
 NG2Fake.lock.lock(); NG2Fake.pending = 0; NG2Fake.lock.unlock()
 require(call("necro_native_start", legacyTimeout).1 == nil, "legacy_actual_reply_allows_new_run")
 cancelDrain(legacyTimeout)
+} // end case legacy_actual_reply
 
 // Starting a later run releases old raw buffers, while metadata remains
+if runsCase("old_terminal_metadata") {
 // recoverable under the old owner/run identity with explicit image omissions.
 let recovered = call("necro_native_results", captureRace)
 require(recovered.1 == nil && recovered.0?["report"]?.objectValue?["historical_metadata_only"]?.boolValue == true,
@@ -977,8 +1098,10 @@ require(recovered.1 == nil && recovered.0?["report"]?.objectValue?["historical_m
 require(recovered.0?["images"]?.arrayValue?.isEmpty == true && recovered.0?["retained_images"]?.intValue == 0,
     "old_run_images_explicitly_omitted")
 require(call("necro_native_status", captureRace, keepalive: true).1 == nil, "old_status_read_does_not_touch_current_run")
+} // end case old_terminal_metadata
 // Run real perception, beat fitting, BFS, timed direction input, translated
 // motion observation and goods holding against procedural (non-device) frames.
+if runsCase("native_walk") {
 NG2Fake.reset(.walk)
 let walk = identity()
 diagnoseFixture(walk)
@@ -1030,10 +1153,12 @@ let walkResult = call("necro_native_results", walk)
 require(walkResult.1 == nil && (walkResult.0?["images"]?.arrayValue?.count ?? 0) >= 4 &&
     walkResult.0?["omitted_capture_ids"]?.arrayValue?.isEmpty == true, "native_walk_initial_motion_goods_stop_images_exported")
 fixtureFailureSnapshot = nil
+} // end case native_walk
 
 // The same procedural world is genuinely UNKNOWN at35px and MOVED at36px.
 // Keep the holding PAUSE callback queued while later FLOOR images evict the
 // first ambiguous observation from recent4; only cumulative event pins save it.
+if runsCase("subtile_motion") {
 NG2Fake.reset(.walk)
 let subtile = identity()
 diagnoseFixture(subtile)
@@ -1122,10 +1247,12 @@ let subtileResult = call("necro_native_results", subtile)
 let subtileExports = Set((subtileResult.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
 require(subtileResult.1 == nil && subtileExports.contains(subtileUnknownID), "motion_first_UNKNOWN_frame_pinned_beyond_recent_window")
 fixtureFailureSnapshot = nil
+} // end case subtile_motion
 
 // Cross the original motion deadline before committing an analyzed image,
 // while its request and analysis end remain before it. The next production tick
 // must use its actual clock. A second tick may never repair a missed first one.
+if runsCase("motion_deadline_late") {
 NG2Fake.reset(.walk)
 let motionLate = identity()
 diagnoseFixture(motionLate)
@@ -1223,9 +1350,11 @@ pump("motion_deadline_known_ACK_fresh_cleanup_drained") { drained(motionLate) }
 require(report(motionLate)["paused"]?.intValue == 1 && NG2Fake.taps().count == 1 && NG2Fake.paths().count == 1,
     "motion_deadline_cleanup_uses_new_prefix_once_without_followup_MOVE")
 fixtureFailureSnapshot = nil
+} // end case motion_deadline_late
 
 // A fresh matching-prefix goods frame takes priority even while its35px
 // camera position has not established displacement for the known synth ACK.
+if runsCase("ambiguous_goods_priority") {
 NG2Fake.reset(.walk)
 let ambiguousGoods = identity()
 diagnoseFixture(ambiguousGoods)
@@ -1247,10 +1376,12 @@ require(report(ambiguousGoods)["goods"]?.intValue == 1 && report(ambiguousGoods)
     NG2Fake.paths().count == 1 && NG2Fake.taps().count == 1,
     "motion_UNKNOWN_position_goods_priority_holds_without_followup_MOVE")
 fixtureFailureSnapshot = nil
+} // end case ambiguous_goods_priority
 
 // Revoke the original queued first-move ticket using one real remote-cell
 // change. Execute its actual callback before/after the replacement callback.
 // All perception, same-position proof, new planning and begin calls are real.
+if runsCase("replan_stale_callback") {
 for staleFirst in [true, false] {
     NG2Fake.reset(.walk)
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
@@ -1264,7 +1395,7 @@ for staleFirst in [true, false] {
         guard moves.contains(where: { $0["id"]?.intValue == Int(id) }),
             (current["inputs"]?.intValue ?? 0) == 0 else { return false }
         NG2Fake.holdTicket(id, callback)
-        NG2Fake.lock.lock(); NG2Fake.remoteVariant = 1; NG2Fake.lock.unlock()
+        NG2Fake.lock.lock(); NG2Fake.remoteVariant = 3; NG2Fake.lock.unlock()
         return true
     }
     NG2RuntimeTestHooks.afterTicketReturned = { id in
@@ -1350,10 +1481,12 @@ for staleFirst in [true, false] {
         exported.contains(change["observed_capture_id"]!.intValue!), "replan_difference_source_and_after_images_pinned")
     fixtureFailureSnapshot = nil
 }
+} // end case replan_stale_callback
 
 // A rejected UNKNOWN difference must retain its own frame even when later
 // UNKNOWN observations evict it from the four-frame recent window. No later
 // movement event can accidentally supply this reference for the pin test.
+if runsCase("rejected_difference_pins") {
 NG2Fake.reset(.walk)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let rejectedDifference = identity()
@@ -1394,10 +1527,12 @@ require(rejectedResult.1 == nil && rejectedExports.contains(rejected["source_cap
     rejectedReferences.contains(rejected["source_capture_id"]!.intValue!) &&
     rejectedReferences.contains(rejected["observed_capture_id"]!.intValue!), "rejected_difference_frames_pinned_beyond_recent_window")
 fixtureFailureSnapshot = nil
+} // end case rejected_difference_pins
 
 // Public trace telemetry is committed with each actual analysis, bounded to
 // first1+latest31. Hold the real RESUME callback and admit captures one at a
 // time so31/32/33 are observable states rather than timer-dependent guesses.
+if runsCase("raster_trace") {
 NG2Fake.reset(.pause)
 let traceRun = identity()
 diagnoseFixture(traceRun)
@@ -1444,6 +1579,7 @@ require(traceResult.1 == nil && (try? traceEncoder.encode(traceBeforeResults)) =
     traceResult.0?["report"]?.objectValue?["raster_samples_dropped"]?.intValue == 1 && NG2Fake.countTouches() == 0,
     "raster_trace_public_results_preserves_retained_samples")
 fixtureFailureSnapshot = nil
+} // end case raster_trace
 
 // Each code is induced at the public walk path, never by a client-side
 // fabricated report. Clock changes occur between complete raw captures.
@@ -1454,6 +1590,7 @@ func sameDispatchFailure(_ a: [String: JSONValue]?, _ b: [String: JSONValue]?) -
 }
 let dispatchFailureKeys = Set(["command_id", "not_before_ns", "deadline_ns", "query_start_ns", "query_end_ns",
     "main_entry_ns", "gate_ns", "code"])
+if runsCase("dispatch_failure_codes") {
 for failureCode in ["foreground", "locked", "owner", "authority_stale", "too_early", "too_late", "controller_rejected"] {
     NG2Fake.reset(.walk)
     let failedMove = identity()
@@ -1570,9 +1707,11 @@ for failureCode in ["foreground", "locked", "owner", "authority_stale", "too_ear
         "dispatch_failure_first_record_survives_drain_and_results_"+failureCode)
     fixtureFailureSnapshot = nil
 }
+} // end case dispatch_failure_codes
 
 // Competing records use the real production storage function. Only setup is
 // HOST_TEST: the actual command comes from the public reserved-MOVE event.
+if runsCase("competing_dispatch_record") {
 NG2Fake.reset(.walk)
 let competingDispatch = identity()
 diagnoseFixture(competingDispatch)
@@ -1624,6 +1763,7 @@ require(competingResults.1 == nil && sameDispatchFailure(immutableDispatch,
     competingResults.0?["report"]?.objectValue?["dispatch_failure"]?.objectValue),
     "dispatch_failure_immutable_first_record_survives_public_results")
 fixtureFailureSnapshot = nil
+} // end case competing_dispatch_record
 
 
 
@@ -1671,6 +1811,8 @@ func publicExportFixture(_ noisyRows: Int = 0) -> String {
     return id
 }
 func testContinuousRevalidationCallbacksPublic() {
+    // TEST051: the paged-results case continues from this run, so it builds it first.
+    guard runsCase("testContinuousRevalidationCallbacksPublic") || runsCase("testPagedResultsPublic") else { return }
     for staleFirst in [true, false] {
         NG2Fake.reset(.walk)
         NG2Fake.lock.lock()
@@ -1826,6 +1968,7 @@ func testContinuousRevalidationCallbacksPublic() {
     }
 }
 func testPagedResultsPublic() {
+    guard runsCase("testPagedResultsPublic") else { return }
     // Start from the successful continuous fixture, whose cancellation reason
     // is still zero. Public cancel advances this terminal run's generation.
     let generationRun = test051CompletedRunID!
@@ -2047,6 +2190,7 @@ func testPagedResultsPublic() {
 // TEST051 PUBLIC FIXTURES END.
 // TEST052 PUBLIC FIXTURES BEGIN.
 func testTargetDriftPlannerProof() {
+    guard runsCase("testTargetDriftPlannerProof") else { return }
     // These exact pixels are also emitted by the public capture fake after its
     // two actual moves. Exercise production Perception/Navigation independently
     // of the Controller acceptance predicate and its staged mutation faults.
@@ -2092,6 +2236,7 @@ func testTargetDriftPlannerProof() {
         "target_drift_after_third_move_fixture_preserves_full_goods_overlay")
 }
 func testTargetDriftRevalidationCallbacksPublic() {
+    guard runsCase("testTargetDriftRevalidationCallbacksPublic") else { return }
     for staleFirst in [true, false] {
         NG2Fake.reset(.walk)
         NG2Fake.lock.lock()
@@ -2275,6 +2420,7 @@ final class StartupCaptureFence {
     }
 }
 func testStartupRemotePixelProof() {
+    guard runsCase("testStartupRemotePixelProof") else { return }
     var scenes = [NG2Scene]()
     for variant in [Int32(0), 1, 2, 1] {
         var bytes = Data(count: 896*414*4)
@@ -2316,6 +2462,7 @@ func testStartupRemotePixelProof() {
     }
 }
 func testInitialSlotPreparationPublic() {
+    guard runsCase("testInitialSlotPreparationPublic") else { return }
     for slowQuery in [false, true] {
         NG2Fake.reset(.walk)
         NG2Fake.useFixedCaptureClock()
@@ -2328,6 +2475,9 @@ func testInitialSlotPreparationPublic() {
         var changedCaptureIDs: [Int: Int] = [:], observedChangeIDs = Set<Int>()
         var publicationAt: UInt64 = 0, queryStart: UInt64 = 0, queryEnd: UInt64 = 0, mainEntry: UInt64 = 0
         var heldID: UInt64 = 0, heldCommand: [String: JSONValue] = [:], queryCount = 0
+        // slowQuery only: the first ticket. Its too_late rejection is followed by
+        // the TEST061 initial reacquisition, which publishes one further ticket.
+        var rejectedID: UInt64 = 0
         NG2RuntimeTestHooks.beforeCaptureAdmission = {
             fence.boundary()
             stateLock.lock()
@@ -2352,7 +2502,11 @@ func testInitialSlotPreparationPublic() {
                     let period: UInt64 = 520_000_000
                     let phase = (now-epoch+150_000_000) % period
                     let nextNB = now + period-phase
-                    let nearNB = nextNB-now > 2_570_056 ? nextNB : nextNB+period
+                    // TEST156 (first beat model after 1.25 s) can leave the
+                    // beat only a few ms ahead here. The jump must exceed the
+                    // Runtime's 50 ms status cache interval, or the armed slot
+                    // is never published while the capture worker is held.
+                    let nearNB = nextNB-now > 52_570_056 ? nextNB : nextNB+period
                     NG2Fake.advance(nearNB-2_570_056-now)
                     stateLock.lock(); aligned = true; firstTickAt = NG2Fake.virtualClock(); oldNearNB = nearNB; stateLock.unlock()
                 }
@@ -2387,6 +2541,8 @@ func testInitialSlotPreparationPublic() {
             let command = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
                 .first { $0["id"]?.intValue == currentID && $0["kind"]?.intValue == 4 }
             guard let command else { return }
+            stateLock.lock(); let furtherTicket = rejectedID != 0 && UInt64(currentID) != rejectedID; stateLock.unlock()
+            if furtherTicket { fence.hold(); return }
             stateLock.lock()
             let observed = observedChangeIDs.count, target = firstSlotTarget, nb = firstSlotNB
             publicationAt = NG2Fake.virtualClock()
@@ -2405,8 +2561,10 @@ func testInitialSlotPreparationPublic() {
             guard (current["events"]?.arrayValue ?? []).contains(where: {
                 $0.objectValue?["id"]?.intValue == currentID && $0.objectValue?["kind"]?.intValue == 4
             }) else { return }
-            stateLock.lock(); queryCount += 1; queryStart = NG2Fake.virtualClock(); stateLock.unlock()
-            NG2Fake.advance(slowQuery ? 120_000_000 : 11_692_042)
+            stateLock.lock(); queryCount += 1; queryStart = NG2Fake.virtualClock()
+            let slowThisQuery = slowQuery && queryCount == 1
+            stateLock.unlock()
+            NG2Fake.advance(slowThisQuery ? 120_000_000 : 11_692_042)
             stateLock.lock(); queryEnd = NG2Fake.virtualClock(); stateLock.unlock()
         }
         NG2Fake.lock.unlock()
@@ -2428,9 +2586,12 @@ func testInitialSlotPreparationPublic() {
             return true
         }
         NG2RuntimeTestHooks.afterTicketReturned = { commandID in
-            stateLock.lock(); let direction = commandID == heldID, target = firstSlotTarget; stateLock.unlock()
+            stateLock.lock(); let direction = commandID == heldID
+            let further = rejectedID != 0 && commandID != rejectedID
+            let target = further ? UInt64(heldCommand["target_ns"]?.intValue ?? 0) : firstSlotTarget
+            stateLock.unlock()
             guard direction else { return }
-            if !slowQuery {
+            if !slowQuery || further {
                 let observation = target+80_000_000, now = NG2Fake.virtualClock()
                 require(now <= observation, "startup_first_move_returns_before_original_observation_horizon")
                 NG2Fake.lock.lock(); NG2Fake.walkObservationAfter = observation; NG2Fake.lock.unlock()
@@ -2450,26 +2611,50 @@ func testInitialSlotPreparationPublic() {
         stateLock.unlock()
         require(queries == 1 && queryDuration == (slowQuery ? 120_000_000 : 11_692_042) && NG2Fake.paths().isEmpty,
             "startup_actual_AX_cost_precedes_callback_without_sending_input")
+        if slowQuery { stateLock.lock(); rejectedID = commandID; stateLock.unlock() }
         let now = NG2Fake.virtualClock()
         if now < selectedNB { NG2Fake.advance(selectedNB-now) }
         NG2Fake.releaseTicket(commandID)
+        if slowQuery {
+            pump("startup_slow_AX_rejection_publishes_one_further_ticket", timeout: 15) {
+                _ = call("necro_native_status", id, keepalive: true)
+                stateLock.lock(); defer { stateLock.unlock() }; return heldID != commandID
+            }
+            stateLock.lock()
+            let entry = mainEntry, furtherID = heldID, further = heldCommand
+            stateLock.unlock()
+            let rejected = report(id)
+            let events = (rejected["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
+            let failure = rejected["dispatch_failure"]?.objectValue ?? [:]
+            require(rejected["inputs"]?.intValue == 0 && rejected["moves"]?.intValue == 0 && NG2Fake.paths().isEmpty &&
+                events.first?["id"]?.intValue == Int(commandID) &&
+                events.first?["begin_ns"]?.intValue == 0 && failure["code"]?.stringValue == "too_late" &&
+                failure["query_end_ns"]?.intValue == Int(queriedEnd) && failure["main_entry_ns"]?.intValue == Int(entry) &&
+                failure["gate_ns"]?.intValue == Int(entry+1_668_791),
+                "startup_slow_AX_still_rejects_at_original_10ms_deadline_without_retry")
+            require(events.count == 2 && furtherID != commandID &&
+                rejected["recovery"]?.objectValue?["initial_reacquisitions"]?.intValue == 1 &&
+                (rejected["scene_changes"]?.arrayValue ?? []).isEmpty,
+                "startup_slow_AX_rejection_reacquires_exactly_once_without_replan_budget")
+            let furtherNB = UInt64(further["not_before_ns"]?.intValue ?? 0), later = NG2Fake.virtualClock()
+            if later < furtherNB { NG2Fake.advance(furtherNB-later) }
+            NG2Fake.releaseTicket(furtherID)
+        }
         pump("startup_actual_callback_and_capture_workers_drained", timeout: 15) {
             _ = call("necro_native_status", id, keepalive: true)
             return drained(id)
         }
         let final = report(id)
         let moves = (final["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        require(moves.count == 1 && ["target_ns", "not_before_ns", "deadline_ns", "ordinal", "direction"].allSatisfy {
+        require(moves.count == (slowQuery ? 2 : 1) && ["target_ns", "not_before_ns", "deadline_ns", "ordinal", "direction"].allSatisfy {
             moves[0][$0] == original[$0]
         }, "startup_one_original_slot_survives_prepare_callback_and_drain")
         stateLock.lock(); let entry = mainEntry; stateLock.unlock()
         if slowQuery {
-            let failure = final["dispatch_failure"]?.objectValue ?? [:]
-            require(final["inputs"]?.intValue == 0 && final["moves"]?.intValue == 0 && NG2Fake.paths().isEmpty &&
-                moves[0]["begin_ns"]?.intValue == 0 && failure["code"]?.stringValue == "too_late" &&
-                failure["query_end_ns"]?.intValue == Int(queriedEnd) && failure["main_entry_ns"]?.intValue == Int(entry) &&
-                failure["gate_ns"]?.intValue == Int(entry+1_668_791),
-                "startup_slow_AX_still_rejects_at_original_10ms_deadline_without_retry")
+            require(final["inputs"]?.intValue == 1 && NG2Fake.paths().count == 1 && moves[0]["begin_ns"]?.intValue == 0 &&
+                moves[0]["id"] != moves[1]["id"] &&
+                final["recovery"]?.objectValue?["initial_reacquisitions"]?.intValue == 1,
+                "startup_slow_AX_further_ticket_sends_once_and_rejected_ticket_is_never_retried")
         } else {
             require(final["inputs"]?.intValue == 1 && final["moves"]?.intValue == 1 && final["goods"]?.intValue == 1 &&
                 final["dispatch_failure"] == .null && NG2Fake.paths().count == 1 &&
@@ -2486,6 +2671,7 @@ func testInitialSlotPreparationPublic() {
 // TEST053 PUBLIC FIXTURES END.
 // TEST054 PUBLIC FIXTURES BEGIN.
 func testOriginalMotionReferencePixelProof() {
+    guard runsCase("testOriginalMotionReferencePixelProof") else { return }
     var scenes = [NG2Scene]()
     for (world, variant, goods) in [(Int32(-36), Int32(0), false), (-36, 1, false), (-72, 0, false), (-72, 0, true)] {
         let raw = NG2Fake.motionReferenceRGBA(worldY: world, variant: variant, goods: goods)
@@ -2548,6 +2734,7 @@ func testOriginalMotionReferencePixelProof() {
         "motion_reference_goods_same_frame_preserves_the_same_fallback_proof")
 }
 func testOriginalMotionReferenceCallbacksPublic() {
+    guard runsCase("testOriginalMotionReferenceCallbacksPublic") else { return }
     for (staleFirst, earlyGoods) in [(true, false), (false, false), (true, true)] {
         NG2Fake.reset(.walk)
         NG2Fake.lock.lock()
@@ -2766,6 +2953,7 @@ func testOriginalMotionReferenceCallbacksPublic() {
 // TEST054 PUBLIC FIXTURES END.
 // TEST055 PUBLIC FIXTURES BEGIN.
 func testFreshRevalidationPixelProof() {
+    guard runsCase("testFreshRevalidationPixelProof") else { return }
     var scenes = [NG2Scene]()
     for (world, variant) in [(Int32(72), Int32(0)), (36, 0), (0, 0), (0, 1)] {
         let raw = NG2Fake.freshRevalidationRGBA(worldY: world, variant: variant)
@@ -2812,6 +3000,7 @@ func testFreshRevalidationPixelProof() {
     }
 }
 func testFreshRevalidationCallbacksPublic() {
+    guard runsCase("testFreshRevalidationCallbacksPublic") else { return }
     for staleFirst in [true, false] {
         NG2Fake.reset(.walk)
         NG2Fake.lock.lock()
@@ -3019,6 +3208,7 @@ func evidenceChange(_ source: UInt64, _ observed: UInt64) -> NG2ControllerSceneC
 }
 func evidenceIDs(_ value: JSONValue?) -> Set<Int> { Set((value?.arrayValue ?? []).compactMap { $0.intValue }) }
 func testStopEvidenceRetentionPublic() {
+    guard runsCase("testStopEvidenceRetentionPublic") else { return }
     // This is synthetic diagnostic pressure on one real committed raster.
     // It supplies no C decision, game response, movement, or shop progress.
     let id = publicExportFixture()
@@ -3152,6 +3342,7 @@ testFreshRevalidationPixelProof()
 testFreshRevalidationCallbacksPublic()
 testStopEvidenceRetentionPublic()
 
+if runsCase("unknown_input_freeze") {
 NG2Fake.reset(.pause)
 NG2Fake.lock.lock(); NG2Fake.failTouch = true; NG2Fake.lock.unlock()
 let unknown = identity()
@@ -3174,6 +3365,7 @@ for method in ["necro_native_status", "necro_native_cancel", "necro_native_resul
         "unknown_recovery_owner_bound_"+method)
 }
 require(NG2Fake.countTouches() == 1, "unknown_recovery_never_synthesizes")
+} // end case unknown_input_freeze
 // Full-suite success only. Public-only selectors intentionally omit this
 // main area; they keep their own original PASS/FAIL output contract.
 test060_flushRevalidationEvidence()

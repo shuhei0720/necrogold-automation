@@ -351,6 +351,96 @@ def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60)
     return result
 
 
+# The whole fixture's closing line; a case passes only when its process reaches it.
+RUNTIME_PASS = ('PASS production Runtime public API/capture/raster/real C/main-input/watchdog/drain integration; '
+                'UIKit/XCTest/daemon faked')
+CASE_TIMEOUT = 300
+# Cases that test a rule a later general rule replaced run on a second binary,
+# built from the earlier-rules layer copy of the core that tests/native_layers.py
+# makes (their assertions are unchanged). TEST054 original motion reference: the
+# latest before/after pair it needs to be UNKNOWN is read as MOVED by the
+# TEST142 general motion rules.
+EARLIER_LAYER_SOURCE = 'NG2Navigation.c'
+EARLIER_LAYER_CASES = ('testOriginalMotionReferencePixelProof', 'testOriginalMotionReferenceCallbacksPublic')
+EARLIER_LAYER_NAME = 'earlier motion rules (tests/native_layers.py copy of NG2Navigation.c)'
+
+
+def runtime_case_names(tests):
+    block = re.search(r'^let ngg2Cases = \[\n(.*?)^\]\n', tests, flags=re.MULTILINE | re.DOTALL)
+    names = re.findall(r'"(\w+)"', block.group(1)) if block else []
+    if not names or len(set(names)) != len(names) or any(tests.count('runsCase("%s")' % name) < 1 for name in names):
+        raise ValueError('runtime_case_inventory')
+    return tuple(names)
+
+
+def layer_executable(sources, executable, native, output, extra):
+    """The same Swift sources, with the one C object built from the layer copy."""
+    sys.path.insert(0, str(HERE.parents[1]))
+    try:
+        from tests.native_layers import earlier_rules_core
+    finally:
+        sys.path.pop(0)
+    layer = earlier_rules_core(native)
+    stem = Path(EARLIER_LAYER_SOURCE).stem
+    target = executable.parent / (stem + '-earlier-rules.o')
+    built = subprocess.run(['clang', '-std=c11', *native_object_flags(EARLIER_LAYER_SOURCE), '-I', str(layer),
+        '-c', str(layer / EARLIER_LAYER_SOURCE), '-o', str(target)], capture_output=True, text=True, timeout=120)
+    (output / 'runtime-earlier-rules-compile.txt').write_text(built.stdout + built.stderr)
+    checked(built)
+    original = [value for value in extra if Path(str(value)).name == stem + '.o']
+    if len(original) != 1:
+        raise ValueError('runtime_case_layer_single_object_required')
+    layered = executable.parent / (executable.name + '-earlier-rules')
+    built = subprocess.run(['swiftc', *map(str, sources),
+        *[str(target if value == original[0] else value) for value in extra], '-o', str(layered)],
+        capture_output=True, text=True, timeout=180)
+    (output / 'runtime-earlier-rules-swift-compile.txt').write_text(built.stdout + built.stderr)
+    checked(built)
+    (output / 'runtime-earlier-rules-layer.json').write_text(json.dumps({'layer': EARLIER_LAYER_NAME,
+        'source': EARLIER_LAYER_SOURCE, 'cases': list(EARLIER_LAYER_CASES),
+        'source_sha256': hashlib.sha256((layer / EARLIER_LAYER_SOURCE).read_bytes()).hexdigest()}, indent=2) + '\n')
+    return layered
+
+
+def run_runtime_cases(sources, executable, native, output, extra, names):
+    """Run every case in its own process and name all that fail."""
+    built = subprocess.run(['swiftc', *map(str, sources), *map(str, extra), '-o', str(executable)],
+                           capture_output=True, text=True, timeout=180)
+    (output / 'runtime-production-green-compile.txt').write_text(built.stdout + built.stderr)
+    checked(built)
+    unknown = set(EARLIER_LAYER_CASES) - set(names)
+    if unknown:
+        raise ValueError('runtime_case_layer_unknown: ' + ', '.join(sorted(unknown)))
+    layered = layer_executable(sources, executable, native, output, extra)
+    failed, outputs = [], []
+    for case in names:
+        earlier = case in EARLIER_LAYER_CASES
+        program = layered if earlier else executable
+        label = ' [%s]' % EARLIER_LAYER_NAME if earlier else ''
+        try:
+            result = subprocess.run([str(program.resolve()), case], capture_output=True, text=True,
+                                    errors='replace', timeout=CASE_TIMEOUT)
+            stdout, stderr, returncode = result.stdout, result.stderr, result.returncode
+        except subprocess.TimeoutExpired as expired:
+            stdout, stderr = (value.decode(errors='replace') if isinstance(value, bytes) else (value or '')
+                              for value in (expired.stdout, expired.stderr))
+            returncode = 'timeout'
+        (output / ('runtime-case-' + case + '-tests.txt')).write_text(stdout + stderr)
+        outputs.append(stdout)
+        lines = stdout.splitlines()
+        passed = returncode == 0 and not stderr and bool(lines) and lines[-1] == RUNTIME_PASS
+        detail = '' if passed else ' returncode=%s %s' % (returncode,
+            next((line for line in reversed(lines) if line.startswith('FAIL ')), '')
+            or (stderr.strip().splitlines() or [''])[-1][:300])
+        print('CASE %s %s%s%s' % (case, 'PASS' if passed else 'FAIL', label, detail), flush=True)
+        if not passed:
+            failed.append(case)
+    (output / 'runtime-production-green-tests.txt').write_text(''.join(outputs))
+    if failed:
+        raise RuntimeError('runtime_cases_failed %d/%d: %s' % (len(failed), len(names), ', '.join(failed)))
+    return subprocess.CompletedProcess([str(executable)], 0, RUNTIME_PASS + '\n' + ''.join(outputs), '')
+
+
 def test051_public_fixture_source(tests):
     prefix_marker = '// TEST051 MANIFEST FIXTURE END.\n'
     begin, end = '// TEST051 PUBLIC FIXTURES BEGIN.\n', '// TEST051 PUBLIC FIXTURES END.\n'
@@ -1094,7 +1184,14 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         return {'mutation_red':reds,'mutation_count':2,'mutation_runtime_sha256':hashes,
                 'source_sha256':hashlib.sha256(source.encode()).hexdigest(),'compiled':True,
                 'device_test':'not_run','scope':'actual Runtime qualified preparation reuse and diagnostic priority faults; synthetic timing'}
-    green = compile_run(sources, stage/'runtime-tests', output,
+    # The unreduced fixture on unreplaced sources is the Green over every case:
+    # one process per case, so every failing case is named at once.
+    full_fixture = ((stage/'main.swift').read_bytes() == (HERE/'ngg2_runtime_tests.swift').read_bytes()
+        and not any((expect_capture_red, expect_dispatch_red, expect_observe_red, expect_manifest_red,
+                     expect_retention_red, expect_evidence_red, expect_preparation_red)))
+    green = run_runtime_cases(sources, stage/'runtime-tests', native, output, extra,
+        runtime_case_names((stage/'main.swift').read_text())) if full_fixture else compile_run(
+        sources, stage/'runtime-tests', output,
         'runtime-test070-retention-baseline-red' if expect_retention_red else
         'runtime-preparation-baseline-red' if expect_preparation_red else
         'runtime-stop-evidence-baseline-red' if expect_evidence_red else

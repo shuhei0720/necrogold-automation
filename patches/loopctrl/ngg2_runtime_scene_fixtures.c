@@ -73,7 +73,11 @@ int ng2_fixture_floor_rgba(uint8_t *out,size_t length,int32_t player_x,
     return ng2_fixture_floor_pixels_rgba(out,length,36*player_x,36*player_y,q,goods);
 }
 int ng2_fixture_remote_cell(uint8_t *out,size_t length,int32_t variant){
-    if(!out||length!=FS||variant<0||variant>2)return 0;
+    if(!out||length!=FS||variant<0||variant>3)return 0;
+    /* TEST161: the initial still view ignores the far STONE of variant 1. The
+     * initial re-plan fixtures use variant 3, a STONE at cell (1,1) beside the
+     * player (tests/ INITIAL_REPLAN_CELLS[0]): never destination or route. */
+    if(variant==3)rectangle(out,467,226,502,261,80,80,80);
     if(variant==1)rectangle(out,71,226,106,261,80,80,80);
     if(variant==2)rectangle(out,71,226,106,261,100,40,10);
     return 1;
