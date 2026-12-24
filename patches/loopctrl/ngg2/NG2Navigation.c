@@ -2131,10 +2131,14 @@ static int clear_singleton_zero_evidence(const NG2Scene *a,const NG2Scene *b,con
         e->axis_other_support+i-1,e->axis_other_bad+i-1,NULL);
     free(cache);return 1;
 }
-int ng2_clear_singleton_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
+/* The photometric half of every stationary-zero qualification below: zero
+ * must be the best of the 73 signed shifts on the raw scores and on the
+ * evidence of the two views. `by` names the numeric proofs the caller takes. */
+enum {ZERO_BY_SINGLETON=1,ZERO_BY_PLURAL=2};
+static int clear_plural_zero_numeric(const Candidate candidates[73],const ClearSingletonZeroEvidence *e);
+static int stationary_zero_proof(const NG2Scene *a,const NG2Scene *b,int by) {
     View *views;Candidate candidates[73];ClearSingletonZeroEvidence evidence;
     int amount,d,n=1,result;
-    if(!clear_singleton_zero_scene(a,b,direction))return 0;
     views=(View*)malloc(2*sizeof(*views));if(!views)return 0;
     view(a->signature,views);view(b->signature,views+1);
     candidates[0].sx=candidates[0].sy=0;candidates[0].score=intensity(views,views+1,0,0);
@@ -2145,8 +2149,12 @@ int ng2_clear_singleton_stationary_zero(const NG2Scene *a,const NG2Scene *b,int3
     qsort(candidates,73,sizeof(*candidates),ranked);
     result=clear_singleton_zero_raw(candidates)
         &&clear_singleton_zero_evidence(a,b,views,candidates,&evidence)
-        &&clear_singleton_zero_numeric(&evidence);
+        &&(((by&ZERO_BY_SINGLETON)&&clear_singleton_zero_numeric(&evidence))
+           ||((by&ZERO_BY_PLURAL)&&clear_plural_zero_numeric(candidates,&evidence)));
     free(views);return result;
+}
+int ng2_clear_singleton_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
+    return clear_singleton_zero_scene(a,b,direction)&&stationary_zero_proof(a,b,ZERO_BY_SINGLETON);
 }
 /* A definitely-unsent fixed-world wait can retain plural old terrain while
  * smooth illumination changes phase by one signature pixel (four display
@@ -2237,42 +2245,14 @@ static int single_gold_dirt_zero_scene(const NG2Scene *a,const NG2Scene *b,int d
     return matches==1&&!zx&&!zy&&gold_matches==1&&!gx&&!gy;
 }
 int ng2_clear_plural_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
-    View *views;Candidate candidates[73];ClearSingletonZeroEvidence evidence;
-    int amount,d,n=1,result;
-    if(!clear_plural_zero_scene(a,b,direction))return 0;
-    views=(View*)malloc(2*sizeof(*views));if(!views)return 0;
-    view(a->signature,views);view(b->signature,views+1);
-    candidates[0].sx=candidates[0].sy=0;candidates[0].score=intensity(views,views+1,0,0);
-    for(amount=1;amount<=18;++amount)for(d=1;d<=4;++d){
-        candidates[n].sx=amount*ddx[d];candidates[n].sy=amount*ddy[d];
-        candidates[n].score=intensity(views,views+1,candidates[n].sx,candidates[n].sy);++n;
-    }
-    qsort(candidates,73,sizeof(*candidates),ranked);
-    result=clear_singleton_zero_raw(candidates)
-        &&clear_singleton_zero_evidence(a,b,views,candidates,&evidence)
-        &&clear_plural_zero_numeric(candidates,&evidence);
-    free(views);return result;
+    return clear_plural_zero_scene(a,b,direction)&&stationary_zero_proof(a,b,ZERO_BY_PLURAL);
 }
 /* One retained old STONE can coexist with the already bounded one-unit
  * illumination alias. Keep both independent qualifications intact: the
  * singleton's unique 2D material placement and the plural phase/texture
  * proof. Only an owned unsent wait consumes this zero-only helper. */
 int ng2_clear_singleton_phase_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
-    View *views;Candidate candidates[73];ClearSingletonZeroEvidence evidence;
-    int amount,d,n=1,result;
-    if(!clear_singleton_zero_scene(a,b,direction))return 0;
-    views=(View*)malloc(2*sizeof(*views));if(!views)return 0;
-    view(a->signature,views);view(b->signature,views+1);
-    candidates[0].sx=candidates[0].sy=0;candidates[0].score=intensity(views,views+1,0,0);
-    for(amount=1;amount<=18;++amount)for(d=1;d<=4;++d){
-        candidates[n].sx=amount*ddx[d];candidates[n].sy=amount*ddy[d];
-        candidates[n].score=intensity(views,views+1,candidates[n].sx,candidates[n].sy);++n;
-    }
-    qsort(candidates,73,sizeof(*candidates),ranked);
-    result=clear_singleton_zero_raw(candidates)
-        &&clear_singleton_zero_evidence(a,b,views,candidates,&evidence)
-        &&clear_plural_zero_numeric(candidates,&evidence);
-    free(views);return result;
+    return clear_singleton_zero_scene(a,b,direction)&&stationary_zero_proof(a,b,ZERO_BY_PLURAL);
 }
 /* A palette-classification difference away from the exact origin/next FLOOR
  * is not displacement. Keep complete old-world placement and independent
@@ -2297,21 +2277,7 @@ static int clear_plural_palette_zero_scene(const NG2Scene *a,const NG2Scene *b,i
     return unique_visible_terrain_translation(a,b,0,0);
 }
 int ng2_clear_plural_palette_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
-    View *views;Candidate candidates[73];ClearSingletonZeroEvidence evidence;
-    int amount,d,n=1,result;
-    if(!clear_plural_palette_zero_scene(a,b,direction))return 0;
-    views=(View*)malloc(2*sizeof(*views));if(!views)return 0;
-    view(a->signature,views);view(b->signature,views+1);
-    candidates[0].sx=candidates[0].sy=0;candidates[0].score=intensity(views,views+1,0,0);
-    for(amount=1;amount<=18;++amount)for(d=1;d<=4;++d){
-        candidates[n].sx=amount*ddx[d];candidates[n].sy=amount*ddy[d];
-        candidates[n].score=intensity(views,views+1,candidates[n].sx,candidates[n].sy);++n;
-    }
-    qsort(candidates,73,sizeof(*candidates),ranked);
-    result=clear_singleton_zero_raw(candidates)
-        &&clear_singleton_zero_evidence(a,b,views,candidates,&evidence)
-        &&(clear_singleton_zero_numeric(&evidence)||clear_plural_zero_numeric(candidates,&evidence));
-    free(views);return result;
+    return clear_plural_palette_zero_scene(a,b,direction)&&stationary_zero_proof(a,b,ZERO_BY_SINGLETON|ZERO_BY_PLURAL);
 }
 /* Private zero-only evidence for an owned, definitely-unsent passage wait.
  * A positive clipped hint is retained verbatim, never relabeled as CLEAR.
@@ -2336,21 +2302,7 @@ static int unlocalized_passage_zero_scene(const NG2Scene *a,const NG2Scene *b,in
     return unique_visible_terrain_translation(a,b,0,0);
 }
 int ng2_unlocalized_passage_stationary_zero(const NG2Scene *a,const NG2Scene *b,int32_t direction) {
-    View *views;Candidate candidates[73];ClearSingletonZeroEvidence evidence;
-    int amount,d,n=1,result;
-    if(!unlocalized_passage_zero_scene(a,b,direction))return 0;
-    views=(View*)malloc(2*sizeof(*views));if(!views)return 0;
-    view(a->signature,views);view(b->signature,views+1);
-    candidates[0].sx=candidates[0].sy=0;candidates[0].score=intensity(views,views+1,0,0);
-    for(amount=1;amount<=18;++amount)for(d=1;d<=4;++d){
-        candidates[n].sx=amount*ddx[d];candidates[n].sy=amount*ddy[d];
-        candidates[n].score=intensity(views,views+1,candidates[n].sx,candidates[n].sy);++n;
-    }
-    qsort(candidates,73,sizeof(*candidates),ranked);
-    result=clear_singleton_zero_raw(candidates)
-        &&clear_singleton_zero_evidence(a,b,views,candidates,&evidence)
-        &&(clear_singleton_zero_numeric(&evidence)||clear_plural_zero_numeric(candidates,&evidence));
-    free(views);return result;
+    return unlocalized_passage_zero_scene(a,b,direction)&&stationary_zero_proof(a,b,ZERO_BY_SINGLETON|ZERO_BY_PLURAL);
 }
 /* A unit may reveal a side gate while only one old STONE remains observable.
  * Gold/stone/dirt identify the unique old-world placement; new cells never

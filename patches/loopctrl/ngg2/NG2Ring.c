@@ -1083,62 +1083,6 @@ static double binary_pose_bound(const unsigned char *rgba,const Sprite *sp,int x
     value=probe_add(value,1e-12);return ng2_ring_round9(value<1.0?value:1.0);
 }
 typedef struct {int cx,sy,ready;double maximum;int32_t pose[4];} NG2BinaryProbe;
-static int binary_primary(const unsigned char *rgba,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingRow *row) {
-    NG2BinaryProbe probes[30];NG2RingSlot cells[5];int count=0,status;
-    memset(cells,0,sizeof(cells));
-    for(int cell=0;cell<5;cell++) {
-        int cx=row->left+36*(cell-1);NG2RingSlot *slot=&cells[cell];
-        slot->cx=cx;slot->sy=row->sy;slot->slot=cell>0&&cell<4?cell-1:0;
-        slot->kind=NG2_RING_GENERIC_NON_TARGET;slot->outcome=NG2_RING_NON_TARGET;
-        int32_t box[4]={cx-18,row->sy+24,36,67};memcpy(slot->non_target_icon_box,box,sizeof(box));
-        for(int dy=0;dy<=6;dy+=6)for(int dx=-16;dx<=16;dx+=16)
-            probes[count++]=(NG2BinaryProbe){cx+dx,row->sy+dy,0,0.0,{0}};
-    }
-    for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++) {
-        const Sprite *sp=&sprites[s];
-        for(int y=row->sy+24;y<=row->sy+91-sp->height;y++) {
-            if((status=checkpoint(options,result)))return status;
-            for(int x=row->left-54;x<=row->left+126-sp->width;x++) {
-                int cell=(x+sp->width/2-(row->left-54))/36;
-                if(cell<0||cell>=5)return NG2_RING_KERNEL;
-                double bound=binary_pose_bound(rgba,sp,x,y);int cached=-1;
-                for(int p=0;p<30;p++)if(x>=probes[p].cx-sp->width/2-8
-                    &&x<=probes[p].cx-sp->width/2+8&&y>=probes[p].sy+24&&y<=probes[p].sy+57) {
-                    if(cached<0||probes[p].ready)cached=p;
-                    if(probes[p].ready)break;
-                }
-                if(cached<0)return NG2_RING_KERNEL;
-                NG2BinaryProbe *probe=&probes[cached];
-                if(bound>=.80&&!probe->ready) {
-                    if((status=checkpoint(options,result)))return status;
-                    if(ring_icon(rgba,RING_RGBA,probe->cx,probe->sy,0,NULL,&probe->maximum,probe->pose))return NG2_RING_KERNEL;
-                    probe->maximum=ng2_ring_round9(probe->maximum<1.0?probe->maximum:1.0);probe->ready=1;
-                    if((status=checkpoint(options,result)))return status;
-                }
-                if(probe->ready&&probe->maximum<bound)bound=probe->maximum;
-                if(bound>=.80) {
-                    int at=result->partial_count<NG2_RING_MAX_PARTIAL?result->partial_count++:0;
-                    NG2RingSlot *evidence=&result->partial[at];memset(evidence,0,sizeof(*evidence));
-                    evidence->cx=probe->cx;evidence->sy=probe->sy;evidence->icon_score=probe->maximum;
-                    evidence->icon_upper_bound=probe->maximum;evidence->icon_score_exact=1;
-                    evidence->outcome=NG2_RING_CANDIDATE;memcpy(evidence->icon_box,probe->pose,sizeof(probe->pose));
-                    result->selected_partial=at;result->selected_row=-1;
-                    result->outcome=NG2_RING_CANDIDATE;result->reason=NG2_RING_ICON_ONLY;
-                    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;return NG2_RING_OK;
-                }
-                NG2RingSlot *slot=&cells[cell];
-                if(bound>slot->icon_upper_bound||!slot->icon_box[2]) {
-                    slot->icon_score=slot->icon_upper_bound=bound;
-                    int32_t pose[4]={x,y,sp->width,sp->height};memcpy(slot->icon_box,pose,sizeof(pose));
-                }
-            }
-        }
-    }
-    for(int s=0;s<3;s++)row->slots[s]=cells[s+1];
-    result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
-    return checkpoint(options,result);
-}
 /* Exact bound memoization belongs only to one new-policy pixel invocation.
  * A miss evaluates the unchanged function; visits and clock checks remain. */
 typedef struct {
@@ -1155,8 +1099,15 @@ static double bound121(const unsigned char *rgba,const Sprite *sp,size_t sprite,
     if(cache->valid[at])return cache->values[at];
     double value=binary_pose_bound(rgba,sp,x,y);cache->values[at]=value;cache->valid[at]=1;return value;
 }
-static int binary_primary121(const unsigned char *rgba,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingRow *row,NG2BoundCache121 *cache) {
+/* How a pose finds the probes whose window holds it: by the test over all 30
+ * (PROBE_LOOP), or by the same test read from masks made once per sprite
+ * (PROBE_MASKS). The members and their ascending order are identical. */
+enum {PROBE_LOOP=0,PROBE_MASKS=1};
+/* The target search of one row: every sprite pose in the strip against the
+ * 30 exact probes. A NULL cache evaluates every bound directly. */
+static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions *options,
+                                 NG2RingResult *result,NG2RingRow *row,
+                                 NG2BoundCache121 *cache,int probes_by) {
     NG2BinaryProbe probes[30];NG2RingSlot cells[5];int count=0,status;
     memset(cells,0,sizeof(cells));
     for(int cell=0;cell<5;cell++) {
@@ -1169,13 +1120,34 @@ static int binary_primary121(const unsigned char *rgba,const NG2RingOptions *opt
     }
     for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++) {
         const Sprite *sp=&sprites[s];
+        uint32_t xmasks[180]={0},ymasks[68]={0};
+        int mask_x0=row->left-54,mask_y0=row->sy+24;
+        if(probes_by==PROBE_MASKS) {
+            int mask_x1=row->left+126-sp->width,mask_y1=row->sy+91-sp->height;
+            if(mask_x1-mask_x0>=180||mask_y1-mask_y0>=68)return NG2_RING_KERNEL;
+            /* Exact separable forms of the original inclusive30probe tests.
+             * Ready state is read only below, in the same ascending probe order. */
+            for(int mx=mask_x0;mx<=mask_x1;mx++)for(int p=0;p<30;p++)
+                if(mx>=probes[p].cx-sp->width/2-8&&mx<=probes[p].cx-sp->width/2+8)
+                    xmasks[mx-mask_x0]|=UINT32_C(1)<<p;
+            for(int my=mask_y0;my<=mask_y1;my++)for(int p=0;p<30;p++)
+                if(my>=probes[p].sy+24&&my<=probes[p].sy+57)
+                    ymasks[my-mask_y0]|=UINT32_C(1)<<p;
+        }
         for(int y=row->sy+24;y<=row->sy+91-sp->height;y++) {
             if((status=checkpoint(options,result)))return status;
             for(int x=row->left-54;x<=row->left+126-sp->width;x++) {
                 int cell=(x+sp->width/2-(row->left-54))/36;
                 if(cell<0||cell>=5)return NG2_RING_KERNEL;
                 double bound=bound121(rgba,sp,s,x,y,cache);int cached=-1;
-                for(int p=0;p<30;p++)if(x>=probes[p].cx-sp->width/2-8
+                if(probes_by==PROBE_MASKS) {
+                    uint32_t members=xmasks[x-mask_x0]&ymasks[y-mask_y0];
+                    while(members) {
+                        int p=__builtin_ctz(members);members&=members-1;
+                        if(cached<0||probes[p].ready)cached=p;
+                        if(probes[p].ready)break;
+                    }
+                } else for(int p=0;p<30;p++)if(x>=probes[p].cx-sp->width/2-8
                     &&x<=probes[p].cx-sp->width/2+8&&y>=probes[p].sy+24&&y<=probes[p].sy+57) {
                     if(cached<0||probes[p].ready)cached=p;
                     if(probes[p].ready)break;
@@ -1210,6 +1182,10 @@ static int binary_primary121(const unsigned char *rgba,const NG2RingOptions *opt
     for(int s=0;s<3;s++)row->slots[s]=cells[s+1];
     result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
     return checkpoint(options,result);
+}
+static int binary_primary(const unsigned char *rgba,const NG2RingOptions *options,
+                          NG2RingResult *result,NG2RingRow *row) {
+    return binary_primary_search(rgba,options,result,row,NULL,PROBE_LOOP);
 }
 static int binary_coverage(const unsigned char *rgba,const RingObservation *observation,
                            const NG2RingOptions *options,NG2RingResult *result,int selected) {
@@ -1283,61 +1259,6 @@ static int structural_face(const NG2RingSign *face,int cx,int sy) {
         &&box[0]>=roi[0]&&box[1]>=roi[1]&&box[0]+box[2]<=roi[0]+36&&box[1]+box[3]<=roi[1]+40
         &&abs(face->cx-cx)<=2&&abs(face->sy-sy)<=2
         &&abs(box[0]+box[2]/2-cx)<=2&&abs(box[1]+box[3]/2-sy)<=2;
-}
-static int closed_price_recover(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingOptions *options,NG2RingResult *result,NG2RingRow *row,
-                               NG2RingCoverage *out,int side);
-static int structural_coverage(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingSign signs[12],int sign_count,
-                               const NG2RingOptions *options,NG2RingResult *result,int *handled) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY)return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},accepted=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!structural_scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
-        if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)continue;
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
-    }
-    if(!accepted)return NG2_RING_OK; /* Exact old policy2 fallback remains below. */
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=3;out->board_mode=3;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    /* The canonical observation stage already admits 18..48px SIGN faces.
-     * Only the selected pair uses the narrower complete 36px pose ROI. */
-    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    price_witness(observation,row,out);
-    status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    /* This raw diagnostic is not an object/word classifier. The finite three
-     * offer premise plus the unmasked all-position target sweep is authority. */
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
 }
 /* Policy4 observes offers below a side entry. It does not fill in the unseen
  * lower wall or weaken policy3's different, twelve-GOLD layout. */
@@ -1685,69 +1606,6 @@ static int closed_price_row(const unsigned char *rgba,const RingObservation *obs
     result->row_count=1;
     return checkpoint(options,result);
 }
-static int side_coverage(const unsigned char *rgba,const RingObservation *observation,
-                         const NG2RingSign signs[12],int sign_count,
-                         const NG2RingOptions *options,NG2RingResult *result,int *handled) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY)return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},accepted=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!side_scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
-        if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)continue;
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
-    }
-    if(!accepted)return NG2_RING_OK;
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=4;out->board_mode=4;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    side_price_witness(observation,row,out);
-    if(out->observed_prices!=3||out->unmatched_prices) {
-        NG2RingCoverage original=*out;
-        if(side_separate_price_witness(observation,row,out)) {
-            /* Keep the already authenticated closed-object layout2 path.
-             * Only the unique lower price needs this compatibility probe;
-             * unrecognized products retain the generic layout3 evidence. */
-            int lower=-1;
-            for(int s=0;s<3;++s)if(out->price_boxes[s][1]>=row->sy+82)lower=s;
-            if(lower<0)return NG2_RING_KERNEL;
-            NG2ContainerMasks masks;NG2RingSlot found=row->slots[lower];
-            status=container_masks(rgba,options,result,&masks);if(status)return status;
-            status=closed_color_identity(rgba,&masks,options,result,&found);if(status)return status;
-            if(found.ignored_container_id&&!found.non_target_conflict)*out=original;
-        }
-    }
-    if(out->layout_version!=3){status=closed_price_recover(rgba,observation,options,result,row,out,1);if(status)return status;}
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
-}
 /* Policy5 observes a lower side opening two cells below the offer row.
  * Its twelve positive cells do not assert an unseen top/right offer-row wall.
  * Both Scene FLOOR caps and the independent complete raw endcaps are still
@@ -1772,54 +1630,6 @@ static int lower_side_scene_row(const NG2Scene *scene,int left,int sy) {
         if(valid)return 1;
     }
     return 0;
-}
-static int lower_side_coverage(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingSign signs[12],int sign_count,
-                               const NG2RingOptions *options,NG2RingResult *result,int *handled) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY)return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},accepted=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!lower_side_scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
-        if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)continue;
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
-    }
-    if(!accepted)return NG2_RING_OK;
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=5;out->board_mode=5;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    price_witness(observation,row,out);
-    status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
 }
 /* Policy6 keeps policy3's positive side entry and lower rail. A second
  * interior DOOR is observed as a DOOR, with an extra fixed solid-side GOLD
@@ -1874,54 +1684,6 @@ static int bottom_aligned_pair(const NG2RingSign *a,const NG2RingSign *b,int lef
            &&other->y1-other->y0<=full->y1-full->y0&&other->y0>=full->y0)return 1;
     }
     return 0;
-}
-static int bottom_door_coverage(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingSign signs[12],int sign_count,
-                               const NG2RingOptions *options,NG2RingResult *result,int *handled) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY)return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},accepted=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!bottom_door_scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(bottom_aligned_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
-        if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||!bottom_aligned_pair(&signs[pair[0]],&signs[pair[1]],row->left,row->sy))continue;
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
-    }
-    if(!accepted)return NG2_RING_OK;
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=6;out->board_mode=6;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    price_witness(observation,row,out);
-    status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
 }
 /* Policy7 observes a left solid side and an entrance level with the offers.
  * Its single real full SIGN is independently joined to the existing strong
@@ -2023,26 +1785,43 @@ static int bottom_entry_scene_row(const NG2Scene *scene,int left,int sy) {
     int opening=structural_tile(scene,ax+1,ay+3);
     return opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
 }
-static int bottom_entry_coverage(const unsigned char *rgba,const RingObservation *observation,
-                                const NG2RingSign signs[12],int sign_count,
-                                const NG2RingOptions *options,NG2RingResult *result,int *handled) {
+/* One proof of a full goods row between two SHOP sign faces. The door can be
+ * in five places; their proofs differ only in what a rule lists. */
+typedef struct {
+    uint32_t policy;        /* policy_version and board_mode of the certificate */
+    int two_signs_only;     /* applies only when exactly two faces were read */
+    int (*scene_row)(const NG2Scene *scene,int left,int sy);
+    int bottom_aligned;     /* the faces and their pair use the bottom-aligned geometry */
+    int side_prices;        /* the prices are read the side-entry way */
+} PairCoverageRule;
+static const PairCoverageRule PAIR_STRUCTURAL={3,0,structural_scene_row,0,0};
+static const PairCoverageRule PAIR_SIDE={4,0,side_scene_row,0,1};
+static const PairCoverageRule PAIR_LOWER_SIDE={5,0,lower_side_scene_row,0,0};
+static const PairCoverageRule PAIR_BOTTOM_DOOR={6,0,bottom_door_scene_row,1,0};
+/* With exactly two faces, both selected, no face is left unmatched. */
+static const PairCoverageRule PAIR_BOTTOM_ENTRY={8,1,bottom_entry_scene_row,0,0};
+static int pair_coverage(const PairCoverageRule *rule,const unsigned char *rgba,const RingObservation *observation,
+                         const NG2RingSign signs[12],int sign_count,
+                         const NG2RingOptions *options,NG2RingResult *result,int *handled) {
     *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||sign_count!=2)return NG2_RING_OK;
+    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||(rule->two_signs_only&&sign_count!=2))return NG2_RING_OK;
     int selected=-1,selected_pair[2]={-1,-1},accepted=0;
     for(int r=0;r<result->row_count;r++) {
         const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!bottom_entry_scene_row(options->scene,row->left,row->sy))continue;
+        if(!rule->scene_row(options->scene,row->left,row->sy))continue;
         for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
+            if(rule->bottom_aligned?bottom_aligned_face(&signs[i],row->left+72*side,row->sy)
+                                   :structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
         if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)continue;
+           ||(rule->bottom_aligned?!bottom_aligned_pair(&signs[pair[0]],&signs[pair[1]],row->left,row->sy)
+              :(abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)))continue;
         accepted++;
         if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
     }
-    if(!accepted)return NG2_RING_OK;
+    if(!accepted)return NG2_RING_OK; /* Exact old policy2 fallback remains below. */
     *handled=1;
     NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=out->board_mode=8;
+    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=out->board_mode=rule->policy;
     out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
     out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
     for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
@@ -2052,18 +1831,44 @@ static int bottom_entry_coverage(const unsigned char *rgba,const RingObservation
         int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
         memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
     }
+    /* The canonical observation stage already admits 18..48px SIGN faces.
+     * Only the selected pair uses the narrower complete 36px pose ROI. */
+    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
     if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
+    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
     int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
     if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
     int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
     complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
     if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    price_witness(observation,row,out);
-    status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
+    if(rule->side_prices) {
+        side_price_witness(observation,row,out);
+        if(out->observed_prices!=3||out->unmatched_prices) {
+            NG2RingCoverage original=*out;
+            if(side_separate_price_witness(observation,row,out)) {
+                /* Keep the already authenticated closed-object layout2 path.
+                 * Only the unique lower price needs this compatibility probe;
+                 * unrecognized products retain the generic layout3 evidence. */
+                int lower=-1;
+                for(int s=0;s<3;++s)if(out->price_boxes[s][1]>=row->sy+82)lower=s;
+                if(lower<0)return NG2_RING_KERNEL;
+                NG2ContainerMasks masks;NG2RingSlot found=row->slots[lower];
+                status=container_masks(rgba,options,result,&masks);if(status)return status;
+                status=closed_color_identity(rgba,&masks,options,result,&found);if(status)return status;
+                if(found.ignored_container_id&&!found.non_target_conflict)*out=original;
+            }
+        }
+        if(out->layout_version!=3){status=closed_price_recover(rgba,observation,options,result,row,out,1);if(status)return status;}
+    } else {
+        price_witness(observation,row,out);
+        status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
+    }
     if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
     for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
     item_witness(rgba,row,out);
+    /* This raw diagnostic is not an object/word classifier. The finite three
+     * offer premise plus the unmasked all-position target sweep is authority. */
     if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
     out->non_target_items=3-out->ignored_containers;
     if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
@@ -2396,10 +2201,13 @@ typedef struct {
     NG2RingRow row;
     NG2RingSlot partial[2];
 } OfferSweepProof;
-static int offer_alias_sweep(const unsigned char *rgba,
-                             const NG2RingOptions *options,NG2RingResult *result,
-                             const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                             OfferSweepProof proofs[4]) {
+/* The target search of each alias row of one coverage invocation; a search
+ * of the same strip that already completed is reused. The cache and the
+ * probe form go to the search unchanged. */
+static int alias_sweep_rows(const unsigned char *rgba,
+                            const NG2RingOptions *options,NG2RingResult *result,
+                            const NG2RingResult *prior,const int aliases[4],int count,int selected,
+                            OfferSweepProof proofs[4],NG2BoundCache121 *cache,int probes_by) {
     NG2RingSlot selected_partial[2];int saved=0;
     for(int i=0;i<count;i++) {
         int r=aliases[i],status=NG2_RING_OK;NG2RingResult work=*result;
@@ -2415,7 +2223,7 @@ static int offer_alias_sweep(const unsigned char *rgba,
             work.partial[0]=prior->partial[0];work.partial[1]=prior->partial[1];
             status=checkpoint(options,&work);
         } else {
-            status=binary_primary(rgba,options,&work,&work.rows[r]);
+            status=binary_primary_search(rgba,options,&work,&work.rows[r],cache,probes_by);
         }
         if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
         /* This cache belongs to this one immutable coverage invocation.
@@ -2432,52 +2240,19 @@ static int offer_alias_sweep(const unsigned char *rgba,
     result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
     return NG2_RING_OK;
 }
-static int alias_sweep_cached121(const unsigned char *rgba,
-                             const NG2RingOptions *options,NG2RingResult *result,
-                             const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                             OfferSweepProof proofs[4],NG2BoundCache121 *cache) {
-    NG2RingSlot selected_partial[2];int saved=0;
-    for(int i=0;i<count;i++) {
-        int r=aliases[i],status=NG2_RING_OK;NG2RingResult work=*result;
-        OfferSweepProof *proof=&proofs[r];
-        int32_t strip[4]={work.rows[r].left-54,work.rows[r].sy+24,180,67};
-        if(proof->valid&&proof->row_index==r&&proof->row.left==work.rows[r].left
-            &&proof->row.sy==work.rows[r].sy&&!memcmp(proof->strip,strip,sizeof(strip))) {
-            work.rows[r]=proof->row;work.partial_count=2;
-            work.partial[0]=proof->partial[0];work.partial[1]=proof->partial[1];
-            status=checkpoint(options,&work);
-        } else if(coverage_primary_proven(prior,&prior->rows[r])) {
-            work.rows[r]=prior->rows[r];work.partial_count=2;
-            work.partial[0]=prior->partial[0];work.partial[1]=prior->partial[1];
-            status=checkpoint(options,&work);
-        } else {
-            status=binary_primary121(rgba,options,&work,&work.rows[r],cache);
-        }
-        if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-        /* This cache belongs to this one immutable coverage invocation.
-         * It records completed pixel searches, never a numeric certificate. */
-        proof->valid=1;proof->row_index=r;memcpy(proof->strip,strip,sizeof(strip));
-        proof->row=work.rows[r];proof->partial[0]=work.partial[0];proof->partial[1]=work.partial[1];
-        result->checks=work.checks;result->finished_ns=work.finished_ns;
-        result->rows[r]=work.rows[r];
-        if(r==selected) {
-            selected_partial[0]=work.partial[0];selected_partial[1]=work.partial[1];saved=1;
-        }
-    }
-    if(!saved)return NG2_RING_KERNEL;
-    result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
-    return NG2_RING_OK;
-}
-static int alias_sweep121(const unsigned char *rgba,
-                          const NG2RingOptions *options,NG2RingResult *result,
-                          const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                          OfferSweepProof proofs[4]) {
-    if(count<1||count>4)return NG2_RING_KERNEL;
+/* alias_sweep_rows with the pose bounds of the swept strips kept for this
+ * one invocation. `limit` is the most rows the caller may sweep and `frame`
+ * its test that a strip is a usable area of the picture. */
+static int alias_sweep_cached(const unsigned char *rgba,
+                              const NG2RingOptions *options,NG2RingResult *result,
+                              const NG2RingResult *prior,const int aliases[4],int count,int selected,
+                              OfferSweepProof proofs[4],int limit,int (*frame)(const int32_t box[4]),int probes_by) {
+    if(count<1||count>limit)return NG2_RING_KERNEL;
     int x0=RING_W,y0=RING_HH,x1=0,y1=0;
     for(int i=0;i<count;i++) {
         if(aliases[i]<0||aliases[i]>=result->row_count)return NG2_RING_KERNEL;
         const NG2RingRow *row=&result->rows[aliases[i]];
-        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!box_valid(strip))return NG2_RING_KERNEL;
+        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!frame(strip))return NG2_RING_KERNEL;
         if(strip[0]<x0)x0=strip[0];
         if(strip[1]<y0)y0=strip[1];
         if(strip[0]+180>x1)x1=strip[0]+180;
@@ -2491,138 +2266,7 @@ static int alias_sweep121(const unsigned char *rgba,
     size_t total=cache.area*sprite_count;
     cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
     if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached121(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
-    free(cache.values);free(cache.valid);return status;
-}
-static int binary_primary123(const unsigned char *rgba,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingRow *row,NG2BoundCache121 *cache) {
-    NG2BinaryProbe probes[30];NG2RingSlot cells[5];int count=0,status;
-    memset(cells,0,sizeof(cells));
-    for(int cell=0;cell<5;cell++) {
-        int cx=row->left+36*(cell-1);NG2RingSlot *slot=&cells[cell];
-        slot->cx=cx;slot->sy=row->sy;slot->slot=cell>0&&cell<4?cell-1:0;
-        slot->kind=NG2_RING_GENERIC_NON_TARGET;slot->outcome=NG2_RING_NON_TARGET;
-        int32_t box[4]={cx-18,row->sy+24,36,67};memcpy(slot->non_target_icon_box,box,sizeof(box));
-        for(int dy=0;dy<=6;dy+=6)for(int dx=-16;dx<=16;dx+=16)
-            probes[count++]=(NG2BinaryProbe){cx+dx,row->sy+dy,0,0.0,{0}};
-    }
-    for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++) {
-        const Sprite *sp=&sprites[s];
-        uint32_t xmasks[180]={0},ymasks[68]={0};
-        int mask_x0=row->left-54,mask_y0=row->sy+24;
-        int mask_x1=row->left+126-sp->width,mask_y1=row->sy+91-sp->height;
-        if(mask_x1-mask_x0>=180||mask_y1-mask_y0>=68)return NG2_RING_KERNEL;
-        /* Exact separable forms of the original inclusive30probe tests.
-         * Ready state is read only below, in the same ascending probe order. */
-        for(int mx=mask_x0;mx<=mask_x1;mx++)for(int p=0;p<30;p++)
-            if(mx>=probes[p].cx-sp->width/2-8&&mx<=probes[p].cx-sp->width/2+8)
-                xmasks[mx-mask_x0]|=UINT32_C(1)<<p;
-        for(int my=mask_y0;my<=mask_y1;my++)for(int p=0;p<30;p++)
-            if(my>=probes[p].sy+24&&my<=probes[p].sy+57)
-                ymasks[my-mask_y0]|=UINT32_C(1)<<p;
-        for(int y=row->sy+24;y<=row->sy+91-sp->height;y++) {
-            if((status=checkpoint(options,result)))return status;
-            for(int x=row->left-54;x<=row->left+126-sp->width;x++) {
-                int cell=(x+sp->width/2-(row->left-54))/36;
-                if(cell<0||cell>=5)return NG2_RING_KERNEL;
-                double bound=bound121(rgba,sp,s,x,y,cache);int cached=-1;
-                uint32_t members=xmasks[x-mask_x0]&ymasks[y-mask_y0];
-                while(members) {
-                    int p=__builtin_ctz(members);members&=members-1;
-                    if(cached<0||probes[p].ready)cached=p;
-                    if(probes[p].ready)break;
-                }
-                if(cached<0)return NG2_RING_KERNEL;
-                NG2BinaryProbe *probe=&probes[cached];
-                if(bound>=.80&&!probe->ready) {
-                    if((status=checkpoint(options,result)))return status;
-                    if(ring_icon(rgba,RING_RGBA,probe->cx,probe->sy,0,NULL,&probe->maximum,probe->pose))return NG2_RING_KERNEL;
-                    probe->maximum=ng2_ring_round9(probe->maximum<1.0?probe->maximum:1.0);probe->ready=1;
-                    if((status=checkpoint(options,result)))return status;
-                }
-                if(probe->ready&&probe->maximum<bound)bound=probe->maximum;
-                if(bound>=.80) {
-                    int at=result->partial_count<NG2_RING_MAX_PARTIAL?result->partial_count++:0;
-                    NG2RingSlot *evidence=&result->partial[at];memset(evidence,0,sizeof(*evidence));
-                    evidence->cx=probe->cx;evidence->sy=probe->sy;evidence->icon_score=probe->maximum;
-                    evidence->icon_upper_bound=probe->maximum;evidence->icon_score_exact=1;
-                    evidence->outcome=NG2_RING_CANDIDATE;memcpy(evidence->icon_box,probe->pose,sizeof(probe->pose));
-                    result->selected_partial=at;result->selected_row=-1;
-                    result->outcome=NG2_RING_CANDIDATE;result->reason=NG2_RING_ICON_ONLY;
-                    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;return NG2_RING_OK;
-                }
-                NG2RingSlot *slot=&cells[cell];
-                if(bound>slot->icon_upper_bound||!slot->icon_box[2]) {
-                    slot->icon_score=slot->icon_upper_bound=bound;
-                    int32_t pose[4]={x,y,sp->width,sp->height};memcpy(slot->icon_box,pose,sizeof(pose));
-                }
-            }
-        }
-    }
-    for(int s=0;s<3;s++)row->slots[s]=cells[s+1];
-    result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
-    return checkpoint(options,result);
-}
-static int alias_sweep_cached123(const unsigned char *rgba,
-                             const NG2RingOptions *options,NG2RingResult *result,
-                             const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                             OfferSweepProof proofs[4],NG2BoundCache121 *cache) {
-    NG2RingSlot selected_partial[2];int saved=0;
-    for(int i=0;i<count;i++) {
-        int r=aliases[i],status=NG2_RING_OK;NG2RingResult work=*result;
-        OfferSweepProof *proof=&proofs[r];
-        int32_t strip[4]={work.rows[r].left-54,work.rows[r].sy+24,180,67};
-        if(proof->valid&&proof->row_index==r&&proof->row.left==work.rows[r].left
-            &&proof->row.sy==work.rows[r].sy&&!memcmp(proof->strip,strip,sizeof(strip))) {
-            work.rows[r]=proof->row;work.partial_count=2;
-            work.partial[0]=proof->partial[0];work.partial[1]=proof->partial[1];
-            status=checkpoint(options,&work);
-        } else if(coverage_primary_proven(prior,&prior->rows[r])) {
-            work.rows[r]=prior->rows[r];work.partial_count=2;
-            work.partial[0]=prior->partial[0];work.partial[1]=prior->partial[1];
-            status=checkpoint(options,&work);
-        } else {
-            status=binary_primary123(rgba,options,&work,&work.rows[r],cache);
-        }
-        if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-        /* This cache belongs to this one immutable coverage invocation.
-         * It records completed pixel searches, never a numeric certificate. */
-        proof->valid=1;proof->row_index=r;memcpy(proof->strip,strip,sizeof(strip));
-        proof->row=work.rows[r];proof->partial[0]=work.partial[0];proof->partial[1]=work.partial[1];
-        result->checks=work.checks;result->finished_ns=work.finished_ns;
-        result->rows[r]=work.rows[r];
-        if(r==selected) {
-            selected_partial[0]=work.partial[0];selected_partial[1]=work.partial[1];saved=1;
-        }
-    }
-    if(!saved)return NG2_RING_KERNEL;
-    result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
-    return NG2_RING_OK;
-}
-static int alias_sweep123(const unsigned char *rgba,
-                          const NG2RingOptions *options,NG2RingResult *result,
-                          const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                          OfferSweepProof proofs[4]) {
-    if(count<1||count>4)return NG2_RING_KERNEL;
-    int x0=RING_W,y0=RING_HH,x1=0,y1=0;
-    for(int i=0;i<count;i++) {
-        if(aliases[i]<0||aliases[i]>=result->row_count)return NG2_RING_KERNEL;
-        const NG2RingRow *row=&result->rows[aliases[i]];
-        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!box_valid(strip))return NG2_RING_KERNEL;
-        if(strip[0]<x0)x0=strip[0];
-        if(strip[1]<y0)y0=strip[1];
-        if(strip[0]+180>x1)x1=strip[0]+180;
-        if(strip[1]+67>y1)y1=strip[1]+67;
-    }
-    NG2BoundCache121 cache={.x0=x0,.y0=y0,.width=x1-x0,.height=y1-y0};
-    size_t sprite_count=sizeof(sprites)/sizeof(sprites[0]);
-    if(cache.width<1||cache.width>184||cache.height<1||cache.height>87)return NG2_RING_KERNEL;
-    cache.area=(size_t)cache.width*(size_t)cache.height;
-    if(cache.area>SIZE_MAX/sprite_count||cache.area*sprite_count>SIZE_MAX/sizeof(double))return NG2_RING_ALLOCATION;
-    size_t total=cache.area*sprite_count;
-    cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
-    if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached123(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
+    int status=alias_sweep_rows(rgba,options,result,prior,aliases,count,selected,proofs,&cache,probes_by);
     free(cache.values);free(cache.valid);return status;
 }
 static int offer_footprint_coverage_mode(const unsigned char *rgba,const RingObservation *observation,
@@ -2694,7 +2338,7 @@ static int offer_footprint_coverage_mode(const unsigned char *rgba,const RingObs
     }
     int status=NG2_RING_OK;
     if(!closed&&!single&&alias_count>1) {
-        status=offer_alias_sweep(rgba,options,result,&prior,aliases,alias_count,selected,proofs);
+        status=alias_sweep_rows(rgba,options,result,&prior,aliases,alias_count,selected,proofs,NULL,PROBE_LOOP);
         if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
     } else if(!reuse) {
         status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
@@ -2861,7 +2505,7 @@ static int coverage121(const unsigned char *rgba,const RingObservation *observat
         memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
     }
     if(!group){out->sign_iou[0]=iou;out->sign_coverage[0]=cov;memcpy(out->sign_boxes[0],glyph_box,sizeof(glyph_box));}
-    int status=alias_sweep121(rgba,options,&work,&prior,aliases,original->row_count,selected,proofs);
+    int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,original->row_count,selected,proofs,4,box_valid,PROBE_LOOP);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
     int alternates=0,complete=1;
@@ -2949,7 +2593,7 @@ static int price_independent_coverage122(const unsigned char *rgba,const RingObs
     out->merchant_score=merchant;out->merchant_coverage=coverage;memcpy(out->merchant_box,merchant_box,sizeof(merchant_box));
     const NG2RingSign *face=&signs[0];int32_t board[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
     memcpy(out->board_boxes[0],board,sizeof(board));out->board_counts[0]=face->count;
-    int status=alias_sweep121(rgba,options,&work,&prior,aliases,work.row_count,selected,proofs);
+    int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,work.row_count,selected,proofs,4,box_valid,PROBE_LOOP);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
     int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
@@ -3066,7 +2710,7 @@ static int two_sign_coverage123(const unsigned char *rgba,const RingObservation 
     w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={expected[0].left-54,expected[0].sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
-    int aliases[4]={0,1,2,3};int status=alias_sweep123(rgba,options,&work,&prior,aliases,n,0,proofs);
+    int aliases[4]={0,1,2,3};int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,n,0,proofs,4,box_valid,PROBE_MASKS);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
@@ -3125,17 +2769,17 @@ static int coverage_witness(const unsigned char *rgba,const RingObservation *obs
                             const NG2RingOptions *options,NG2RingResult *result,
                             const NG2ShopPriceGeometry *separate_price,OfferSweepProof proofs[4]) {
     if(!options||!options->scene)return NG2_RING_OK;
-    int handled=0,structural=structural_coverage(rgba,observation,signs,sign_count,options,result,&handled);
+    int handled=0,structural=pair_coverage(&PAIR_STRUCTURAL,rgba,observation,signs,sign_count,options,result,&handled);
     if(structural||handled)return structural?structural:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int side=side_coverage(rgba,observation,signs,sign_count,options,result,&handled);
+    int side=pair_coverage(&PAIR_SIDE,rgba,observation,signs,sign_count,options,result,&handled);
     if(side||handled)return side?side:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int lower=lower_side_coverage(rgba,observation,signs,sign_count,options,result,&handled);
+    int lower=pair_coverage(&PAIR_LOWER_SIDE,rgba,observation,signs,sign_count,options,result,&handled);
     if(lower||handled)return lower?lower:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int bottom=bottom_door_coverage(rgba,observation,signs,sign_count,options,result,&handled);
+    int bottom=pair_coverage(&PAIR_BOTTOM_DOOR,rgba,observation,signs,sign_count,options,result,&handled);
     if(bottom||handled)return bottom?bottom:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
     int single=single_sign_coverage(rgba,observation,signs,sign_count,options,result,&handled,separate_price);
     if(single||handled)return single?single:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int bottom_entry=bottom_entry_coverage(rgba,observation,signs,sign_count,options,result,&handled);
+    int bottom_entry=pair_coverage(&PAIR_BOTTOM_ENTRY,rgba,observation,signs,sign_count,options,result,&handled);
     if(bottom_entry||handled)return bottom_entry?bottom_entry:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
     int footprint=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,0,proofs);
     if(footprint||handled) {
@@ -4076,32 +3720,6 @@ static int visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index) {
     for(int k=0;k<4;k++)if(slot->non_target_name_box[k]||slot->ignored_icon_box[k])return 0;
     return 1;
 }
-static int visible_sweep147(const unsigned char *rgba,
-                            const NG2RingOptions *options,NG2RingResult *result,
-                            const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                            OfferSweepProof proofs[4]) {
-    if(count<1||count>2)return NG2_RING_KERNEL;
-    int x0=RING_W,y0=RING_HH,x1=0,y1=0;
-    for(int i=0;i<count;i++) {
-        if(aliases[i]<0||aliases[i]>=result->row_count)return NG2_RING_KERNEL;
-        const NG2RingRow *row=&result->rows[aliases[i]];
-        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!visible_frame147(strip))return NG2_RING_KERNEL;
-        if(strip[0]<x0)x0=strip[0];
-        if(strip[1]<y0)y0=strip[1];
-        if(strip[0]+180>x1)x1=strip[0]+180;
-        if(strip[1]+67>y1)y1=strip[1]+67;
-    }
-    NG2BoundCache121 cache={.x0=x0,.y0=y0,.width=x1-x0,.height=y1-y0};
-    size_t sprite_count=sizeof(sprites)/sizeof(sprites[0]);
-    if(cache.width<1||cache.width>184||cache.height<1||cache.height>87)return NG2_RING_KERNEL;
-    cache.area=(size_t)cache.width*(size_t)cache.height;
-    if(cache.area>SIZE_MAX/sprite_count||cache.area*sprite_count>SIZE_MAX/sizeof(double))return NG2_RING_ALLOCATION;
-    size_t total=cache.area*sprite_count;
-    cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
-    if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_cached123(rgba,options,result,prior,aliases,count,selected,proofs,&cache);
-    free(cache.values);free(cache.valid);return status;
-}
 /* TEST152 review (P1-1), the fill rule: white or sign-yellow over an offer
  * may be that item's own pixels (the shovel's outline, the scroll of TEST151
  * lap 3) or something drawn over the target (an enemy such as a white
@@ -4278,7 +3896,7 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={base.left-54,base.sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
     memset(w->name_boxes,0,sizeof(w->name_boxes));
-    status=visible_sweep147(rgba,options,&work,&prior,aliases,n,selected,proofs);
+    status=alias_sweep_cached(rgba,options,&work,&prior,aliases,n,selected,proofs,2,visible_frame147,PROBE_MASKS);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];

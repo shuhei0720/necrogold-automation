@@ -116,7 +116,7 @@
     },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "6eedc31fe8ee0eadef0feb26e4f06bbb8e0a4fdfc99ea87d1d1e032c1cf45c6f"
+      "sha256": "4d47d01a5bf414c77b90b63f9ce87f8ee6dbb96eed893115f731381c264adb2b"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
@@ -132,7 +132,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "d0f7edc17d1ca6b913d549973858f57aeef75bc23f7c7041e4ba2e3e6a51c5d5"
+      "sha256": "f13faf30bfd51edd8811b3c5c5eb8e24909e4c14ec6619617938a761f3dd93f8"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
