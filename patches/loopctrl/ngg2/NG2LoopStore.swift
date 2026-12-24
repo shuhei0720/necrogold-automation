@@ -314,16 +314,22 @@ final class NG2LoopStore {
     }
     static func retained(_ rows: [NG2LoopRun], limits: Limits, sent: Set<String> = []) -> [NG2LoopRun] {
         // TEST170: the sending takes the newest first, so what waits for the
-        // next sending is the oldest.  Within the same limits, what was not
-        // sent yet is kept before what was; the newest first in each.
+        // next sending is the oldest.  Within the same limits (the count of
+        // each kind, the bytes of all), what was not sent yet is kept before
+        // what was; the newest first in each.
         let stored = rows.reversed().filter { $0.archive != nil }
         let held = stored.filter { !sent.contains($0.runID) } + stored.filter { sent.contains($0.runID) }
+        let groups = [Array(held.filter { $0.notable }.prefix(limits.notable)),
+                      Array(held.filter { !$0.notable && $0.whole }.prefix(limits.ordinary)),
+                      Array(held.filter { !$0.notable && !$0.whole }.prefix(limits.records))]
         var bytes = 0
         var result: [NG2LoopRun] = []
-        for group in [Array(held.filter { $0.notable }.prefix(limits.notable)),
-                      Array(held.filter { !$0.notable && $0.whole }.prefix(limits.ordinary)),
-                      Array(held.filter { !$0.notable && !$0.whole }.prefix(limits.records))] {
-            for row in group where bytes + row.bytes <= limits.bytes { bytes += row.bytes; result.append(row) }
+        for waits in [true, false] {
+            for group in groups {
+                for row in group where sent.contains(row.runID) != waits && bytes + row.bytes <= limits.bytes {
+                    bytes += row.bytes; result.append(row)
+                }
+            }
         }
         return result
     }
@@ -364,7 +370,10 @@ final class NG2LoopStore {
         // file could not be read or copied: it stays unsent and is counted,
         // so that the next sending takes it.  Nothing waits when the latest
         // are sent again, and nothing waits for what no sending can take
-        // (records larger than a whole session file, a file that is gone).
+        // (records larger than a whole session file, a file that is gone,
+        // and whatever is left when a sending could take no recording at
+        // all: the next one would take nothing either, the note to press
+        // again would stay for ever and the latest could not be sent again).
         var files: [URL] = [], returned = Set<String>(), waiting = Set<String>()
         func wait(_ row: NG2LoopRun) {
             if !resent && FileManager.default.fileExists(atPath: archiveURL(row.archive!).path) { waiting.insert(row.runID) }
@@ -387,6 +396,7 @@ final class NG2LoopStore {
             guard let data = try? Data(contentsOf: archiveURL(row.archive!)) else { wait(row); continue }
             try zip.add("runs/" + row.archive!, data); budget -= data.count; records.insert(row.runID)
         }
+        if returned.isEmpty && records.isEmpty { waiting.removeAll() }
         if let data = try? Data(contentsOf: stateURL) { try zip.add("loop/state.json", data) }
         try zip.add("session.json", try Self.sessionRecord(rows, session: session, build: build,
             closedBy: loadState()?.end?.code ?? "", whole: returned, records: records))
