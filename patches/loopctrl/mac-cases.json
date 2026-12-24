@@ -251,6 +251,7 @@
     "loop/resume_keeps_the_counts",
     "loop/share",
     "loop/share_limit",
+    "loop/share_records_wait",
     "loop/old_recordings_go",
     "loop/retired_run_is_passed",
     "loop/words",
