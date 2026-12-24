@@ -687,6 +687,31 @@ private let cases: [(String, () -> Void)] = [
         let again = try! store.makeShare(build: "5055")
         check(again.resent && again.left == 0, "nothing new: sent again, nothing waits")
     }),
+    ("unsent_recordings_go_last", {
+        // TEST170: old recordings go when the store is over its limits, and
+        // the sending takes the newest first.  A recording that waits for the
+        // next sending is therefore the oldest, and it went before the ones
+        // that were already sent.  The limits stay; what was sent goes first.
+        let store = freshStore()
+        _ = play([Script(stop: "escrow_quota", runs: Array(repeating: negative, count: 6)), Script(stop: "target", runs: [ring])], store: store)
+        let plain = store.runs().filter { !$0.whole && $0.archive != nil }
+        let large = plain.map { $0.bytes }.max() ?? 0
+        check(plain.count == 5 && large > 0, "five recordings without pictures: \(plain.map { $0.bytes })")
+        var limits = NG2LoopStore.Limits(); limits.shareSessionBytes = large * 2
+        let tight = try! NG2LoopStore(root: store.root, limits: limits)
+        let share = try! tight.makeShare(build: "5055")
+        let older = Set(plain.prefix(3).map { $0.runID })
+        check(share.left == 3 && older.isDisjoint(with: Set(share.runIDs)), "the newest two are sent, three wait: \(share.left)")
+        tight.markSent(share.runIDs)
+        limits.records = 3
+        let small = try! NG2LoopStore(root: store.root, limits: limits)
+        small.prune()
+        let held = Set(small.runs().filter { !$0.whole && $0.archive != nil }.map { $0.runID })
+        check(held == older, "room for three recordings: the three that wait stay, the two that were sent go: \(held.count) \(held.intersection(older).count)")
+        let next = try! small.makeShare(build: "5055")
+        check(!next.resent && next.runIDs.count == 2 && Set(next.runIDs).isSubset(of: older) && next.left == 1,
+              "and the next sending takes them: \(next.runIDs.count) \(next.left)")
+    }),
     ("old_recordings_go", {
         var limits = NG2LoopStore.Limits(); limits.notable = 2; limits.ordinary = 1; limits.records = 2; limits.pictures = 3
         let store = freshStore(limits)
