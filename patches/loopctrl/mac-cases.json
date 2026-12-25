@@ -238,6 +238,7 @@
     "loop/user_stop",
     "loop/leaving_the_game",
     "loop/other_stops",
+    "loop/a_finished_tap_goes_on",
     "loop/no_progress",
     "loop/left_over_runs_first",
     "loop/a_find_outlasts_everything",

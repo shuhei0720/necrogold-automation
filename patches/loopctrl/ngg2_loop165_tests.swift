@@ -442,6 +442,41 @@ private let cases: [(String, () -> Void)] = [
             check(unknown.end?.code == "inputUnknown" && port.starts == 1, "input state \(input)")
         }
     }),
+    ("a_finished_tap_goes_on", {
+        // TEST170, e34a0a4e: the finger of the user moved the player, the run
+        // gave the level up and its PAUSE was sent and answered, but the pause
+        // screen never came (reason 6, not paused, input state 3).  The tap is
+        // over; the next campaign reads the screen before it sends anything.
+        let touched = terminal(6, "capture", restarts: 5, inputs: 0, paused: 0)
+        let (port, store, state) = play([Script(stop: "unknown", input: 3, runs: [negative, touched]),
+                                         Script(stop: "target", runs: [ring])])
+        check(state.phase == .found && port.starts == 2, "goes on after a tap that was sent and answered: \(String(describing: state.end))")
+        check(state.counts.unreadable == 1 && state.counts.shops == 2, "counted like every run that could not be read: \(state.counts)")
+        let rows = store.runs().filter { $0.kind == .unreadable }
+        check(rows.count == 1 && rows[0].whole && rows[0].picture != nil && rows[0].reasonName == "capture", "its reason and pictures are kept")
+        check(port.notices.isEmpty, "nothing to tell")
+        // The brake of every campaign that cannot restart: three in a row, and
+        // LoopCtrl does not have to be opened again for it.
+        let stuck = Script(stop: "unknown", input: 3, runs: [terminal(6, "capture", restarts: 0, inputs: 0, paused: 0)])
+        let (second, _, after) = play([stuck, stuck, stuck])
+        check(after.end?.code == "noProgress" && after.end?.relaunch == false && second.starts == 3 && second.notices.count == 1,
+              "three campaigns that could not restart: \(String(describing: after.end))")
+        // Why the run ended decides as before, in its own words.
+        for (payload, code) in [(terminal(3, "foreground", paused: 0), "leftGame"), (terminal(4, "locked", paused: 0), "locked"),
+                                (terminal(5, "owner_paused", paused: 0), "paused")] {
+            let (port, _, state) = play([Script(stop: "unknown", input: 3, runs: [negative, payload])])
+            check(state.end?.code == code && state.end?.relaunch == false && port.starts == 1, "\(code): \(String(describing: state.end))")
+        }
+        // A possible ring is never restarted away, whatever the last tap.
+        let (held, _, found) = play([Script(stop: "unknown", input: 3,
+                                           runs: [terminal(1, "goods", outcome: "candidate", goods: 2, paused: 0)])])
+        check(found.phase == .found && held.starts == 1 && held.notices.count == 1, "held and told: \(found.phase)")
+        // A tap nobody knows the end of still ends everything.
+        let (cold, _, frozen) = play([Script(stop: "unknown", input: 3, frozen: true, runs: [touched])])
+        check(frozen.end?.code == "inputUnknown" && frozen.end?.relaunch == true && cold.starts == 1, "a frozen screen")
+        let (lost, _, unknown) = play([Script(stop: "unknown", input: 3, runs: [terminal(11, "unknown_input", paused: 0)])])
+        check(unknown.end?.code == "inputUnknown" && unknown.end?.relaunch == true && lost.starts == 1, "reason 11")
+    }),
     ("no_progress", {
         let idle = Script(stop: "unknown", runs: [terminal(20, "geometry", restarts: 0)])
         let (port, _, state) = play([idle, idle, idle])
