@@ -784,27 +784,40 @@ static int initial_restart_active(const NG2Controller *p){
 static int view_late(const NG2Controller *p,uint64_t prefix,int32_t stable){
     return !stable||prefix!=p->s.last_completed_id||p->s.input_state==2||p->s.input_state==4;
 }
+/* Has anything but PAUSE taps been sent since the input `since` completed
+ * (0: since the run began)?  The event table is never cleared. */
+static int only_pause_sent_since(const NG2Controller *p,uint64_t since){
+    for(size_t i=p->event_count;i>0;--i){
+        const NG2ControllerEvent *e=&p->events[i-1];
+        if(since&&e->command.id==since)return 1;
+        if(e->begin_ns&&e->command.kind!=NG2_ACTION_PAUSE)return 0;
+    }
+    return !since;
+}
 /* TEST170 (FR-170-CLEARED-FLOOR-LATCH): the floor that the first restart's
  * veto judged clean starts no second judgement from a view that cannot serve
  * one.  A cycle in NEGATIVE_RESTART holds this for every later shop; the
  * clean veto hands over to the first restart with the cycle back in SEARCH,
- * so a late view of the same floor (the PAUSE reserved or in flight, or the
- * old prefix after its ACK) latched again.  That view is discarded and no
- * pause screen can serve the cycle, so RS waited for it until the parent
- * ended the run.  The rule holds from the clean verdict until the pause
- * screen is seen, for a view of the judged prefix: no input has completed
- * since the judged view, so it shows the judged floor.  Goods that were not
- * judged keep their priority: a view that shows more than the judged one,
- * another prefix, a view that can serve a cycle, and every view after the
- * pause screen latch as before (and then still wait, as before).  The
- * judged view is the cycle's anchor while the veto's job and capture are
- * still the cycle's (the identity its verdict was accepted with); the
- * controller keeps no new state for this. */
+ * so a late view of the same floor (the PAUSE reserved or in flight, the old
+ * prefix after its ACK, or a capture that spans the ACK) latched again.  That
+ * view is discarded and no pause screen can serve the cycle, so RS waited
+ * for it until the parent ended the run.  The rule holds from the clean
+ * verdict until the pause screen is seen, for a view that shows the judged
+ * floor: its prefix is the judged view's (no input has completed since), or
+ * the latest input's with nothing but PAUSE taps sent since the judged view.
+ * Goods that were not judged keep their priority: a view that shows more
+ * than the judged one, any other prefix, a view that can serve a cycle, and
+ * every view after the pause screen latch as before (and then still wait, as
+ * before).  The judged view is the cycle's anchor while the veto's job and
+ * capture are still the cycle's (the identity its verdict was accepted
+ * with); the controller keeps no new state for this. */
 static int initial_restart_cleared(const NG2Controller *p,const NG2Scene *scene,uint64_t prefix){
     const NG2InitialRestart *initial=&p->initial_restart;
     return initial->configured&&initial->stage==NG2_INITIAL_PAUSE
         &&initial->veto_job&&initial->veto_job==p->cycle.job_id
-        &&initial->veto_capture==p->cycle.capture_id&&prefix==initial->veto_prefix
+        &&initial->veto_capture==p->cycle.capture_id
+        &&(prefix==initial->veto_prefix
+            ||(prefix==p->s.last_completed_id&&only_pause_sent_since(p,initial->veto_prefix)))
         &&(scene->goods==NG2_GOODS_PARTIAL||p->cycle_anchor.goods==NG2_GOODS_VISIBLE);
 }
 static uint64_t maximum(uint64_t a,uint64_t b){return a>b?a:b;}
