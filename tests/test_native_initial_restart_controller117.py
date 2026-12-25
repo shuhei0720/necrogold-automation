@@ -147,6 +147,83 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
                 self.assertEqual((1, 3), (ready, command.kind))
                 self.assertEqual((0, 0), (self.q.cycle().intent_ns, self.q.cycle().durable_ns))
 
+    def test_floor_judged_clean_starts_no_second_judgement_while_its_restart_is_under_way(self):
+        """TEST170 (FR-170-CLEARED-FLOOR-LATCH).  After the veto judged the
+        first floor's goods clean, a view of that same floor that came late
+        (taken before the PAUSE was acknowledged: the PAUSE still in flight,
+        or the old prefix after the ACK) latched a second cycle.  No pause
+        screen can serve it, so RS waited for it until the 3 s parent ended
+        the run with RESTART."""
+        for goods in (1, 2):
+            for late in ('in flight', 'old prefix after the ACK', 'both'):
+                with self.subTest(goods=goods, late=late):
+                    self.engine(enabled=True)
+                    self.assertEqual(1, self.initial_enable())
+                    floor = self.floor(goods=goods)
+                    self.assertEqual(1, self.observe(floor))
+                    self.q.assess(0)
+                    ready, pause = self.h.tick()
+                    self.assertEqual((1, 2), (ready, pause.kind))
+                    old = self.h.prefix
+                    begun = self.h.now = max(self.h.now, pause.not_before_ns)
+                    self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, begun, 1, 0, 1))
+                    if late != 'old prefix after the ACK':
+                        self.h.now = begun+10_000_000
+                        self.observe(deepcopy(floor), prefix=old)
+                    self.h.now = begun+60_000_000
+                    self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
+                    self.h.prefix = pause.id
+                    if late != 'in flight':
+                        # Taken while the tap was under way, consumed after its ACK.
+                        self.h.now += 5_000_000
+                        self.observe(deepcopy(floor), prefix=old, start=begun+20_000_000, end=begun+32_000_000)
+                    self.assertEqual(0, self.q.cycle().pending,
+                        'the floor that was judged clean must not start a second judgement')
+                    self.h.now += 210_000_000
+                    self.assertEqual(1, self.observe(self.h.scene(state=1)))
+                    ready, command = self.h.tick()
+                    self.assertEqual((1, 3), (ready, command.kind), 'RS follows the PAUSE')
+                    self.assertEqual(0, self.h.status().reason)
+
+    def test_goods_first_seen_late_without_a_clean_judgement_still_latch(self):
+        """The rule above is only for the floor that was judged.  Goods that
+        a first restart has not judged keep their priority: seen for the first
+        time on a late view, they latch as before and RS is not sent."""
+        self.engine(enabled=True)
+        self.assertEqual(1, self.initial_enable())
+        self.assertEqual(1, self.observe(self.floor(goods=0)))
+        ready, pause = self.h.tick()
+        self.assertEqual((1, 2), (ready, pause.kind))
+        old = self.h.prefix
+        self.h.now = max(self.h.now, pause.not_before_ns)
+        self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, self.h.now, 1, 0, 1))
+        self.h.now += 10_000_000
+        self.observe(self.floor(goods=2), prefix=old)
+        self.h.now += 50_000_000
+        self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
+        self.h.prefix = pause.id
+        self.assertEqual(1, self.q.cycle().pending, 'goods never judged keep their priority')
+        self.h.now += 210_000_000
+        self.observe(self.h.scene(state=1))
+        ready, command = self.h.tick()
+        self.assertFalse(ready and command.kind == 3, 'no restart past goods that were not judged')
+
+    def test_late_view_with_more_goods_than_the_judged_one_still_latches(self):
+        """Judged with a part of the goods in view; a late view of the same
+        floor shows all of them.  What was not judged keeps its priority."""
+        self.engine(enabled=True)
+        self.assertEqual(1, self.initial_enable())
+        self.assertEqual(1, self.observe(self.floor(goods=1)))
+        self.q.assess(0)
+        ready, pause = self.h.tick()
+        self.assertEqual((1, 2), (ready, pause.kind))
+        old = self.h.prefix
+        begun = self.h.now = max(self.h.now, pause.not_before_ns)
+        self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, begun, 1, 0, 1))
+        self.h.now = begun+10_000_000
+        self.observe(self.floor(goods=2), prefix=old)
+        self.assertEqual(1, self.q.cycle().pending, 'all goods in view were not judged: they latch')
+
     def test_wrong_job_and_unaggregated_or_late_positive_never_grant_restart(self):
         for fault in ('job', 'hint', 'late'):
             with self.subTest(fault=fault):
