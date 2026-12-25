@@ -6,22 +6,17 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST170　残っていた6項目を閉じた版（特例17個を製品から外す・以前の版の検査を全部動かす・長いセッションの記録が返る）
+## TEST171　指が当たっても止まらずに続ける版（送ったタップの後に画面を確かめられなくても、次の回を始める）
 
-[実機試験用IPA（build5055）](https://github.com/shuhei0720/necrogold-automation/releases/download/test170-build5055/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test170-build5055/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test170-build5055/SHA256SUMS.txt)
+[実機試験用IPA（build5056）](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/SHA256SUMS.txt)
 
-TEST169（build5054）の依頼に「まだ残っているもの」と書いた6項目を、全部閉じた版です。動きが変わるのは下の7か所だけで、ほかは、受領した実機の記録377回を再生してbuild5054と1手も違わないことを確かめています。build5054の実機の記録は受け取っていないので、この版で置き換えます。TEST166（build5051）から見ると、TEST167・TEST168の4つの直し（一番下の行の宝箱の値段・扉の向き・値段の行・端に見える金壁）も入っています。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST170（build5055）の実機テストで、指が画面に当たった後に全体が止まった形を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
 
-- **値段が全部見えているのに、1枚だけ判定できなかった店**: 看板の位置が1画素ずれて測られた時に、同じ値段の行を2回数えていた。位置の差が2画素以内なら同じ行と読む。
-- **出した一歩が送られないまま取り下げられた直後**: 次の画面で行き先が1枚だけ読めない時、止まらずに、読める画面を最大2拍待つ。
-- **割れ目の壁でリスタートした回の画像**: 普通に終わった回の記録にも、割れ目の判定をした画像が入る。
-- **長く遊んだ時の「記録を送る」**: 1回で送りきれなかった記録は次の送信に残り、「あとN回分が残っています」と出る。もう一度押すと続きが出る。ファイルを読めなかった回も、送った扱いにせず次の送信に残す。
-- **古い記録を消す順番**: 保存の上限を超えた時は、もう送った回から先に消す（次の送信を待っている回が先に消えていた）。上限の値は同じ。
-- **受領の確認をもう一度聞かれた時**: 最初の保存に失敗して回復した回でも、同じ受領を返す（「回復待ち」を返していた。検査が見つけた不具合で、実機での発生は0回）。
-- **商品の見える床から始めた時の最初のリスタート**: 「対象なし」と判定した床は、遅れて届いた画面からは判定を始め直さない（リスタートが3秒出ずにその回が終わることがあった。検査が見つけた不具合で、実機での発生は0回）。
-- **整理（動きは変えていない）**: 今は働いていない特例17個を製品から外した。どの自動確認からも実行されていなかった以前の版の検査39本を、全部macOSの自動確認で毎回動かすようにした。
+- **送ったタップの後に、期待した画面を確かめられなかった時**: 止めずに、記録を残して次の回を始める。次の回は、何かを送る前に必ず画面を読み直す（ポーズ画面ならリスタート。床ならポーズしてからリスタート。床に商品が見えていれば判定が先。どちらの画面でもなければ何も送らない）。これまでは「操作の結果を確かめられず止めました」で全体を止め、LoopCtrlの開き直しを求めていた。
+- **その時にゲームから離れていた・画面をロックした・リモート操作で一時停止した場合**: それぞれの理由の文で止まる（LoopCtrlの開き直しを求める文になっていた）。
+- **変えていないもの**: タップを送り終えたかどうか自体が分からない時は、今までどおり止まって開き直しを求める。1回もリスタートできないまとまりが3つ続いたら「ゲームを進められませんでした」で止まる。指輪かもしれない商品は止まって知らせ、自動購入はしない。1回の中の判断と入力は変えていない。
 
-iPhone上では未確認です。[計画](docs/plans/test170-remaining-items.md)・[レビュー](docs/reviews/test170-remaining-items-review.md)・[測定の記録](docs/validation/test170-special-cases.md)。TEST169の整理は[計画](docs/plans/test169-repository-cleanup.md)、TEST168は[計画と根拠](docs/plans/test168-price-ink-rows.md)、TEST167は[計画と根拠](docs/plans/test167-doorway-price-row-far-gold.md)。
+iPhone上では未確認です。次の回が床から始まる道は、実機ではまだ1度も通っていません。[計画と根拠](docs/plans/test171-finished-tap-goes-on.md)・[レビュー](docs/reviews/test171-finished-tap-goes-on-review.md)。TEST170の内容は[計画](docs/plans/test170-remaining-items.md)・[レビュー](docs/reviews/test170-remaining-items-review.md)・[測定の記録](docs/validation/test170-special-cases.md)。
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
@@ -39,9 +34,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test170-build5055/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test170-build5055/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -51,7 +46,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test170-build5055'
+    dst = Path.home()/'necro-test171-build5056'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -72,10 +67,10 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test170-build5055/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test171-build5056/necrogold-automation && sh run.sh
 ```
 
-`sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test169-build5054` までの全部）を自動で消します。
+`sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test170-build5055` までの全部）を自動で消します。
 
 TEST166（build5051、終わった回を遊んでいる間に保存する・読めなかった2回の修正）は[計画](docs/plans/test166-save-during-play.md)、TEST165（build5050、アプリだけで使う本番用の画面・読めなくても止まらない）は[計画](docs/plans/test165-nonstop-loop-app.md)、TEST164（build5049、割れ目の壁は即リスタート・宝箱のある店・扉の前後）は[計画](docs/plans/test164-crack-restart-settled-goods-doorway.md)、TEST163（build5048、待ちの1枚・遅れた判定の取り直し・割れ目の壁の判定）は[計画](docs/plans/test163-idle-band-late-retake-crack.md)、TEST162（build5047、止めずに計画し直す・入口の奥の床・壁のすぐ下の床）は[計画](docs/plans/test162-unsent-replan-mouth-wall-face.md)、TEST161（build5046、最初の一歩の前の遠い揺れ・行き先が読めない1枚）は[計画](docs/plans/test161-initial-still-view-unreadable-dest.md)、TEST160（build5045、商品の隣のマスの揺れ・通った扉のマス）は[計画](docs/plans/test160-item-neighbour-passed-door.md)、TEST159（build5044、送る間際の一歩・拍を逃した後の文字・見直しの途中）は[計画](docs/plans/test159-late-reissue-beat-skip-relook.md)、TEST158（build5043、上の経路の待ちも同じ見え方・時間は1歩目から）は[計画](docs/plans/test158-upper-wait-and-time.md)、TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
 
