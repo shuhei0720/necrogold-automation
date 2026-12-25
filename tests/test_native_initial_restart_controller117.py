@@ -155,7 +155,8 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
         screen can serve it, so RS waited for it until the 3 s parent ended
         the run with RESTART."""
         for goods in (1, 2):
-            for late in ('not stable before the tap', 'in flight', 'old prefix after the ACK', 'both'):
+            for late in ('not stable before the tap', 'in flight', 'old prefix after the ACK', 'both',
+                         'across the ACK'):
                 with self.subTest(goods=goods, late=late):
                     self.engine(enabled=True)
                     self.assertEqual(1, self.initial_enable())
@@ -177,6 +178,13 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
                     self.h.now = begun+60_000_000
                     self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
                     self.h.prefix = pause.id
+                    if late == 'across the ACK':
+                        # Asked for before the tap ended and returned after its
+                        # ACK: the Runtime gives it the PAUSE's own number and
+                        # marks it not stable.  Only a PAUSE was sent since the
+                        # judged view, so it still shows the judged floor.
+                        self.h.now += 5_000_000
+                        self.observe(deepcopy(floor), stable=0, start=begun+40_000_000, end=begun+62_000_000)
                     if late in ('old prefix after the ACK', 'both'):
                         # Taken while the tap was under way, consumed after its ACK.
                         self.h.now += 5_000_000
@@ -242,9 +250,10 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
 
     def test_each_limit_of_the_rule_for_the_judged_floor(self):
         """Each limit of FR-170-CLEARED-FLOOR-LATCH on its own: nothing was
-        judged; the view can serve a cycle; an input has completed since the
-        judged view; the pause screen was seen; the restart has been sent;
-        the first restart is over.  In each of them goods latch as before."""
+        judged; the view can serve a cycle; its prefix names neither the
+        judged view nor the latest input; the pause screen was seen; the
+        restart has been sent; the first restart is over.  In each of them
+        goods latch as before."""
         with self.subTest('nothing was judged: a part of the goods on a late view after the ACK'):
             pause = self.clean_veto_then_pause(0)
             old = self.h.prefix
@@ -263,11 +272,11 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
             self.h.now += 1_000_000
             self.h.observe(self.floor(goods=2))
             self.assertEqual(1, self.q.cycle().pending)
-        with self.subTest('another prefix: the view was taken after the PAUSE completed'):
+        with self.subTest('a prefix that is neither the judged one nor the latest input'):
             pause = self.clean_veto_then_pause(2)
             self.h.ack(pause)
             self.h.now += 5_000_000
-            self.observe(self.floor(goods=2), stable=0)
+            self.observe(self.floor(goods=2), prefix=pause.id+77, stable=0)
             self.assertEqual(1, self.q.cycle().pending)
         for when in ('the pause screen was seen', 'the restart in flight', 'after the first floor'):
             with self.subTest(when):
