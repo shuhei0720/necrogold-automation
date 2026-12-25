@@ -6,19 +6,19 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST171　指が当たっても、通知が来ても、止まらずに続ける版
+## TEST172　商品を判定できずに終わった形と、手で動かされた後の待ちを直した版
 
-[実機試験用IPA（build5056）](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/SHA256SUMS.txt)
+[実機試験用IPA（build5057）](https://github.com/shuhei0720/necrogold-automation/releases/download/test172-build5057/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test172-build5057/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test172-build5057/SHA256SUMS.txt)
 
-TEST170（build5055）の実機テストで、指が画面に当たった後に全体が止まった形を直し、スマホに通知が来た時の対策を3つ入れた版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST171（build5056）の実機テスト（148回）で、商品を判定できずに終わった3回と、手で動かされた後に約12秒待っていた2回を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
 
-- **送ったタップの後に、期待した画面を確かめられなかった時**: 止めずに、記録を残して次の回を始める。次の回は、何かを送る前に必ず画面を読み直す（ポーズ画面ならリスタート。床ならポーズしてからリスタート。床に商品が見えていれば判定が先。どちらの画面でもなければ何も送らない）。これまでは「操作の結果を確かめられず止めました」で全体を止め、LoopCtrlの開き直しを求めていた。
-- **その時にゲームから離れていた・画面をロックした・リモート操作で一時停止した場合**: それぞれの理由の文で止まる（LoopCtrlの開き直しを求める文になっていた）。
-- **通知の帯がポーズボタンに重なっている時**: 帯の下のポーズボタンは押さない。その回は何もタップせずに終わり、帯が消えたら次の回が自動で始まる。これまでは半透明の帯ごしに棒が見えると帯を押していた（タップのうち通知の帯の下に入るのはポーズだけ）。
-- **それでもポーズのタップが通知を押して、別のアプリが開いた時**: 1回だけゲームへ戻って次の回を始める（その回で最後に送ったのが自分のポーズで、ポーズ画面を1度も受け取らず、前にあるのが別のアプリの時だけ。続けて2回は戻らない）。自分でホーム画面へ戻った時・LoopCtrlを開いた時・ポーズ画面が出た後に別のアプリへ移った時は、今までどおり止まる。
-- **変えていないもの**: タップを送り終えたかどうか自体が分からない時は、今までどおり止まって開き直しを求める。1回もリスタートできないまとまりが3つ続いたら「ゲームを進められませんでした」で止まる。指輪かもしれない商品は止まって知らせ、自動購入はしない。歩き方・リスタート・商品の判定は変えていない。
+- **開いた扉の外から商品が3つ見えているのに、入らずに終わった形**: 扉へ入って、中から商品を確かめる。扉の所からの一歩を次の画面へ引き継ぐ時の確認を、その一歩を許した時と同じ確認・同じ条件にした。
+- **扉へ1歩入っても、値段が画面の下で切れていて終わった形**: 商品の一部が見えていて何も読めなかった時は、扉の所に限らず、いつもの次の一歩（商品へは入らない・壁へは進まない）を出し、その後に必ず判定し直す。
+- **商品が全部見えていたのに、時間切れで終わった形**（本体が熱くて遅かった時）: 読み直しの期限を「画面を撮ってから0.15秒」から「読む仕事の0.1秒と全体の期限」にした。読み直しを待つ間に届いた画面は全部比べ、1枚でも別の絵なら答えを採らない。
+- **階の最初に、手で主人公を動かされた時**: 最初の画面と合わないまま同じ理由の保留が4秒続いたら、見切って次の回へ進む（これまでは約12秒、何も送らずに待っていた）。
+- **変えていないもの**: 画面の読みと商品の判定。階の最初の一歩の出し方（受け取った全部の記録492回を再生し直して、動きが変わるのは今回直した5回だけ）。指輪かもしれない商品は止まって知らせ、自動購入はしない。読み直しは2回までで、採るのは「対象なし」だけ。一歩がリスタートの理由になることはない。
 
-iPhone上では未確認です。次の回が床から始まる道と、通知が来た時の動きは、実機ではまだ1度も通っていません（ダークモードの通知の帯は記録が無い）。計画と根拠: [指が当たった時](docs/plans/test171-finished-tap-goes-on.md)・[隠れているポーズボタン](docs/plans/test171-covered-pause-button.md)・[ゲームへ戻る決まり](docs/plans/test171-return-after-own-pause.md)。レビュー: [1](docs/reviews/test171-finished-tap-goes-on-review.md)・[2](docs/reviews/test171-notification-review.md)。TEST170の内容は[計画](docs/plans/test170-remaining-items.md)・[レビュー](docs/reviews/test170-remaining-items-review.md)・[測定の記録](docs/validation/test170-special-cases.md)。
+iPhone上では未確認です。4つの直しは、どれも実機ではまだ通っていません。読む仕事そのものが0.1秒を越える時や、本体の遅さが2回の読み直しより長く続く時は、今までどおり時間切れで未確定になります（遅くなる原因は特定できていません）。TEST171の通知の対策3つも、通知が写った記録がまだ無く、未確認のままです。計画と根拠: [計画](docs/plans/test172-receipt-fixes.md)・[レビュー](docs/reviews/test172-receipt-fixes-review.md)。TEST171の内容は計画[1](docs/plans/test171-finished-tap-goes-on.md)・[2](docs/plans/test171-covered-pause-button.md)・[3](docs/plans/test171-return-after-own-pause.md)。
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
@@ -36,9 +36,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test172-build5057/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test172-build5057/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -48,7 +48,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test171-build5056'
+    dst = Path.home()/'necro-test172-build5057'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -69,7 +69,7 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test171-build5056/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test172-build5057/necrogold-automation && sh run.sh
 ```
 
 `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test170-build5055` までの全部）を自動で消します。
