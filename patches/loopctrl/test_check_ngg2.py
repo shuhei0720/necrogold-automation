@@ -593,5 +593,71 @@ class Test061PublicSelectionTests(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
 
 
+class HostTimedFixtureLineTests(unittest.TestCase):
+    """A run that stops at the fixture's own host-timing precondition never
+    reached the assertion under test: it is run again, a bounded number of
+    times, and only its last attempt is judged.  Nothing else is run again."""
+    LINE = 'FAIL fixture_current_move_not_late_before_admission'
+    EXPECTED = 'FAIL final_generation_only_revocation_prevents_synth'
+
+    def run_with(self, *runs):
+        """compile_run against a made-up compiler and made-up test runs."""
+        built = subprocess.CompletedProcess(['swiftc'], 0, '', '')
+        results = [subprocess.CompletedProcess(['runtime-tests'], code, stdout, stderr)
+                   for code, stdout, stderr in runs]
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(checker.subprocess, 'run', side_effect=[built, *results]) as run, \
+                patch('builtins.print') as printed:
+            output = Path(directory)
+            result = checker.compile_run([output / 'main.swift'], output / 'runtime-tests', output, 'fault')
+            files = {path.name: path.read_text() for path in output.iterdir()}
+        return result, run.call_count - 1, files, [' '.join(map(str, call.args)) for call in printed.call_args_list]
+
+    def test_the_line_is_the_one_seen_on_the_shared_runner(self):
+        self.assertEqual((self.LINE,), checker.HOST_TIMED_FIXTURE_LINES)
+        self.assertEqual(3, checker.HOST_TIMED_ATTEMPTS)
+        source = (HERE / 'ngg2_runtime_tests.swift').read_text()
+        self.assertEqual(1, source.count('require(now <= deadline, "%s")' % self.LINE[len('FAIL '):]),
+                         'the line is the fixture checking its own staged move against the clock')
+
+    def test_a_run_that_stops_at_the_fixture_line_is_run_again_and_the_attempt_is_kept(self):
+        stalled = 'PASS fixture setup\nDIAGNOSTIC runtime_fixture {}\n' + self.LINE + '\n'
+        red = 'PASS fixture setup\n' + self.EXPECTED + '\n'
+        result, runs, files, printed = self.run_with((1, stalled, ''), (1, red, ''))
+        self.assertEqual(2, runs)
+        checker.require_red(result, self.EXPECTED)
+        self.assertEqual(stalled, files['fault-tests.attempt1.txt'])
+        self.assertEqual(red, files['fault-tests.txt'])
+        self.assertEqual(1, sum('fault' in line and 'attempt 1' in line and self.LINE in line for line in printed),
+                         printed)
+
+    def test_the_fixture_line_at_every_attempt_is_not_a_red(self):
+        stalled = self.LINE + '\n'
+        result, runs, files, printed = self.run_with(*[(1, stalled, '')] * 3)
+        self.assertEqual(3, runs)
+        self.assertEqual({'fault-compile.txt', 'fault-tests.attempt1.txt', 'fault-tests.attempt2.txt',
+                          'fault-tests.txt'}, set(files))
+        with patch('builtins.print'), \
+                self.assertRaisesRegex(RuntimeError, 'compiled_behavioral_red_not_observed'):
+            checker.require_red(result, self.EXPECTED)
+
+    def test_no_other_ending_is_run_again(self):
+        endings = {
+            'the expected red': (1, self.EXPECTED + '\n', ''),
+            'another assertion': (1, 'FAIL a_different_assertion\n', ''),
+            'a pass': (0, checker.RUNTIME_PASS + '\n', ''),
+            'the fixture line, then more output': (1, self.LINE + '\nPASS unexpected continuation\n', ''),
+            'the fixture line with an error from the runner': (1, self.LINE + '\n', 'runner failure\n'),
+            'the fixture line from a run that did not exit with 1': (-9, self.LINE + '\n', ''),
+            'nothing': (1, '', ''),
+        }
+        for name, ending in endings.items():
+            with self.subTest(name):
+                result, runs, files, printed = self.run_with(ending)
+                self.assertEqual(1, runs)
+                self.assertEqual({'fault-compile.txt', 'fault-tests.txt'}, set(files))
+                self.assertEqual((ending[0], ending[1]), (result.returncode, result.stdout))
+
+
 if __name__ == '__main__':
     unittest.main()

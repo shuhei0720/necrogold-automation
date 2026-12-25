@@ -341,13 +341,41 @@ def require_red(result, expected=EXPECTED_RED):
         raise RuntimeError('compiled_behavioral_red_not_observed')
 
 
+# The Runtime fixture stages its scenarios against the host's real clock.  When
+# the shared runner stalls, a staged MOVE is already past its deadline before
+# the fixture admits it, and the run stops at the fixture's own precondition:
+# it never reaches the assertion under test, so it says nothing about the
+# product or about a deliberate fault.  Such a run is run again, at most
+# HOST_TIMED_ATTEMPTS times in all; every such attempt keeps its output
+# (LABEL-tests.attemptN.txt) and is reported, and only the last attempt is
+# judged.  No other ending is run again: a fault that is not detected, or that
+# fails at another assertion, fails the check at once.  Seen on the macOS
+# runner in 2 of 4 complete runs (TEST170: 7bcc091 and 25b3d84 passed; 4428191
+# and the release rehearsal stopped there), each time in a deliberately broken
+# build, which runs every case in one process.
+HOST_TIMED_FIXTURE_LINES = ('FAIL fixture_current_move_not_late_before_admission',)
+HOST_TIMED_ATTEMPTS = 3
+
+
+def host_timed_stop(result):
+    lines = result.stdout.strip().splitlines()
+    return (result.returncode == 1 and not result.stderr and bool(lines)
+            and lines[-1] in HOST_TIMED_FIXTURE_LINES)
+
+
 def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60):
     built = subprocess.run(['swiftc', *map(str, sources), *map(str, extra), '-o', str(executable)],
                            capture_output=True, text=True, timeout=180)
     (output / (label + '-compile.txt')).write_text(built.stdout + built.stderr)
     checked(built)
-    result = subprocess.run([str(executable.resolve())], capture_output=True, text=True, timeout=run_timeout)
-    (output / (label + '-tests.txt')).write_text(result.stdout + result.stderr)
+    for attempt in range(1, HOST_TIMED_ATTEMPTS + 1):
+        result = subprocess.run([str(executable.resolve())], capture_output=True, text=True, timeout=run_timeout)
+        (output / (label + '-tests.txt')).write_text(result.stdout + result.stderr)
+        if attempt == HOST_TIMED_ATTEMPTS or not host_timed_stop(result):
+            break
+        (output / ('%s-tests.attempt%d.txt' % (label, attempt))).write_text(result.stdout + result.stderr)
+        print('HOST-TIMED %s attempt %d stopped at %s; run again'
+              % (label, attempt, result.stdout.strip().splitlines()[-1]), flush=True)
     return result
 
 
