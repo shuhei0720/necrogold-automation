@@ -298,7 +298,6 @@ typedef struct {
     int configured,stage;
     uint64_t parent,source,source_start,source_end,source_prefix;
     uint64_t veto_capture,veto_prefix,veto_job,pause,restart,ack;
-    int veto_goods;
 } NG2InitialRestart;
 typedef struct NG2Trace NG2Trace;
 struct NG2Controller {
@@ -797,12 +796,16 @@ static int view_late(const NG2Controller *p,uint64_t prefix,int32_t stable){
  * since the judged view, so it shows the judged floor.  Goods that were not
  * judged keep their priority: a view that shows more than the judged one,
  * another prefix, a view that can serve a cycle, and every view after the
- * pause screen latch as before (and then still wait, as before). */
+ * pause screen latch as before (and then still wait, as before).  The
+ * judged view is the cycle's anchor while the veto's job and capture are
+ * still the cycle's (the identity its verdict was accepted with); the
+ * controller keeps no new state for this. */
 static int initial_restart_cleared(const NG2Controller *p,const NG2Scene *scene,uint64_t prefix){
     const NG2InitialRestart *initial=&p->initial_restart;
-    return initial->configured&&initial->veto_job&&prefix==initial->veto_prefix
-        &&initial->stage==NG2_INITIAL_PAUSE
-        &&(scene->goods==NG2_GOODS_PARTIAL||initial->veto_goods==NG2_GOODS_VISIBLE);
+    return initial->configured&&initial->stage==NG2_INITIAL_PAUSE
+        &&initial->veto_job&&initial->veto_job==p->cycle.job_id
+        &&initial->veto_capture==p->cycle.capture_id&&prefix==initial->veto_prefix
+        &&(scene->goods==NG2_GOODS_PARTIAL||p->cycle_anchor.goods==NG2_GOODS_VISIBLE);
 }
 static uint64_t maximum(uint64_t a,uint64_t b){return a>b?a:b;}
 /* A campaign can only shorten an original child session; no counter or
@@ -10396,7 +10399,6 @@ static int initial_restart_observe(NG2Controller *p,const NG2Scene *scene,uint64
     initial_restart_parent(p,id,start,end,prefix,now);
     if(scene->state==NG2_FLOOR&&scene->goods!=NG2_GOODS_UNKNOWN){
         initial->veto_capture=id;initial->veto_prefix=prefix;initial->veto_job=0;
-        initial->veto_goods=scene->goods;
         initial->stage=NG2_INITIAL_VETO;return 0;
     }
     cycle_scene(p,scene,id,start,end,prefix);
