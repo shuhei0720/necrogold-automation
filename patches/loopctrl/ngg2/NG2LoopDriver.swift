@@ -30,7 +30,7 @@ protocol NG2LoopPort: AnyObject {
 /// How one campaign ended, from the campaign status and its runs' own records.
 struct NG2LoopCampaignEnd {
     var stopReason: String
-    var inputUnknown: Bool               // an input whose result is not known, or a frozen screen
+    var inputUnknown: Bool               // nobody knows whether a tap is still on its way, or a frozen screen
     var runs: [NG2LoopRunFacts]
 }
 
@@ -122,6 +122,16 @@ enum NG2LoopPolicy {
     static let idleCampaigns = 3
     /// The picture is never readable: a setting of the game is different.
     static let unreadableCampaigns = 10
+
+    /// Whether a tap may still be on its way when a campaign has ended.
+    /// Input states of the controller (NG2Controller.h): 0 none, 1 reserved
+    /// and never sent, 2 being sent, 3 sent and answered, 4 not known.  After
+    /// 3 the tap is over and only its effect on the screen was not seen: the
+    /// next campaign reads the screen before it sends anything, so it goes on
+    /// like every other run that could not be read (TEST170, e34a0a4e: the
+    /// user's finger kept the pause screen away).  After 2, 4, a value this
+    /// code does not know, or a frozen screen, nothing more is sent.
+    static func inputUnknown(state: Int, frozen: Bool) -> Bool { frozen || ![0, 1, 3].contains(state) }
 
     static func decide(_ end: NG2LoopCampaignEnd, stopRequested: Bool, first: Bool,
                        idle: Int, unreadable: Int) -> Step {
@@ -428,10 +438,10 @@ final class NG2LoopDriver {
         let root = played.root, status = played.status
         guard case .array(let rows)? = status["children"] else { throw Halt(stop: .records) }
         let reason = status["stop_reason"]?.stringValue ?? "unknown"
-        // 0 none, 1 reserved and never sent; everything else was sent (NG2Controller.h).
+        // A status without the state of the input is read as "not known".
         let input = status["input_state"]?.intValue ?? 4
         var end = NG2LoopCampaignEnd(stopReason: reason,
-            inputUnknown: input > 1 || status["ui_frozen"] == .bool(true), runs: [])
+            inputUnknown: NG2LoopPolicy.inputUnknown(state: input, frozen: status["ui_frozen"] == .bool(true)), runs: [])
         let children = rows.compactMap { $0.objectValue }
         for (position, row) in children.enumerated() {
             guard let id = row["run_id"]?.stringValue else { throw Halt(stop: .records) }

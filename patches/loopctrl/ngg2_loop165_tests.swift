@@ -49,7 +49,7 @@ private func check(_ condition: Bool, _ what: String, line: Int = #line) {
 
 private struct Script {
     var stop = "native_limit"
-    var input = 0
+    var input: Int? = 0                // nil: the status does not carry the state of the input
     var frozen = false
     var looks = 3                      // the campaign ends at this look at its status
     var runs: [[String: Any]]
@@ -179,10 +179,12 @@ private final class FakePort: NG2LoopPort {
                 .object(["index": .int(index), "run_id": .string(run), "state": .string("stopped"),
                          "escrow_sealed": .bool(index + 1 < row.1.count || drained)])
             }
-            return reply(["terminal": .bool(done), "workers_drained": .bool(drained),
+            var status: [String: JSONValue] = ["terminal": .bool(done), "workers_drained": .bool(drained),
                 "native_inflight": .bool(false), "stop_reason": .string(cancelled > 0 ? "cancelled" : row.0.stop),
-                "input_state": .int(row.0.input), "ui_frozen": .bool(row.0.frozen), "active_run_id": .string(row.1.last!),
-                "children": .array(children)])
+                "ui_frozen": .bool(row.0.frozen), "active_run_id": .string(row.1.last!),
+                "children": .array(children)]
+            if let input = row.0.input { status["input_state"] = .int(input) }
+            return reply(status)
         case "storage_retention":
             let action = params["action"]!.stringValue!
             check(params["keep_run_id"] == .null, "retention keeps nothing")
@@ -437,9 +439,13 @@ private let cases: [(String, () -> Void)] = [
         }
         let (_, _, frozen) = play([Script(stop: "unknown", frozen: true, runs: [unread])])
         check(frozen.end?.code == "inputUnknown" && frozen.end?.relaunch == true, "an unknown input is never followed by another")
-        for input in [2, 3, 4] {
+        // Being sent (2), not known (4) and a value nobody defined (7).  A tap
+        // that was sent and answered (3) is a_finished_tap_goes_on.
+        // A status that does not say (nil) is read as "not known" too.
+        for input in [2, 4, 7, nil] as [Int?] {
             let (port, _, unknown) = play([Script(stop: "unknown", input: input, runs: [unread])])
-            check(unknown.end?.code == "inputUnknown" && port.starts == 1, "input state \(input)")
+            check(unknown.end?.code == "inputUnknown" && unknown.end?.relaunch == true && port.starts == 1,
+                  "input state \(String(describing: input))")
         }
     }),
     ("a_finished_tap_goes_on", {
@@ -476,6 +482,11 @@ private let cases: [(String, () -> Void)] = [
         check(frozen.end?.code == "inputUnknown" && frozen.end?.relaunch == true && cold.starts == 1, "a frozen screen")
         let (lost, _, unknown) = play([Script(stop: "unknown", input: 3, runs: [terminal(11, "unknown_input", paused: 0)])])
         check(unknown.end?.code == "inputUnknown" && unknown.end?.relaunch == true && lost.starts == 1, "reason 11")
+        // The whole table: only "none", "never sent" and "sent and answered" are known ends.
+        for value in -1...8 {
+            check(NG2LoopPolicy.inputUnknown(state: value, frozen: false) == ![0, 1, 3].contains(value), "input state \(value)")
+            check(NG2LoopPolicy.inputUnknown(state: value, frozen: true), "frozen with input state \(value)")
+        }
     }),
     ("no_progress", {
         let idle = Script(stop: "unknown", runs: [terminal(20, "geometry", restarts: 0)])

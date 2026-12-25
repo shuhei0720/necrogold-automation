@@ -89,11 +89,18 @@
 
 直す前は1・2・3が不合格（`inputUnknown` で止まる）、6はコンパイルできないので、6は直した後に足す（コンパイルの失敗をRedに数えない）。
 
+`a_pause_that_did_nothing`（`ngg2_loop_runtime165_tests.swift`、本物のRuntime・制御・保存の上）。作った床の画面は、最初のPAUSEだけを無視する（利用者の指の代わり）。
+
+- 1つ目のまとまり: 床から始まり、PAUSEを送ってACKが返るが床のまま。回は `capture`・`input_state` 3 で終わる（`e34a0a4e` と同じ終わり方）。
+- 期待: 2つ目のまとまりが始まり、床を読んでPAUSE→ポーズ画面→RESTARTの順に送る（タップの列が「効かないPAUSE・PAUSE・RESTART」）。Runtime は次の開始を断らない。1つ目の回は全部の画像つきで残る。
+- 直す前（2026-12-25、この機械で実行）: `the next campaign is started: inputUnknown, 1` で不合格。直した後は合格（リスタート1回を確認）。
+- この検査のポーズ画面にはリスタートの文字を足した（`ng2_test_pause_restart`）。ほかのケースは今までどおり文字の無い画面（リスタートできない画面）を使う。
+
 ## 6. 実装順
 
-1. この計画と、Redの試験（`other_stops` は変えず、新しいケースの1〜5だけ）をcommit。手元のSwiftで、新しいケースだけが期待値で不合格になることを見る。
-2. `NG2LoopDriver.swift` を直し、`other_stops` の3を外し、6を足す。手元で全ケース（root権限で動かせない `share_unreadable_file_waits` 以降は名指しで）を通す。
-3. 条件を1つずつ壊して、どれかの試験が落ちることを見る。
+1. この計画と、Redの試験（`other_stops` は変えず、新しいケースの1〜5だけ）をcommit（`9e5eacb`）。手元のSwiftで、新しいケースだけが期待値で不合格になることを見た。Runtime の上のケースも、直す前に落ちることを見てからcommit（`1da6e25`）。
+2. `NG2LoopDriver.swift` を直し、`other_stops` の3を外して「状態に無い」を足し、6を足す。手元で全ケースを通す（rootでは動かせない `share_unreadable_file_waits`・`share_unreadable_for_good_ends` の2つは、直す前から同じ理由で不合格。macOSで見る）。
+3. 条件を1つずつ壊して、どれかの試験が落ちることを見た（12通り: 元の決まり `> 1`、2を既知に、4を既知に、知らない値を既知に、`frozen` を無視、1を不明に、0を不明に、状態が無い時を3に・0に、`frozen` を渡さない、状態を渡さない、常に既知。全部 `other_stops`・`a_finished_tap_goes_on`・`ring_after_negative` のどれかが不合格）。
 4. 契約・修正記録表・系統別索引・受領の台帳・statusを書く。独立した差分レビュー1回（安全を重点）。
 5. macOSのworkflowで全ケースの合格を見て、配布する。
 
