@@ -72,7 +72,7 @@
 | アプリのループだけの試験（この機械のSwift） | `returning_after_the_own_pause` は実装前に不合格（`the loop ended before the last scripted campaign`）、P0の修正前と2周目の直しの前にも不合格（どちらも `one campaign more than scripted`）、今は合格。ほかのケースは変化なし（`share_unreadable_file_waits` はこの機械だけの不合格: 管理者で走るので「読めないファイル」を作れない。変更前も同じ） |
 | 本物のRuntime・制御・保存の上の試験（この機械で製品を組み立て） | `returns_after_the_own_pause` 合格: タップは「帯の上のポーズ→（別のアプリが前の間は0回）→ポーズ→リスタート」、ゲームを開いたのは2回（開始と戻り）、戻った記録1件。ほかの8ケースも合格 |
 
-## 4. 2周目（確認のレビュー。P0 0・P1 0・P2 4）
+## 4. 2周目（確認のレビュー。P0 0・P1 0・P2 3）
 
 1周目の修正（3のP0）と、決まりの詰め直し（2）を、別の担当にもう一度読んでもらった。
 
