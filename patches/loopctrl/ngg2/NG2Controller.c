@@ -298,6 +298,7 @@ typedef struct {
     int configured,stage;
     uint64_t parent,source,source_start,source_end,source_prefix;
     uint64_t veto_capture,veto_prefix,veto_job,pause,restart,ack;
+    int veto_goods;
 } NG2InitialRestart;
 typedef struct NG2Trace NG2Trace;
 struct NG2Controller {
@@ -778,6 +779,22 @@ static uint64_t minimum(uint64_t a,uint64_t b){return a<b?a:b;}
 static int initial_restart_active(const NG2Controller *p){
     return p->initial_restart.configured&&p->initial_restart.stage>=NG2_INITIAL_SOURCE
         &&p->initial_restart.stage<NG2_INITIAL_DONE;
+}
+/* TEST170 (FR-170-CLEARED-FLOOR-LATCH): the floor that the first restart's
+ * veto judged clean starts no second judgement while that restart is under
+ * way.  A cycle in NEGATIVE_RESTART holds this for every later shop; the
+ * clean veto hands over to the first restart with the cycle back in SEARCH,
+ * so a late view of the same floor (the PAUSE in flight, or the old prefix
+ * after its ACK) latched again.  Such a view cannot serve a cycle and no
+ * pause screen can, so RS waited for it until the parent ended the run.
+ * Goods that were not judged keep their priority: a view that shows more
+ * than the judged one, another prefix, or a view that can serve a cycle
+ * latches as before. */
+static int initial_restart_cleared(const NG2Controller *p,const NG2Scene *scene,uint64_t prefix){
+    const NG2InitialRestart *initial=&p->initial_restart;
+    return initial->configured&&initial->veto_job&&prefix==initial->veto_prefix
+        &&initial->stage>=NG2_INITIAL_PAUSE&&initial->stage<=NG2_INITIAL_FLOOR
+        &&(scene->goods==NG2_GOODS_PARTIAL||initial->veto_goods==NG2_GOODS_VISIBLE);
 }
 static uint64_t maximum(uint64_t a,uint64_t b){return a>b?a:b;}
 /* A campaign can only shorten an original child session; no counter or
@@ -10371,6 +10388,7 @@ static int initial_restart_observe(NG2Controller *p,const NG2Scene *scene,uint64
     initial_restart_parent(p,id,start,end,prefix,now);
     if(scene->state==NG2_FLOOR&&scene->goods!=NG2_GOODS_UNKNOWN){
         initial->veto_capture=id;initial->veto_prefix=prefix;initial->veto_job=0;
+        initial->veto_goods=scene->goods;
         initial->stage=NG2_INITIAL_VETO;return 0;
     }
     cycle_scene(p,scene,id,start,end,prefix);
@@ -10476,7 +10494,9 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     if(p->cycle_enabled&&!p->finish_requested){
         int partial=scene->goods==NG2_GOODS_PARTIAL;
         int draining_partial=partial&&p->s.input_state==2&&prefix==p->cycle_consumed_prefix;
-        if(!p->upper.active&&!p->entry.active&&!p->lower.active&&!cycle_holding(p)&&(scene->goods==NG2_GOODS_VISIBLE
+        int late=!stable||prefix!=p->s.last_completed_id||p->s.input_state==2||p->s.input_state==4;
+        if(!p->upper.active&&!p->entry.active&&!p->lower.active&&!cycle_holding(p)
+            &&!(late&&initial_restart_cleared(p,scene,prefix))&&(scene->goods==NG2_GOODS_VISIBLE
             ||(partial&&!p->cycle_partial_credit&&!draining_partial))){
             p->refined_data124.stage=0;cycle_latch(p,scene,commit);
         }
