@@ -145,7 +145,7 @@ profilev2はPerception/Navigation strict O2（-fno-fast-math/-ffp-contract=off�
 
 ## TEST117の指定初回リスタート
 
-2026-11-18の利用者の明示指定を受け、`initial_restart:true`をirregular profileのstartへopt-inする。省略の旧開始契約は維持する。同owner/UUIDのmodeはimmutable。初回rootだけ、現在のPAUSEからRS、または有効FLOORの商品候補保持を優先したPAUSE→RSを行う。初回専用の状態で元UI資格・ACK・新floor確認を経て通常処理へ戻す。初回の商品候補の判定が陰性だった床は、その判定からPAUSE画面を確認するまで、判定に使えない遅い画面（不安定・古いprefix・入力中のうち、判定した時と同じprefixで、判定した画面より多くの商品が見えていないもの）では判定を始め直さない（FR-170-CLEARED-FLOOR-LATCH、TEST170。判定していない商品の優先・期限・予算は変えない。制御の状態と保存する大きさも変えない）。商品陰性の耐久保存/yieldとは混同せず、既新floorを継ぐcontinuous successorへflagを渡さない。期限/予算/取消/UNKNOWN無再送を維持する。
+2026-11-18の利用者の明示指定を受け、`initial_restart:true`をirregular profileのstartへopt-inする。省略の旧開始契約は維持する。同owner/UUIDのmodeはimmutable。初回rootだけ、現在のPAUSEからRS、または有効FLOORの商品候補保持を優先したPAUSE→RSを行う。初回専用の状態で元UI資格・ACK・新floor確認を経て通常処理へ戻す。初回の商品候補の判定が陰性だった床は、その判定からPAUSE画面を確認するまで、判定に使えない遅い画面（不安定・古いprefix・入力中のうち、判定した床を写していて＝判定した時と同じprefix、または最新の入力のprefixで判定の後に送ったのがPAUSEだけ、判定した画面より多くの商品が見えていないもの）では判定を始め直さない（FR-170-CLEARED-FLOOR-LATCH、TEST170。判定していない商品の優先・期限・予算は変えない。制御の状態と保存する大きさも変えない）。商品陰性の耐久保存/yieldとは混同せず、既新floorを継ぐcontinuous successorへflagを渡さない。期限/予算/取消/UNKNOWN無再送を維持する。
 
 TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを保ち、商品/実player近傍外の有限material変化だけで最新DATAを取り直す。元parent/2DATA/current一回・同prefix・旧worker候補先/実returnを保つ。通常Motionをzeroとせず、MOVE/UP/移動信用を与えない。新UNKNOWNはHELD、最新画像の完全陰性/独立C証明/耐久保存ができてから既UI資格でRSする。
 
