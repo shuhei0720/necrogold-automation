@@ -405,7 +405,12 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # (user approved 2026-12-24), so 36 more cracked-wall reports (56
         # bytes each) and an event list of 128 instead of 64 (128 bytes
         # each): 2016 + 8192 (827640 before).
-        self.assertEqual(837848, self.lib.ng2_replay_image_bytes(),
+        # TEST172 premise change: whether the granted step with the row in
+        # full view (and the one handed over) came from a direct opening (two
+        # ints), and the reason and start of the first view's present hold
+        # (one uint64 and one int), appended before the trace member (837848
+        # before).
+        self.assertEqual(837872, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

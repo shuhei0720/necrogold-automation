@@ -22,7 +22,7 @@ from tests import test_native_offer_coverage104 as offer
 from tests import test_native_ring_bank094 as bank
 from tests.test_native_ring094 import Result
 from tests.test_native_motion075 import Motion
-from tests.native_layers import earlier_rules_core, without_still_frame
+from tests.native_layers import earlier_rules_core, without_retake_worker_time, without_still_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,6 +88,9 @@ class Goods113Base(unittest.TestCase):
         self.assertFalse(ready and command.kind in (3, 4))
 
 
+# TEST172 (FR-172-RETAKE-WORKER-TIME): the test that states a retake's deadline as 150 ms from its own
+# picture runs on the copy without the rule (tests.test_native_retake_worker_time172 for the product).
+@without_retake_worker_time('test_safe_full_unknown_waits_for_new_normal_negative_without_any_input')
 class NativeGoodsDataRetry113Tests(Goods113Base):
     # The zero non-transitivity example blends 30% and 50% noise, a pair
     # the earlier motion rules leave UNKNOWN but the TEST142 block consensus

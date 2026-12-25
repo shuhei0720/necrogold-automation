@@ -11,12 +11,17 @@ from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_passage072 as passage
 from tests import test_native_ui073 as ui
+from tests.native_layers import without_first_view_limit
 
 CORE = mechanics.CORE
 SECOND = fixture.SECOND
 SETTLE = 200_000_000
 
 
+# TEST172 (FR-172-FIRST-VIEW-LIMIT): gold that stays uncertain ends the first-view wait at the transition
+# limit.  The test that waits the whole sync budget on such pictures runs on the copy without the rule;
+# tests.test_native_first_view_limit172 pins the new end on the product.
+@without_first_view_limit('test_initial_wait_retains_original_sync_session_and_unknown_input_limits')
 class NativeView074Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

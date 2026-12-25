@@ -32,12 +32,20 @@ from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_doorway_wait164 as wait
 from tests import test_native_partial_entry097 as entry
+from tests.native_layers import without_empty_walk
 
 OBSERVE_MORE, SEARCH, HELD = wait.OBSERVE_MORE, wait.SEARCH, wait.HELD
 TURN = {1: lambda x, y: (y, -x), 2: lambda x, y: (-y, x), 3: lambda x, y: (x, y), 4: lambda x, y: (-x, -y)}
 NAMES = {1: 'left', 2: 'right', 3: 'up', 4: 'down'}
 
 
+# TEST172 (FR-172-EMPTY-WALK) takes the ordinary step after an empty judgement
+# wherever goods are partly in view.  The two tests of this rule's former
+# limit (no step without an opening, none from inside the doorway) keep
+# testing it on the copy without that rule; tests.test_native_empty_walk172
+# pins the general rule on the product.
+@without_empty_walk('test_without_an_opening_an_empty_judgement_releases_nothing',
+                    'test_a_second_empty_judgement_from_inside_ends_undecided_without_another_step')
 class NativeDoorwayEmpty167Tests(unittest.TestCase):
     observe = entry.NativePartialEntry097Tests.observe
     moved_picture = wait.NativeDoorwayWait164Tests.moved_picture

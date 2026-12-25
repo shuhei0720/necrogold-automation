@@ -312,10 +312,10 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 
 [計画](../plans/test167-doorway-price-row-far-gold.md)・[レビュー](../reviews/test167-doorway-price-row-far-gold-review.md)。原因と対策は画像で利用者へ示し、3件とも了承を得た（「いいよ」2026-12-24）。制御の入力権限・prefix・owner/世代・取消・凍結期限・予算・商品優先・ACKと実変位・UNKNOWN無再送・未観測商品の陰性化禁止・自動購入なしは変えない。値は変えない。
 
-- 開けた扉へ入る（FR-167-DOORWAY-EMPTY、`cycle_doorway_empty167`）: 直前に確認した入力が、今の判断の向きに扉を開けた（`cycle_opened_partial`）。その画面の商品の判定が何も読まなかった（UNKNOWN・INCOMPLETE・行0・一部0・`partial_safe_no_positive` なし）。この時は未確定で終えず、`OBSERVE_MORE` で次の静止した画面を待ち、扉のマスへの1歩を出す。向きは問わない。
-  - 1歩の確認は今までの扉の一歩と同じ（`cycle_partial_comparison` か `cycle_doorway_relation`、予約、BEGIN）。行き先は床と読めた扉のマスだけで、商品のマスへは入らない。待つ期限（`continuation_deadline_ns`）も同じ。
-  - 判定は UNKNOWN・INCOMPLETE のまま、店は数えない。入った後の画面で判定し直す。中でも何も読めなければ、直前の入力は扉を開けていないので、今までどおり未確定で終わる（2歩目は無い）。
-  - 候補・対象は今までどおり保持して止まる。遅れた判定・失敗した判定・古い取得の判定・開けていない扉・入力の途中・リスタートやポーズを試みた後・保存の失敗・3つとも見えた後では働かない。
+- 何も読めなかった判定の後の一歩（TEST172で一般化、FR-172-EMPTY-WALK、`cycle_empty_walk172`。TEST167では開けた扉の所だけ: FR-167-DOORWAY-EMPTY）: 商品が一部見えている画面で、商品の判定が何も読まなかった（UNKNOWN・INCOMPLETE・行0・一部0・`partial_safe_no_positive` なし）。その画面に通常の一歩（`cycle_partial_choice` が選んだ向き、`cycle_choice_valid`）がある。この時は未確定で終えず、`OBSERVE_MORE` で次の静止した画面を待ち、その一歩を出す。向きも、直前の入力が扉を開けたかも問わない（TEST167の `cycle_opened_partial` の限定は外した）。
+  - 1歩の確認は今までの一歩と同じ（`cycle_partial_comparison` か `cycle_doorway_relation`、予約、BEGIN）。行き先は床と読めたマスだけで、商品のマスへは入らない。待つ期限（`continuation_deadline_ns`）も同じ。
+  - 判定は UNKNOWN・INCOMPLETE のまま、店は数えない。一歩の後の画面で判定し直す。また何も読めず、通常の一歩があれば、もう一歩進む。通常の一歩が無い画面（先が商品・壁、保護のマス）では今までどおり未確定で終わる。歩く長さは親期限・歩行45秒・入力の回数・セッション180秒で止まる。
+  - 候補・対象は今までどおり保持して止まる。一部を読んだ判定・遅れた判定・失敗した判定・古い取得の判定・入力の途中・リスタートやポーズを試みた後・保存の失敗・3つとも見えた後では働かない。
   - 上の扉だけの `cycle_framing_admit`（TEST097）は残し、この規則より先に見る。入った後の枠の信用（`cycle_framing_credit`）を使う道があるため。
 - 商品の行（FR-167-RING-PRICE-ROW、`price_rule_rows`）: 核の行探しが行を見つけなかった時、完全な看板（高さ29。TEST168から29か30）の左右で、3つの商品の所が明るく、値段の証拠が見え（`ng2_goods_row_seen`）、3つの値段が1つの行をなす（`ng2_goods_price_row`: ふつうの値段は同じ帯、宝箱の1つだけ低い）所を行にする。画面の判定（`ng2_merchandise`）と同じ関数で、看板の枚数を問わない。
   - 行は商品を探す場所で、対象なしの根拠ではない。対象なしの証明（policy）と制御の受け入れの条件は変えない。画面が商品を一部と読んだ時は、行があっても未確定のまま。
@@ -337,3 +337,23 @@ TEST117 current DATA mode2は同FULL3ITEM/正確halo/両cap/全下床/元GOLDを
 - 行探しの完全な看板（`price_rule_rows`）: 看板の箱の高さが29行か30行（`y1−y0` が29〜30）。看板1枚の証明（TEST121〜）と同じ読み。幅36以下・`structural_face`・商品の明かり・値段の行は変えない。
   - 変えない: 看板1枚の古い補い（29行）と、対の看板の証明（29行の実在）。
 - 行は商品を探す場所で、対象なしの根拠ではない。対象なしの証明（policy）と制御の受け入れ（`cycle_negative_witness`）は変えない。画面が商品を一部と読んだ時・店の目印が無い時は、行があっても未確定のまま。
+
+## TEST172の扉の一歩の引き継ぎ・取り直しの時間・最初の画面の待ち
+
+[計画](../plans/test172-receipt-fixes.md)・[レビュー](../reviews/test172-receipt-fixes-review.md)。利用者の指示（2026-12-26）「不具合見つけたら、対応をこっちに確認せずに直して良いよ」により、直す前の確認は省いた。制御の入力権限・prefix・owner/世代・取消・凍結期限・予算の値・商品優先・ACKと実変位・UNKNOWN無再送・未観測商品の陰性化禁止・自動購入なしは変えない。画面の読み・商品の判定・Swiftは変えない。何も読めなかった判定の後の一歩（FR-172-EMPTY-WALK）はTEST167の節に書いた。
+
+- 引き継いだ扉の一歩の条件（FR-172-HANDOVER-EDGE、`cycle_full_result_fits`・`cycle_full_direct172`・`transferred_direct172`）: 3つとも見えて判定が不明の時の一歩（TEST108）の形の確認は1つで、許す時（`cycle_full_admit`）と、次の静止画面の2回目の読みへ引き継ぐ時（TEST124の `cycle_transferred_capture124`・`cycle_transferred_assess124`）が同じ確認を同じ条件で使う。
+  - 条件: 行と1つの商品が一歩の後も中央の枠に入る。開けた扉の所から許した一歩だけ、余白が端で切れた1つの商品を残してよい（TEST109の許し）。許した時に「開けた扉の所から」を覚え、引き継ぎはそれを使う。引き継ぎが許しを使うのは、2回目の読みに行がある時だけ（許す時も行を求める）。
+  - 入店の後に許した一歩（開けた扉の所でない）、枠の外の行・商品、良い印、何も読まない2回目の読みは、今までどおり一歩を取り下げる。
+- 全部見えた商品の取り直しの時間（FR-172-RETAKE-WORKER-TIME、`cycle_retry_bind`）: 取り直し（遅れた判定の後のTEST111と、時間内に「不明」だった判定の後のTEST113。同じ静止画面で2回まで、対象なしだけを受け入れる）の期限は、結んだ時は親期限（`continuation_deadline_ns`）、仕事が始まった後は「仕事の開始から100ms」と親期限の早い方。取り直しの撮影からの150msは当てない。
+  - 値は変えない: 150ms・100ms・親期限・取り直し2回。最初の判定は今までどおり「撮影から150ms」と「仕事から100ms」の両方。
+  - 取り直しの後に一歩は出ない。受け入れるのは今の静止画面の対象なしだけ（同じprefix・`cycle_negative_witness`）。それ以外は保持で、3回目は `late`。
+  - 今の画面であることは、絵の古さでなく、届いた画面で確かめる: 取り直しが待っている間に届いた画面は全部（階の最後の取り直しでも、`cycle_retake_watched172`）その絵と比べ、同じ静止画面でない画面が1枚でも届けば答えを採らずに終える。
+  - 店の経路が持つ判定の取り直し（FR-163-LATE-RETAKE、`late_retake163`）は変えない。後に一歩が続きうるので「撮影から150ms」を保つ。
+  - Runtimeは仕事を始めた後の期限（`deadline_ns`）を読んで判定へ渡す。Swiftは変えない。
+- 最初の画面の待ちの見切り（FR-172-FIRST-VIEW-LIMIT、`first_view_hold`・`first_view_hold172`・`first_view_hold_ns172`）: 階の最初の画面が確定するまで何も送らない待ち（`initial_view_pending`・`initial_candidate_waiting`）で、判定した画面が続けて同じ1つの理由で保留になり、それが状態の変わり目の期限（`TRANSITION` 4秒）だけ続いたら、`screen` で回を終える。
+  - 数える理由は2つ: 金が不確かなまま（`initial_uncertain_floor`）、静止した同じ画面で最初の画面の候補が無くその入口が壁でない（独立・同じ・閉じていない）。
+  - 別の読み（揺れている・まだ同じでない・確定した）の画面が1枚でも入れば数え直す。途切れながら続く待ちは今までどおり同期の予算（12秒）で `beat`。候補の無い待ちの4秒（`screen`）は変えない。
+  - 入力は増えない。回は「読めなかった回」として終わり、ループは次の回へ進む。値（4秒・12秒）は変えない。
+  - 根拠（全受領1,626階）: この2つの理由が途切れずに続いた長さは最大0.44秒・1.66秒。利用者が手で動かした2回（TEST171 `f668ae12`・`db7d6d97`）は11.7秒。経過時間だけで切らない（候補が見え隠れして4〜8秒後に確定した回が4回ある）。
+- 既存の試験: 置き換えた前提を確かめる試験は、新しい規則の無い写し（`NG2_TEST_WITHOUT_EMPTY_WALK`・`NG2_TEST_WITHOUT_RETAKE_WORKER_TIME`・`NG2_TEST_WITHOUT_FIRST_VIEW_LIMIT`、[試験の層](../../tests/native_layers.py)）で走らせる。製品で結果が変わる場合は `tests/test_native_earlier_rules172.py` が1件ずつ挙げる。

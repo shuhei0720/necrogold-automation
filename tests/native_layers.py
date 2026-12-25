@@ -153,6 +153,21 @@ test of TEST142's guard that the gap rule needs a clear gold state compiles a
 copy whose NG2Navigation.c defines WITHOUT_FAR_GOLD_GAP, with fixtures and
 assertions unchanged (without_far_gold_gap, as above);
 tests/test_native_passage_far_gold167.py tests the rule on the product.
+
+TEST172 takes the ordinary next step after an empty goods judgement wherever
+goods are partly in view (FR-172-EMPTY-WALK), lets a retake of goods in full
+view (after a late judgement or after one that read "unknown" in time) run
+for the worker's time whatever the age of its picture
+(FR-172-RETAKE-WORKER-TIME), and ends a first-view wait once one reason has
+held every judged picture for the state-transition limit, also when a
+candidate had started the walk clock (FR-172-FIRST-VIEW-LIMIT).  A test
+whose premise is the earlier stop, bound or wait compiles a copy whose
+NG2Controller.c defines
+WITHOUT_EMPTY_WALK, WITHOUT_RETAKE_WORKER_TIME or WITHOUT_FIRST_VIEW_LIMIT,
+with fixtures and assertions unchanged (without_empty_walk,
+without_retake_worker_time, without_first_view_limit, as above);
+tests/test_native_empty_walk172.py, tests/test_native_retake_worker_time172.py
+and tests/test_native_first_view_limit172.py test the rules on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -174,6 +189,9 @@ WITHOUT_STEP_PROOF = 'NG2_TEST_WITHOUT_STEP_PROOF'
 WITHOUT_DOORWAY_FIRST = 'NG2_TEST_WITHOUT_DOORWAY_FIRST'
 WITHOUT_DOORWAY_EMPTY = 'NG2_TEST_WITHOUT_DOORWAY_EMPTY'
 WITHOUT_FAR_GOLD_GAP = 'NG2_TEST_WITHOUT_FAR_GOLD_GAP'
+WITHOUT_EMPTY_WALK = 'NG2_TEST_WITHOUT_EMPTY_WALK'
+WITHOUT_RETAKE_WORKER_TIME = 'NG2_TEST_WITHOUT_RETAKE_WORKER_TIME'
+WITHOUT_FIRST_VIEW_LIMIT = 'NG2_TEST_WITHOUT_FIRST_VIEW_LIMIT'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -298,6 +316,24 @@ def without_doorway_empty_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_DOORWAY_EMPTY.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_DOORWAY_EMPTY)
+
+
+def without_empty_walk_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_EMPTY_WALK.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_EMPTY_WALK)
+
+
+def without_retake_worker_time_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_RETAKE_WORKER_TIME.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_RETAKE_WORKER_TIME)
+
+
+def without_first_view_limit_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_FIRST_VIEW_LIMIT.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_FIRST_VIEW_LIMIT)
 
 
 def without_far_gold_gap_core(core):
@@ -505,6 +541,12 @@ doorway_empty_layer, without_doorway_empty = _rule_layer(
     without_doorway_empty_core, 'WITHOUT_DOORWAY_EMPTY', 'without_doorway_empty', 'TEST167')
 far_gold_gap_layer, without_far_gold_gap = _rule_layer(
     without_far_gold_gap_core, 'WITHOUT_FAR_GOLD_GAP', 'without_far_gold_gap', 'TEST167')
+empty_walk_layer, without_empty_walk = _rule_layer(
+    without_empty_walk_core, 'WITHOUT_EMPTY_WALK', 'without_empty_walk', 'TEST172')
+retake_worker_time_layer, without_retake_worker_time = _rule_layer(
+    without_retake_worker_time_core, 'WITHOUT_RETAKE_WORKER_TIME', 'without_retake_worker_time', 'TEST172')
+first_view_limit_layer, without_first_view_limit = _rule_layer(
+    without_first_view_limit_core, 'WITHOUT_FIRST_VIEW_LIMIT', 'without_first_view_limit', 'TEST172')
 
 
 _still_frame_chosen = []

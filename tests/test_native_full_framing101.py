@@ -12,9 +12,13 @@ from tests import test_native_controller as native
 from tests import test_native_cycle094 as cycle
 from tests import test_native_opened_fade100 as opened
 from tests import test_native_structural_cycle096 as structural
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_retake_worker_time, without_still_frame
 
 
+# TEST172 (FR-172-RETAKE-WORKER-TIME): the retake of a late judgement is no longer bound by 150 ms from its
+# own picture.  The one test that states that bound for each retake runs on the copy without the rule;
+# tests.test_native_retake_worker_time172 pins the new bound on the product.
+@without_retake_worker_time('test_real_opening_axis_known_floor_protection_and_safe_potential_roi_are_required')
 @without_still_frame
 class NativeFullFraming101Tests(unittest.TestCase):
     @classmethod

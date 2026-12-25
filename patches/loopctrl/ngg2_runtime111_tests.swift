@@ -117,8 +117,17 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
         let sourceStart = UInt64(active["capture_start_ns"]!.intValue!)
         let workerStart = UInt64(active["worker_started_ns"]!.intValue!)
         let deadline = UInt64(active["deadline_ns"]!.intValue!)
-        require(deadline <= sourceStart + 150_000_000 && deadline <= workerStart + 100_000_000,
-            "test111_every_job_keeps_source150ms_and_worker100ms_bounds")
+        // TEST172 (FR-172-RETAKE-WORKER-TIME): the first judgement keeps both
+        // bounds. A retake's picture has been compared with the view it reads
+        // again and no step follows its answer, so it is bounded by its
+        // worker's 100 ms and the parent, whatever the age of its picture.
+        if round == 1 {
+            require(deadline <= sourceStart + 150_000_000 && deadline <= workerStart + 100_000_000,
+                "test111_first_job_keeps_source150ms_and_worker100ms_bounds")
+        } else {
+            require(deadline == min(workerStart + 100_000_000, UInt64(rootD)) && workerStart >= sourceStart,
+                "test172_retake_keeps_worker100ms_and_root_D_bounds")
+        }
         require(active["hold_started_ns"]?.intValue == rootHold && active["continuation_deadline_ns"]?.intValue == rootD,
             "test111_every_retry_keeps_original_hold_and_root_D")
         gate.lock(); pauseCaptures = true; gate.unlock()
