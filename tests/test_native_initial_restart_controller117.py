@@ -155,7 +155,7 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
         screen can serve it, so RS waited for it until the 3 s parent ended
         the run with RESTART."""
         for goods in (1, 2):
-            for late in ('in flight', 'old prefix after the ACK', 'both'):
+            for late in ('not stable before the tap', 'in flight', 'old prefix after the ACK', 'both'):
                 with self.subTest(goods=goods, late=late):
                     self.engine(enabled=True)
                     self.assertEqual(1, self.initial_enable())
@@ -165,15 +165,19 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
                     ready, pause = self.h.tick()
                     self.assertEqual((1, 2), (ready, pause.kind))
                     old = self.h.prefix
+                    if late == 'not stable before the tap':
+                        self.h.now += 1_000_000
+                        self.observe(deepcopy(floor), prefix=old, stable=0)
+                        self.assertEqual(0, self.q.cycle().pending, 'the reserved PAUSE is not withdrawn')
                     begun = self.h.now = max(self.h.now, pause.not_before_ns)
                     self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, begun, 1, 0, 1))
-                    if late != 'old prefix after the ACK':
+                    if late in ('in flight', 'both'):
                         self.h.now = begun+10_000_000
                         self.observe(deepcopy(floor), prefix=old)
                     self.h.now = begun+60_000_000
                     self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
                     self.h.prefix = pause.id
-                    if late != 'in flight':
+                    if late in ('old prefix after the ACK', 'both'):
                         # Taken while the tap was under way, consumed after its ACK.
                         self.h.now += 5_000_000
                         self.observe(deepcopy(floor), prefix=old, start=begun+20_000_000, end=begun+32_000_000)
@@ -223,6 +227,75 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
         self.h.now = begun+10_000_000
         self.observe(self.floor(goods=2), prefix=old)
         self.assertEqual(1, self.q.cycle().pending, 'all goods in view were not judged: they latch')
+
+    def clean_veto_then_pause(self, goods):
+        self.engine(enabled=True)
+        self.assertEqual(1, self.initial_enable())
+        if goods:
+            self.assertEqual(1, self.observe(self.floor(goods=goods)))
+            self.q.assess(0)
+        else:
+            self.assertEqual(1, self.observe(self.floor(goods=0)))
+        ready, pause = self.h.tick()
+        self.assertEqual((1, 2), (ready, pause.kind))
+        return pause
+
+    def test_each_limit_of_the_rule_for_the_judged_floor(self):
+        """Each limit of FR-170-CLEARED-FLOOR-LATCH on its own: nothing was
+        judged; the view can serve a cycle; an input has completed since the
+        judged view; the pause screen was seen; the restart has been sent;
+        the first restart is over.  In each of them goods latch as before."""
+        with self.subTest('nothing was judged: a part of the goods on a late view after the ACK'):
+            pause = self.clean_veto_then_pause(0)
+            old = self.h.prefix
+            begun = self.h.now = max(self.h.now, pause.not_before_ns)
+            self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, begun, 1, 0, 1))
+            self.h.now = begun+60_000_000
+            self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
+            self.h.prefix = pause.id
+            self.h.now += 5_000_000
+            self.observe(self.floor(goods=1), prefix=old, start=begun+20_000_000, end=begun+32_000_000)
+            self.assertEqual(1, self.q.cycle().pending)
+        with self.subTest('a view that can serve a cycle is judged again'):
+            # A stable view of the current prefix; without its HUD reading
+            # the first restart does not take it for a new veto.
+            self.clean_veto_then_pause(2)
+            self.h.now += 1_000_000
+            self.h.observe(self.floor(goods=2))
+            self.assertEqual(1, self.q.cycle().pending)
+        with self.subTest('another prefix: the view was taken after the PAUSE completed'):
+            pause = self.clean_veto_then_pause(2)
+            self.h.ack(pause)
+            self.h.now += 5_000_000
+            self.observe(self.floor(goods=2), stable=0)
+            self.assertEqual(1, self.q.cycle().pending)
+        for when in ('the pause screen was seen', 'the restart in flight', 'after the first floor'):
+            with self.subTest(when):
+                pause = self.clean_veto_then_pause(2)
+                old = self.h.prefix
+                self.h.ack(pause)
+                self.h.now += 210_000_000
+                self.assertEqual(1, self.observe(self.h.scene(state=1)))
+                if when == 'the pause screen was seen':
+                    self.h.now += 5_000_000
+                    self.observe(self.floor(goods=2), prefix=old)
+                    self.assertEqual(1, self.q.cycle().pending, 'after the pause screen the rule is over')
+                    continue
+                ready, restart = self.h.tick()
+                self.assertEqual((1, 3), (ready, restart.kind))
+                if when == 'the restart in flight':
+                    self.h.now = max(self.h.now, restart.not_before_ns)
+                    self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, restart.id, self.h.now, 1, 0, 1))
+                    self.h.now += 10_000_000
+                else:
+                    self.h.ack(restart)
+                    self.h.now += 40_000_000
+                    self.assertEqual(1, self.observe(self.floor(goods=0, fingerprint=90)))
+                    self.assertEqual(1, self.h.status().restarts, 'the first restart is over')
+                    self.h.now += 20_000_000
+                self.observe(self.floor(goods=2, fingerprint=90), prefix=old)
+                self.assertEqual(1, self.q.cycle().pending,
+                    'a view after the restart was sent is not the judged floor')
 
     def test_wrong_job_and_unaggregated_or_late_positive_never_grant_restart(self):
         for fault in ('job', 'hint', 'late'):
