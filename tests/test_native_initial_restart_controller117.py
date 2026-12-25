@@ -197,6 +197,42 @@ class NativeInitialRestartController117Tests(unittest.TestCase):
                     self.assertEqual((1, 3), (ready, command.kind), 'RS follows the PAUSE')
                     self.assertEqual(0, self.h.status().reason)
 
+    def test_judged_floor_rule_holds_when_the_hold_pause_was_sent_before_the_verdict(self):
+        """The other real order: the judgement's own hold PAUSE is already
+        in flight when the clean verdict arrives.  Late views of the judged
+        floor after it (the old prefix, and a capture that spans the ACK)
+        start no second judgement, and RS follows the pause screen.  (With
+        only a part of the goods in view the judgement does not hold with a
+        PAUSE at once, so this order exists for all goods in view.)"""
+        for goods in (2,):
+            with self.subTest(goods=goods):
+                self.engine(enabled=True)
+                self.assertEqual(1, self.initial_enable())
+                floor = self.floor(goods=goods)
+                self.assertEqual(1, self.observe(floor))
+                ready, pause = self.h.tick()
+                self.assertEqual((1, 2), (ready, pause.kind), 'the judgement holds with a PAUSE')
+                old = self.h.prefix
+                begun = self.h.now = max(self.h.now, pause.not_before_ns)
+                self.assertEqual(1, self.lib.ng2_controller_begin(self.h.engine, pause.id, begun, 1, 0, 1))
+                self.h.now = begun+20_000_000
+                self.q.assess(0)
+                self.assertEqual(0, self.q.cycle().pending)
+                self.h.now = begun+60_000_000
+                self.assertEqual(1, self.lib.ng2_controller_complete(self.h.engine, pause.id, self.h.now, 1))
+                self.h.prefix = pause.id
+                self.h.now += 5_000_000
+                self.observe(deepcopy(floor), prefix=old, start=begun+20_000_000, end=begun+32_000_000)
+                self.assertEqual(0, self.q.cycle().pending, 'the old prefix after the ACK')
+                self.h.now += 2_000_000
+                self.observe(deepcopy(floor), stable=0, start=begun+40_000_000, end=begun+62_000_000)
+                self.assertEqual(0, self.q.cycle().pending, 'a capture that spans the ACK')
+                self.h.now += 210_000_000
+                self.assertEqual(1, self.observe(self.h.scene(state=1)))
+                ready, command = self.h.tick()
+                self.assertEqual((1, 3), (ready, command.kind), 'RS follows the PAUSE')
+                self.assertEqual(0, self.h.status().reason)
+
     def test_goods_first_seen_late_without_a_clean_judgement_still_latch(self):
         """The rule above is only for the floor that was judged.  Goods that
         a first restart has not judged keep their priority: seen for the first
