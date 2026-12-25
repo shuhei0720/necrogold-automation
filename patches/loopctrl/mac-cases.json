@@ -265,6 +265,7 @@
     "loop/zip_and_hash",
     "loop/crack_pictures_stay_with_the_records",
     "runtime/goes_on_until_the_guard",
+    "runtime/a_pause_that_did_nothing",
     "runtime/leaves_with_the_game",
     "runtime/user_stop",
     "runtime/left_over_of_another_client",

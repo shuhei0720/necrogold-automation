@@ -22,19 +22,27 @@ import zipfile
 import check_runtime_cycle094 as shared
 
 HERE = Path(__file__).resolve().parent
-RUNTIME_CASES = ('goes_on_until_the_guard', 'leaves_with_the_game', 'user_stop',
+RUNTIME_CASES = ('goes_on_until_the_guard', 'a_pause_that_did_nothing', 'leaves_with_the_game', 'user_stop',
                  'left_over_of_another_client', 'ring_left_over', 'remote_pause', 'owner_boundary')
 PAUSE = '''#include "NG2Core.h"
 #include "NG2Templates.h"
 #include <string.h>
-void ng2_test_pause(uint8_t *out,size_t length) {
- const NG2Template *t=&ng2_template_continue;
- if(!out||length!=896u*414u*4u)return;
- memset(out,0,length);for(size_t i=3;i<length;i+=4)out[i]=255;
+static void label(uint8_t *out,const NG2Template *t) {
  for(int y=0;y<t->h;++y)for(int x=0;x<t->w;++x)
   if((t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1){
    size_t p=((t->y+y)*896u+t->x+x)*4u;out[p]=out[p+1]=out[p+2]=255;
   }
+}
+/* The pause menu without its restart label: nothing can be restarted from it. */
+void ng2_test_pause(uint8_t *out,size_t length) {
+ if(!out||length!=896u*414u*4u)return;
+ memset(out,0,length);for(size_t i=3;i<length;i+=4)out[i]=255;
+ label(out,&ng2_template_continue);
+}
+/* The pause menu as the game shows it, with the restart label. */
+void ng2_test_pause_restart(uint8_t *out,size_t length) {
+ if(!out||length!=896u*414u*4u)return;
+ ng2_test_pause(out,length);label(out,&ng2_template_restart);
 }
 '''
 
@@ -86,7 +94,8 @@ def main():
             + (HERE / 'ngg2_retention131_fixture_helpers.swift').read_text()
             + (HERE / 'ngg2_loop_runtime165_tests.swift').read_text())
         (whole / 'Bridge.h').write_text('#include "NG2Controller.h"\n#include "NG2Ring.h"\n'
-            '#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n')
+            '#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n'
+            'void ng2_test_pause_restart(uint8_t *,size_t);\n')
         (whole / 'pause.c').write_text(PAUSE)
         sources = [native / name for name in shared.NATIVE] + [HERE / 'ngg2_runtime_scene_fixtures.c', whole / 'pause.c']
         objects = [whole / ('native-%d.o' % index) for index in range(len(sources))]

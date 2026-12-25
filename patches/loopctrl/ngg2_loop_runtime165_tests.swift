@@ -81,6 +81,41 @@ case "goes_on_until_the_guard":
     let copy = URL(fileURLWithPath: CommandLine.arguments[3]).appendingPathComponent("share")
     try? FileManager.default.removeItem(at: copy)
     try FileManager.default.copyItem(at: store165.root.appendingPathComponent("share"), to: copy)
+case "a_pause_that_did_nothing":
+    // TEST170, e34a0a4e: a PAUSE is sent and answered and the game stays on
+    // its floor, as under the finger of the user.  The run ends without its
+    // pause screen, the tap being over (input state 3).  The loop starts the
+    // next campaign, and that one reads the floor before it pauses and restarts.
+    NG2Fake.reset(.walk)
+    NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
+    // The pause menu of this case has its restart label, as in the game.
+    var menu171 = Data(count: 896 * 414 * 4)
+    menu171.withUnsafeMutableBytes { ng2_test_pause_restart($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
+    NG2RuntimeCycleTestHooks.rgba = { original in
+        NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
+        return NG2Fake.walkPaused ? menu171 : original
+    }
+    var taps171: [String] = []
+    NG2Fake.cycleTap = { x, y in
+        NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
+        if x == 390 && y == 448 {
+            if taps171.isEmpty { NG2Fake.walkPaused = false; taps171.append("pause without effect") } else { taps171.append("pause") }
+        } else if x == 144 && y == 448 { NG2Fake.walkPaused = false; taps171.append("restart") }
+        else { taps171.append("other \(x) \(y)") }
+    }
+    let state = play165 { driver, _ in
+        NG2Fake.lock.lock(); let restarted = taps171.contains("restart"); NG2Fake.lock.unlock()
+        if restarted { driver.requestStop() }
+    }
+    NG2RuntimeCycleTestHooks.rgba = nil
+    NG2Fake.lock.lock(); let taps = taps171; NG2Fake.lock.unlock()
+    print("EVIDENCE loop165 \(loop165Case) taps=\(taps)")
+    check165(state.end?.code == "user" && state.counts.campaigns == 2, "the next campaign is started: \(state.end?.code ?? "none"), \(state.counts.campaigns)")
+    check165(Array(taps.prefix(3)) == ["pause without effect", "pause", "restart"], "it pauses the floor it reads, then restarts: \(taps)")
+    let first = store165.runs().first
+    check165(first?.kind == .unreadable && first?.reasonName == "capture" && first?.whole == true, "the run that lost its pause screen is kept whole")
+    check165(port165.refused.isEmpty && port165.notices.isEmpty, "nothing is refused and nothing is told: \(port165.refused)")
+    stored165(2)
 case "leaves_with_the_game":
     NG2Fake.reset(.pause)
     let state = play165 { _, state in
