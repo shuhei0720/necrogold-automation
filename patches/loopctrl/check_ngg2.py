@@ -341,32 +341,44 @@ def require_red(result, expected=EXPECTED_RED):
         raise RuntimeError('compiled_behavioral_red_not_observed')
 
 
-# The Runtime fixture stages its scenarios against the host's real clock.  A
-# staged MOVE has at most 10 ms between "not before" and its deadline, and the
-# fixture requires that the MOVE is not yet late when it admits it.  A stalled
-# shared runner (or a slow dispatch) makes a run stop at that requirement
-# before it reaches the assertion that a deliberately broken build is expected
-# to fail, so the run does not show whether the fault is detected.  Such a run
-# is run again, at most HOST_TIMED_ATTEMPTS times in all.  Every stop is
-# reported (HOST-TIMED ...), every attempt that is run again keeps its output
-# (LABEL-tests.attemptN.txt), and only the last attempt is judged.
-# Only deliberately broken builds are run again (labels that end in
-# -mutation-red): they run every case in one process.  The unbroken product is
-# not: its 52 cases run one per process and get no second attempt, so a
-# product whose dispatch became slow still fails there.  No other ending is
-# run again: a fault that is not detected, or that fails at another assertion,
-# fails the check at once.  Seen on the macOS runner in 2 of 4 complete runs
-# (TEST170: 7bcc091 and 25b3d84 passed; 4428191 and the release rehearsal
-# stopped there).
-HOST_TIMED_FIXTURE_LINES = ('FAIL fixture_current_move_not_late_before_admission',)
-HOST_TIMED_ATTEMPTS = 3
-HOST_TIMED_LABEL = '-mutation-red'
+# A deliberately broken build (a label that ends in -mutation-red) runs every
+# case in one process and must fail at one line: the assertion that is expected
+# to detect its fault.  The Runtime fixture stages its walking scenarios
+# against the host's real clock and against the order in which its threads
+# happen to run, so such a run can stop earlier, at a line that has nothing to
+# do with the fault.  Seen on the shared macOS runner, each time with the 52
+# cases of the unbroken product passing in the same run:
+#   FAIL fixture_current_move_not_late_before_admission   (TEST170: 4428191 and
+#     the first release rehearsal; a staged MOVE has 10 ms before its deadline)
+#   FAIL continuous_revalidation_two_MOVED_then_replacement   (TEST171, the
+#     release run of cc49143: the staged MOVE was withdrawn before the
+#     fixture had held its ticket, and the replacement it waits for never came)
+# and on a loaded Linux machine a third line of the same scenario,
+#   FAIL continuous_revalidation_actual_detail_producer   (5 of 60 runs).
+# A run that stopped somewhere else did not show whether the fault is
+# detected.  It is run again, at most OFF_TARGET_ATTEMPTS times in all; every
+# such stop is reported (OFF-TARGET ...), every attempt that is run again keeps
+# its output (LABEL-tests.attemptN.txt), and only the last attempt is judged.
+# No line is named: the rule is the expected line itself.
+#
+# What this cannot do: turn a fault that is not detected into a detected one.
+# A broken build is a red only when a run of it ends at exactly its expected
+# line; a run that passes, that ends with an error of the runner, or that does
+# not end with a failure line is not run again and fails the check at once.
+# What it gives up: a broken build that fails at another assertion used to
+# fail the check at once and now fails it after three such runs.
+# The unbroken product is not run again: its 52 cases run one per process and
+# get no second attempt, so a product whose dispatch became slow, or whose
+# staged scenario really stops, still fails there.  A broken build that is
+# judged by something else than one line (expected=None) gets one run.
+OFF_TARGET_ATTEMPTS = 3
+OFF_TARGET_LABEL = '-mutation-red'
 
 
-def host_timed_stop(result):
+def off_target_stop(result, expected):
     lines = result.stdout.strip().splitlines()
     return (result.returncode == 1 and not result.stderr and bool(lines)
-            and lines[-1] in HOST_TIMED_FIXTURE_LINES)
+            and lines[-1].startswith('FAIL ') and lines[-1] != expected)
 
 
 def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60, expected=None):
@@ -374,17 +386,17 @@ def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60,
                            capture_output=True, text=True, timeout=180)
     (output / (label + '-compile.txt')).write_text(built.stdout + built.stderr)
     checked(built)
-    attempts = HOST_TIMED_ATTEMPTS if label.endswith(HOST_TIMED_LABEL) else 1
+    attempts = OFF_TARGET_ATTEMPTS if expected is not None and label.endswith(OFF_TARGET_LABEL) else 1
     for attempt in range(1, attempts + 1):
         result = subprocess.run([str(executable.resolve())], capture_output=True, text=True, timeout=run_timeout)
         (output / (label + '-tests.txt')).write_text(result.stdout + result.stderr)
-        if attempts == 1 or not host_timed_stop(result):
+        if attempts == 1 or not off_target_stop(result, expected):
             break
         again = attempt < attempts
         if again:
             (output / ('%s-tests.attempt%d.txt' % (label, attempt))).write_text(result.stdout + result.stderr)
-        print('HOST-TIMED %s attempt %d of %d stopped at %s; %s'
-              % (label, attempt, attempts, result.stdout.strip().splitlines()[-1],
+        print('OFF-TARGET %s attempt %d of %d stopped at %s, not at %s; %s'
+              % (label, attempt, attempts, result.stdout.strip().splitlines()[-1], expected,
                  'run again' if again else 'not run again'), flush=True)
     return result
 

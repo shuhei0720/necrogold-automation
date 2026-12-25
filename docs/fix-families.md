@@ -536,6 +536,7 @@ CI・ビルド・配布・梱包・試験基盤・compiler/seal検査。
 - `FR-120-DEV-DELIVERY-DIGEST` reader source reviewで原GH d…／継承118 gateはdigestが存在する場合…
 - `FR-139-GOODS113-RESTYPE` CI #18のTEST139手順で…／試験側の型宣言の不足
 - `FR-162-SEAL-PREPARE` 試し運転のビルドが `asset_hash_mismatch` で失敗／ネイティブのソースの封印の記録漏れ。`prepare` が比べて断る
+- `FR-171-BROKEN-BUILD-OFF-TARGET` 公開の実行で、わざと壊した版が狙いの行より前の関係のない行で止まり不合格／やり直す条件が行の名前1つだった。狙いの行ではない失敗の行ならやり直す一般規則へ
 
 ## 未分類
 
