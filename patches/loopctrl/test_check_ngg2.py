@@ -594,13 +594,15 @@ class Test061PublicSelectionTests(unittest.TestCase):
 
 
 class HostTimedFixtureLineTests(unittest.TestCase):
-    """A run that stops at the fixture's own host-timing precondition never
-    reached the assertion under test: it is run again, a bounded number of
-    times, and only its last attempt is judged.  Nothing else is run again."""
+    """A deliberately broken build whose run stops at the fixture's own
+    host-timing requirement never reached the assertion under test: it is run
+    again, a bounded number of times, and only its last attempt is judged.
+    Nothing else is run again."""
     LINE = 'FAIL fixture_current_move_not_late_before_admission'
     EXPECTED = 'FAIL final_generation_only_revocation_prevents_synth'
+    FAULT = 'runtime-fault-mutation-red'
 
-    def run_with(self, *runs):
+    def run_with(self, *runs, label=FAULT, run_timeout=120):
         """compile_run against a made-up compiler and made-up test runs."""
         built = subprocess.CompletedProcess(['swiftc'], 0, '', '')
         results = [subprocess.CompletedProcess(['runtime-tests'], code, stdout, stderr)
@@ -609,9 +611,16 @@ class HostTimedFixtureLineTests(unittest.TestCase):
                 patch.object(checker.subprocess, 'run', side_effect=[built, *results]) as run, \
                 patch('builtins.print') as printed:
             output = Path(directory)
-            result = checker.compile_run([output / 'main.swift'], output / 'runtime-tests', output, 'fault')
+            result = checker.compile_run([output / 'main.swift'], output / 'runtime-tests', output, label,
+                                         run_timeout=run_timeout)
             files = {path.name: path.read_text() for path in output.iterdir()}
-        return result, run.call_count - 1, files, [' '.join(map(str, call.args)) for call in printed.call_args_list]
+            program = str((output / 'runtime-tests').resolve())
+        calls = run.call_args_list
+        self.assertEqual('swiftc', calls[0].args[0][0])
+        for call in calls[1:]:
+            self.assertEqual(([program], run_timeout), (call.args[0], call.kwargs['timeout']),
+                             'every attempt runs the same build with the same time limit; nothing is built again')
+        return result, len(calls) - 1, files, [' '.join(map(str, call.args)) for call in printed.call_args_list]
 
     def test_the_line_is_the_one_seen_on_the_shared_runner(self):
         self.assertEqual((self.LINE,), checker.HOST_TIMED_FIXTURE_LINES)
@@ -626,17 +635,22 @@ class HostTimedFixtureLineTests(unittest.TestCase):
         result, runs, files, printed = self.run_with((1, stalled, ''), (1, red, ''))
         self.assertEqual(2, runs)
         checker.require_red(result, self.EXPECTED)
-        self.assertEqual(stalled, files['fault-tests.attempt1.txt'])
-        self.assertEqual(red, files['fault-tests.txt'])
-        self.assertEqual(1, sum('fault' in line and 'attempt 1' in line and self.LINE in line for line in printed),
+        self.assertEqual({self.FAULT + '-compile.txt', self.FAULT + '-tests.attempt1.txt',
+                          self.FAULT + '-tests.txt'}, set(files))
+        self.assertEqual(stalled, files[self.FAULT + '-tests.attempt1.txt'])
+        self.assertEqual(red, files[self.FAULT + '-tests.txt'])
+        self.assertEqual(['HOST-TIMED %s attempt 1 of 3 stopped at %s; run again' % (self.FAULT, self.LINE)],
                          printed)
 
     def test_the_fixture_line_at_every_attempt_is_not_a_red(self):
         stalled = self.LINE + '\n'
         result, runs, files, printed = self.run_with(*[(1, stalled, '')] * 3)
         self.assertEqual(3, runs)
-        self.assertEqual({'fault-compile.txt', 'fault-tests.attempt1.txt', 'fault-tests.attempt2.txt',
-                          'fault-tests.txt'}, set(files))
+        self.assertEqual({self.FAULT + '-compile.txt', self.FAULT + '-tests.attempt1.txt',
+                          self.FAULT + '-tests.attempt2.txt', self.FAULT + '-tests.txt'}, set(files))
+        self.assertEqual(['HOST-TIMED %s attempt %d of 3 stopped at %s; %s'
+                          % (self.FAULT, attempt, self.LINE, 'run again' if attempt < 3 else 'not run again')
+                          for attempt in (1, 2, 3)], printed)
         with patch('builtins.print'), \
                 self.assertRaisesRegex(RuntimeError, 'compiled_behavioral_red_not_observed'):
             checker.require_red(result, self.EXPECTED)
@@ -655,8 +669,33 @@ class HostTimedFixtureLineTests(unittest.TestCase):
             with self.subTest(name):
                 result, runs, files, printed = self.run_with(ending)
                 self.assertEqual(1, runs)
-                self.assertEqual({'fault-compile.txt', 'fault-tests.txt'}, set(files))
+                self.assertEqual({self.FAULT + '-compile.txt', self.FAULT + '-tests.txt'}, set(files))
                 self.assertEqual((ending[0], ending[1]), (result.returncode, result.stdout))
+                self.assertEqual([], printed)
+
+    def test_only_a_deliberately_broken_build_is_run_again(self):
+        """The unbroken product and the earlier versions get one run: a stop
+        at the fixture line is their result."""
+        for label in ('runtime-production-green', 'runtime-test070-retention-baseline-red',
+                      'api-production-green', 'startup092'):
+            with self.subTest(label):
+                result, runs, files, printed = self.run_with((1, self.LINE + '\n', ''), label=label)
+                self.assertEqual(1, runs)
+                self.assertEqual({label + '-compile.txt', label + '-tests.txt'}, set(files))
+                self.assertEqual((1, self.LINE + '\n'), (result.returncode, result.stdout))
+                self.assertEqual([], printed)
+
+    def test_every_deliberately_broken_build_has_the_label_that_is_run_again(self):
+        source = (HERE / 'check_ngg2.py').read_text()
+        labels = re.findall(r"'([A-Za-z0-9-]*-red)'", source)
+        self.assertGreater(len(labels), 20)
+        for label in labels:
+            # A run that is expected to fail is either a deliberately broken
+            # build or an earlier version of the product; only the first kind
+            # is run again.
+            self.assertTrue(label.endswith(('mutation-red', 'baseline-red')), label)
+        self.assertEqual('-mutation-red', checker.HOST_TIMED_LABEL)
+        self.assertGreaterEqual(sum(label.endswith('-mutation-red') for label in labels), 20)
 
 
 if __name__ == '__main__':

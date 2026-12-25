@@ -341,20 +341,26 @@ def require_red(result, expected=EXPECTED_RED):
         raise RuntimeError('compiled_behavioral_red_not_observed')
 
 
-# The Runtime fixture stages its scenarios against the host's real clock.  When
-# the shared runner stalls, a staged MOVE is already past its deadline before
-# the fixture admits it, and the run stops at the fixture's own precondition:
-# it never reaches the assertion under test, so it says nothing about the
-# product or about a deliberate fault.  Such a run is run again, at most
-# HOST_TIMED_ATTEMPTS times in all; every such attempt keeps its output
-# (LABEL-tests.attemptN.txt) and is reported, and only the last attempt is
-# judged.  No other ending is run again: a fault that is not detected, or that
-# fails at another assertion, fails the check at once.  Seen on the macOS
-# runner in 2 of 4 complete runs (TEST170: 7bcc091 and 25b3d84 passed; 4428191
-# and the release rehearsal stopped there), each time in a deliberately broken
-# build, which runs every case in one process.
+# The Runtime fixture stages its scenarios against the host's real clock.  A
+# staged MOVE has at most 10 ms between "not before" and its deadline, and the
+# fixture requires that the MOVE is not yet late when it admits it.  A stalled
+# shared runner (or a slow dispatch) makes a run stop at that requirement
+# before it reaches the assertion that a deliberately broken build is expected
+# to fail, so the run does not show whether the fault is detected.  Such a run
+# is run again, at most HOST_TIMED_ATTEMPTS times in all.  Every stop is
+# reported (HOST-TIMED ...), every attempt that is run again keeps its output
+# (LABEL-tests.attemptN.txt), and only the last attempt is judged.
+# Only deliberately broken builds are run again (labels that end in
+# -mutation-red): they run every case in one process.  The unbroken product is
+# not: its 52 cases run one per process and get no second attempt, so a
+# product whose dispatch became slow still fails there.  No other ending is
+# run again: a fault that is not detected, or that fails at another assertion,
+# fails the check at once.  Seen on the macOS runner in 2 of 4 complete runs
+# (TEST170: 7bcc091 and 25b3d84 passed; 4428191 and the release rehearsal
+# stopped there).
 HOST_TIMED_FIXTURE_LINES = ('FAIL fixture_current_move_not_late_before_admission',)
 HOST_TIMED_ATTEMPTS = 3
+HOST_TIMED_LABEL = '-mutation-red'
 
 
 def host_timed_stop(result):
@@ -368,14 +374,18 @@ def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60)
                            capture_output=True, text=True, timeout=180)
     (output / (label + '-compile.txt')).write_text(built.stdout + built.stderr)
     checked(built)
-    for attempt in range(1, HOST_TIMED_ATTEMPTS + 1):
+    attempts = HOST_TIMED_ATTEMPTS if label.endswith(HOST_TIMED_LABEL) else 1
+    for attempt in range(1, attempts + 1):
         result = subprocess.run([str(executable.resolve())], capture_output=True, text=True, timeout=run_timeout)
         (output / (label + '-tests.txt')).write_text(result.stdout + result.stderr)
-        if attempt == HOST_TIMED_ATTEMPTS or not host_timed_stop(result):
+        if attempts == 1 or not host_timed_stop(result):
             break
-        (output / ('%s-tests.attempt%d.txt' % (label, attempt))).write_text(result.stdout + result.stderr)
-        print('HOST-TIMED %s attempt %d stopped at %s; run again'
-              % (label, attempt, result.stdout.strip().splitlines()[-1]), flush=True)
+        again = attempt < attempts
+        if again:
+            (output / ('%s-tests.attempt%d.txt' % (label, attempt))).write_text(result.stdout + result.stderr)
+        print('HOST-TIMED %s attempt %d of %d stopped at %s; %s'
+              % (label, attempt, attempts, result.stdout.strip().splitlines()[-1],
+                 'run again' if again else 'not run again'), flush=True)
     return result
 
 
