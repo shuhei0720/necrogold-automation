@@ -101,6 +101,7 @@ func diagnoseFixture(_ id: String) {
             "fake_now_ns": .int(Int(NG2Fake.virtualClock())), "phase_base_ns": .int(Int(phase)),
             "pending_captures": .int(pending), "remote_variant": .int(Int(variant)),
             "capture_drain_processed": .bool(captureDrained),
+            "control_turn_waits_expired": .int(Test171ControlTicks.shared.expirations),
             "path_count": .int(NG2Fake.paths().count), "touch_count": .int(NG2Fake.countTouches())]
     }
 }
@@ -129,9 +130,100 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
 // A held revalidation callback owns its original clock boundary. Keep PNG
 // admission stopped until that exact callback returns, while allowing its
 // explicit clock change to finish without a normal capture spending80ms first.
+//
+// TEST171: this boundary used to let the capture worker run ahead of the
+// control queue, and the staged scenarios depended on which of the two was
+// faster on the host.  Two orders are now fixed here, in the fixture only.
+//
+// 1. Before the ordinary step.  The capture worker reaches this boundary as
+//    soon as it has published frame k, while the control queue may still be
+//    working on frame k.  A step taken then moved the fake clock past the
+//    window of the step the control queue was about to issue (seen as
+//    ..._two_MOVED_then_replacement).  The ordinary step therefore waits
+//    until the control queue has finished what was queued when frame k was
+//    published.
+// 2. After the ordinary step.  A step of the walk is issued by time: the
+//    first control tick that reads the stepped clock issues it.  The request
+//    for the next picture was already on its way then, and the fake backend
+//    draws it 5 ms later.  On a slow runner the picture was drawn before the
+//    tick had run, so what scheduleTicket stages for "the picture after this
+//    reservation" (remoteVariant, the held ticket) came too late: the product
+//    saw an unchanged screen and took its same-screen path (seen as
+//    ..._revalidation_actual_detail_producer and
+//    fresh_revalidation_latest_LEFT_direction_and_coordinates; measured with
+//    the request counter: the third ticket is issued while the request is
+//    pending).  From the initial alignment until the scenario holds its first
+//    ticket, the boundary therefore does not return from an ordinary step
+//    until one control tick has started after the step and the control queue
+//    has finished that turn.
+//
+// An explicit clock change owns the boundary as before and is served without
+// delay in both waits.  A ticket issued by a tick that started before the
+// step ends the second wait too (a held ticket, or the explicit change its
+// callback asks for).  Both waits use the product's own seams
+// (testHandoverDrainNonMain, beforeControlTick) and are bounded like the
+// other boundary waits.  A Runtime without the drain seam (the fixed earlier
+// versions this prefix is also compiled with) keeps its old first half
+// through the default below.
+protocol Test171ControlDrain {}
+extension Test171ControlDrain {
+    func testHandoverDrainNonMain(_ completed: @escaping () -> Void) { completed() }
+}
+extension NG2Runtime: Test171ControlDrain {}
+final class Test171ControlDrained {
+    private let lock = NSLock()
+    private var drained = false
+    func set() { lock.lock(); drained = true; lock.unlock() }
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return drained }
+}
+// Control ticks seen since the initial alignment of the current scenario.
+// The window is open from that alignment until the scenario holds its first
+// ticket (it closes the window where it holds one) and is not opened again
+// in that scenario: what the scenario stages after its held tickets is
+// released by the scenario itself, not by the fake clock.
+final class Test171ControlTicks {
+    static let shared = Test171ControlTicks()
+    private let lock = NSLock()
+    private var count = 0, open = false, expired = 0
+    func reset() { lock.lock(); count = 0; open = false; lock.unlock() }
+    func begin() { lock.lock(); open = true; lock.unlock() }
+    func close() { lock.lock(); open = false; lock.unlock() }
+    func note() { lock.lock(); count += 1; lock.unlock() }
+    func noteExpired() { lock.lock(); expired += 1; lock.unlock() }
+    var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return open }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    var expirations: Int { lock.lock(); defer { lock.unlock() }; return expired }
+}
+func test171_controlTurnAfterStep() {
+    let ticks = Test171ControlTicks.shared
+    guard ticks.isOpen else { return }
+    // Read after the step: a tick counted from here on reads the stepped clock.
+    let seen = ticks.value
+    var turn: Test171ControlDrained?
+    let deadline = Date().addingTimeInterval(2)
+    while Date() < deadline {
+        NG2Fake.lock.lock()
+        let change = NG2Fake.boundaryClockChange
+        NG2Fake.boundaryClockChange = nil
+        NG2Fake.lock.unlock()
+        if let change { change(); return }
+        if turn == nil && (!ticks.isOpen || ticks.value > seen) {
+            let started = Test171ControlDrained()
+            turn = started
+            runtime.testHandoverDrainNonMain { started.set() }
+        }
+        if let turn, turn.value { return }
+        Thread.sleep(forTimeInterval: 0.0005)
+    }
+    ticks.noteExpired()
+}
 func test060_revalidationCaptureBoundary() {
-    var explicitBoundaryHandled = false
+    var explicitBoundaryHandled = false, stepped = false
+    let control = Test171ControlDrained()
+    runtime.testHandoverDrainNonMain { control.set() }
+    let controlDeadline = Date().addingTimeInterval(2)
     while true {
+        let controlBusy = !explicitBoundaryHandled && !control.value && Date() < controlDeadline
         NG2Fake.lock.lock()
         let blocked = NG2Fake.captureLimit.map { NG2Fake.requests >= $0 } ?? false
         let change = NG2Fake.boundaryClockChange
@@ -139,17 +231,19 @@ func test060_revalidationCaptureBoundary() {
         // Permit and the ordinary clock step are one Fake-lock operation;
         // a limit installed after a permit read cannot be bypassed later.
         #if !NG2_RUNTIME_LEGACY_CAPTURE_BASELINE
-        if !blocked && change == nil && !explicitBoundaryHandled, let now = NG2Fake.fixedClock {
+        if !blocked && !controlBusy && change == nil && !explicitBoundaryHandled, let now = NG2Fake.fixedClock {
             NG2Fake.fixedClock = now + NG2Fake.fixedCaptureAdvance
+            stepped = true
         }
         #endif
         NG2Fake.lock.unlock()
         if let change { change(); explicitBoundaryHandled = true }
-        if !blocked { return }
+        if !blocked && (!controlBusy || explicitBoundaryHandled) { break }
         // The existing changeClockAtCaptureBoundary retains its2s timeout.
         // No fake, run or fixture lock is held while parked or executing it.
         Thread.sleep(forTimeInterval: 0.001)
     }
+    if stepped { test171_controlTurnAfterStep() }
 }
 // Keep diagnostic creation at its original logical time without preceding
 // the Runtime contract's original first PASS line on stdout.
@@ -225,6 +319,7 @@ func alignInitialFixtureMove(_ id: String) {
     // motion-deadline wrapper). The real raster/perception/beat path now sees
     // the HUD at the exact fixed capture midpoint, independent of host load.
     NG2Fake.useFixedCaptureClock()
+    Test171ControlTicks.shared.reset()
     NG2RuntimeTestHooks.beforeControlTick = {
         let current = report(id)
         guard (current["beat_period_ns"]?.intValue ?? 0) > 0 &&
@@ -239,7 +334,10 @@ func alignInitialFixtureMove(_ id: String) {
             let position = (now-epoch+150_000_000) % period
             NG2Fake.advance((period+100_000_000-position) % period)
         }, "fixture_initial_alignment_capture_boundary")
-        NG2RuntimeTestHooks.beforeControlTick = nil
+        // TEST171: the aligned walk starts here. Keep counting control ticks
+        // for test171_controlTurnAfterStep (this hook used to be cleared).
+        NG2RuntimeTestHooks.beforeControlTick = { Test171ControlTicks.shared.note() }
+        Test171ControlTicks.shared.begin()
     }
 }
 func scheduleFirstFixtureMove(_ run: String, holdingPause: Bool = false) {
@@ -1859,6 +1957,7 @@ func testContinuousRevalidationCallbacksPublic() {
                 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
                 callback(); return true
             }
+            Test171ControlTicks.shared.close()
             NG2Fake.holdTicket(commandID, callback)
             imageFence.arm(commandID)
             NG2Fake.lock.lock()
@@ -2283,6 +2382,7 @@ func testTargetDriftRevalidationCallbacksPublic() {
                 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
                 callback(); return true
             }
+            Test171ControlTicks.shared.close()
             NG2Fake.holdTicket(commandID, callback)
             imageFence.arm(commandID)
             NG2Fake.lock.lock()
@@ -2780,6 +2880,7 @@ func testOriginalMotionReferenceCallbacksPublic() {
                 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
                 callback(); return true
             }
+            Test171ControlTicks.shared.close()
             NG2Fake.holdTicket(commandID, callback)
             imageFence.arm(commandID)
             NG2Fake.lock.lock()
@@ -3054,6 +3155,7 @@ func testFreshRevalidationCallbacksPublic() {
                 callback(); return true
             }
             if originalMotionDeadline == nil { originalMotionDeadline = current["motion_wait"]?.objectValue?["deadline_ns"] }
+            Test171ControlTicks.shared.close()
             NG2Fake.holdTicket(commandID, callback)
             imageFence.arm(commandID)
             NG2Fake.lock.lock()
