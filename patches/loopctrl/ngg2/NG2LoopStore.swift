@@ -155,6 +155,12 @@ struct NG2LoopState: Codable, Equatable {
     var found: Found?
     var build = ""
     var pauses: [Pause]?     // the latest ones
+    /// TEST171: a campaign that began by opening the game again over another app.
+    struct Return: Codable, Equatable {
+        var campaign: String
+        var at: Double       // seconds since 1970
+    }
+    var returns: [Return]?   // the latest ones
     var active: Bool { phase != .found && phase != .finished }
 }
 

@@ -96,11 +96,11 @@
     },
     "LoopCtrlUITests/NG2LoopBridge.swift": {
       "source": "NG2LoopBridge.swift",
-      "sha256": "41beaab18981e602d8ffce7b4188b212ac1c6ee92190075411f861884e844ab5"
+      "sha256": "d547a8be06c82a618f8f32651adaa509addb7f464c02c8fd98a53798769abc19"
     },
     "LoopCtrlUITests/NG2LoopDriver.swift": {
       "source": "NG2LoopDriver.swift",
-      "sha256": "b417d375b567350e3f32584536d2d4eba2bb660620bf31e33250b3ba3366101e"
+      "sha256": "53623eb38733f37eea9e8b4d732ae69137865c4e26dc70e4caad5030e2b72fc9"
     },
     "LoopCtrlApp/NG2LoopModel.swift": {
       "source": "NG2LoopModel.swift",
@@ -108,7 +108,7 @@
     },
     "LoopCtrlKit/NG2LoopStore.swift": {
       "source": "NG2LoopStore.swift",
-      "sha256": "5e27951d37a755031178cab26175eadfd0f91b30843c20808edfeee5643320a6"
+      "sha256": "0c2d61d466b66218f4767f3c1854e7c8d733258777ede0011d1af0076e9af8b4"
     },
     "LoopCtrlApp/NG2LoopView.swift": {
       "source": "NG2LoopView.swift",

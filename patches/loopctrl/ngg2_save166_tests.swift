@@ -260,6 +260,7 @@ final class Save166Port: NG2LoopPort {
     func quiet(_ on: Bool) { quietNow = on }
     func identifier() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     func gameInFront() -> Bool { true }
+    func inFront() -> NG2LoopFront { .game }
     func paused() -> Bool { false }
     func notify(title: String, body: String) {}
     var build: String { "5051" }

@@ -56,9 +56,11 @@ private struct Script {
 }
 private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown", goods: Int = 0, restarts: Int = 3,
                       shops: Int? = nil, latched: Bool = false, full: Bool? = nil, assessed: String? = nil,
-                      held: String = "none", inputs: Int = 5, paused: Int = 1, cracks: [Int] = []) -> [String: Any] {
+                      held: String = "none", inputs: Int = 5, paused: Int = 1, cracks: [Int] = [],
+                      events: [[String: Any]]? = nil) -> [String: Any] {
     var controller: [String: Any] = ["reason": reason, "reason_name": name, "goods": goods, "restarts": restarts, "moves": 4,
                                      "inputs": inputs, "paused": paused]
+    if let events { controller["events"] = events }
     // The captures the cracked-wall judgements of the run were made on, as the native side reports them.
     if !cracks.isEmpty {
         controller["crack"] = ["schema": "ngg2-crack-v2",
@@ -70,6 +72,15 @@ private func terminal(_ reason: Int, _ name: String, outcome: String = "unknown"
      "assessment": assessed.map { ["outcome": $0] as Any } ?? NSNull(),
      "irregular": ["held_reason": held]]
 }
+/// An input as the terminal record lists it: kind 2 pause, 3 restart, 4 move;
+/// outcome 2 answered, 3 withdrawn; begin 0 when it was never sent; seen is
+/// the picture that showed its result (0 when none did).
+private func input(_ id: Int, _ kind: Int, outcome: Int = 2, begin: Int = 14_880_000_000_000, seen: Int? = nil) -> [String: Any] {
+    ["id": id, "kind": kind, "outcome": outcome, "begin_ns": begin == 0 ? 0 : begin + id, "end_ns": begin + id + 30_000_000,
+     "observed_capture_id": seen ?? (kind == 2 || begin == 0 || outcome != 2 ? 0 : 100 + id)]
+}
+/// TEST171: the loop's own pause was sent and answered and no pause screen came.
+private let pauseUnseen = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2)])
 private let negative = terminal(14, "limit", outcome: "negative", goods: 1)
 private let ring = terminal(1, "goods", outcome: "target", goods: 2)
 private let unread = terminal(10, "movement")
@@ -84,6 +95,8 @@ private final class FakePort: NG2LoopPort {
     var log: [String] = []
     var notices: [String] = []
     var front = true
+    var app: NG2LoopFront?             // what is in front when the game is not; the home screen when nothing is said
+    var frontAsked = 0                 // how often the loop asked what is in front
     var refuse: [JSONRPCError] = []
     var permission = "authorized"
     var permissionAfter: (Double, String)?
@@ -129,6 +142,7 @@ private final class FakePort: NG2LoopPort {
     func sleep(_ seconds: Double) { clock += seconds }
     func identifier() -> String { Self.made += 1; return String(format: "%032x", Self.made) }
     func gameInFront() -> Bool { front }
+    func inFront() -> NG2LoopFront { frontAsked += 1; return front ? .game : (app ?? .home) }
     func paused() -> Bool { pause }
     func notify(title: String, body: String) { notices.append(title + " " + body) }
 
@@ -431,6 +445,132 @@ private let cases: [(String, () -> Void)] = [
         check(after.end?.code == "leftGame" && second.starts == 1 && second.notices.isEmpty, "also between two campaigns")
         let (_, _, closed) = play([Script(stop: "owner", runs: [terminal(3, "foreground", restarts: 0, inputs: 0)])])
         check(closed.end?.code == "gameNotOpened", "the game never came up")
+    }),
+    ("returning_after_the_own_pause", {
+        // TEST171: the loop's own pause went onto a notification and another app came to the front.
+        let locked = Script(stop: "locked", runs: [terminal(4, "locked", paused: 0)])
+        func leave(_ port: FakePort, to app: NG2LoopFront?, after campaign: Int = 1, backAt: Int? = 2) {
+            var played = 0
+            port.onPlay = {
+                played += 1
+                // The game is in front while a campaign that opened it is played, and is left during the named one.
+                if played == campaign { port.front = false; port.app = app } else if played == backAt { port.front = true }
+            }
+        }
+        // 1. The pause was not seen and another app is in front: the next campaign begins and opens the game.
+        let (port, _, state) = play([Script(stop: "owner", input: 3, runs: [pauseUnseen]), locked]) { leave($0, to: .other) }
+        check(port.starts == 2 && state.end?.code == "locked", "the loop goes on to the next campaign")
+        check(state.returns?.count == 1 && state.returns?.first?.at ?? 0 > 0, "and writes down that it went back")
+        // What counts is the last input that was sent: one that was only reserved after it changes nothing.
+        let reservedAfter = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2), input(4, 2, outcome: 3, begin: 0)])
+        let (after, _, kept) = play([Script(stop: "owner", input: 3, runs: [reservedAfter]), locked]) { leave($0, to: .other) }
+        check(after.starts == 2 && kept.end?.code == "locked" && kept.returns?.count == 1, "the last sent input decides")
+        // 2. The home screen, LoopCtrl or nobody knows what: the user left.
+        for app in [NG2LoopFront.home, .loopCtrl, .unknown, nil] {
+            let (port, _, state) = play([Script(stop: "owner", input: 3, runs: [pauseUnseen])]) { leave($0, to: app) }
+            check(port.starts == 1 && state.end?.code == "leftGame" && state.returns == nil, "stops as before in front of \(String(describing: app))")
+        }
+        // 3. The pause screen was there: the tap went to the game, and who left afterwards was the user.
+        let seen = terminal(17, "screen", paused: 1, events: [input(1, 3), input(2, 4), input(3, 2, seen: 77)])
+        // The pause screen was read for this pause and the user went to another app before the
+        // restart: the pictures of that app end the run "not paused" (TEST154, 73fa4ca7).
+        let seenThenLeft = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2, seen: 77)])
+        let leftBeforeRestart = terminal(3, "foreground", paused: 0,
+                                         events: [input(1, 3), input(2, 4), input(3, 2, seen: 77), input(4, 3, outcome: 3, begin: 0)])
+        // A run that ended on its pause screen without that picture being counted for the pause.
+        let pausedAtTheEnd = terminal(17, "screen", paused: 1, events: [input(1, 3), input(2, 4), input(3, 2)])
+        // A record that does not say whether the pause was seen is not taken for "not seen".
+        var unsaid = input(3, 2); unsaid["observed_capture_id"] = nil
+        let withoutTheMark = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), unsaid])
+        // 4. The last input that was sent is not the loop's own answered pause.
+        let moved = terminal(10, "movement", paused: 0, events: [input(1, 2), input(2, 3), input(3, 4)])
+        let restarted = terminal(17, "screen", paused: 0, events: [input(1, 2), input(2, 3)])
+        let reserved = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2, outcome: 3, begin: 0)])
+        let unanswered = terminal(17, "screen", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2, outcome: 0)])
+        let silent = terminal(17, "screen", paused: 0)
+        // A step or a restart whose result was never seen is not the tap that lies under a banner.
+        let stepUnseen = terminal(17, "screen", paused: 0, events: [input(1, 2, seen: 77), input(2, 3), input(3, 4, seen: 0)])
+        let restartUnseen = terminal(16, "restart", paused: 0, events: [input(1, 2, seen: 77), input(2, 3, seen: 0)])
+        for (name, run) in [("seen", seen), ("seen, then another app", seenThenLeft), ("left before the restart", leftBeforeRestart),
+                            ("paused at the end", pausedAtTheEnd), ("without the mark", withoutTheMark),
+                            ("moved", moved), ("restarted", restarted), ("reserved", reserved),
+                            ("a step never seen", stepUnseen), ("a restart never seen", restartUnseen),
+                            ("unanswered", unanswered), ("without inputs", silent)] {
+            let (port, _, state) = play([Script(stop: "owner", input: 3, runs: [run])]) { leave($0, to: .other) }
+            check(port.starts == 1 && state.end?.code == "leftGame", "stops as before: \(name)")
+        }
+        // 5. The run itself ended because the game was not in front.
+        let refused = terminal(3, "foreground", paused: 0, events: [input(1, 3), input(2, 4), input(3, 2)])
+        let (later, _, went) = play([Script(stop: "owner", input: 3, runs: [refused]), locked]) { leave($0, to: .other) }
+        check(later.starts == 2 && went.end?.code == "locked" && went.returns?.count == 1, "also when the run was ended for it")
+        let refusedSeen = terminal(3, "foreground", paused: 1, events: [input(1, 3), input(2, 4), input(3, 2)])
+        let (never, _, stayed) = play([Script(stop: "owner", input: 3, runs: [refusedSeen])]) { leave($0, to: .other) }
+        check(never.starts == 1 && stayed.end?.code == "leftGame", "not when the pause screen was there")
+        let (home, _, gone) = play([Script(stop: "owner", input: 3, runs: [refused])]) { leave($0, to: .home) }
+        check(home.starts == 1 && gone.end?.code == "leftGame", "not on the home screen")
+        // Only the stop for leaving is taken back.  What is asked after it still stops: the third campaign in a
+        // row that could not restart, and a campaign the Runtime ended for the locked screen.
+        let still = Script(stop: "unknown", input: 3, runs: [terminal(6, "capture", restarts: 0, inputs: 0, paused: 0)])
+        let onBanner = terminal(3, "foreground", restarts: 0, inputs: 1, paused: 0, events: [input(1, 2)])
+        let (brake, _, braked) = play([still, still, Script(stop: "owner", input: 3, runs: [onBanner])]) { leave($0, to: .other, after: 3, backAt: nil) }
+        check(brake.starts == 3 && braked.end?.code == "noProgress" && braked.returns == nil,
+              "three campaigns without a restart stop, also when the third met a notification: \(String(describing: braked.end))")
+        let (two, _, moving) = play([still, Script(stop: "owner", input: 3, runs: [onBanner]), locked]) { leave($0, to: .other, after: 2, backAt: 3) }
+        check(two.starts == 3 && moving.end?.code == "locked" && moving.returns?.count == 1, "two such campaigns go on")
+        let (lock, _, shown) = play([Script(stop: "locked", input: 3, runs: [refused])]) { leave($0, to: .other) }
+        check(lock.starts == 1 && shown.end?.code == "locked" && shown.returns == nil, "a campaign ended for the locked screen says so")
+        // The first campaign of a loop that began on a running floor: its only input is that pause.
+        let early = terminal(3, "foreground", restarts: 0, inputs: 0, paused: 0, events: [input(1, 2)])
+        let (begun, _, on) = play([Script(stop: "owner", input: 3, runs: [early]), locked]) { leave($0, to: .other) }
+        check(begun.starts == 2 && on.end?.code == "locked" && on.returns?.count == 1, "also in the first campaign")
+        let (shut, _, never2) = play([Script(stop: "owner", input: 0, runs: [terminal(3, "foreground", restarts: 0, inputs: 0, paused: 0)])]) { leave($0, to: .other) }
+        check(shut.starts == 1 && never2.end?.code == "gameNotOpened", "a game that never came to the front is said so")
+        // Not twice in a row, also when the second run was ended for it.
+        let (pair, _, both) = play([Script(stop: "owner", input: 3, runs: [refused]), Script(stop: "owner", input: 3, runs: [refused])]) { port in
+            port.onPlay = { port.front = false; port.app = .other }
+        }
+        check(pair.starts == 2 && both.end?.code == "leftGame" && both.returns?.count == 1, "it goes back once, however the runs ended")
+        // 6. Not twice in a row; once more after a campaign that ended in front of the game.
+        let (twice, _, second) = play([Script(stop: "owner", input: 3, runs: [pauseUnseen]), Script(stop: "owner", input: 3, runs: [pauseUnseen])]) { port in
+            var played = 0
+            port.onPlay = { played += 1; port.front = false; port.app = .other; _ = played }
+        }
+        check(twice.starts == 2 && second.end?.code == "leftGame" && second.returns?.count == 1, "it goes back once")
+        let (often, _, third) = play([Script(stop: "owner", input: 3, runs: [pauseUnseen]), Script(stop: "escrow_quota", runs: [negative]),
+                                      Script(stop: "owner", input: 3, runs: [pauseUnseen]), locked]) { port in
+            var played = 0
+            port.onPlay = {
+                played += 1
+                port.front = played == 2 || played == 4
+                port.app = .other
+            }
+        }
+        check(often.starts == 4 && third.end?.code == "locked" && third.returns?.count == 2, "and again after a campaign in front of the game")
+        // 7. What stops or holds first still does.
+        let (held, _, found) = play([Script(stop: "target", input: 3, runs: [terminal(1, "goods", outcome: "target", goods: 2, paused: 0,
+                                                                              events: [input(1, 2)])])]) { leave($0, to: .other) }
+        check(held.starts == 1 && found.phase == .found, "a possible ring is held")
+        let (unknown, _, frozen) = play([Script(stop: "owner", input: 2, runs: [pauseUnseen])]) { leave($0, to: .other) }
+        check(unknown.starts == 1 && frozen.end?.code == "inputUnknown", "an input that may still be on its way stops")
+        // 8. A run without its end.
+        let (open, _, cut) = play([Script(stop: "owner", input: 3, runs: [unfinished([("checkpoint", pauseUnseen)])])]) { leave($0, to: .other) }
+        check(open.starts == 1 && cut.end?.code == "leftGame" && cut.returns == nil, "a run that never wrote its end is not gone back for")
+        // The rule itself.
+        let facts = NG2LoopRunFacts(runID: "r", index: 0, terminal: pauseUnseen)
+        check(facts.pauseUnseen && !NG2LoopRunFacts(runID: "r", index: 0, terminal: seen).pauseUnseen, "the fact")
+        for run in [seenThenLeft, leftBeforeRestart, pausedAtTheEnd, withoutTheMark] {
+            check(!NG2LoopRunFacts(runID: "r", index: 0, terminal: run).pauseUnseen, "a pause that was seen, or is not said unseen, is not unseen")
+        }
+        for front in [NG2LoopFront.game, .loopCtrl, .home, .other, .unknown] {
+            for again in [false, true] {
+                check(NG2LoopPolicy.returns(last: facts, front: front, again: again) == (front == .other && !again), "the rule for \(front) \(again)")
+                check(!NG2LoopPolicy.returns(last: NG2LoopRunFacts(runID: "r", index: 0, terminal: seen), front: front, again: again), "never after a seen pause")
+                check(!NG2LoopPolicy.returns(last: nil, front: front, again: again), "never without a run")
+            }
+        }
+        // The loop asks what is in front only when the game is not.
+        let (quiet, _, _) = play([Script(stop: "escrow_quota", runs: [negative]), locked])
+        check(quiet.starts == 2 && quiet.frontAsked == 0, "nothing is asked while the game is in front")
     }),
     ("other_stops", {
         for (payload, code) in [(terminal(4, "locked"), "locked"), (terminal(5, "owner_paused"), "paused"), (terminal(11, "unknown_input"), "inputUnknown")] {

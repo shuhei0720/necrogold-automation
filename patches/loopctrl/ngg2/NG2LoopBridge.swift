@@ -23,6 +23,26 @@ private final class NG2LoopNative: NG2LoopPort {
             return game > 0 && ForegroundApp.frontmostPID() == game
         }
     }
+    /// TEST171: what is in front when it is not the game.  Only process ids
+    /// are compared (the game's, this process, the home screen's).  When the
+    /// one in front or the home screen's cannot be read, nothing is assumed:
+    /// an app is `other` only when it is known not to be the home screen.
+    func inFront() -> NG2LoopFront {
+        DispatchQueue.main.sync {
+            let front = ForegroundApp.frontmostPID()
+            guard front > 0 else { return .unknown }
+            let game = ForegroundApp.processID(forBundleID: NG2Runtime.game)
+            if game > 0 && front == game { return .game }
+            if front == getpid() { return .loopCtrl }
+            if let bundle = Bundle.main.bundleIdentifier {
+                let own = ForegroundApp.processID(forBundleID: bundle)
+                if own > 0 && front == own { return .loopCtrl }
+            }
+            let home = ForegroundApp.processID(forBundleID: "com.apple.springboard")
+            guard home > 0 else { return .unknown }
+            return front == home ? .home : .other
+        }
+    }
     func paused() -> Bool { RemoteSession.shared.paused }
     func notify(title: String, body: String) {
         let content = UNMutableNotificationContent()

@@ -22,10 +22,15 @@ protocol NG2LoopPort: AnyObject {
     func quiet(_ on: Bool)               // the caller's work steps behind the player's
     func identifier() -> String          // 32 lower-case hexadecimal digits, never used before
     func gameInFront() -> Bool
+    func inFront() -> NG2LoopFront       // asked only when the game is not in front
     func paused() -> Bool                // the remote control is paused from outside
     func notify(title: String, body: String)
     var build: String { get }
 }
+
+/// What is in front of the user (TEST171).  `other` is an app that is neither
+/// the game nor LoopCtrl nor the home screen; `unknown` when it cannot be told.
+enum NG2LoopFront: Equatable { case game, loopCtrl, home, other, unknown }
 
 /// How one campaign ended, from the campaign status and its runs' own records.
 struct NG2LoopCampaignEnd {
@@ -48,6 +53,7 @@ struct NG2LoopRunFacts: Equatable {
     var shopCapture = 0
     var crackCaptures: [Int] = []        // the pictures its cracked-wall judgements were made on
     var paused = false
+    var pauseUnseen = false              // TEST171: its last sent input is a pause whose pause screen was never there
     var closed = false                   // the run wrote its terminal record
     var interrupted = false              // it did not, or LoopCtrl ended before it was collected
 
@@ -59,7 +65,20 @@ struct NG2LoopRunFacts: Equatable {
     /// The terminal record says how the run ended.  A run that could not write
     /// one still has its checkpoints: what they say about a possible ring counts.
     mutating func read(_ kind: String, _ payload: [String: Any]) {
-        if kind == "terminal" { note(payload); closed = true; return }
+        if kind == "terminal" {
+            note(payload); closed = true
+            // TEST171: the inputs of the run as its end lists them (kind 2 is
+            // the pause, outcome 2 answered, begin_ns 0 never sent,
+            // observed_capture_id the picture that showed its pause screen).
+            // `paused` alone is the last picture: the pictures of an app the
+            // user went to after a pause that worked say "not paused" too.
+            let events = (payload["controller"] as? [String: Any])?["events"] as? [[String: Any]] ?? []
+            if !paused, let sent = events.last(where: { ($0["begin_ns"] as? NSNumber)?.uint64Value ?? 0 != 0 }) {
+                pauseUnseen = (sent["kind"] as? NSNumber)?.intValue == 2 && (sent["outcome"] as? NSNumber)?.intValue == 2
+                    && (sent["observed_capture_id"] as? NSNumber).map { $0.uint64Value == 0 } ?? false
+            }
+            return
+        }
         guard !closed else { return }
         if kind == "checkpoint" {
             let ring = target, seen = held
@@ -134,7 +153,7 @@ enum NG2LoopPolicy {
     static func inputUnknown(state: Int, frozen: Bool) -> Bool { frozen || ![0, 1, 3].contains(state) }
 
     static func decide(_ end: NG2LoopCampaignEnd, stopRequested: Bool, first: Bool,
-                       idle: Int, unreadable: Int) -> Step {
+                       idle: Int, unreadable: Int, back: Bool = false) -> Step {
         // The ring comes before everything else, also before the user's stop:
         // the shop is on the screen and the next restart would throw it away.
         if let hit = end.runs.last(where: { $0.held }) { return .hold(target: hit.target) }
@@ -146,7 +165,9 @@ enum NG2LoopPolicy {
         if end.stopReason == "storage" && !last.closed { return .stop(.storage) }
         switch last.reason {
         case 2: return .stop(.user)
-        case 3: return .stop(first && last.inputs == 0 && last.restarts == 0 ? .gameNotOpened : .leftGame)
+        // `back`: the loop goes back to the game (`returns`), so leaving does
+        // not stop here; everything asked after it still does.
+        case 3: if !back { return .stop(first && last.inputs == 0 && last.restarts == 0 ? .gameNotOpened : .leftGame) }
         case 4: return .stop(.locked)
         case 5: return .stop(.paused)
         case 11: return .stop(.inputUnknown)
@@ -155,6 +176,20 @@ enum NG2LoopPolicy {
         if end.stopReason == "locked" { return .stop(.locked) }
         if idle >= idleCampaigns || unreadable >= unreadableCampaigns { return .stop(.noProgress) }
         return .proceed
+    }
+
+    /// TEST171: whether the next campaign may open the game again although
+    /// the game is not in front.  Leaving the game ends the loop, because the
+    /// next campaign would open the game over what the user went to.  One
+    /// case is the loop's own doing: its pause was sent and answered, the
+    /// pause screen never came, and an app that is neither the game nor
+    /// LoopCtrl nor the home screen is in front (the tap went onto a
+    /// notification, which opened that app).  A pause that worked shows its
+    /// pause screen at once and the controller marks the pause with that
+    /// picture, so who left after it was the user.  Never twice in a row:
+    /// `again` says that the campaign before began this way.
+    static func returns(last: NG2LoopRunFacts?, front: NG2LoopFront, again: Bool) -> Bool {
+        !again && front == .other && (last?.pauseUnseen ?? false)
     }
 
     static func words(_ stop: Stop) -> (title: String, detail: String, relaunch: Bool) {
@@ -266,12 +301,24 @@ final class NG2LoopDriver {
     private func loop() throws {
         try prepare()
         var first = true, idle = 0, unreadable = 0
+        var last: NG2LoopRunFacts?, again = false   // TEST171: the run before, and whether this campaign began by going back
         while true {
             if stopRequested { throw Halt(stop: .user) }
             // The user leaves by going to the home screen or another app.  The
-            // next campaign would open the game again over it.
-            if !first && !port.gameInFront() { throw Halt(stop: .leftGame) }
+            // next campaign would open the game again over it.  It does so on
+            // purpose only where NG2LoopPolicy.returns says so (TEST171).
+            var back = false
+            if !first && !port.gameInFront() {
+                guard NG2LoopPolicy.returns(last: last, front: port.inFront(), again: again) else { throw Halt(stop: .leftGame) }
+                back = true
+                update { $0.note = "ゲームへ戻っています" }
+            }
             let root = try start()
+            again = back
+            if back {
+                let entry = NG2LoopState.Return(campaign: root, at: port.date())
+                update { $0.returns = Array((($0.returns ?? []) + [entry]).suffix(200)) }
+            }
             update { $0.phase = .playing; $0.note = "ゲームを進めています"; $0.counts.campaigns += 1 }
             let played = try watch(root)
             let hit = ["target", "candidate"].contains(played.status["stop_reason"]?.stringValue ?? "")
@@ -281,7 +328,16 @@ final class NG2LoopDriver {
             pause.collected = port.now()
             idle = end.runs.reduce(0) { $0 + $1.restarts } == 0 && !end.runs.contains { $0.shops > 0 } ? idle + 1 : 0
             unreadable = NG2LoopPolicy.boundaries.contains(end.stopReason) || end.runs.contains { $0.shops > 0 } ? 0 : unreadable + 1
-            let step = NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle, unreadable: unreadable)
+            var step = NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle, unreadable: unreadable)
+            last = end.runs.last
+            // The run itself was ended because the game was not in front: the same question as before a
+            // campaign.  (An unseen pause was sent to the game, so the game had been opened.)  Only that
+            // stop is taken back: the locked screen and the campaigns without progress are asked again.
+            if step == .stop(.leftGame) || step == .stop(.gameNotOpened),
+               NG2LoopPolicy.returns(last: last, front: port.inFront(), again: again) {
+                step = NG2LoopPolicy.decide(end, stopRequested: stopRequested, first: first, idle: idle,
+                                            unreadable: unreadable, back: true)
+            }
             if case .hold(let target) = step {
                 if snapshot.found == nil { found(end.runs.last?.runID ?? root, target: target) }
                 told = hit && end.runs.contains { $0.told }

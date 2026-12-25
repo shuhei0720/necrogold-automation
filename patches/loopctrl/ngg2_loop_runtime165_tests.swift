@@ -35,6 +35,11 @@ private final class HostPort165: NG2LoopPort {
     func quiet(_ on: Bool) {}
     func identifier() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     func gameInFront() -> Bool { ForegroundApp.frontmostPID() == 42 }
+    /// The game is process 42 of the fakes and process 7 is another app.
+    func inFront() -> NG2LoopFront {
+        let front = ForegroundApp.frontmostPID()
+        return front == 42 ? .game : (front == 7 ? .other : .home)
+    }
     func notify(title: String, body: String) { notices.append(title + " " + body) }
     var build: String { "5050" }
 }
@@ -129,7 +134,67 @@ case "a_pause_that_did_nothing":
              "the first campaign ends with an answered tap: \(port165.ends)")
     check165(port165.refused.isEmpty && port165.notices.isEmpty, "nothing is refused and nothing is told: \(port165.refused)")
     stored165(2)
+case "returns_after_the_own_pause":
+    // TEST171: the first PAUSE goes onto a notification.  It is sent and
+    // answered, the game shows no pause screen, and another app is in front
+    // from that tap on.  The run ends without its pause screen.  The loop
+    // begins the next campaign although the game is not in front, the Runtime
+    // opens the game as at the first run of every campaign, and that campaign
+    // reads the floor, pauses and restarts.  While the other app is in front
+    // the pictures are that app's (a light page), and nothing is tapped.
+    NG2Fake.reset(.walk)
+    NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
+    var menu171 = Data(count: 896 * 414 * 4)
+    menu171.withUnsafeMutableBytes { ng2_test_pause_restart($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
+    let page171 = Data(repeating: 235, count: 896 * 414 * 4)
+    var pages171 = 0
+    NG2RuntimeCycleTestHooks.rgba = { original in
+        NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
+        if NG2Fake.frontPID == 7 { pages171 += 1; return page171 }
+        return NG2Fake.walkPaused ? menu171 : original
+    }
+    var taps171: [String] = []
+    NG2Fake.cycleTap = { x, y in
+        NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
+        if NG2Fake.frontPID == 7 { taps171.append("other: a tap onto the other app \(x) \(y)") }
+        else if x == 390 && y == 448 {
+            if taps171.isEmpty { NG2Fake.walkPaused = false; NG2Fake.frontPID = 7; taps171.append("pause onto a notification") }
+            else { taps171.append("pause") }
+        } else if x == 144 && y == 448 { NG2Fake.walkPaused = false; taps171.append("restart") }
+        else { taps171.append("other \(x) \(y)") }
+    }
+    var opened171 = NG2Fake.countActivations(), came171 = 0
+    let state = play165 { driver, _ in
+        NG2Fake.lock.lock()
+        // The game comes to the front when the Runtime opens it, and only then.
+        if NG2Fake.activations > opened171 {
+            opened171 = NG2Fake.activations
+            if NG2Fake.frontPID == 7 { NG2Fake.frontPID = 42; came171 += 1 }
+        }
+        let restarted = taps171.contains("restart")
+        NG2Fake.lock.unlock()
+        if restarted { driver.requestStop() }
+    }
+    NG2RuntimeCycleTestHooks.rgba = nil
+    NG2Fake.lock.lock(); let taps = taps171; NG2Fake.lock.unlock()
+    let first171 = store165.runs().first
+    print("EVIDENCE loop165 \(loop165Case) taps=\(taps) opened=\(opened171) came=\(came171) returns=\(state.returns?.count ?? 0) pages=\(pages171) first=\(first171?.reasonName ?? "none")")
+    print("EVIDENCE loop165 \(loop165Case) ends=\(port165.ends.map { "\($0.input):\($0.frozen):\($0.reason)" })")
+    check165(state.end?.code == "user" && state.counts.campaigns == 2, "the next campaign is started: \(state.end?.code ?? "none"), \(state.counts.campaigns)")
+    check165(came171 == 1 && state.returns?.count == 1, "the game is opened again once, and it is written down: \(came171), \(state.returns?.count ?? 0)")
+    check165(Array(taps.prefix(3)) == ["pause onto a notification", "pause", "restart"] && !taps.contains { $0.hasPrefix("other") },
+             "nothing is tapped while the other app is in front: \(taps)")
+    check165(state.returns?.first?.campaign == store165.runs().last?.campaign, "the campaign that went back is named")
+    // The first run ended over the other app's picture without its pause screen (a page that is
+    // not the game's picture ends it with `geometry`), and the loop went back before the next campaign.
+    check165(pages171 > 0 && first171?.kind == .unreadable && ["geometry", "screen", "capture", "foreground"].contains(first171?.reasonName ?? ""),
+             "the first run ended over the other app: \(first171?.reasonName ?? "none"), \(pages171)")
+    check165(port165.ends.first?.input == 3, "its pause was sent and answered: \(port165.ends)")
+    check165(port165.notices.isEmpty, "nothing is told: \(port165.notices)")
+    stored165(2)
 case "leaves_with_the_game":
+    // Process 7 is another app (HostPort165.inFront).  The pause screen of
+    // this world is there, so who left is the user: the loop ends (TEST171).
     NG2Fake.reset(.pause)
     let state = play165 { _, state in
         if state.phase == .playing && NG2Fake.requests > 3 { NG2Fake.lock.lock(); NG2Fake.frontPID = 7; NG2Fake.lock.unlock() }

@@ -22,7 +22,8 @@ import zipfile
 import check_runtime_cycle094 as shared
 
 HERE = Path(__file__).resolve().parent
-RUNTIME_CASES = ('goes_on_until_the_guard', 'a_pause_that_did_nothing', 'leaves_with_the_game', 'user_stop',
+RUNTIME_CASES = ('goes_on_until_the_guard', 'a_pause_that_did_nothing', 'returns_after_the_own_pause',
+                 'leaves_with_the_game', 'user_stop',
                  'left_over_of_another_client', 'ring_left_over', 'remote_pause', 'owner_boundary')
 PAUSE = '''#include "NG2Core.h"
 #include "NG2Templates.h"
