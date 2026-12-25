@@ -13,7 +13,7 @@
  },
  "timed": {
   "tests.test_native_connect.NativeConnectTests.test_authentication_failure_mac_failure_and_lost_native_start_are_never_retried": "real time: a 0.5 s session against the stand-in server over real sockets (CI run 51467596896 failed it on a busy runner; the same commit passed on the branch and alone)",
-  "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.15 s budget against a 0.1 s sleep in the stand-in server",
+  "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.75 s budget against a 0.4 s sleep in the stand-in server (0.15 s against 0.1 s until TEST172: that left 50 ms for the start, the status, the manifest and about forty fsync calls of the journal, and Release run 51829519748 and the development machine failed it alone)",
   "tests.test_native_connect.NativeConnectTests.test_legacy_journal_and_event_projection_drop_arbitrary_fields": "real time: a 0.3 s session against the stand-in server over real sockets (CI run 51556334820 errored it on a busy runner; the same commit passed in the Release run and alone)"
  },
  "modules": {

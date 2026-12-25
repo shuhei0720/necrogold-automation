@@ -48,7 +48,7 @@ directories two modules (or two users) fail each other.  Fixture overrides
 removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
 
-A few tests measure real time (a 0.15 s budget against a 0.1 s sleep) and can
+A few tests measure real time (a 0.75 s budget against a 0.4 s sleep) and can
 fail while every core is busy.  A module with a result worse than its baseline
 row is therefore run once more alone; what still fails is NEW.  What passes
 alone is forgiven (FLAKY, reported) only for the tests the baseline lists
