@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "5928c04549b466ccea131d11ceb48661fd821666",
+ "recorded_at_commit": "e3ce7945c70d0e31fb40cec261d548edffdc770f",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -747,6 +747,10 @@
   "tests.test_native_corner_vantage086": {
    "tests": 6,
    "ids": "e1c8456fc421"
+  },
+  "tests.test_native_covered_no_tap171": {
+   "tests": 5,
+   "ids": "79771da93b75"
   },
   "tests.test_native_crack163": {
    "tests": 37,
@@ -1780,6 +1784,10 @@
   "tests.test_native_pause_bars148": {
    "tests": 3,
    "ids": "0a9351ca3053"
+  },
+  "tests.test_native_pause_covered171": {
+   "tests": 12,
+   "ids": "dadd59a8ef80"
   },
   "tests.test_native_perception": {
    "tests": 20,

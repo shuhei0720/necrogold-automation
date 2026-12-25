@@ -37,6 +37,15 @@ folder yields no image.  Runs and images that cannot be read are named and
 counted.
 
     real_corpus.py scenes --core NEW --baseline-core OLD ZIPDIR...
+
+``covers`` lists, for every run, the saved images that are a playing floor in
+every respect except that something lies over the pause button (TEST171: a
+notification banner of the phone; ``necroprobe.gold_scan.covered_floor``).
+Such a run ended because of something outside the game, not because of the
+reading.  It exits 0 whether or not any is found, 1 when a folder yields no
+image.
+
+    real_corpus.py covers ZIPDIR...
 """
 import argparse
 import ctypes as C
@@ -512,6 +521,52 @@ def scenes(core, baseline_core, directories):
     return 1 if empty or not images else 0
 
 
+def covers(directories):
+    """Name the saved images a sheet over the pause button alone left unread."""
+    from PIL import Image
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.append(root)
+    from necroprobe import gold_scan
+    seen, images, found, unreadable, empty = {}, 0, 0, 0, []
+    for directory in directories:
+        read = 0
+        for path in run_zips(directory):
+            try:
+                run = Run(path)
+            except Exception as error:
+                unreadable += 1
+                print('unreadable %s: %s' % (path.name, error))
+                continue
+            if run.sha256 not in seen:
+                seen[run.sha256] = 0
+                hits = []
+                for capture in sorted(run.images):
+                    try:
+                        with Image.open(io.BytesIO(run.zip.read(run.images[capture]))) as image:
+                            covered = gold_scan.covered_floor(image)
+                    except Exception as error:
+                        unreadable += 1
+                        print('unreadable %s capture %d: %r' % (path.name, capture, error))
+                        continue
+                    seen[run.sha256] += 1
+                    images += 1
+                    if covered:
+                        hits.append(capture)
+                if hits:
+                    found += len(hits)
+                    print('%s covered captures %s (last saved capture %d)'
+                          % (run.run_id, ' '.join(map(str, hits)), max(run.images)), flush=True)
+            read += seen[run.sha256]
+        if not read:
+            empty.append(directory)
+    for directory in empty:
+        print('no image was read under %s' % directory)
+    print('runs %d, images %d, unreadable %d' % (len(seen), images, unreadable))
+    print('covered images: %d' % found)
+    return 1 if empty or not images else 0
+
+
 def write_report(report, path):
     text = json.dumps(report, indent=1, ensure_ascii=False)
     if path:
@@ -550,9 +605,13 @@ def main(argv=None):
     s.add_argument('--core', required=True)
     s.add_argument('--baseline-core', required=True)
     s.add_argument('zipdirs', nargs='+')
+    v = sub.add_parser('covers')
+    v.add_argument('zipdirs', nargs='+')
     args = parser.parse_args(argv)
     if args.command == 'scenes':
         return scenes(args.core, args.baseline_core, args.zipdirs)
+    if args.command == 'covers':
+        return covers(args.zipdirs)
     runs = load_runs(args.zipdirs)
     if args.command == 'derive':
         json.dump({'schema': 'necrogold-real-corpus-v1', 'labels': derive(runs)}, sys.stdout, indent=1)

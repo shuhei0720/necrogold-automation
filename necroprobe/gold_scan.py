@@ -149,6 +149,28 @@ def _matches_pause_icon(image, gray):
     """pauseの印: 無彩色の棒の形（従来）か、半透明の白い棒の明るさ（TEST148）。"""
     return _matches_pause_icon_neutral(image, gray) or _pause_bars(image)
 
+
+def _pause_covered(image):
+    """TEST171: pauseの印の上に、ゲームが描かない平らな板（通知の帯など）がある（C版と同じ整数の比較）。
+
+    帯は半透明で、棒は透けて見えるので印の判定は通る（73fa4ca7の取得47、da732dccの取得89）。
+    タップの行（y20〜29）の、棒の左・間・右（x380〜435・442〜451・458〜515）の1240画素で数える。
+    数えるのは、RGBの差が24以下・最小RGBが24以上（ゲームの暗がりではない）・同じ区間の左隣との
+    最小RGBの差が1以下の画素（ぼかした板。薄い模様でもここまで滑らかではない）。半分（620）以上で
+    「隠れている」。受領画像の実測: 帯の画像は817以上、それ以外の床の画像は90以下。
+    """
+    pixels = image.load()
+    flat = 0
+    for y in range(20, 30):
+        for start, end in ((380, 436), (442, 452), (458, 516)):
+            left = None
+            for x in range(start, end):
+                pixel = pixels[x, y][:3]
+                low = min(pixel)
+                flat += max(pixel) - low <= 24 and low >= 24 and (left is None or abs(low - left) <= 1)
+                left = low
+    return 2 * flat >= 1240
+
 def _matches_footer(image, gray, name):
     """白い文字を照合し、背後の赤いハート等を輝度だけで数字に含めない。"""
     box, table, minimum, reference = _TEMPLATES[name]
@@ -198,6 +220,21 @@ def analyze(raw):
         return answer
 
 
+def covered_floor(source):
+    """TEST171: 床の条件はそろっているのに、pauseの印の上の板だけで床と読まれない画像か（受領記録の分類用）。"""
+    if not isinstance(source, Image.Image) or source.size != SIZE:
+        return False
+    image = source if source.mode == "RGB" else source.convert("RGB")
+    try:
+        with image.convert("L") as gray:
+            return (not _matches(gray, "continue") and _matches_pause_icon(image, gray) and _pause_covered(image)
+                    and all(_matches_footer(image, gray, name) for name in ("footer", "zone_one", "floor_one"))
+                    and not _matches(gray, "death"))
+    finally:
+        if image is not source:
+            image.close()
+
+
 def analyze_image(source, *, scan_gold=True):
     """原寸画像を分類。scan_gold=Falseも全状態条件を保ち、開幕検索値だけ省く。"""
     answer = {"state": "unknown", "gold": "unknown", "fingerprint": [],
@@ -209,7 +246,7 @@ def analyze_image(source, *, scan_gold=True):
         with image.convert("L") as gray:
             if _matches(gray, "continue"):
                 answer.update(state="pause", restart_label=_matches(gray, "restart"))
-            elif (_matches_pause_icon(image, gray)
+            elif (_matches_pause_icon(image, gray) and not _pause_covered(image)
                   and all(_matches_footer(image, gray, name) for name in ("footer", "zone_one", "floor_one"))
                   and not _matches(gray, "death")):
                 answer['state'] = 'floor'

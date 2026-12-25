@@ -114,6 +114,32 @@ static int ng2_pause_icon(const unsigned char *rgba,size_t stride,const unsigned
     }
     return 0;
 }
+/* TEST171 (FR-171-COVERED-PAUSE-BUTTON): a playing floor is a picture the
+ * loop may act on, so the pause button must be seen with nothing over it. A
+ * notification banner of the phone is translucent: the two bars show through
+ * it and ng2_pause_icon still holds, and the pause was tapped onto the banner
+ * (73fa4ca7 capture 47, da732dcc capture 89). What lies over the button is
+ * told by what the game never draws there: on the ten rows of the tap
+ * (y 20..29), left of, between and right of the bars (x 380..435, 442..451,
+ * 458..515), a smooth neutral sheet that is not the dark of the game. A
+ * pixel counts when its channels are within 24 of each other, its smallest
+ * channel is 24 or more and within 1 of its left neighbour in the same part
+ * (a blurred sheet; a texture, also a faint one, is not that smooth). Half
+ * of the 1240 pixels is the limit: received banner pictures 817 or more,
+ * every other received floor picture 90 or fewer. The irregular reading
+ * (hud_mask) keeps the plain shape of the icon; every PAUSE needs a floor. */
+static int ng2_pause_covered(const unsigned char *rgba,size_t stride){
+    static const int part[3][2]={{380,436},{442,452},{458,516}};
+    int flat=0,x,y,k;
+    for(y=20;y<30;++y)for(k=0;k<3;++k){int left=-1;
+        for(x=part[k][0];x<part[k][1];++x){const unsigned char *p=rgba+y*stride+4*x;
+            int low=ng2_low(p);
+            flat+=ng2_max(p[0],ng2_max(p[1],p[2]))-low<=24&&low>=24&&(left<0||abs(low-left)<=1);
+            left=low;
+        }
+    }
+    return 2*flat>=1240;
+}
 static int ng2_gold_pixel(const unsigned char *p){
     unsigned r=p[0],g=p[1],b=p[2];
     return r>52&&1000*g>685*r&&100*g<92*r&&100*b>7*g&&100*b<58*g;
@@ -545,7 +571,8 @@ int ng2_analyze_rgba(const uint8_t *rgba,size_t length,size_t stride,NG2Scene *o
     for(y=0;y<H;++y)for(x=0;x<W;++x)gray[y*W+x]=ng2_gray(rgba+y*stride+4*x);
     if(ng2_match(rgba,stride,gray,&ng2_template_continue,0)){
         out->state=NG2_PAUSE;out->restart_label=ng2_match(rgba,stride,gray,&ng2_template_restart,0);
-    }else if(ng2_pause_icon(rgba,stride,gray)&&ng2_match(rgba,stride,gray,&ng2_template_footer,1)
+    }else if(ng2_pause_icon(rgba,stride,gray)&&!ng2_pause_covered(rgba,stride)
+        &&ng2_match(rgba,stride,gray,&ng2_template_footer,1)
         &&ng2_match(rgba,stride,gray,&ng2_template_zone_one,1)&&ng2_match(rgba,stride,gray,&ng2_template_floor_one,1)
         &&!ng2_match(rgba,stride,gray,&ng2_template_death,0)){
         out->state=NG2_FLOOR;
