@@ -159,7 +159,8 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
 //
 // Both waits apply only to a scenario that asks for them
 // (alignInitialFixtureMove(_, orderedWalk: true)) and only from its initial
-// alignment until it holds its first ticket.  Every other user of this
+// alignment until the first ticket it holds back (tickets before that one
+// are called back at once).  Every other user of this
 // boundary, in this file and in the fixed files of earlier versions that
 // compile it, gets the boundary as it was: such scenarios park the control
 // queue on purpose while captures go on (the first form waited at every
@@ -351,14 +352,16 @@ func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false) {
             let period: UInt64 = 520_000_000
             let position = (now-epoch+150_000_000) % period
             NG2Fake.advance((period+100_000_000-position) % period)
+            // TEST171: the aligned walk starts here.  The window of a
+            // scenario that asked for the ordered walk opens with the
+            // alignment itself, on the capture thread, so no boundary after
+            // it can find the window closed.
+            if orderedWalk { Test171ControlTicks.shared.begin() }
         }, "fixture_initial_alignment_capture_boundary")
-        // TEST171: the aligned walk starts here. A scenario that asked for
-        // the ordered walk keeps counting control ticks for
+        // Such a scenario keeps counting control ticks for
         // test171_controlTurnAfterStep; for every other caller the hook is
         // cleared as it always was, and the capture boundary does not wait.
-        guard orderedWalk else { NG2RuntimeTestHooks.beforeControlTick = nil; return }
-        NG2RuntimeTestHooks.beforeControlTick = { Test171ControlTicks.shared.note() }
-        Test171ControlTicks.shared.begin()
+        NG2RuntimeTestHooks.beforeControlTick = orderedWalk ? { Test171ControlTicks.shared.note() } : nil
     }
 }
 func scheduleFirstFixtureMove(_ run: String, holdingPause: Bool = false) {
