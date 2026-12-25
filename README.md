@@ -6,17 +6,19 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST171　指が当たっても止まらずに続ける版（送ったタップの後に画面を確かめられなくても、次の回を始める）
+## TEST171　指が当たっても、通知が来ても、止まらずに続ける版
 
 [実機試験用IPA（build5056）](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test171-build5056/SHA256SUMS.txt)
 
-TEST170（build5055）の実機テストで、指が画面に当たった後に全体が止まった形を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST170（build5055）の実機テストで、指が画面に当たった後に全体が止まった形を直し、スマホに通知が来た時の対策を3つ入れた版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
 
 - **送ったタップの後に、期待した画面を確かめられなかった時**: 止めずに、記録を残して次の回を始める。次の回は、何かを送る前に必ず画面を読み直す（ポーズ画面ならリスタート。床ならポーズしてからリスタート。床に商品が見えていれば判定が先。どちらの画面でもなければ何も送らない）。これまでは「操作の結果を確かめられず止めました」で全体を止め、LoopCtrlの開き直しを求めていた。
 - **その時にゲームから離れていた・画面をロックした・リモート操作で一時停止した場合**: それぞれの理由の文で止まる（LoopCtrlの開き直しを求める文になっていた）。
-- **変えていないもの**: タップを送り終えたかどうか自体が分からない時は、今までどおり止まって開き直しを求める。1回もリスタートできないまとまりが3つ続いたら「ゲームを進められませんでした」で止まる。指輪かもしれない商品は止まって知らせ、自動購入はしない。1回の中の判断と入力は変えていない。
+- **通知の帯がポーズボタンに重なっている時**: 帯の下のポーズボタンは押さない。その回は何もタップせずに終わり、帯が消えたら次の回が自動で始まる。これまでは半透明の帯ごしに棒が見えると帯を押していた（タップのうち通知の帯の下に入るのはポーズだけ）。
+- **それでもポーズのタップが通知を押して、別のアプリが開いた時**: 1回だけゲームへ戻って次の回を始める（その回で最後に送ったのが自分のポーズで、ポーズ画面を1度も受け取らず、前にあるのが別のアプリの時だけ。続けて2回は戻らない）。自分でホーム画面へ戻った時・LoopCtrlを開いた時・ポーズ画面が出た後に別のアプリへ移った時は、今までどおり止まる。
+- **変えていないもの**: タップを送り終えたかどうか自体が分からない時は、今までどおり止まって開き直しを求める。1回もリスタートできないまとまりが3つ続いたら「ゲームを進められませんでした」で止まる。指輪かもしれない商品は止まって知らせ、自動購入はしない。歩き方・リスタート・商品の判定は変えていない。
 
-iPhone上では未確認です。次の回が床から始まる道は、実機ではまだ1度も通っていません。[計画と根拠](docs/plans/test171-finished-tap-goes-on.md)・[レビュー](docs/reviews/test171-finished-tap-goes-on-review.md)。TEST170の内容は[計画](docs/plans/test170-remaining-items.md)・[レビュー](docs/reviews/test170-remaining-items-review.md)・[測定の記録](docs/validation/test170-special-cases.md)。
+iPhone上では未確認です。次の回が床から始まる道と、通知が来た時の動きは、実機ではまだ1度も通っていません（ダークモードの通知の帯は記録が無い）。計画と根拠: [指が当たった時](docs/plans/test171-finished-tap-goes-on.md)・[隠れているポーズボタン](docs/plans/test171-covered-pause-button.md)・[ゲームへ戻る決まり](docs/plans/test171-return-after-own-pause.md)。レビュー: [1](docs/reviews/test171-finished-tap-goes-on-review.md)・[2](docs/reviews/test171-notification-review.md)。TEST170の内容は[計画](docs/plans/test170-remaining-items.md)・[レビュー](docs/reviews/test170-remaining-items-review.md)・[測定の記録](docs/validation/test170-special-cases.md)。
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
