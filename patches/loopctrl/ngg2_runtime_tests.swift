@@ -159,12 +159,14 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
 //
 // An explicit clock change owns the boundary as before and is served without
 // delay in both waits.  A ticket issued by a tick that started before the
-// step ends the second wait too (a held ticket, or the explicit change its
-// callback asks for).  Both waits use the product's own seams
+// step ends the second wait too: the scenario closes the window where it
+// holds that ticket, and the explicit change its callback asks for is served
+// here.  Both waits use the product's own seams
 // (testHandoverDrainNonMain, beforeControlTick) and are bounded like the
 // other boundary waits.  A Runtime without the drain seam (the fixed earlier
-// versions this prefix is also compiled with) keeps its old first half
-// through the default below.
+// versions this prefix is also compiled with) gets the default below, which
+// completes at once: its first wait is as it was, and its second wait ends
+// when a control tick has started, without waiting for that turn to finish.
 protocol Test171ControlDrain {}
 extension Test171ControlDrain {
     func testHandoverDrainNonMain(_ completed: @escaping () -> Void) { completed() }
@@ -185,7 +187,7 @@ final class Test171ControlTicks {
     static let shared = Test171ControlTicks()
     private let lock = NSLock()
     private var count = 0, open = false, expired = 0
-    func reset() { lock.lock(); count = 0; open = false; lock.unlock() }
+    func reset() { lock.lock(); count = 0; open = false; expired = 0; lock.unlock() }
     func begin() { lock.lock(); open = true; lock.unlock() }
     func close() { lock.lock(); open = false; lock.unlock() }
     func note() { lock.lock(); count += 1; lock.unlock() }
@@ -243,6 +245,8 @@ func test060_revalidationCaptureBoundary() {
         // No fake, run or fixture lock is held while parked or executing it.
         Thread.sleep(forTimeInterval: 0.001)
     }
+    // Either wait that ran out is counted; a failing case prints the count.
+    if !explicitBoundaryHandled && !control.value { Test171ControlTicks.shared.noteExpired() }
     if stepped { test171_controlTurnAfterStep() }
 }
 // Keep diagnostic creation at its original logical time without preceding
