@@ -13,11 +13,19 @@ private final class HostPort165: NG2LoopPort {
     var notices: [String] = []
     var refused: [String] = []
     var fetched: [String: Int] = [:]
+    /// What each campaign said of its last input and of its end, when it was over, in the order of the campaigns.
+    var ends: [(root: String, input: Int, frozen: Bool, reason: String)] = []
     func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         var owned = params; owned[NG2Runtime.ownerParam] = .string(NG2Runtime.appOwner)
         let answer = NG2Runtime.shared.handle(method: method, params: owned)
         if let error = answer.1, error.code != -32094 { refused.append("\(method) \(params["mode"]?.stringValue ?? "") \(error.code) \(error.message)") }
         if params["mode"]?.stringValue == "manifest", answer.0 != nil { fetched[params["run_id"]!.stringValue!, default: 0] += 1 }
+        if params["mode"]?.stringValue == "campaign_status", let status = answer.0?["payload"]?.objectValue,
+           status["terminal"] == .bool(true), status["workers_drained"] == .bool(true),
+           let root = params["run_id"]?.stringValue, ends.last?.root != root {
+            ends.append((root, status["input_state"]?.intValue ?? -1, status["ui_frozen"] != .bool(false),
+                         status["stop_reason"]?.stringValue ?? ""))
+        }
         return answer
     }
     func paused() -> Bool { RemoteSession.shared.paused }
@@ -114,6 +122,11 @@ case "a_pause_that_did_nothing":
     check165(Array(taps.prefix(3)) == ["pause without effect", "pause", "restart"], "it pauses the floor it reads, then restarts: \(taps)")
     let first = store165.runs().first
     check165(first?.kind == .unreadable && first?.reasonName == "capture" && first?.whole == true, "the run that lost its pause screen is kept whole")
+    // The end this case is about: the tap was sent and answered (3), and the
+    // Runtime has not frozen its screen.  Without it the case proves nothing.
+    print("EVIDENCE loop165 \(loop165Case) ends=\(port165.ends.map { "\($0.input):\($0.frozen):\($0.reason)" })")
+    check165(port165.ends.first?.input == 3 && port165.ends.first?.frozen == false && port165.ends.first?.reason == "unknown",
+             "the first campaign ends with an answered tap: \(port165.ends)")
     check165(port165.refused.isEmpty && port165.notices.isEmpty, "nothing is refused and nothing is told: \(port165.refused)")
     stored165(2)
 case "leaves_with_the_game":
