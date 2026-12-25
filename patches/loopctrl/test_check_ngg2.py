@@ -593,6 +593,9 @@ class Test061PublicSelectionTests(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
 
 
+OMITTED = object()
+
+
 class OffTargetRunTests(unittest.TestCase):
     """A deliberately broken build must fail at the line it is expected to fail
     at.  A run of it that fails at another line never showed whether the fault
@@ -607,18 +610,26 @@ class OffTargetRunTests(unittest.TestCase):
     EXPECTED = 'FAIL final_generation_only_revocation_prevents_synth'
     FAULT = 'runtime-fault-mutation-red'
 
-    def run_with(self, *runs, label=FAULT, run_timeout=120, expected=EXPECTED):
-        """compile_run against a made-up compiler and made-up test runs."""
+    def run_with(self, *runs, label=FAULT, run_timeout=120, **expected):
+        """compile_run against a made-up compiler and made-up test runs.  A
+        run is (exit code, stdout, stderr) or an exception that it raises."""
+        expected = expected or {'expected': self.EXPECTED}
+        if expected == {'expected': OMITTED}: expected = {}
         built = subprocess.CompletedProcess(['swiftc'], 0, '', '')
-        results = [subprocess.CompletedProcess(['runtime-tests'], code, stdout, stderr)
-                   for code, stdout, stderr in runs]
+        results = [run if isinstance(run, BaseException) else subprocess.CompletedProcess(['runtime-tests'], *run)
+                   for run in runs]
+        self.files = {}
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(checker.subprocess, 'run', side_effect=[built, *results]) as run, \
                 patch('builtins.print') as printed:
             output = Path(directory)
-            result = checker.compile_run([output / 'main.swift'], output / 'runtime-tests', output, label,
-                                         run_timeout=run_timeout, expected=expected)
-            files = {path.name: path.read_text() for path in output.iterdir()}
+            try:
+                result = checker.compile_run([output / 'main.swift'], output / 'runtime-tests', output, label,
+                                             run_timeout=run_timeout, **expected)
+            finally:
+                self.files = files = {path.name: path.read_text() for path in output.iterdir()}
+                self.runs = run.call_count - 1
+                self.printed = [' '.join(map(str, call.args)) for call in printed.call_args_list]
             program = str((output / 'runtime-tests').resolve())
         calls = run.call_args_list
         self.assertEqual('swiftc', calls[0].args[0][0])
@@ -711,9 +722,34 @@ class OffTargetRunTests(unittest.TestCase):
                     self.assertEqual((1, self.LINE + '\n'), (result.returncode, result.stdout))
                     self.assertEqual([], printed)
 
-    def test_a_broken_build_without_an_expected_line_gets_one_run(self):
+    def test_a_broken_build_that_is_not_judged_by_one_line_gets_one_run(self):
         result, runs, files, printed = self.run_with((1, self.LINE + '\n', ''), expected=None)
         self.assertEqual((1, []), (runs, printed))
+
+    def test_a_broken_build_must_say_what_it_is_judged_by(self):
+        """A broken build that is run without its expected line would get one
+        run without anybody noticing.  It is refused before anything is built;
+        expected=None says that it is judged by something else than one line."""
+        with self.assertRaisesRegex(ValueError, 'broken_build_without_expected_line'):
+            self.run_with((1, self.EXPECTED + '\n', ''), expected=OMITTED)
+        self.assertEqual((-1, {}), (self.runs, self.files), 'nothing was built or run')
+        for label in ('runtime-production-green', 'runtime-test070-retention-baseline-red', 'startup092'):
+            with self.subTest(label):
+                result, runs, files, printed = self.run_with((0, 'PASS\n', ''), label=label, expected=OMITTED)
+                self.assertEqual((1, 0), (runs, result.returncode))
+
+    def test_a_run_that_does_not_end_in_time_is_not_run_again(self):
+        """The time limit of a run ends the check: it is an error of the check,
+        not an ending of the run that could be run again."""
+        late = subprocess.TimeoutExpired(['runtime-tests'], 120)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.run_with(late)
+        self.assertEqual((1, []), (self.runs, self.printed))
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.run_with((1, self.LINE + '\n', ''), late, (1, self.EXPECTED + '\n', ''))
+        self.assertEqual(2, self.runs, 'the run after the time limit is never started')
+        self.assertEqual([self.report(1, self.LINE, True)], self.printed)
+        self.assertEqual(self.LINE + '\n', self.files[self.FAULT + '-tests.attempt1.txt'])
 
     def test_every_deliberately_broken_build_has_the_label_that_is_run_again(self):
         source = (HERE / 'check_ngg2.py').read_text()
@@ -753,11 +789,11 @@ class OffTargetRunTests(unittest.TestCase):
                 pairs[call.lineno] = (given, judged)
         self.assertEqual(21, len(pairs))
         # One broken build is judged by a prefix of its failure line, not by
-        # one line: it has no expected line and gets one run.
+        # one line: it says so (expected=None) and gets one run.
         prefix = [line for line, (given, judged) in pairs.items() if not judged]
         self.assertEqual(1, len(prefix))
         self.assertIn("'api-mutation-red'", source.splitlines()[prefix[0] - 1])
-        self.assertEqual([], pairs[prefix[0]][0])
+        self.assertEqual(['None'], pairs[prefix[0]][0])
         for line, (given, judged) in pairs.items():
             if line != prefix[0]:
                 self.assertEqual((1, 1, True), (len(given), len(judged), given == judged), line)

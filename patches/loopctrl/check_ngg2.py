@@ -361,18 +361,31 @@ def require_red(result, expected=EXPECTED_RED):
 # its output (LABEL-tests.attemptN.txt), and only the last attempt is judged.
 # No line is named: the rule is the expected line itself.
 #
-# What this cannot do: turn a fault that is not detected into a detected one.
-# A broken build is a red only when a run of it ends at exactly its expected
-# line; a run that passes, that ends with an error of the runner, or that does
-# not end with a failure line is not run again and fails the check at once.
-# What it gives up: a broken build that fails at another assertion used to
-# fail the check at once and now fails it after three such runs.
+# What stays as it was: a broken build is a red only when a run of it ends at
+# exactly its expected line.  A run that passes, that ends with an error of
+# the runner, that does not end with a failure line or that does not end
+# within its time limit is not run again and fails the check at once.
+# What it gives up:
+# - a broken build that fails at another assertion used to fail the check at
+#   once and now fails it after three such runs;
+# - a broken build that reaches its expected line only in some runs is a red
+#   when one of three runs does (before: when the first run does);
+# - one broken build can take three times its time limit.  When that adds up
+#   to more than the job allows, the job fails; it does not pass.
+# What a red does not prove, now as before: that the fault was the reason.
+# Where the expected line is itself a line of a staged scenario
+# (continuous-details-connection expects ..._actual_detail_producer), a stop
+# of the staging ends at the same line.  That build cannot pass the assertion
+# either way (it removes the details the assertion counts).
 # The unbroken product is not run again: its 52 cases run one per process and
 # get no second attempt, so a product whose dispatch became slow, or whose
-# staged scenario really stops, still fails there.  A broken build that is
-# judged by something else than one line (expected=None) gets one run.
+# staged scenario really stops, still fails there.
+# A broken build that is run without saying what it is judged by is refused
+# (it would get one run without anybody noticing); expected=None says that it
+# is judged by something else than one line, and gets one run.
 OFF_TARGET_ATTEMPTS = 3
 OFF_TARGET_LABEL = '-mutation-red'
+NO_EXPECTED_LINE_GIVEN = object()
 
 
 def off_target_stop(result, expected):
@@ -381,12 +394,17 @@ def off_target_stop(result, expected):
             and lines[-1].startswith('FAIL ') and lines[-1] != expected)
 
 
-def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60, expected=None):
+def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60, expected=NO_EXPECTED_LINE_GIVEN):
+    broken = label.endswith(OFF_TARGET_LABEL)
+    if expected is NO_EXPECTED_LINE_GIVEN:
+        if broken:
+            raise ValueError('broken_build_without_expected_line')
+        expected = None
     built = subprocess.run(['swiftc', *map(str, sources), *map(str, extra), '-o', str(executable)],
                            capture_output=True, text=True, timeout=180)
     (output / (label + '-compile.txt')).write_text(built.stdout + built.stderr)
     checked(built)
-    attempts = OFF_TARGET_ATTEMPTS if expected is not None and label.endswith(OFF_TARGET_LABEL) else 1
+    attempts = OFF_TARGET_ATTEMPTS if expected is not None and broken else 1
     for attempt in range(1, attempts + 1):
         result = subprocess.run([str(executable.resolve())], capture_output=True, text=True, timeout=run_timeout)
         (output / (label + '-tests.txt')).write_text(result.stdout + result.stderr)
@@ -810,7 +828,8 @@ def api_contract(upstream, output):
     old = 'native["_necro_owner"] = .string(owner)'
     if helper.count(old) != 1: raise ValueError('api_mutation_target')
     (stage / 'NG2AuthenticatedOwner.swift').write_text('import Foundation\n'+helper.replace(old, '// owner projection removed')+'\n')
-    red = compile_run(sources, stage / 'api-mutated-tests', output, 'api-mutation-red')
+    # Judged by the start of its failure line, not by one line: one run.
+    red = compile_run(sources, stage / 'api-mutated-tests', output, 'api-mutation-red', expected=None)
     if red.returncode != 1 or 'FAIL authenticated_owner_' not in red.stdout or red.stderr:
         raise RuntimeError('api_mutation_red_missing')
     return {'production_green': green.stdout.strip(), 'mutation_red': red.stdout.strip(), 'compiled': True}
