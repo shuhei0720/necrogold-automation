@@ -148,7 +148,7 @@ def test061_runtime_mutation_reds(source, sources, stage, output, extra):
             (stage / 'NG2Runtime.swift').write_text(mutated)
             print('Runtime TEST061 mutation: ' + label, flush=True)
             result = compile_run(sources, stage / (label + '-tests'), output,
-                'runtime-test061-' + label + '-mutation-red', extra, run_timeout=300)
+                'runtime-test061-' + label + '-mutation-red', extra, run_timeout=300, expected=expected)
             require_red(result, expected)
             reds[label] = result.stdout.strip()
             hashes[label] = hashlib.sha256(mutated.encode()).hexdigest()
@@ -185,7 +185,7 @@ def test061_controller_mutation_red(native, sources, stage, output, extra):
     checked(built)
     mutated_extra = [target if value == original_objects[0] else value for value in extra]
     result = compile_run(sources, stage / 'recovery-unsent-complete0-tests', output,
-        'runtime-test061-recovery-unsent-complete0-mutation-red', mutated_extra, run_timeout=300)
+        'runtime-test061-recovery-unsent-complete0-mutation-red', mutated_extra, run_timeout=300, expected=expected)
     require_red(result, expected)
     return {'mutation_red': {'recovery-unsent-complete0': result.stdout.strip()},
             'mutation_C_sha256': {'recovery-unsent-complete0': hashlib.sha256(mutated.encode()).hexdigest()},
@@ -369,7 +369,7 @@ def host_timed_stop(result):
             and lines[-1] in HOST_TIMED_FIXTURE_LINES)
 
 
-def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60):
+def compile_run(sources, executable, output, label, extra=(), *, run_timeout=60, expected=None):
     built = subprocess.run(['swiftc', *map(str, sources), *map(str, extra), '-o', str(executable)],
                            capture_output=True, text=True, timeout=180)
     (output / (label + '-compile.txt')).write_text(built.stdout + built.stderr)
@@ -767,7 +767,7 @@ def test056_runtime_mutation_reds(source, sources, stage, output, extra, tests):
             (stage/'NG2Runtime.swift').write_text(mutated)
             print('Runtime mutation: '+label, flush=True)
             result = compile_run(sources, stage/(label+'-tests'), output,
-                'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
             require_red(result, expected); reds[label] = result.stdout.strip()
             hashes[label] = hashlib.sha256(mutated.encode()).hexdigest()
             print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -888,7 +888,7 @@ def raster_contract(upstream, output, *, expect_red=False, expect_native_red=Fal
             '-o',str(stage/'perception-native.o')],capture_output=True,text=True,timeout=120)
         (output/'raster-C-orientation-mutation-compile.txt').write_text(built.stdout+built.stderr)
         checked(built)
-        red=compile_run(sources,stage/'raster-mutated-tests',output,'raster-mutation-red',extra,run_timeout=180)
+        red=compile_run(sources,stage/'raster-mutated-tests',output,'raster-mutation-red',extra,run_timeout=180, expected='FAIL orientation_6_asymmetric_pixels')
         require_red(red,'FAIL orientation_6_asymmetric_pixels')
     finally:
         (stage/'perception-native.o').write_bytes(original_spy_object)
@@ -896,7 +896,7 @@ def raster_contract(upstream, output, *, expect_red=False, expect_native_red=Fal
     if source.count(old) != 1: raise ValueError('raster_identity_mutation_target')
     (stage / 'NG2Raster.swift').write_text(source.replace(old, '        if true {\n'))
     identity_red = compile_run(sources, stage / 'raster-identity-tests', output,
-        'raster-identity-mutation-red', extra, run_timeout=180)
+        'raster-identity-mutation-red', extra, run_timeout=180, expected='FAIL orientation_1_identity_avoids_pixel_copy actual=6 expected=0')
     require_red(identity_red, 'FAIL orientation_1_identity_avoids_pixel_copy actual=6 expected=0')
     begin='// NG-G2 BEGIN native orientation integer copy.'
     end='// NG-G2 END native orientation integer copy.'
@@ -909,7 +909,7 @@ def raster_contract(upstream, output, *, expect_red=False, expect_native_red=Fal
     old_loop+='            copyPixels = UInt64(orientedWidth * orientedHeight)\n'
     (stage/'NG2Raster.swift').write_text(source[:copy_start]+old_loop+source[copy_end:])
     backend_red=compile_run(sources,stage/'raster-backend-tests',output,
-        'raster-native-backend-mutation-red',extra,run_timeout=180)
+        'raster-native-backend-mutation-red',extra,run_timeout=180, expected='FAIL orientation_8_uses_native_C actual=0 expected=1')
     require_red(backend_red,'FAIL orientation_8_uses_native_C actual=0 expected=1')
     return {'production_green': green.stdout.strip(), 'mutation_red': red.stdout.strip(),
             'identity_mutation_red': identity_red.stdout.strip(),
@@ -1226,7 +1226,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 mutated=source.replace(old,new)
                 (stage/'NG2Runtime.swift').write_text(mutated)
                 result=compile_run(sources,stage/(label+'-tests'),output,
-                    'runtime-'+label+'-mutation-red',extra,run_timeout=180)
+                    'runtime-'+label+'-mutation-red',extra,run_timeout=180, expected=expected)
                 require_red(result,expected)
                 reds[label]=result.stdout.strip();hashes[label]=hashlib.sha256(mutated.encode()).hexdigest()
         finally:
@@ -1435,7 +1435,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             raise ValueError('runtime_stale_entry_mutation_target')
         (stage/'NG2Runtime.swift').write_text(source.replace(ownership, '// mutation: stale callback early ownership removed'))
         print('Runtime mutation: stale-entry', flush=True)
-        result = compile_run(sources, stage/'stale-entry-tests', output, 'runtime-stale-entry-mutation-red', extra, run_timeout=120)
+        result = compile_run(sources, stage/'stale-entry-tests', output, 'runtime-stale-entry-mutation-red', extra, run_timeout=120, expected='FAIL replan_stale_callback_skips_final_authority_hook')
         require_red(result, 'FAIL replan_stale_callback_skips_final_authority_hook')
         print('Runtime mutation observed: stale-entry / '+result.stdout.strip().splitlines()[-1], flush=True)
         (stage/'NG2Runtime.swift').write_text(source)
@@ -1619,20 +1619,20 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             print('Runtime mutation: '+label, flush=True)
             if source.count(old)!=1: raise ValueError('runtime_mutation_target: '+label)
             (stage/'NG2Runtime.swift').write_text(source.replace(old,new))
-            result = compile_run(sources, stage/(label+'-tests'), output, 'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+            result = compile_run(sources, stage/(label+'-tests'), output, 'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
             require_red(result, expected); reds[label]=result.stdout.strip()
             print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
         ownership = '        guard ownsTicket(run, command, generation: generation) else { return }'
         if source.count(ownership) != 1: raise ValueError('runtime_stale_entry_mutation_target')
         (stage/'NG2Runtime.swift').write_text(source.replace(ownership, '// mutation: stale callback early ownership removed'))
         print('Runtime mutation: stale-entry', flush=True)
-        result = compile_run(sources, stage/'stale-entry-tests', output, 'runtime-stale-entry-mutation-red', extra, run_timeout=120)
+        result = compile_run(sources, stage/'stale-entry-tests', output, 'runtime-stale-entry-mutation-red', extra, run_timeout=120, expected='FAIL replan_stale_callback_skips_final_authority_hook')
         require_red(result, 'FAIL replan_stale_callback_skips_final_authority_hook')
         reds['stale-entry'] = result.stdout.strip()
         print('Runtime mutation observed: stale-entry / '+result.stdout.strip().splitlines()[-1], flush=True)
         print('Runtime mutation: final-query', flush=True)
         (stage/'NG2Runtime.swift').write_text(final_query_source)
-        result = compile_run(sources, stage/'final-query-tests', output, 'runtime-final-query-mutation-red', extra, run_timeout=120)
+        result = compile_run(sources, stage/'final-query-tests', output, 'runtime-final-query-mutation-red', extra, run_timeout=120, expected='FAIL move_foreground_prepared_before_final_callback_is_offered')
         require_red(result, 'FAIL move_foreground_prepared_before_final_callback_is_offered')
         reds['final-query'] = result.stdout.strip()
         print('Runtime mutation observed: final-query / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1649,7 +1649,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
         print('Runtime mutation: final-generation', flush=True)
         (stage/'NG2Runtime.swift').write_text(generation_mutation)
         result = compile_run(sources, stage/'final-generation-tests', output,
-            'runtime-final-generation-mutation-red', extra, run_timeout=120)
+            'runtime-final-generation-mutation-red', extra, run_timeout=120, expected='FAIL final_generation_only_revocation_prevents_synth')
         require_red(result, 'FAIL final_generation_only_revocation_prevents_synth')
         reds['final-generation'] = result.stdout.strip()
         print('Runtime mutation observed: final-generation / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1675,7 +1675,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             (output/'runtime-motion-reference-C-compile.txt').write_text(built.stdout+built.stderr)
             checked(built)
             result = compile_run(sources, stage/'motion-reference-tests', output,
-                'runtime-motion-reference-mutation-red', extra, run_timeout=120)
+                'runtime-motion-reference-mutation-red', extra, run_timeout=120, expected='FAIL motion_first_UNKNOWN_event_reference_matches_assessment')
             require_red(result, 'FAIL motion_first_UNKNOWN_event_reference_matches_assessment')
             reds['motion-reference'] = result.stdout.strip()
             print('Runtime mutation observed: motion-reference / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1685,7 +1685,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             print('Runtime mutation: '+label, flush=True)
             if source.count(old)!=1: raise ValueError('runtime_mutation_target: '+label)
             (stage/'NG2Runtime.swift').write_text(source.replace(old,new))
-            result = compile_run(sources, stage/(label+'-tests'), output, 'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+            result = compile_run(sources, stage/(label+'-tests'), output, 'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
             require_red(result, expected); reds[label]=result.stdout.strip()
             print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
         if len(reds) != 32:
@@ -1769,7 +1769,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             raise ValueError('runtime_test051_mutation_target: '+label)
         (stage/'NG2Runtime.swift').write_text(source.replace(old, new))
         result = compile_run(sources, stage/(label+'-tests'), output,
-            'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+            'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
         require_red(result, expected); reds[label] = result.stdout.strip()
         print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
     if len(reds) != baseline_count + len(new_mutations):
@@ -1810,7 +1810,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 (output/('runtime-'+label+'-C-compile.txt')).write_text(built.stdout+built.stderr)
                 checked(built)
                 result = compile_run(sources, stage/(label+'-tests'), output,
-                    'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                    'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
                 require_red(result, expected); reds[label] = result.stdout.strip()
                 target_mutation_sources[label] = hashlib.sha256(mutated_controller.encode()).hexdigest()
                 print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1850,7 +1850,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 (output/('runtime-'+label+'-C-compile.txt')).write_text(built.stdout+built.stderr)
                 checked(built)
                 result = compile_run(sources, stage/(label+'-tests'), output,
-                    'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                    'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
                 require_red(result, expected); reds[label] = result.stdout.strip()
                 startup_mutation_sources[label] = hashlib.sha256(mutated_controller.encode()).hexdigest()
                 print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1893,7 +1893,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 (output/('runtime-'+label+'-C-compile.txt')).write_text(built.stdout+built.stderr)
                 checked(built)
                 result = compile_run(sources, stage/(label+'-tests'), output,
-                    'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120)
+                    'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120, expected=expected)
                 require_red(result, expected); reds[label] = result.stdout.strip()
                 reference_mutation_sources[label] = hashlib.sha256(mutated_controller.encode()).hexdigest()
                 print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
@@ -1912,7 +1912,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
             (stage/'NG2Runtime.swift').write_text(source.replace(old, new))
             print('Runtime mutation: '+label, flush=True)
             result = compile_run(sources, stage/(label+'-tests'), output,
-                'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120)
+                'runtime-'+label+'-mutation-red', reference_extra, run_timeout=120, expected=expected)
             require_red(result, expected); reds[label] = result.stdout.strip()
             print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
     if len(reds) != baseline_count + len(new_mutations) + len(target_mutations) + len(startup_mutations) + len(reference_mutations) + len(reference_producer_mutations):
@@ -1951,7 +1951,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
                 (output/('runtime-'+label+'-C-compile.txt')).write_text(built.stdout+built.stderr)
                 checked(built)
                 result = compile_run(sources, stage/(label+'-tests'), output,
-                    'runtime-'+label+'-mutation-red', extra, run_timeout=120)
+                    'runtime-'+label+'-mutation-red', extra, run_timeout=120, expected=expected)
                 require_red(result, expected); reds[label] = result.stdout.strip()
                 fresh_mutation_sources[label] = hashlib.sha256(mutated_controller.encode()).hexdigest()
                 print('Runtime mutation observed: '+label+' / '+result.stdout.strip().splitlines()[-1], flush=True)
