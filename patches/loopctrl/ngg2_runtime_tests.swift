@@ -157,6 +157,15 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
 //    until one control tick has started after the step and the control queue
 //    has finished that turn.
 //
+// Both waits apply only to a scenario that asks for them
+// (alignInitialFixtureMove(_, orderedWalk: true)) and only from its initial
+// alignment until it holds its first ticket.  Every other user of this
+// boundary, in this file and in the fixed files of earlier versions that
+// compile it, gets the boundary as it was: such scenarios park the control
+// queue on purpose while captures go on (the first form waited at every
+// boundary of every scenario, and check_runtime112 and 118 then ran out of
+// their own time limits).
+//
 // An explicit clock change owns the boundary as before and is served without
 // delay in both waits.  A ticket issued by a tick that started before the
 // step ends the second wait too: the scenario closes the window where it
@@ -221,8 +230,13 @@ func test171_controlTurnAfterStep() {
 }
 func test060_revalidationCaptureBoundary() {
     var explicitBoundaryHandled = false, stepped = false
+    // Both waits belong to the open window of a scenario that asked for the
+    // ordered walk.  Without it the boundary is what it was before TEST171:
+    // other scenarios park the control queue on purpose while captures go
+    // on, and a boundary that waited for that queue ran out of its 2s at
+    // every capture (check_runtime112 and 118 in rehearsal 51779152033).
     let control = Test171ControlDrained()
-    runtime.testHandoverDrainNonMain { control.set() }
+    if Test171ControlTicks.shared.isOpen { runtime.testHandoverDrainNonMain { control.set() } } else { control.set() }
     let controlDeadline = Date().addingTimeInterval(2)
     while true {
         let controlBusy = !explicitBoundaryHandled && !control.value && Date() < controlDeadline
@@ -318,7 +332,7 @@ final class test060_RevalidationImageFence {
         NG2Fake.lock.unlock()
     }
 }
-func alignInitialFixtureMove(_ id: String) {
+func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false) {
     // Every caller uses the matching synthetic virtual clock (or its owned
     // motion-deadline wrapper). The real raster/perception/beat path now sees
     // the HUD at the exact fixed capture midpoint, independent of host load.
@@ -338,8 +352,11 @@ func alignInitialFixtureMove(_ id: String) {
             let position = (now-epoch+150_000_000) % period
             NG2Fake.advance((period+100_000_000-position) % period)
         }, "fixture_initial_alignment_capture_boundary")
-        // TEST171: the aligned walk starts here. Keep counting control ticks
-        // for test171_controlTurnAfterStep (this hook used to be cleared).
+        // TEST171: the aligned walk starts here. A scenario that asked for
+        // the ordered walk keeps counting control ticks for
+        // test171_controlTurnAfterStep; for every other caller the hook is
+        // cleared as it always was, and the capture boundary does not wait.
+        guard orderedWalk else { NG2RuntimeTestHooks.beforeControlTick = nil; return }
         NG2RuntimeTestHooks.beforeControlTick = { Test171ControlTicks.shared.note() }
         Test171ControlTicks.shared.begin()
     }
@@ -1942,7 +1959,7 @@ func testContinuousRevalidationCallbacksPublic() {
         let imageFence = test060_RevalidationImageFence(x: 88, y: 243, rgb: (80, 80, 80))
         NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
         NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id)
+        alignInitialFixtureMove(id, orderedWalk: true)
         NG2RuntimeTestHooks.afterTicketReturned = { returned in
             NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
         }
@@ -2367,7 +2384,7 @@ func testTargetDriftRevalidationCallbacksPublic() {
         let imageFence = test060_RevalidationImageFence(x: 412, y: 171, rgb: (100, 50, 10))
         NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
         NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id)
+        alignInitialFixtureMove(id, orderedWalk: true)
         NG2RuntimeTestHooks.afterTicketReturned = { returned in
             NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
         }
@@ -2865,7 +2882,7 @@ func testOriginalMotionReferenceCallbacksPublic() {
         let imageFence = test060_RevalidationImageFence(x: 88, y: 243, rgb: (80, 80, 80))
         NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
         NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id)
+        alignInitialFixtureMove(id, orderedWalk: true)
         NG2RuntimeTestHooks.afterTicketReturned = { returned in
             NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
         }
@@ -3131,7 +3148,7 @@ func testFreshRevalidationCallbacksPublic() {
         let imageFence = test060_RevalidationImageFence(x: 340, y: 243, rgb: (199, 164, 63), noisy: true)
         NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
         NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id)
+        alignInitialFixtureMove(id, orderedWalk: true)
         var queryIDs = [Int]()
         var queryTimes = [Int: UInt64]()
         var originalMotionDeadline: JSONValue?
