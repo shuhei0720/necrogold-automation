@@ -26,16 +26,37 @@ static int ng2_neutral(const unsigned char *p){
 static int ng2_template_bit(const NG2Template *t,int x,int y){
     return (t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1;
 }
-static int ng2_match(const unsigned char *rgba,size_t stride,const unsigned char *gray,
-                     const NG2Template *t,int neutral){
+static int ng2_match_from(const unsigned char *rgba,size_t stride,const unsigned char *gray,
+                          const NG2Template *t,int neutral,int cutoff){
     int x,y,inter=0,uni=0;
     for(y=0;y<t->h;++y)for(x=0;x<t->w;++x){
-        int observed=gray[(t->y+y)*W+t->x+x]>=t->cutoff;
+        int observed=gray[(t->y+y)*W+t->x+x]>=cutoff;
         int ref=ng2_template_bit(t,x,y);
         if(neutral)observed=observed&&ng2_neutral(rgba+(t->y+y)*stride+4*(t->x+x));
         inter+=observed&&ref;uni+=observed||ref;
     }
     return inter>=t->minimum*ng2_max(1,uni);
+}
+static int ng2_match(const unsigned char *rgba,size_t stride,const unsigned char *gray,
+                     const NG2Template *t,int neutral){
+    return ng2_match_from(rgba,stride,gray,t,neutral,t->cutoff);
+}
+/* TEST173: a white label of the bottom HUD (zone 1, floor 1). It is drawn
+ * translucent over the game, so it is brighter than what is behind it, but a
+ * lit stone wall behind it is grey and above the cutoff too, and its pixels
+ * between the letters then count against the label (a7170a48, captures 111 and
+ * 228: every pixel of the label is there, the share of a 1 is 0.25 to 0.46 of
+ * the 0.78 it needs). When the first reading is not enough, only pixels
+ * brighter than the brightest grey pixel outside the label's shape are
+ * compared, with the same shape and limit. Another digit, drawn in one
+ * brightness, has pixels outside the shape as bright as itself and leaves
+ * nothing to compare. */
+static int ng2_label(const unsigned char *rgba,size_t stride,const unsigned char *gray,const NG2Template *t){
+    int x,y,beside=0;
+    if(ng2_match(rgba,stride,gray,t,1))return 1;
+    for(y=0;y<t->h;++y)for(x=0;x<t->w;++x){int value=gray[(t->y+y)*W+t->x+x];
+        if(value>beside&&!ng2_template_bit(t,x,y)&&ng2_neutral(rgba+(t->y+y)*stride+4*(t->x+x)))beside=value;}
+    return beside>=t->cutoff&&ng2_match_from(rgba,stride,gray,t,1,beside+1);
 }
 static int ng2_icon_overlap(const unsigned char *mask){
     int x,y,inter=0,uni=0;const NG2Template *t=&ng2_template_icon;
@@ -572,8 +593,8 @@ int ng2_analyze_rgba(const uint8_t *rgba,size_t length,size_t stride,NG2Scene *o
     if(ng2_match(rgba,stride,gray,&ng2_template_continue,0)){
         out->state=NG2_PAUSE;out->restart_label=ng2_match(rgba,stride,gray,&ng2_template_restart,0);
     }else if(ng2_pause_icon(rgba,stride,gray)&&!ng2_pause_covered(rgba,stride)
-        &&ng2_match(rgba,stride,gray,&ng2_template_footer,1)
-        &&ng2_match(rgba,stride,gray,&ng2_template_zone_one,1)&&ng2_match(rgba,stride,gray,&ng2_template_floor_one,1)
+        &&ng2_label(rgba,stride,gray,&ng2_template_footer)
+        &&ng2_label(rgba,stride,gray,&ng2_template_zone_one)&&ng2_label(rgba,stride,gray,&ng2_template_floor_one)
         &&!ng2_match(rgba,stride,gray,&ng2_template_death,0)){
         out->state=NG2_FLOOR;
         if(ng2_gold(rgba,stride,gray,work,density,out))result=-1;
@@ -1076,9 +1097,9 @@ int ng2_analyze_irregular_rgba(const uint8_t *rgba,size_t length,size_t stride,
     for(y=0;y<H;++y)for(x=0;x<W;++x)if(rgba[y*stride+4*x+3]!=255)return -1;
     gray=(unsigned char*)malloc(PIXELS);if(!gray)return -1;
     for(y=0;y<H;++y)for(x=0;x<W;++x)gray[y*W+x]=ng2_gray(rgba+y*stride+4*x);
-    out->hud_mask=ng2_match(rgba,stride,gray,&ng2_template_footer,1)
-        +2*ng2_match(rgba,stride,gray,&ng2_template_zone_one,1)
-        +4*ng2_match(rgba,stride,gray,&ng2_template_floor_one,1)
+    out->hud_mask=ng2_label(rgba,stride,gray,&ng2_template_footer)
+        +2*ng2_label(rgba,stride,gray,&ng2_template_zone_one)
+        +4*ng2_label(rgba,stride,gray,&ng2_template_floor_one)
         +8*ng2_pause_icon(rgba,stride,gray);
     pause=ng2_match(rgba,stride,gray,&ng2_template_continue,0);
     death=ng2_match(rgba,stride,gray,&ng2_template_death,0);
