@@ -6,19 +6,18 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST174　掃除で消したはずの回が残り、容量が増え続ける原因を直した版
+## TEST175　上の扉から入る店で、扉のマスに立ったまま時間切れになる原因を直した版
 
-[実機試験用IPA（build5059）](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/SHA256SUMS.txt)
+[実機試験用IPA（build5060）](https://github.com/shuhei0720/necrogold-automation/releases/download/test175-build5060/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test175-build5060/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test175-build5060/SHA256SUMS.txt)
 
-TEST173（build5058）の実機テスト（59回）で分かった、LoopCtrlの容量が増え続ける原因を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST174（build5059）の実機テスト（19回）で、商品を判定できないまま次へ進んだ1回を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
 
-- **掃除で消したはずの回が残る**: 記録を受け取り終わった回のファイルは、変更時刻だけが違っていても消す。大きさ・持ち主・権限などが1つでも違えば、今までどおり消さない。
-- **たまっていた取り置き（TEST173の時点で21.8GB）**: この版を入れてLoopCtrlを開き直すと、自動で消える。記録の受け取りと掃除が終わっている回の物だけ。
-- **変えていないもの**: 画面の読み、商品の判定、歩き方、タップ、掃除してよい回の決まり。指輪かもしれない商品は止まって知らせ、自動購入はしない。
+- **扉のマスで待って時間切れになる**: 商品のとなりの床の読み方が一瞬変わっても、画面が止まっていれば歩き続ける。今までは、読み取り範囲の一番端の行と列だけがこの決まりから漏れていた。
+- **変えていないもの**: 画面の読み、商品の判定、タップ、リスタートの判断、記録と掃除。指輪かもしれない商品は止まって知らせ、自動購入はしない。
 
-iPhone上では未確認です。計画と根拠: [計画](docs/plans/test174-storage-returned.md)、[レビュー](docs/reviews/test174-review.md)。TEST173の内容は計画[1](docs/plans/test173-floor-label-bright-wall.md)・[2](docs/plans/test173-storage-breakdown.md)、TEST172の内容は[計画](docs/plans/test172-receipt-fixes.md)、TEST171の内容は計画[1](docs/plans/test171-finished-tap-goes-on.md)・[2](docs/plans/test171-covered-pause-button.md)・[3](docs/plans/test171-return-after-own-pause.md)。
+iPhone上では未確認です。計画と根拠: [計画](docs/plans/test175-edge-item-neighbour.md)、[レビュー](docs/reviews/test175-review.md)。TEST174の内容は[計画](docs/plans/test174-storage-returned.md)、TEST173の内容は計画[1](docs/plans/test173-floor-label-bright-wall.md)・[2](docs/plans/test173-storage-breakdown.md)、TEST172の内容は[計画](docs/plans/test172-receipt-fixes.md)、TEST171の内容は計画[1](docs/plans/test171-finished-tap-goes-on.md)・[2](docs/plans/test171-covered-pause-button.md)・[3](docs/plans/test171-return-after-own-pause.md)。
 
-1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。前の版がためた物を消すので、最初の1回だけ「開始」までに少し時間がかかることがあります。空き容量の表示が出て止まったら、少し待ってもう一度「開始」を押してください。
+1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
 3. LoopCtrlに戻り、**「開始」** を1回押します。ゲームへ自動で切り替わったら、触らずに待ちます。「先に準備が必要です」と出たら、「準備の画面を開く」から今までどおりディスクイメージのマウントを行い、もう一度「開始」を押します。
 4. 止めるときは、ホームへ戻るかLoopCtrlを開きます。のろいのゆびわを見つけた時は店の前でポーズして止まり、通知が出ます。
@@ -34,9 +33,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test175-build5060/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test175-build5060/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -46,7 +45,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test174-build5059'
+    dst = Path.home()/'necro-test175-build5060'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -67,7 +66,7 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test174-build5059/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test175-build5060/necrogold-automation && sh run.sh
 ```
 
 `sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test173-build5058` までの全部）を自動で消します。
