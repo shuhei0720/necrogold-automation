@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-26（日本時間）: 今はTEST174（`test174-build5059`）、実機待ち。TEST173の受領は59回中58回で商品を判定、指輪2回、読めず1回、容量不足で終了。[台帳](device-tests/README.md)
+2026-12-27（日本時間）: 今はTEST174（`test174-build5059`）。受領は19回中18回で商品を判定、指輪1回、未確定1回。容量は解決。[台帳](device-tests/README.md)
 
 - TEST174: 掃除で消すはずの回が残る件を直し、たまった取り置き（21.8GB）を起動時に消す。[計画](plans/test174-storage-returned.md)
 - TEST173: 右下の文字、容量の内訳。計画[1](plans/test173-floor-label-bright-wall.md)・[2](plans/test173-storage-breakdown.md)
@@ -12,4 +12,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST174の実機の記録を受け取り、空きが戻るかを見る。
+次: 未確定の1回（FR-174-EDGE-ITEM）の対策を利用者に確認して直す。

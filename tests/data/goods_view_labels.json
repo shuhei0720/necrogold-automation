@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-166 and 170-173 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
+ "source": "TEST150-166 and 170-174 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -5541,6 +5541,182 @@
    "items": 3,
    "target": true,
    "why": "TEST173 (e23d962b): one step inside the right door (the run that stopped on a candidate, which is the ring); のろいのゆびわ 250, a torch 8 and a blue shovel 150 with all three prices read (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "724c0eb89511433fad358acc1337b930",
+   "capture": 104,
+   "raw_sha256": "0747d47df50c47a880cbfc497281f5a635c7fd1a48edd9cfb27af9b9c588824b",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "TEST174 (724c0eb8, the run that stopped on a candidate, which is the ring: user 2026-12-27 \"のろいのゆびわはあってるよ\"); in the door of the shop's right wall; cheese 63, the target ring 250 and a blue dagger 63 with all three prices read (AI label; at full size beside TEST173's rings)"
+  },
+  {
+   "test": "test174",
+   "run_id": "724c0eb89511433fad358acc1337b930",
+   "capture": 105,
+   "raw_sha256": "76cdd10165f1e95f0eb6b02166ddd08a5ae94f1ec47256f0181bf5b51ccbc8c4",
+   "perception_goods": 2,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "TEST174 (724c0eb8, the run that stopped on a candidate, which is the ring: user 2026-12-27 \"のろいのゆびわはあってるよ\"); in the door of the shop's right wall; cheese 63, the target ring 250 and a blue dagger 63 with all three prices read (AI label; at full size beside TEST173's rings)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 258,
+   "raw_sha256": "5653625932dd502e73fc4ad3085a6d2292f794e7f5012696bdd915c102585ea3",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): above the door at the right end of the shop's top wall; the merchant and one SHOP sign are shown, of the goods only the top of the purple ring at the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 260,
+   "raw_sha256": "a48ed1ff563474203dff52a9a7e4fde49cf63071c23d9819ce9a105877ecbd4e",
+   "perception_goods": 1,
+   "full": false,
+   "items": 0,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): above the door at the right end of the shop's top wall; the merchant and one SHOP sign are shown, of the goods only the top of the purple ring at the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 268,
+   "raw_sha256": "5d2cca9fc77178d3227092f112b12a145f8c3c6bbe56a776fdaf638c2c90fe80",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 270,
+   "raw_sha256": "05501fc66616c0dafbba27d9901d2acc6021ddc2667551dba24eab0bf39b49ba",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 324,
+   "raw_sha256": "516459b97c69dae56821be7bdc520d9a215d8dff43492d735115ec2732f08a51",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 325,
+   "raw_sha256": "8820373b6ce2b2ffef3ab7d28776fc0bbf66c0dd96f20f24903ae80763fb184e",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 326,
+   "raw_sha256": "123e98c9512c98ba4aef7d4761184fe54659785c8a43b05275a8c558b02958f3",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 327,
+   "raw_sha256": "88c29e1c08d482acf73e55ce2984500d8b76663517502c56fb56b1f88b7ea127",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 328,
+   "raw_sha256": "0986a87cd4a8ba2c7c1ae3cd45f0cb7411c4c71ae467185294037c581dff54ab",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 329,
+   "raw_sha256": "81f77874506ce9596caa45ad2c8af9e9a6f8921a6d7ced7a9bad7fbda8bc3c8d",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 330,
+   "raw_sha256": "93aa6e2b10b761ff63adeaea81417c04af546db12ec55a9c3f75877beda052de",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 331,
+   "raw_sha256": "0c9cc6915744e0d79f1bf32f8b4fa5a57c4ee09f302fc85635b0ff69db588b30",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 332,
+   "raw_sha256": "40d1c76c5e450a386f8b8d56204adb75452b247834db80000b621520ffdee4f5",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
+  },
+  {
+   "test": "test174",
+   "run_id": "f984b105c7624cd486809c27c4dee1ca",
+   "capture": 333,
+   "raw_sha256": "f5d358676c430aa5b29900c11889a895fa7be71fe48e4dfaf87c19a947c405f2",
+   "perception_goods": 1,
+   "full": false,
+   "items": 3,
+   "target": false,
+   "why": "TEST174 (f984b105, ended undecided in the doorway): in the door at the right end of the shop's top wall; a rapier, an apple and a purple ring (100, not the target) are shown, their prices (150, 25, 100) are cut by the bottom edge (AI label)"
   }
  ],
  "screenshots": [
