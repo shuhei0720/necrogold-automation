@@ -1,7 +1,8 @@
 # 最新状態
 
-2026-12-26（日本時間）: TEST172（`test172-build5057`）を配布（実機未確認）。TEST171（build5056）の受領: 148回中142回で商品を判定、指輪で正しく停止、未確定3、読めずに続けた回2（手で動かした回）。[台帳](device-tests/README.md)
+2026-12-26（日本時間）: TEST172（`test172-build5057`）の受領: 47回中46回で商品を判定（指輪なし）、読めずに続けた回1、空き容量の不足で終了。取り直しの直しは実機で1回働いた。[台帳](device-tests/README.md)
 
+- TEST173（作業中）: 空きが戻らない場所を決める容量の内訳。[計画](plans/test173-storage-breakdown.md)
 - TEST172: 受領の5回を直した（引き継いだ扉の一歩、何も読めなければ進む、取り直しの時間、最初の画面の待ち）。[計画](plans/test172-receipt-fixes.md)
 - TEST171: タップの後に画面を確かめられなくても次の回へ。通知の帯の下は押さない。計画[1](plans/test171-finished-tap-goes-on.md)・[2](plans/test171-covered-pause-button.md)・[3](plans/test171-return-after-own-pause.md)
 - TEST170: 残っていた6項目を閉じた。[計画](plans/test170-remaining-items.md)
@@ -10,4 +11,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、記録と読む道具、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST172の実機の記録。後回しの作業は無い。
+次: 読めなかった1回の対策を利用者に確認→TEST173。
