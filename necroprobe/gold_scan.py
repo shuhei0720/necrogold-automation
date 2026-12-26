@@ -171,13 +171,27 @@ def _pause_covered(image):
                 left = low
     return 2 * flat >= 1240
 
-def _matches_footer(image, gray, name):
-    """白い文字を照合し、背後の赤いハート等を輝度だけで数字に含めない。
+def _enough(observed, reference, minimum):
+    """参照の白い部分だけを見ない。全cropの余分な白画素もunionへ含める。"""
+    intersection = ImageChops.darker(observed, reference).histogram()[255]
+    union = ImageChops.lighter(observed, reference).histogram()[255]
+    return intersection >= minimum * max(1, union)
 
-    TEST173: 文字は半透明の白で、後ろより必ず明るい。後ろに明るい石の壁があると、文字の間の
-    壁の画素まで数えて一致の割合が下がる（a7170a48の取得111・228）。最初の読みで足りない時だけ、
-    文字の形の外で一番明るい無彩色の画素より明るい画素だけで、同じ形・同じ割合で比べ直す（C版と同じ）。
+
+def _matches_over_wall(light, table, minimum, reference):
+    """TEST173: 後ろに明るい無彩色の壁がある白い文字（lightは無彩色の画素の輝度、それ以外は0）。
+
+    文字は半透明の白で、後ろより必ず明るい。後ろの石の壁も明るいと、文字の間の壁の画素まで数えて
+    一致の割合が下がる（a7170a48の取得111・228）。文字の形の外で一番明るい無彩色の画素より明るい画素だけで、
+    同じ形・同じ割合で比べ直す（C版のng2_labelと同じ）。
     """
+    beside = ImageChops.darker(light, ImageChops.invert(reference)).getextrema()[1]
+    return bool(table[beside]) and _enough(light.point([255 if value > beside else 0 for value in range(256)]),
+                                           reference, minimum)
+
+
+def _matches_footer(image, gray, name):
+    """白い文字を照合し、背後の赤いハート等を輝度だけで数字に含めない。"""
     box, table, minimum, reference = _TEMPLATES[name]
     with image.crop(box) as crop:
         red, green, blue = crop.split()
@@ -185,17 +199,9 @@ def _matches_footer(image, gray, name):
         high = ImageChops.lighter(red, ImageChops.lighter(green, blue))
         neutral = ImageChops.subtract(high, low.point([min(255, 2*v) for v in range(256)])).point(
             [255] + [0]*255)
-        observed = ImageChops.darker(gray.crop(box).point(table), neutral)
-        # 参照の白い部分だけを見ない。全cropの余分な白画素もunionへ含める。
-        def enough(seen):
-            intersection = ImageChops.darker(seen, reference).histogram()[255]
-            union = ImageChops.lighter(seen, reference).histogram()[255]
-            return intersection >= minimum * max(1, union)
-        if enough(observed):
-            return True
         light = ImageChops.darker(gray.crop(box), neutral)
-        beside = ImageChops.darker(light, ImageChops.invert(reference)).getextrema()[1]
-        return bool(table[beside]) and enough(light.point([255 if value > beside else 0 for value in range(256)]))
+        return (_enough(light.point(table), reference, minimum)
+                or _matches_over_wall(light, table, minimum, reference))
 
 
 def _gold_peak(image):

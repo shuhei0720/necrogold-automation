@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "7dc4c95378ff646a2f6402503bb96ce9c4935969",
+ "recorded_at_commit": "d05c14eb454da64667fbee5debbd0c9fc0b09c53",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -356,8 +356,8 @@
    "ids": "9d5ba03c3fd3"
   },
   "tests.test_footer_state": {
-   "tests": 7,
-   "ids": "08d808c1821f",
+   "tests": 8,
+   "ids": "d8a9396a69f6",
    "kind": "private_evidence",
    "not_passing": {
     "tests.test_footer_state.FooterStateTests.test_actual_state_scene_movement_and_next_door_input": {
@@ -1208,8 +1208,8 @@
    "ids": "bde856ce6553"
   },
   "tests.test_native_label_bright_wall173": {
-   "tests": 12,
-   "ids": "11b2d57acf78"
+   "tests": 13,
+   "ids": "d366ca01891d"
   },
   "tests.test_native_late_reissue159": {
    "tests": 3,

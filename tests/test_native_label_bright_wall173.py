@@ -22,11 +22,14 @@ device pictures; the levels follow capture 111 (wall up to 159, label 163 up).
 """
 import ctypes as C
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
 from necroprobe import gold_scan
 from tests import test_native_perception as perception
+from tests.test_footer_state import tinted
+from tests.test_gold_scan import floor
 from tests.test_native_irregular_producer110 import Irregular
 from tests.test_native_pause_bars148 import TOP, bars
 
@@ -85,6 +88,13 @@ class NativeLabelBrightWall173Tests(unittest.TestCase):
         image = picture()
         for name, limit in (('footer', .65), ('zone_one', .78), ('floor_one', .78)):
             self.assertLess(self.first_reading(image, name), limit, name)
+        self.assertEqual(2, self.state(image))
+
+    def test_the_grey_back_of_the_first_look_is_read(self):
+        """The picture of TEST030 (tests/test_footer_state.py) that the first look alone refuses."""
+        image = tinted(floor(), grey(160), background=True)
+        with patch.object(gold_scan, '_matches_over_wall', return_value=False):
+            self.assertEqual('unknown', gold_scan.analyze_image(image)['state'])
         self.assertEqual(2, self.state(image))
 
     def test_only_the_last_digit_over_the_wall(self):

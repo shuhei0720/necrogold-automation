@@ -73,13 +73,22 @@ class FooterStateTests(unittest.TestCase):
             self.assertEqual('unknown',gold.analyze_image(image)['state'])
 
     def test_other_state_gates_and_full_union_are_unchanged(self):
+        # TEST173 premise change (FR-173-FLOOR-LABEL-BRIGHT-WALL): a label in front of a bright neutral wall is
+        # read by a second look. The gates of the first look, 'neutral_background' among them, are kept here
+        # without it; tests/test_native_label_bright_wall173.py has the same picture read by the product.
+        with patch.object(gold,'_matches_over_wall',return_value=False):self.first_look_gates()
+
+    def test_other_state_gates_hold_with_the_second_look(self):
+        self.first_look_gates(neutral_background='floor')
+
+    def first_look_gates(self,neutral_background='unknown'):
         base=tinted(floor(),COLORS[0],background=True)
         for fault in ('icon','death','neutral_background'):
             image=base.copy()
             if fault=='icon':image.paste(0,FIXTURES['icon'][0])
             elif fault=='death':fixture(image,'death')
             else:image=tinted(floor(),(160,160,160),background=True)
-            self.assertEqual('unknown',gold.analyze_image(image)['state'])
+            self.assertEqual(neutral_background if fault=='neutral_background' else 'unknown',gold.analyze_image(image)['state'])
         fixture(base,'continue');self.assertEqual('pause',gold.analyze_image(base)['state'])
         self.assertEqual('unknown',gold.analyze_image(Image.new('RGB',(414,896)))['state'])
         for color in ((89,89,89),(90,90,90),(200,100,100),(202,100,100)):
