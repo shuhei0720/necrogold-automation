@@ -193,6 +193,22 @@ class DeviceReportTests(unittest.TestCase):
             self.assertIn(part, out.getvalue())
         self.assertNotIn('掃除2:', out.getvalue())   # the second pause has no such record
 
+    def test_TEST174_a_cleaning_that_kept_what_it_should_have_deleted_says_so(self):
+        # Up to build 5058 the answer counted the runs, and only the number of
+        # directories told that their files had been put aside instead.
+        run = 'a' * 32
+        run_zip(self.root, run, terminal(run))
+        cleaning = {'state': 'completed', 'phase': 'done', 'reason': 'none', 'asks': 3, 'retiredRuns': 5,
+                    'retiredDirectories': 1, 'retiredBytes': 37400000, 'preservedRuns': 0, 'preservedUnpublished': 0,
+                    'preservedUnknown': 0}
+        self.app_session([(run, [199.5, 201.5], True)],
+                         [{'campaign': run, 'ended': 226.0, 'drained': 226.5, 'collected': 228.0, 'cleaned': 230.25,
+                           'freeBefore': 5000000000, 'freeAfter': 4959000000, 'retention': cleaning}])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root)]))
+        self.assertIn('消した回1（37.4MB）・消さずに取り置いた回4以上・残した回0（保存前0・不明0）', out.getvalue())
+
     def test_TEST166_a_delay_by_the_saving_during_play_is_shown(self):
         first, second = 'a' * 32, 'b' * 32
         run_zip(self.root, first, terminal(first))

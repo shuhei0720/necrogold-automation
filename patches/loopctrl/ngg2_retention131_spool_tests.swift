@@ -897,6 +897,9 @@ if s131Case == "diagnostic_seed" {
     }
     try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
     t131Check(false, "volume134_requested_cut_missing")
+} else if s131Case == "startup_only" {
+    try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
+    try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
 } else if s131Case == "volume_resume" {
     if CommandLine.arguments.count == 6 {
         let scenario = CommandLine.arguments[4]
@@ -908,7 +911,7 @@ if s131Case == "diagnostic_seed" {
             do {
                 let file = try FileHandle(forUpdating: target)
                 defer { file.closeFile() }
-                if scenario == "race_unlink_size" || scenario == "same_device_hold_size" {
+                if scenario == "race_unlink_size" {
                     file.seekToEndOfFile()
                     file.write(Data([88]))
                 } else {
@@ -921,7 +924,24 @@ if s131Case == "diagnostic_seed" {
                 print("EVIDENCE RETENTION136 injected=" + scenario)
             } catch { t131Check(false, "race136_mutation_succeeded") }
         }
-        if scenario.hasPrefix("race_read_") || scenario == "race_active_receipt" {
+        if scenario == "same_device_time_only" {
+            // Nothing but the change time, on every file and only once the plan is accepted.
+            NG2CycleSpoolTestHooks.beforeBoundary = { point in
+                guard point == "retention_before_unlink", !injected else { return true }
+                injected = true
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? []
+                for name in names {
+                    let file = target.appendingPathComponent(name), before = s133Attributes(file)
+                    for _ in 0..<64 where s133Mask(before, s133Attributes(file), directory: false) == 0 {
+                        t131Check(chmod(file.path, 0o400) == 0 && chmod(file.path, 0o600) == 0, "time_only_chmod")
+                    }
+                    t131Check([0x10, 0x20, 0x30].contains(s133Mask(before, s133Attributes(file), directory: false)), "time_only_mask")
+                }
+                t131Check(!names.isEmpty, "time_only_names")
+                print("EVIDENCE RETENTION136 injected=" + scenario)
+                return true
+            }
+        } else if scenario.hasPrefix("race_read_") || scenario.hasPrefix("race_active_") {
             NG2CycleSpoolTestHooks.beforeContentRead = { name in
                 if name == target.lastPathComponent { mutateOnce() }
                 return true
@@ -930,7 +950,6 @@ if s131Case == "diagnostic_seed" {
             let boundary: String
             switch scenario {
             case "race_before_unlink": boundary = "retention_before_unlink"
-            case "same_device_hold_size": boundary = "retention_after_hold_rename"
             default: boundary = "retention_after_unlink"
             }
             NG2CycleSpoolTestHooks.beforeBoundary = { point in

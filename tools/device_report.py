@@ -221,8 +221,13 @@ def saving_text(rows):
                 continue
             told, before, after = cleaning['retention'], cleaning['free_before'], cleaning['free_after']
             change = '' if before is None or after is None else '（%s%s）' % ('-' if after < before else '+', size(abs(after - before)))
-            lines.append('  掃除%d: 空き %s→%s%s・消した回%d（%s）・残した回%d（保存前%d・不明%d）・%s/%s/%s・問い合わせ%d回'
-                         % (index, size(before), size(after), change, told.get('retiredRuns', 0), size(told.get('retiredBytes', 0)),
+            # Fewer directories than runs: up to build 5058 the rest was put aside, not deleted (TEST174).
+            # At least that many: a recovered run has more than one directory.
+            runs = told.get('retiredRuns', 0)
+            aside = max(0, runs - told.get('retiredDirectories', runs))
+            lines.append('  掃除%d: 空き %s→%s%s・消した回%d（%s）%s・残した回%d（保存前%d・不明%d）・%s/%s/%s・問い合わせ%d回'
+                         % (index, size(before), size(after), change, runs - aside, size(told.get('retiredBytes', 0)),
+                            '・消さずに取り置いた回%d以上' % aside if aside else '',
                             told.get('preservedRuns', 0), told.get('preservedUnpublished', 0), told.get('preservedUnknown', 0),
                             told.get('state'), told.get('phase'), told.get('reason'), told.get('asks', 0)))
         storage = row.get('storage')

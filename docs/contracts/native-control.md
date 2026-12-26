@@ -12,6 +12,8 @@
 
 2026-11-30の保存方針変更は[TEST131計画](../plans/test131-log-retention.md)に限定する。今回campaignと未回収/不明のscopeを保護し、既存の結果ZIP照合後の耐久publication ACKを検証した過去回だけ内部原本を退役できる。全worker実return・owner・排他・durable intent/UUID再使用拒否を要求する。旧full-custody proofを偽造せず別dispositionとして記録し、既存結果ZIPやUNKNOWN解決能力は保持する。ログ整理は入力資格を生まない。
 
+2026-12-26の変更は[TEST174計画](../plans/test174-storage-returned.md): 受理済みの計画のファイルは、名前・inode・権限・大きさ・持ち主・リンク数・装置が同じなら、変更時刻（ctime）が違っても同じファイルとして消す。ほかの点が違えば1つも消さずに断る。取り置き場所 `NGG2RetentionHeld` へは何も移さず、前の版が残した物は、受領が「完了」の掃除の物だけを消す。
+
 ## 3. owner/prefix/取消
 
 端末monotonic ns。入力権限は取得両端のcompleted prefix一致/非inflight安定画像のみ。交差/旧世代/取消拒否。CはcontrolQueue直列、main begin中caller同期停止。解析はcapture worker、Sceneはimmutable heap所有。observe/証跡は同owner/generation/cancel gateでcommitし、capture/解析/main実終了までdrain。最新優先/queue上限・EXIF1〜8・px/pt・alpha/sRGB/比率/stride/範囲/overlap検査を保つ。
