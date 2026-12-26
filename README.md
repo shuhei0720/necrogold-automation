@@ -6,19 +6,19 @@
 
 AIの初期入口は約177KBから16KiB以内へ整理し、旧文書を完全保存しました。実記録評価器は実機の失敗と模擬試験の成功を区別します。Macの実ゲーム本体は未導入・未実施です。
 
-## TEST173　右下の文字を明るい壁の前でも読み、容量の内訳を記録する版
+## TEST174　掃除で消したはずの回が残り、容量が増え続ける原因を直した版
 
-[実機試験用IPA（build5058）](https://github.com/shuhei0720/necrogold-automation/releases/download/test173-build5058/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test173-build5058/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test173-build5058/SHA256SUMS.txt)
+[実機試験用IPA（build5059）](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/SHA256SUMS.txt)
 
-TEST172（build5057）の実機テスト（47回）で、画面が読めずに飛ばした1回を直し、LoopCtrlの容量が増え続ける原因を次の記録で決められるようにした版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST173（build5058）の実機テスト（59回）で分かった、LoopCtrlの容量が増え続ける原因を直した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
 
-- **右下の「ゾーン:1 フロア:1」の後ろに明るい石の壁が来ると、画面を読めなかった形**: 今までの読み方で足りない時だけ、文字の外で一番明るい所より明るい点だけで、同じ形・同じ割合でもう一度比べる。
-- **LoopCtrlの容量の内訳**: 「記録を送る」の全体の記録に、フォルダごとの個数と大きさ、周の間の掃除の前と後の空き容量を入れる（ファイルは開かず、名前も記録しない）。リセマラの画面に「LoopCtrlの使用量」が出る。
-- **変えていないもの**: 今まで読めていた画面の読み（受け取った全部の画像3,047枚で、読みが変わるのは今回の2枚だけ）、商品の判定、歩き方、タップ、掃除の動き。指輪かもしれない商品は止まって知らせ、自動購入はしない。
+- **掃除で消したはずの回が残る**: 記録を受け取り終わった回のファイルは、変更時刻だけが違っていても消す。大きさ・持ち主・権限などが1つでも違えば、今までどおり消さない。
+- **たまっていた取り置き（TEST173の時点で21.8GB）**: この版を入れてLoopCtrlを開き直すと、自動で消える。記録の受け取りと掃除が終わっている回の物だけ。
+- **変えていないもの**: 画面の読み、商品の判定、歩き方、タップ、掃除してよい回の決まり。指輪かもしれない商品は止まって知らせ、自動購入はしない。
 
-iPhone上では未確認です。掃除の動きはまだ変えていないので、容量はこの版でも増えます。**記録を送るまで、LoopCtrlを消さないでください**（どこに残っているかを次の記録で決めます）。計画と根拠: 計画[1](docs/plans/test173-floor-label-bright-wall.md)・[2](docs/plans/test173-storage-breakdown.md)、[レビュー](docs/reviews/test173-review.md)。TEST172の内容は[計画](docs/plans/test172-receipt-fixes.md)、TEST171の内容は計画[1](docs/plans/test171-finished-tap-goes-on.md)・[2](docs/plans/test171-covered-pause-button.md)・[3](docs/plans/test171-return-after-own-pause.md)。
+iPhone上では未確認です。計画と根拠: [計画](docs/plans/test174-storage-returned.md)、[レビュー](docs/reviews/test174-review.md)。TEST173の内容は計画[1](docs/plans/test173-floor-label-bright-wall.md)・[2](docs/plans/test173-storage-breakdown.md)、TEST172の内容は[計画](docs/plans/test172-receipt-fixes.md)、TEST171の内容は計画[1](docs/plans/test171-finished-tap-goes-on.md)・[2](docs/plans/test171-covered-pause-button.md)・[3](docs/plans/test171-return-after-own-pause.md)。
 
-1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
+1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。前の版がためた物を消すので、最初の1回だけ「開始」までに少し時間がかかることがあります。空き容量の表示が出て止まったら、少し待ってもう一度「開始」を押してください。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
 3. LoopCtrlに戻り、**「開始」** を1回押します。ゲームへ自動で切り替わったら、触らずに待ちます。「先に準備が必要です」と出たら、「準備の画面を開く」から今までどおりディスクイメージのマウントを行い、もう一度「開始」を押します。
 4. 止めるときは、ホームへ戻るかLoopCtrlを開きます。のろいのゆびわを見つけた時は店の前でポーズして止まり、通知が出ます。
@@ -34,9 +34,9 @@ import hashlib, io, os, re, urllib.request, zipfile
 from pathlib import Path
 print('ソースを取得しています…', flush=True)
 try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test173-build5058/source.zip', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/source.zip', timeout=60) as response:
         data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test173-build5058/SHA256SUMS.txt', timeout=60) as response:
+    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test174-build5059/SHA256SUMS.txt', timeout=60) as response:
         checks = response.read(4097)
     rows = checks.decode('ascii').splitlines()
     if (len(checks) > 4096 or len(rows) != 2
@@ -46,7 +46,7 @@ try:
     source_sha = rows[1].split('  ', 1)[0]
     if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
         raise ValueError()
-    dst = Path.home()/'necro-test173-build5058'
+    dst = Path.home()/'necro-test174-build5059'
     dst.mkdir(mode=0o700)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extractall(dst)
@@ -67,10 +67,10 @@ PY
 2回目以降は次の1行で開始します。
 
 ```sh
-cd "$HOME"/necro-test173-build5058/necrogold-automation && sh run.sh
+cd "$HOME"/necro-test174-build5059/necrogold-automation && sh run.sh
 ```
 
-`sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test172-build5057` までの全部）を自動で消します。
+`sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test173-build5058` までの全部）を自動で消します。
 
 TEST166（build5051、終わった回を遊んでいる間に保存する・読めなかった2回の修正）は[計画](docs/plans/test166-save-during-play.md)、TEST165（build5050、アプリだけで使う本番用の画面・読めなくても止まらない）は[計画](docs/plans/test165-nonstop-loop-app.md)、TEST164（build5049、割れ目の壁は即リスタート・宝箱のある店・扉の前後）は[計画](docs/plans/test164-crack-restart-settled-goods-doorway.md)、TEST163（build5048、待ちの1枚・遅れた判定の取り直し・割れ目の壁の判定）は[計画](docs/plans/test163-idle-band-late-retake-crack.md)、TEST162（build5047、止めずに計画し直す・入口の奥の床・壁のすぐ下の床）は[計画](docs/plans/test162-unsent-replan-mouth-wall-face.md)、TEST161（build5046、最初の一歩の前の遠い揺れ・行き先が読めない1枚）は[計画](docs/plans/test161-initial-still-view-unreadable-dest.md)、TEST160（build5045、商品の隣のマスの揺れ・通った扉のマス）は[計画](docs/plans/test160-item-neighbour-passed-door.md)、TEST159（build5044、送る間際の一歩・拍を逃した後の文字・見直しの途中）は[計画](docs/plans/test159-late-reissue-beat-skip-relook.md)、TEST158（build5043、上の経路の待ちも同じ見え方・時間は1歩目から）は[計画](docs/plans/test158-upper-wait-and-time.md)、TEST157（build5042、覚えた床が土に見えても通路への一歩は同じ押下）は[計画](docs/plans/test157-passage-ground-press.md)、TEST156（build5041、暗い画面の別のずれの票・最初の拍の推定を1.25秒で）は[計画](docs/plans/test156-competing-vote-and-first-beat.md)、TEST155（build5040、静止した画面で商品を判定・行の画素で対象なし）は[計画](docs/plans/test155-still-frame-and-visible-row.md)、TEST154（build5039、暗い画面の移動・開けた扉に入る）は[計画](docs/plans/test154-dark-view-and-doorway.md)、TEST153（build5038、送れなかった通路の一歩・区切りの表示）は[計画](docs/plans/test153-unsent-reissue.md)、TEST152（build5037、松明のちらつき・通路の押下・商品の行）は[計画](docs/plans/test152-general-rules.md)、TEST151（build5036、経路の一歩は1回のキー入力）は[計画](docs/plans/test151-one-press.md)にあります。
 
