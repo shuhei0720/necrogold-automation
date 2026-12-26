@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "71f0f75e36d8cd53d9405d71cf376058913d3ce2",
+ "recorded_at_commit": "8d22e9dfa74fba49be650dc68cce8536179a5edc",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -26,8 +26,8 @@
    "ids": "29def6131207"
   },
   "test_check_ngg2": {
-   "tests": 52,
-   "ids": "dd9a2cc5f993",
+   "tests": 55,
+   "ids": "22108bce707c",
    "kind": "frozen",
    "note": "TEST061 public selection: counts of a string in the Runtime source",
    "not_passing": {
