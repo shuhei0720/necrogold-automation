@@ -68,6 +68,9 @@ let ngg2Cases = [
     "unknown_input_freeze",
 ]
 let ngg2SelectedCase = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "all"
+// "slow-host" as the second argument: a host whose main thread needs 0.3s before
+// it admits a staged MOVE (check_ngg2.py runs every such case that way too).
+let ngg2SlowHost = CommandLine.arguments.count > 2 && CommandLine.arguments[2] == "slow-host"
 func runsCase(_ name: String) -> Bool { !ngg2Cases.contains(ngg2SelectedCase) || ngg2SelectedCase == name }
 var sequence = 0
 func identity() -> String { sequence += 1; return String(format: "%032x", sequence) }
@@ -106,6 +109,7 @@ func diagnoseFixture(_ id: String) {
     }
 }
 func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignment: ((UInt64) -> Void)? = nil) {
+    if ngg2SlowHost { Thread.sleep(forTimeInterval: 0.3) }
     let current = report(id)
     let currentID = current["current_command_id"]?.intValue ?? 0
     let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
@@ -122,6 +126,7 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
     require(NG2Fake.changeClockAtCaptureBoundary {
         let now = NG2Fake.virtualClock()
         require(now <= deadline, "fixture_current_move_not_late_before_admission")
+        Test174WindowSteps.shared.close()
         if now < at { NG2Fake.advance(at-now) }
         afterAlignment?(max(now, at))
     }, "fixture_move_admission_capture_boundary")
@@ -333,12 +338,83 @@ final class test060_RevalidationImageFence {
         NG2Fake.lock.unlock()
     }
 }
-func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false) {
+// TEST174: the fake clock moves 80ms with every ordinary capture, while a staged
+// MOVE waits, by the host's clock, for the main thread that admits it.  On a slow
+// host the next capture came first and carried the clock past that MOVE's deadline
+// (fixture_current_move_not_late_before_admission, rehearsal 51937196091: 64.5ms
+// late, exactly one step).  From the initial alignment until the staged MOVE is
+// admitted, two orders are therefore fixed for a scenario that asks for them
+// (withinWindow: true; others park the control queue while captures go on):
+//
+// 1. The ordinary step is taken by the control queue at the start of a tick, so
+//    never in the middle of issuing a MOVE.  No tick runs while a reserved MOVE
+//    waits for the main thread: the boundary then takes the step itself, and only
+//    when the clock stays within the deadline of that MOVE.  Otherwise it waits
+//    for the explicit change of the admission, which owns the boundary as before.
+// 2. The capture goes on when that control turn has ended: what a scenario
+//    changes where a MOVE is reserved is in the next picture.
+//
+// Both waits are bounded like the other ones; one that ran out is counted.
+final class Test174WindowSteps {
+    static let shared = Test174WindowSteps()
+    private let lock = NSLock()
+    private var openRun: String?, wanted = false
+    func open(_ id: String) { lock.lock(); openRun = id; wanted = false; lock.unlock() }
+    func close() { lock.lock(); openRun = nil; wanted = false; lock.unlock() }
+    func request() -> String? { lock.lock(); defer { lock.unlock() }; wanted = openRun != nil; return openRun }
+    func withdraw() -> Bool { lock.lock(); defer { lock.unlock() }; let had = wanted; wanted = false; return had }
+    var isWanted: Bool { lock.lock(); defer { lock.unlock() }; return wanted }
+    // The clock has moved before anybody can see that the request was served.
+    func serve(_ step: UInt64) { lock.lock(); if wanted { NG2Fake.advance(step); wanted = false }; lock.unlock() }
+}
+func test174_unsentMoveDeadline(_ id: String) -> UInt64? {
+    let current = report(id)
+    let unsent = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.first {
+        $0["id"]?.intValue == current["current_command_id"]?.intValue && $0["kind"]?.intValue == 4 &&
+            $0["outcome"]?.intValue == 0 && $0["begin_ns"]?.intValue == 0
+    }
+    return unsent?["deadline_ns"]?.intValue.map { UInt64($0) }
+}
+func test174_stepWithin(_ deadline: UInt64?) {
+    #if !NG2_RUNTIME_LEGACY_CAPTURE_BASELINE
+    NG2Fake.lock.lock(); let step = NG2Fake.fixedCaptureAdvance; NG2Fake.lock.unlock()
+    // The reply of the capture that follows adds its own 2ms.
+    if let deadline, NG2Fake.virtualClock() + step + 2_000_000 > deadline { return }
+    Test174WindowSteps.shared.serve(step)
+    #endif
+}
+func test174_captureBoundary() {
+    let steps = Test174WindowSteps.shared
+    guard let id = steps.request() else { NG2Fake.performBoundaryClockChange(); return }
+    var turn: Test171ControlDrained?
+    let end = Date().addingTimeInterval(2)
+    while Date() < end {
+        NG2Fake.lock.lock()
+        let change = NG2Fake.boundaryClockChange
+        NG2Fake.boundaryClockChange = nil
+        NG2Fake.lock.unlock()
+        if let change { _ = steps.withdraw(); change(); return }
+        if let turn {
+            if turn.value { return }
+        } else if !steps.isWanted {
+            let ended = Test171ControlDrained()
+            turn = ended
+            runtime.testHandoverDrainNonMain { ended.set() }
+        } else if let deadline = test174_unsentMoveDeadline(id) {
+            test174_stepWithin(deadline)
+        }
+        Thread.sleep(forTimeInterval: 0.0005)
+    }
+    Test171ControlTicks.shared.noteExpired()
+    if steps.withdraw() { NG2Fake.performBoundaryClockChange() }
+}
+func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false, withinWindow: Bool = false) {
     // Every caller uses the matching synthetic virtual clock (or its owned
     // motion-deadline wrapper). The real raster/perception/beat path now sees
     // the HUD at the exact fixed capture midpoint, independent of host load.
     NG2Fake.useFixedCaptureClock()
     Test171ControlTicks.shared.reset()
+    Test174WindowSteps.shared.close()
     NG2RuntimeTestHooks.beforeControlTick = {
         let current = report(id)
         guard (current["beat_period_ns"]?.intValue ?? 0) > 0 &&
@@ -357,11 +433,13 @@ func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false) {
             // alignment itself, on the capture thread, so no boundary after
             // it can find the window closed.
             if orderedWalk { Test171ControlTicks.shared.begin() }
+            if withinWindow { Test174WindowSteps.shared.open(id) }
         }, "fixture_initial_alignment_capture_boundary")
         // Such a scenario keeps counting control ticks for
         // test171_controlTurnAfterStep; for every other caller the hook is
         // cleared as it always was, and the capture boundary does not wait.
-        NG2RuntimeTestHooks.beforeControlTick = orderedWalk ? { Test171ControlTicks.shared.note() } : nil
+        NG2RuntimeTestHooks.beforeControlTick = orderedWalk ? { Test171ControlTicks.shared.note() }
+            : withinWindow ? { if Test174WindowSteps.shared.isWanted { test174_stepWithin(test174_unsentMoveDeadline(id)) } } : nil
     }
 }
 func scheduleFirstFixtureMove(_ run: String, holdingPause: Bool = false) {
@@ -512,8 +590,8 @@ NG2Fake.reset(.walk)
 let preparedMove = identity()
 diagnoseFixture(preparedMove)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(preparedMove)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(preparedMove, withinWindow: true)
 var preparedMoveQueries = 0
 var preparedQueryIsMove = false
 var preparedMoveID: UInt64 = 0
@@ -579,8 +657,8 @@ NG2Fake.reset(.walk)
 let finalGeneration = identity()
 diagnoseFixture(finalGeneration)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(finalGeneration)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(finalGeneration, withinWindow: true)
 var generationTicket: UInt64 = 0
 let generationReturnLock = NSLock()
 var generationReturned = false
@@ -615,8 +693,8 @@ NG2Fake.reset(.walk)
 let scanningMove = identity()
 diagnoseFixture(scanningMove)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(scanningMove)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(scanningMove, withinWindow: true)
 let scanningLock = NSLock()
 let scanningRelease = DispatchSemaphore(value: 0)
 var scanningHeld = false
@@ -1228,8 +1306,8 @@ NG2Fake.reset(.walk)
 let walk = identity()
 diagnoseFixture(walk)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(walk)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(walk, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(walk) }
 NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     let current = report(walk)
@@ -1315,7 +1393,7 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
         }
         require(committed, "subtile_previous_assessment_is_public_before_rendering_followup")
     }
-    NG2Fake.performBoundaryClockChange()
+    test174_captureBoundary()
     let current = report(subtile)
     let wait = current["motion_wait"]?.objectValue ?? [:]
     if wait["active"]?.boolValue == true && wait["attempts"]?.intValue == 1 {
@@ -1345,7 +1423,7 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
         }
     }
 }
-alignInitialFixtureMove(subtile)
+alignInitialFixtureMove(subtile, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(subtile) }
 scheduleFirstFixtureMove(subtile, holdingPause: true)
 require(call("necro_native_start", subtile).1 == nil, "subtile_walk_start")
@@ -1398,11 +1476,11 @@ func motionFixtureNow() -> UInt64 {
     return value
 }
 NG2RuntimeTestHooks.clock = { motionFixtureNow() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange(); NG2Fake.waitForCapturePermit() }
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary(); NG2Fake.waitForCapturePermit() }
 // The wrapper's own capture clock is needed after MOVE admission. Before
 // admission retain the ordinary fixed HUD/capture midpoint and82ms cadence;
 // using its80ms provider here can jump from just above100ms to below50ms.
-alignInitialFixtureMove(motionLate)
+alignInitialFixtureMove(motionLate, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = {
     admitFirstFixtureMove(motionLate, afterAlignment: { aligned in
         motionFixtureClockLock.lock()
@@ -1495,8 +1573,8 @@ let ambiguousGoods = identity()
 diagnoseFixture(ambiguousGoods)
 NG2Fake.lock.lock(); NG2Fake.walkPixelInset = 1; NG2Fake.lock.unlock()
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(ambiguousGoods)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(ambiguousGoods, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(ambiguousGoods) }
 scheduleFirstFixtureMove(ambiguousGoods)
 require(call("necro_native_start", ambiguousGoods).1 == nil, "motion_goods_priority_start")
@@ -1522,8 +1600,8 @@ for staleFirst in [true, false] {
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
     let replan = identity()
     diagnoseFixture(replan)
-    NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-    alignInitialFixtureMove(replan)
+    NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+    alignInitialFixtureMove(replan, withinWindow: true)
     NG2RuntimeTestHooks.scheduleTicket = { id, callback in
         let current = report(replan)
         let moves = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
@@ -1626,8 +1704,8 @@ NG2Fake.reset(.walk)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let rejectedDifference = identity()
 diagnoseFixture(rejectedDifference)
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(rejectedDifference)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(rejectedDifference, withinWindow: true)
 NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     let movements = (report(rejectedDifference)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
     guard movements.contains(where: { $0["id"]?.intValue == Int(id) }) else { return false }
@@ -1731,8 +1809,8 @@ for failureCode in ["foreground", "locked", "owner", "authority_stale", "too_ear
     let failedMove = identity()
     diagnoseFixture(failedMove)
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-    NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-    alignInitialFixtureMove(failedMove)
+    NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+    alignInitialFixtureMove(failedMove, withinWindow: true)
     var failedCommand: [String: JSONValue] = [:]
     var finalGateVisited = false
     var externalQueryEntry: UInt64 = 0, externalQueryExit: UInt64 = 0
@@ -1851,8 +1929,8 @@ NG2Fake.reset(.walk)
 let competingDispatch = identity()
 diagnoseFixture(competingDispatch)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
-alignInitialFixtureMove(competingDispatch)
+NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+alignInitialFixtureMove(competingDispatch, withinWindow: true)
 var competingCommand: [String: JSONValue]?
 var competingTicket = NG2Command()
 var immutableDispatch: [String: JSONValue]?

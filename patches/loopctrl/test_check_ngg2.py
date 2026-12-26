@@ -596,6 +596,57 @@ class Test061PublicSelectionTests(unittest.TestCase):
 OMITTED = object()
 
 
+class SlowHostCaseTests(unittest.TestCase):
+    def test_TEST174_every_case_that_admits_a_staged_move_also_runs_with_a_slow_main_thread(self):
+        tests = (HERE / 'ngg2_runtime_tests.swift').read_text()
+        self.assertEqual(checker.slow_host_cases(tests), (
+            'prepared_move_final_callback', 'final_generation_revocation', 'native_walk', 'subtile_motion',
+            'motion_deadline_late', 'ambiguous_goods_priority', 'replan_stale_callback', 'dispatch_failure_codes',
+            'testContinuousRevalidationCallbacksPublic', 'testPagedResultsPublic',
+            'testTargetDriftRevalidationCallbacksPublic', 'testOriginalMotionReferenceCallbacksPublic',
+            'testFreshRevalidationCallbacksPublic'))
+
+    def test_TEST174_the_slow_runs_are_judged_but_not_counted_among_the_reports_of_the_cases(self):
+        # The contract counts the REPORT lines of the green run (three and two); a second run must not add to them.
+        tests = (HERE / 'ngg2_runtime_tests.swift').read_text()
+        started = []
+
+        def run(command, **_):
+            if Path(command[0]).name == 'fixture':
+                started.append(tuple(command[1:]))
+                ends = 'FAIL late' if command[1:] == ['native_walk', 'slow-host'] and fail else checker.RUNTIME_PASS
+                return subprocess.CompletedProcess(command, 1 if ends == 'FAIL late' else 0, 'REPORT %s\n%s\n' % (command[1], ends), '')
+            return subprocess.CompletedProcess(command, 0, '', '')
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(checker.subprocess, 'run', run), \
+                patch.object(checker, 'layer_executable', lambda *_: Path(folder) / 'fixture'), patch('builtins.print') as printed:
+            main = Path(folder) / 'main.swift'
+            main.write_text(tests)
+            names = checker.runtime_case_names(tests)
+            slow = checker.slow_host_cases(tests)
+            arguments = ([main], Path(folder) / 'fixture', None, Path(folder), [], names)
+            fail = False
+            green = checker.run_runtime_cases(*arguments)
+            self.assertEqual(started, [(name,) for name in names] + [(name, 'slow-host') for name in slow])
+            self.assertEqual([line for line in green.stdout.splitlines() if line.startswith('REPORT ')],
+                             ['REPORT ' + name for name in names])
+            self.assertIn('REPORT native_walk', (Path(folder) / 'runtime-case-native_walk-slow-host-tests.txt').read_text())
+            lines = [call.args[0] for call in printed.call_args_list]
+            self.assertEqual(len([line for line in lines if 'slow-host' in line]), len(slow))
+            self.assertEqual(len(set(lines)), len(lines))
+            fail = True
+            with self.assertRaisesRegex(RuntimeError, r'runtime_cases_failed 1/%d: native_walk slow-host$' % (len(names) + len(slow))):
+                checker.run_runtime_cases(*arguments)
+
+    def test_TEST174_every_aligned_scenario_keeps_the_clock_and_its_staged_move_in_order(self):
+        # A capture that moves the clock on its own can pass the deadline of the MOVE before it is admitted.
+        tests = (HERE / 'ngg2_runtime_tests.swift').read_text()
+        calls = re.findall(r'^ *alignInitialFixtureMove\((.*)\)$', tests, flags=re.MULTILINE)
+        self.assertEqual(len(calls), 15)
+        self.assertEqual([call for call in calls if not call.endswith((', orderedWalk: true', ', withinWindow: true'))], [])
+        self.assertNotIn('beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange()', tests)
+
+
 class OffTargetRunTests(unittest.TestCase):
     """A deliberately broken build must fail at the line it is expected to fail
     at.  A run of it that fails at another line never showed whether the fault

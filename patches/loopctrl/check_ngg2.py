@@ -449,6 +449,22 @@ def runtime_case_names(tests):
     return tuple(names)
 
 
+# The argument that makes the fixture's main thread slow before it admits a
+# staged MOVE (TEST174): the order that a slow runner produced once must not
+# decide a case, so every case that stages a MOVE itself runs that way as well.
+SLOW_HOST = 'slow-host'
+
+
+def slow_host_cases(tests):
+    """The cases that admit a staged MOVE themselves: the names of the guard before each such line."""
+    names, found = (), set()
+    for line in tests.splitlines():
+        names = tuple(re.findall(r'runsCase\("(\w+)"\)', line)) or names
+        if 'admitFirstFixtureMove(' in line:
+            found.update(names)
+    return tuple(name for name in runtime_case_names(tests) if name in found)
+
+
 def earlier_rules_extra(folder, native, output, extra):
     """The link arguments with the one C object built from the layer copy."""
     sys.path.insert(0, str(HERE.parents[1]))
@@ -493,21 +509,25 @@ def run_runtime_cases(sources, executable, native, output, extra, names):
     if unknown:
         raise ValueError('runtime_case_layer_unknown: ' + ', '.join(sorted(unknown)))
     layered = layer_executable(sources, executable, native, output, extra)
+    fixture, = [Path(str(path)) for path in sources if Path(str(path)).name == 'main.swift']
+    runs = [(case,) for case in names] + [(case, SLOW_HOST) for case in slow_host_cases(fixture.read_text())]
     failed, outputs = [], []
-    for case in names:
+    for arguments in runs:
+        case = arguments[0]
         earlier = case in EARLIER_LAYER_CASES
         program = layered if earlier else executable
-        label = ' [%s]' % EARLIER_LAYER_NAME if earlier else ''
+        label = ''.join(' [%s]' % text for text in (*arguments[1:], *([EARLIER_LAYER_NAME] if earlier else [])))
         try:
-            result = subprocess.run([str(program.resolve()), case], capture_output=True, text=True,
+            result = subprocess.run([str(program.resolve()), *arguments], capture_output=True, text=True,
                                     errors='replace', timeout=CASE_TIMEOUT)
             stdout, stderr, returncode = result.stdout, result.stderr, result.returncode
         except subprocess.TimeoutExpired as expired:
             stdout, stderr = (value.decode(errors='replace') if isinstance(value, bytes) else (value or '')
                               for value in (expired.stdout, expired.stderr))
             returncode = 'timeout'
-        (output / ('runtime-case-' + case + '-tests.txt')).write_text(stdout + stderr)
-        outputs.append(stdout)
+        (output / ('runtime-case-' + '-'.join(arguments) + '-tests.txt')).write_text(stdout + stderr)
+        if not arguments[1:]:
+            outputs.append(stdout)      # the reports of the green run are counted; the slow run repeats them
         lines = stdout.splitlines()
         passed = returncode == 0 and not stderr and bool(lines) and lines[-1] == RUNTIME_PASS
         detail = '' if passed else ' returncode=%s %s' % (returncode,
@@ -515,10 +535,10 @@ def run_runtime_cases(sources, executable, native, output, extra, names):
             or (stderr.strip().splitlines() or [''])[-1][:300])
         print('CASE %s %s%s%s' % (case, 'PASS' if passed else 'FAIL', label, detail), flush=True)
         if not passed:
-            failed.append(case)
+            failed.append(' '.join(arguments))
     (output / 'runtime-production-green-tests.txt').write_text(''.join(outputs))
     if failed:
-        raise RuntimeError('runtime_cases_failed %d/%d: %s' % (len(failed), len(names), ', '.join(failed)))
+        raise RuntimeError('runtime_cases_failed %d/%d: %s' % (len(failed), len(runs), ', '.join(failed)))
     return subprocess.CompletedProcess([str(executable)], 0, RUNTIME_PASS + '\n' + ''.join(outputs), '')
 
 
