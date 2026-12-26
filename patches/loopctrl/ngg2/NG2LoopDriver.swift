@@ -24,6 +24,7 @@ protocol NG2LoopPort: AnyObject {
     func gameInFront() -> Bool
     func inFront() -> NG2LoopFront       // asked only when the game is not in front
     func paused() -> Bool                // the remote control is paused from outside
+    func freeBytes() -> Int64?           // of the iPhone; nil when it cannot be told
     func notify(title: String, body: String)
     var build: String { get }
 }
@@ -342,8 +343,9 @@ final class NG2LoopDriver {
                 if snapshot.found == nil { found(end.runs.last?.runID ?? root, target: target) }
                 told = hit && end.runs.contains { $0.told }
             }
-            cleanup()
-            pause.cleaned = port.now()
+            pause.freeBefore = port.freeBytes()
+            pause.retention = cleanup()
+            pause.cleaned = port.now(); pause.freeAfter = port.freeBytes()
             update { $0.pauses = Array((($0.pauses ?? []) + [pause]).suffix(200)) }
             switch step {
             case .hold: throw Halt(stop: .user)
@@ -679,12 +681,22 @@ final class NG2LoopDriver {
 
     /// Lets the native side drop what this store has acknowledged.  A failure
     /// is not a reason to stop: the next start says when the space is short.
-    private func cleanup() {
+    /// TEST173: its last answer is returned to be written down beside the
+    /// free space; it decides nothing.
+    @discardableResult
+    private func cleanup() -> NG2LoopState.Retention {
         store.prune()
         let id = port.identifier(), deadline = port.now() + 120
+        var told = NG2LoopState.Retention()
         func ask(_ action: String) -> String {
             let (value, _) = query(id, "storage_retention", ["action": .string(action), "keep_run_id": .null])
-            return value?["state"]?.stringValue ?? "none"
+            func number(_ key: String) -> Int { value?[key]?.intValue ?? 0 }
+            told = NG2LoopState.Retention(state: value?["state"]?.stringValue ?? "none", phase: value?["phase"]?.stringValue ?? "",
+                reason: value?["reason"]?.stringValue ?? "", asks: told.asks + 1,
+                retiredRuns: number("retired_runs"), retiredDirectories: number("retired_directories"),
+                retiredBytes: Int64(number("retired_bytes")), preservedRuns: number("preserved_runs"),
+                preservedUnpublished: number("preserved_unpublished"), preservedUnknown: number("preserved_unknown"))
+            return told.state
         }
         var state = ask("cleanup"), blocked = 0, resolved = false
         while port.now() < deadline {
@@ -692,13 +704,14 @@ final class NG2LoopDriver {
             case "queued", "running": port.sleep(0.1); state = ask("status")
             case "blocked", "none":            // a last callback is still returning
                 blocked += 1
-                if blocked > 40 { return }
+                if blocked > 40 { return told }
                 port.sleep(0.25); state = ask("cleanup")
             case "failed":
-                if resolved { return }
+                if resolved { return told }
                 resolved = true; state = ask("resolve")
-            default: return
+            default: return told
             }
         }
+        return told
     }
 }

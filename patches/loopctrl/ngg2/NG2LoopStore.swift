@@ -143,6 +143,18 @@ struct NG2LoopState: Codable, Equatable {
         var campaign: String
         var ended: Double, drained: Double
         var collected = 0.0, cleaned = 0.0
+        /// TEST173: the free space of the iPhone before and after the cleaning,
+        /// and what the native side said it removed and kept.
+        var freeBefore: Int64?, freeAfter: Int64?
+        var retention: Retention?
+    }
+    /// The last answer of the native cleaning, as numbers and its three words.
+    struct Retention: Codable, Equatable {
+        var state = "none", phase = "", reason = ""
+        var asks = 0
+        var retiredRuns = 0, retiredDirectories = 0
+        var retiredBytes: Int64 = 0
+        var preservedRuns = 0, preservedUnpublished = 0, preservedUnknown = 0
     }
     var schema = NG2LoopState.schema
     var session: String
@@ -162,6 +174,80 @@ struct NG2LoopState: Codable, Equatable {
     }
     var returns: [Return]?   // the latest ones
     var active: Bool { phase != .found && phase != .finished }
+}
+
+/// TEST173: how much of the iPhone LoopCtrl's own folders take.  Names of
+/// folders, counts and sizes only: no file is opened and no file's name is kept.
+struct NG2LoopUsage: Codable, Equatable {
+    static let schema = "necro-loop-storage-v1"
+    struct Kind: Codable, Equatable {
+        var files = 0
+        var bytes: Int64 = 0
+    }
+    struct Folder: Codable, Equatable {
+        var path: String                  // from the container: at most three folder names
+        var entries = 0                   // what lies directly in it
+        var directories = 0               // folders below it, at any depth
+        var files = 0                     // files in it, at any depth
+        var bytes: Int64 = 0              // their lengths
+        var allocated: Int64 = 0          // what they take on the disk
+        var kinds: [String: Kind] = [:]   // by the end of the name, of a fixed list
+    }
+    var schema = NG2LoopUsage.schema
+    var at: Double                        // seconds since 1970
+    var free: Int64?                      // of the iPhone
+    var files = 0
+    var bytes: Int64 = 0
+    var allocated: Int64 = 0
+    var complete = true                   // false: it stopped before the end (its limit, or it was told to)
+    var unread = 0                        // folders and names that could not be looked at
+    var folders: [Folder] = []            // the one that takes most first
+    /// The ends of names that are told apart; every other one is "other".
+    static let kinds: Set<String> = ["rgba", "png", "zip", "part", "json", "jsonl", "log", "tmp", "plist", "dmg"]
+
+    /// Walks `home` without following a link.  A folder's row is named by at
+    /// most its first three names below `Library/Application Support`, its
+    /// first two below `Library`, its first one elsewhere.
+    static func measure(home: URL, free: Int64?, at: Double, limit: Int = 500_000,
+                        stop: () -> Bool = { false }) -> NG2LoopUsage {
+        var usage = NG2LoopUsage(at: at, free: free), rows: [String: Folder] = [:], named = Set<String>(), seen = 0
+        func depth(_ parts: [String]) -> Int {
+            parts.first != "Library" ? 1 : (parts.count > 1 && parts[1] == "Application Support" ? 3 : 2)
+        }
+        func walk(_ path: String, _ parts: [String]) {
+            guard usage.complete else { return }
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { usage.unread += 1; return }
+            let key = parts.prefix(depth(parts)).joined(separator: "/")
+            if parts.count <= depth(parts), !parts.isEmpty { rows[key, default: Folder(path: key)].entries = names.count }
+            if parts.count == depth(parts) { named.insert(key) }    // listed also when it is empty
+            for name in names {
+                seen += 1
+                guard usage.complete, seen <= limit, !stop() else { usage.complete = false; return }
+                let child = path + "/" + name
+                var info = stat()
+                guard lstat(child, &info) == 0 else { usage.unread += 1; continue }
+                let kind = info.st_mode & S_IFMT
+                if kind == S_IFDIR {
+                    if parts.count >= depth(parts) { rows[key, default: Folder(path: key)].directories += 1 }
+                    walk(child, parts + [name])
+                } else if kind == S_IFREG {
+                    let row = parts.isEmpty ? "." : key
+                    let size = Int64(info.st_size), taken = Int64(info.st_blocks) * 512
+                    let end = URL(fileURLWithPath: name).pathExtension.lowercased()
+                    let label = kinds.contains(end) ? end : "other"
+                    var folder = rows[row, default: Folder(path: row)]
+                    folder.files += 1; folder.bytes += size; folder.allocated += taken
+                    folder.kinds[label, default: Kind()].files += 1; folder.kinds[label, default: Kind()].bytes += size
+                    rows[row] = folder
+                    usage.files += 1; usage.bytes += size; usage.allocated += taken
+                }
+            }
+        }
+        walk(home.path, [])
+        usage.folders = rows.values.filter { $0.files > 0 || named.contains($0.path) }
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.path < $1.path }
+        return usage
+    }
 }
 
 struct NG2LoopRun: Codable, Equatable {
@@ -360,7 +446,8 @@ final class NG2LoopStore {
     }
     /// The recordings not sent yet, as the files tools/device_data.py takes:
     /// whole runs one by one, the rest in one session file.
-    func makeShare(now: Date = Date(), build: String) throws -> Share {
+    /// `home`: LoopCtrl's container; its folders are measured into the session file (TEST173).
+    func makeShare(now: Date = Date(), build: String, home: URL? = nil, free: Int64? = nil) throws -> Share {
         let all = runs(), known = sent()
         var rows = all.filter { !known.contains($0.runID) }
         let resent = rows.isEmpty
@@ -368,6 +455,8 @@ final class NG2LoopStore {
         let folder = root.appendingPathComponent("share")
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Before anything is copied for the sending: the copies go again.
+        let usage = home.map { NG2LoopUsage.measure(home: $0, free: free, at: now.timeIntervalSince1970) }
         // Notable runs first, newest first, then the newest ordinary whole runs.
         let whole = rows.reversed().filter { $0.whole && $0.archive != nil }
         let ordered = whole.filter { $0.notable } + whole.filter { !$0.notable }
@@ -404,6 +493,7 @@ final class NG2LoopStore {
         }
         if returned.isEmpty && records.isEmpty { waiting.removeAll() }
         if let data = try? Data(contentsOf: stateURL) { try zip.add("loop/state.json", data) }
+        if let usage, let data = try? Self.encoder().encode(usage) { try zip.add("loop/storage.json", data) }
         try zip.add("session.json", try Self.sessionRecord(rows, session: session, build: build,
             closedBy: loadState()?.end?.code ?? "", whole: returned, records: records))
         try zip.close()

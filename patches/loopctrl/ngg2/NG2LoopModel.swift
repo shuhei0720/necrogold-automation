@@ -11,6 +11,8 @@ protocol NG2LoopHost {
     /// The disk image is mounted, so the server can start in this app.
     var mounted: Bool { get }
     var freeBytes: Int64? { get }
+    /// LoopCtrl's own container (TEST173); nil where there is none to measure.
+    var home: URL? { get }
     var build: String { get }
     func serverAnswers() async -> Bool
     func startServer() throws
@@ -31,6 +33,12 @@ enum NG2LoopWords {
         if bytes >= 5_000_000_000 { return ("十分", true) }
         let amount = String(format: "%.1fGB", Double(bytes) / 1_000_000_000)
         return bytes >= 4_200_000_000 ? ("少なめ（\(amount)）", true) : ("不足（\(amount)・4.2GB以上必要）", false)
+    }
+    /// What LoopCtrl's own folders take (TEST173).
+    static func used(_ bytes: Int64?) -> String {
+        guard let bytes else { return "計測中" }
+        if bytes < 1_000_000_000 { return "\(bytes / 1_000_000)MB" }
+        return String(format: "%.1fGB", Double(bytes) / 1_000_000_000)
     }
 }
 
@@ -62,6 +70,7 @@ final class NG2LoopModel: ObservableObject {
     @Published private(set) var problem: Problem?
     @Published private(set) var serverRunning = false
     @Published private(set) var freeBytes: Int64?
+    @Published private(set) var usedBytes: Int64?
     @Published private(set) var runs: [NG2LoopRun] = []
     @Published private(set) var unsent = 0
     @Published private(set) var preparingShare = false
@@ -71,6 +80,7 @@ final class NG2LoopModel: ObservableObject {
     let host: NG2LoopHost
     let store: NG2LoopStore?
     private var watching: Task<Void, Never>?
+    private var measuring: Task<NG2LoopUsage, Never>?
 
     init(host: NG2LoopHost, store: NG2LoopStore? = try? NG2LoopStore.standard()) {
         self.host = host; self.store = store
@@ -88,6 +98,7 @@ final class NG2LoopModel: ObservableObject {
     func watch(_ visible: Bool) {
         watching?.cancel(); watching = nil
         guard visible else { return }
+        measure()
         watching = Task { [weak self] in
             var turn = 0
             while !Task.isCancelled {
@@ -108,7 +119,22 @@ final class NG2LoopModel: ObservableObject {
         if !active { stopping = false }
         let next = store?.loadState()
         if next != state { state = next }
-        if was && !active { reloadRuns() }
+        if was && !active { reloadRuns(); measure() }
+    }
+    /// What LoopCtrl's folders take, counted behind the screen.  Never while
+    /// the loop runs: the game must not share the disk with it, so `start`
+    /// ends a count that is still going on.
+    private func measure() {
+        guard measuring == nil, !active, !starting, let home = host.home else { return }
+        let task = Task.detached(priority: .utility) {
+            NG2LoopUsage.measure(home: home, free: nil, at: 0, stop: { Task.isCancelled })
+        }
+        measuring = task
+        Task {
+            let usage = await task.value
+            measuring = nil
+            if !task.isCancelled { usedBytes = usage.bytes }
+        }
     }
     func reloadRuns() {
         guard let store else { return }
@@ -123,9 +149,10 @@ final class NG2LoopModel: ObservableObject {
     func start(resume: Bool = false) {
         guard !starting, !active, resume || found == nil else { return }
         starting = true; problem = nil; shareNote = ""
+        measuring?.cancel()
         Task {
             await begin(resume: resume)
-            starting = false; refresh()
+            starting = false; refresh(); measure()   // when nothing was started
         }
     }
     private func begin(resume: Bool) async {
@@ -158,9 +185,9 @@ final class NG2LoopModel: ObservableObject {
     func prepareShare() {
         guard let store, !preparingShare else { return }
         preparingShare = true; shareNote = ""
-        let build = host.build
+        let build = host.build, home = host.home, free = host.freeBytes
         Task {
-            let result = await Task.detached(priority: .userInitiated) { try? store.makeShare(build: build) }.value
+            let result = await Task.detached(priority: .userInitiated) { try? store.makeShare(build: build, home: home, free: free) }.value
             preparingShare = false
             if let result { share = result } else { shareNote = "記録をまとめられませんでした。空き容量を確かめて、もう一度押してください。" }
         }
@@ -181,6 +208,7 @@ struct NG2LoopAppHost: NG2LoopHost {
         let values = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
         return (values?[.systemFreeSize] as? NSNumber)?.int64Value
     }
+    var home: URL? { URL(fileURLWithPath: NSHomeDirectory()) }
     var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "" }
     func serverAnswers() async -> Bool {
         guard let url = URL(string: "http://127.0.0.1:\(ServerPort.stored)/schema") else { return false }

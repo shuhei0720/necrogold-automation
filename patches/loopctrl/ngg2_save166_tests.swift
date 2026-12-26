@@ -262,6 +262,7 @@ final class Save166Port: NG2LoopPort {
     func gameInFront() -> Bool { true }
     func inFront() -> NG2LoopFront { .game }
     func paused() -> Bool { false }
+    func freeBytes() -> Int64? { nil }
     func notify(title: String, body: String) {}
     var build: String { "5051" }
 }

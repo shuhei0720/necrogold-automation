@@ -44,6 +44,10 @@ private final class NG2LoopNative: NG2LoopPort {
         }
     }
     func paused() -> Bool { RemoteSession.shared.paused }
+    func freeBytes() -> Int64? {
+        let values = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+        return (values?[.systemFreeSize] as? NSNumber)?.int64Value
+    }
     func notify(title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title; content.body = body; content.sound = .default

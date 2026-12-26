@@ -144,7 +144,7 @@ class DeviceReportTests(unittest.TestCase):
         self.assertEqual([last, other], sorted(row['run_id'] for row in rows))
         self.assertFalse([row for row in rows if row.get('error')], rows)
 
-    def app_session(self, runs, pauses, folder=None):
+    def app_session(self, runs, pauses, folder=None, storage=None):
         """The session ZIP of the app: (run, when it was written down, during play or not)."""
         rows = [dict({'run_id': run, 'index': n}, **({} if saved is None else {'saved': saved, 'saved_during_play': aside}))
                 for n, (run, saved, aside) in enumerate(runs)]
@@ -153,7 +153,45 @@ class DeviceReportTests(unittest.TestCase):
             archive.writestr('session.json', json.dumps({'session': 's', 'executions': [
                 {'number': 1, 'campaigns': [{'campaign_id': runs[0][0], 'runs': rows}]}]}))
             archive.writestr('loop/state.json', json.dumps({'pauses': pauses}))
+            if storage is not None:
+                archive.writestr('loop/storage.json', json.dumps(storage))
         return path
+
+    def test_TEST173_the_storage_of_the_app_and_each_cleaning_are_shown(self):
+        run = 'a' * 32
+        run_zip(self.root, run, terminal(run))
+        cleaning = {'state': 'completed', 'phase': 'done', 'reason': 'none', 'asks': 3, 'retiredRuns': 2,
+                    'retiredDirectories': 2, 'retiredBytes': 74857187, 'preservedRuns': 1, 'preservedUnpublished': 0,
+                    'preservedUnknown': 1}
+        storage = {'schema': 'necro-loop-storage-v1', 'at': 1798000000, 'free': 4200000000, 'unread': 2, 'files': 13000,
+                   'bytes': 20150000000, 'allocated': 20160000000, 'complete': True, 'folders': [
+                       {'path': 'Library/Application Support/NGG2RetentionHeld', 'entries': 40, 'directories': 1500,
+                        'files': 12000, 'bytes': 17800000000, 'allocated': 17800000000,
+                        'kinds': {'rgba': {'files': 11900, 'bytes': 17700000000}, 'json': {'files': 100, 'bytes': 100000000}}},
+                       {'path': 'Library/Application Support/NecroLoop', 'entries': 6, 'directories': 3, 'files': 300,
+                        'bytes': 530000000, 'allocated': 531000000, 'kinds': {'zip': {'files': 105, 'bytes': 400000000}}}]}
+        self.app_session([(run, [199.5, 201.5], True)],
+                         [{'campaign': run, 'ended': 226.0, 'drained': 226.5, 'collected': 228.0, 'cleaned': 230.25,
+                           'freeBefore': 5000000000, 'freeAfter': 4959000000, 'retention': cleaning},
+                          {'campaign': run, 'ended': 326.0, 'drained': 326.5, 'collected': 328.0, 'cleaned': 330.25}],
+                         storage=storage)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root), '--json']))
+        row, = json.loads(out.getvalue())['sessions']
+        # The three times of a pause stay what they were: the new facts are beside them.
+        self.assertEqual([{'end': 0.5, 'records': 1.5, 'cleaning': 2.25}] * 2, row['pauses'])
+        self.assertEqual([{'free_before': 5000000000, 'free_after': 4959000000, 'retention': cleaning}, None], row['cleanings'])
+        self.assertEqual(storage, row['storage'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, dr.main([str(self.root)]))
+        for part in ('掃除1: 空き 5.00GB→4.96GB（-41.0MB）・消した回2（74.9MB）・残した回1（保存前0・不明1）・completed/done/none・問い合わせ3回',
+                     'LoopCtrlの中身 20.15GB・ファイル13000個（iPhoneの空き 4.20GB）・見られなかった所2',
+                     '17.80GB  Library/Application Support/NGG2RetentionHeld  直下40・フォルダ1500・ファイル12000（rgba 11900個 17.70GB、json 100個 100.0MB）',
+                     '530.0MB  Library/Application Support/NecroLoop  直下6・フォルダ3・ファイル300（zip 105個 400.0MB）'):
+            self.assertIn(part, out.getvalue())
+        self.assertNotIn('掃除2:', out.getvalue())   # the second pause has no such record
 
     def test_TEST166_a_delay_by_the_saving_during_play_is_shown(self):
         first, second = 'a' * 32, 'b' * 32

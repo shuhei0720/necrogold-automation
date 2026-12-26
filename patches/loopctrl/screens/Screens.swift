@@ -10,6 +10,18 @@ private final class StillHost: NG2LoopHost {
     init(_ scene: String) { self.scene = scene }
     var mounted: Bool { scene != "setup" }
     var freeBytes: Int64? { scene == "stopped" ? 2_300_000_000 : 21_000_000_000 }
+    /// A made-up container, so that the row shows a number: one file that
+    /// has a length and takes no room on the disk.
+    var home: URL? {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("screens-home")
+        let file = root.appendingPathComponent("Library/Application Support/NecroLoop/archives/sample.zip")
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+            truncate(file.path, 412_000_000)
+        }
+        return root
+    }
     var build: String { "5050" }
     func serverAnswers() async -> Bool { !["first", "setup"].contains(scene) }
     func startServer() throws {}

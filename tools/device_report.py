@@ -168,6 +168,7 @@ def saving(paths, rows):
             with zipfile.ZipFile(str(path)) as archive:
                 record = json.loads(archive.read('session.json'))
                 state = json.loads(archive.read('loop/state.json')) if 'loop/state.json' in archive.namelist() else {}
+                storage = json.loads(archive.read('loop/storage.json')) if 'loop/storage.json' in archive.namelist() else None
             runs = [run for execution in record['executions'] for campaign in execution['campaigns']
                     for run in campaign['runs']]
             spans = [run['saved'] for run in runs if run.get('saved_during_play') is True]
@@ -178,11 +179,15 @@ def saving(paths, rows):
             otherwise = [delay for at, delay in sent if not any(begin <= at <= end for begin, end in spans)]
             pauses = [{'end': p['drained'] - p['ended'], 'records': p['collected'] - p['drained'],
                        'cleaning': p['cleaned'] - p['collected']} for p in state.get('pauses') or []]
+            # TEST173: the free space around each cleaning and the native side's last answer.
+            cleanings = [None if p.get('retention') is None else
+                         {'free_before': p.get('freeBefore'), 'free_after': p.get('freeAfter'), 'retention': p['retention']}
+                         for p in state.get('pauses') or []]
             out.append({'session': record.get('session'), 'saved_during_play': len(spans),
                         'saved_in_a_pause': sum(run.get('saved_during_play') is False for run in runs),
                         'saving_seconds': [end - begin for begin, end in spans],
                         'sends_while_saving': spread(meanwhile), 'sends_otherwise': spread(otherwise),
-                        'pauses': pauses})
+                        'pauses': pauses, 'cleanings': cleanings, 'storage': storage})
         except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
             out.append({'session': path.name, 'error': '%s: %s' % (type(error).__name__, error)})
     return out
@@ -211,7 +216,36 @@ def saving_text(rows):
         for pause in row['pauses']:
             lines.append('  周の間の待ち %.1fs（終わり%.1f・記録%.1f・掃除%.1f）'
                          % (sum(pause.values()), pause['end'], pause['records'], pause['cleaning']))
+        for index, cleaning in enumerate(row.get('cleanings') or [], 1):
+            if cleaning is None:
+                continue
+            told, before, after = cleaning['retention'], cleaning['free_before'], cleaning['free_after']
+            change = '' if before is None or after is None else '（%s%s）' % ('-' if after < before else '+', size(abs(after - before)))
+            lines.append('  掃除%d: 空き %s→%s%s・消した回%d（%s）・残した回%d（保存前%d・不明%d）・%s/%s/%s・問い合わせ%d回'
+                         % (index, size(before), size(after), change, told.get('retiredRuns', 0), size(told.get('retiredBytes', 0)),
+                            told.get('preservedRuns', 0), told.get('preservedUnpublished', 0), told.get('preservedUnknown', 0),
+                            told.get('state'), told.get('phase'), told.get('reason'), told.get('asks', 0)))
+        storage = row.get('storage')
+        if storage:
+            lines.append('  LoopCtrlの中身 %s・ファイル%d個（iPhoneの空き %s）%s'
+                         % (size(storage.get('bytes')), storage.get('files', 0), size(storage.get('free')),
+                            ('' if storage.get('complete', True) else '・数え切れず途中まで')
+                            + ('・見られなかった所%d' % storage['unread'] if storage.get('unread') else '')))
+            for folder in storage.get('folders') or []:
+                kinds = sorted((folder.get('kinds') or {}).items(), key=lambda item: -item[1].get('bytes', 0))
+                lines.append('    %s  %s  直下%d・フォルダ%d・ファイル%d%s'
+                             % (size(folder.get('bytes')), folder.get('path'), folder.get('entries', 0),
+                                folder.get('directories', 0), folder.get('files', 0),
+                                '' if not kinds else '（%s）' % '、'.join(
+                                    '%s %d個 %s' % (name, kind.get('files', 0), size(kind.get('bytes'))) for name, kind in kinds)))
     return lines
+
+
+def size(count):
+    """Bytes as the iPhone's settings show them (1 GB = 1,000,000,000 bytes)."""
+    if count is None:
+        return '不明'
+    return '%.2fGB' % (count / 1e9) if count >= 1e9 else '%.1fMB' % (count / 1e6)
 
 
 def warnings(rows):

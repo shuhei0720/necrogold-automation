@@ -11,6 +11,8 @@
 | 開始・途中の記録 | 版と起動条件、checkpoint、継続の封印 | `records/record-NNNN-{session,checkpoint,continuation_seal}.json` |
 | 画像 | 停止・商品・リスタート判断（2面目以降）・比較の基準・直近の取得（24枚前後） | `images/capture-NNNNNN.png` と `record-NNNN-frame.json` |
 | 連続試運転の索引 | 各回の結果・停止理由・リスタート数・移動数・ZIPのSHA-256 | `campaign-index.json` |
+| アプリの全体の記録（「記録を送る」、`session-*.zip`） | 周回の状態と数・終わった理由・まとまりの間の待ちと掃除（TEST173から: 掃除の前後のiPhoneの空きと掃除の最後の答え） | `loop/state.json` |
+| LoopCtrlの容量の内訳（TEST173から） | フォルダごとの個数・大きさ・ディスク上の大きさ・種類、見られなかった所の数、iPhoneの空き。ファイルは開かず、ファイル名は入れない | 同じZIPの `loop/storage.json` |
 | 返却フォルダ | 上の全部と、周ごとの場面の番号（人が見たこと）・版。上限の区切りで自動で次の周へ進んだ実行は `continued` に理由が入り、場面は聞かれない | `runtime/session/<id>/session.json` |
 
 ## 問いと記録

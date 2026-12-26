@@ -29,6 +29,7 @@ private final class HostPort165: NG2LoopPort {
         return answer
     }
     func paused() -> Bool { RemoteSession.shared.paused }
+    func freeBytes() -> Int64? { nil }
     func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
     func date() -> Double { Date().timeIntervalSince1970 }
     func sleep(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }

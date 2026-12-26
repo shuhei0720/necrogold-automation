@@ -144,6 +144,10 @@ private final class FakePort: NG2LoopPort {
     func gameInFront() -> Bool { front }
     func inFront() -> NG2LoopFront { frontAsked += 1; return front ? .game : (app ?? .home) }
     func paused() -> Bool { pause }
+    var free: [Int64?] = [nil]         // what the iPhone has free, at each question; the last one stays
+    private var freeAsked = 0
+    func freeBytes() -> Int64? { freeAsked += 1; return free[min(freeAsked, free.count) - 1] }
+    var retentionAnswer: [String: JSONValue] = [:]   // what the cleaning says beside its state
     func notify(title: String, body: String) { notices.append(title + " " + body) }
 
     private func failure(_ code: Int, _ message: String = "x", data: [String: JSONValue]? = nil) -> ([String: JSONValue]?, JSONRPCError?) {
@@ -204,7 +208,9 @@ private final class FakePort: NG2LoopPort {
             check(params["keep_run_id"] == .null, "retention keeps nothing")
             loudly = loudly && !hushed
             if action == "cleanup" && retention[id] == nil { retention[id] = 0; log.append("cleanup") } else { retention[id, default: 0] += 1 }
-            return reply(["state": .string(retentionStates[min(retention[id]!, retentionStates.count - 1)])])
+            var answer = retentionAnswer
+            answer["state"] = .string(retentionStates[min(retention[id]!, retentionStates.count - 1)])
+            return reply(answer)
         case let mode:
             clock += cost
             if let root = playing, let campaign = live[root], campaign.1.contains(id) {
@@ -728,6 +734,115 @@ private let cases: [(String, () -> Void)] = [
         }
         let (port, _, state) = play([Script(runs: [negative]), Script(stop: "target", runs: [ring])]) { $0.retentionStates = ["blocked"] }
         check(state.phase == .found && port.starts == 2, "gives up the cleaning, not the loop")
+    }),
+    ("cleanup_is_written_down", {
+        // TEST173: where the space goes is found from the device's own
+        // numbers: the free space before and after each cleaning, and what
+        // the native side said it removed and kept.
+        let (_, _, state) = play([Script(runs: [negative]), Script(stop: "target", runs: [ring])]) {
+            $0.free = [5_000_000_000, 4_960_000_000, 4_950_000_000, 4_915_000_000]
+            $0.retentionAnswer = ["phase": .string("done"), "reason": .string("none"), "retired_runs": .int(2),
+                "retired_directories": .int(2), "retired_bytes": .int(74_857_187), "preserved_runs": .int(1),
+                "preserved_unpublished": .int(0), "preserved_unknown": .int(1)]
+        }
+        let pauses = state.pauses ?? []
+        check(pauses.count == 2, "one record for each campaign: \(pauses.count)")
+        check(pauses.first?.freeBefore == 5_000_000_000 && pauses.first?.freeAfter == 4_960_000_000
+              && pauses.last?.freeBefore == 4_950_000_000 && pauses.last?.freeAfter == 4_915_000_000,
+              "the free space around each cleaning: \(pauses.map { [$0.freeBefore, $0.freeAfter] })")
+        let told = pauses.first?.retention
+        check(told?.state == "completed" && told?.phase == "done" && told?.reason == "none" && told?.asks == 3,
+              "the last word of the cleaning and how often it was asked: \(String(describing: told))")
+        check(told?.retiredRuns == 2 && told?.retiredDirectories == 2 && told?.retiredBytes == 74_857_187
+              && told?.preservedRuns == 1 && told?.preservedUnpublished == 0 && told?.preservedUnknown == 1,
+              "what it removed and what it kept: \(String(describing: told))")
+        let (_, _, given) = play([Script(runs: [negative]), Script(stop: "target", runs: [ring])]) { $0.retentionStates = ["blocked"] }
+        check(given.pauses?.first?.retention?.state == "blocked" && given.pauses?.first?.retention?.asks == 41
+              && given.pauses?.first?.freeBefore == nil,
+              "a cleaning that was given up is written down as it ended: \(String(describing: given.pauses?.first?.retention))")
+    }),
+    ("usage_counts_folders", {
+        // TEST173: folder names, counts and sizes of LoopCtrl's own container.
+        let home = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(caseName)
+        try? FileManager.default.removeItem(at: home)
+        func put(_ path: String, _ bytes: Int) {
+            let url = home.appendingPathComponent(path)
+            try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try! Data(repeating: 7, count: bytes).write(to: url)
+        }
+        put("Documents/a.txt", 10)
+        put("Library/Application Support/NGG2RetentionHeld/op1/run1/payload/frame-1.rgba", 3000)
+        put("Library/Application Support/NGG2RetentionHeld/op1/run1/payload/frame-2.rgba", 3000)
+        put("Library/Application Support/NGG2RetentionHeld/op2/run2/payload/png-1.png", 500)
+        put("Library/Application Support/NecroLoop/archives/x.zip", 700)
+        put("Library/Application Support/pairing.secret", 40)
+        put("Library/Caches/c/d.bin", 20)
+        put("tmp/t.part", 5)
+        try! FileManager.default.createSymbolicLink(atPath: home.appendingPathComponent("tmp/link").path, withDestinationPath: "/")
+        let usage = NG2LoopUsage.measure(home: home, free: 123, at: 1_798_000_000)
+        check(usage.schema == "necro-loop-storage-v1" && usage.at == 1_798_000_000 && usage.free == 123 && usage.complete, "what it is and when")
+        check(usage.files == 8 && usage.bytes == 7275 && usage.unread == 0, "every file once, no link followed: \(usage.files) \(usage.bytes)")
+        let paths = usage.folders.map { $0.path }
+        check(paths == ["Library/Application Support/NGG2RetentionHeld", "Library/Application Support/NecroLoop",
+                        "Library/Application Support", "Library/Caches", "Documents", "tmp"],
+              "at most three names deep, the largest first: \(paths)")
+        let held = usage.folders[0]
+        check(held.files == 3 && held.bytes == 6500 && held.entries == 2 && held.directories == 6, "the folder that takes most: \(held)")
+        check(held.kinds == ["rgba": NG2LoopUsage.Kind(files: 2, bytes: 6000), "png": NG2LoopUsage.Kind(files: 1, bytes: 500)], "by kind: \(held.kinds)")
+        func taken(_ paths: [String]) -> Int64 {     // asked of the disk by itself
+            paths.reduce(0) { sum, path in
+                var info = stat()
+                precondition(lstat(home.appendingPathComponent(path).path, &info) == 0)
+                return sum + Int64(info.st_blocks) * 512
+            }
+        }
+        let aside = "Library/Application Support/NGG2RetentionHeld/"
+        let kept = taken([aside + "op1/run1/payload/frame-1.rgba", aside + "op1/run1/payload/frame-2.rgba", aside + "op2/run2/payload/png-1.png"])
+        check(kept > 0 && held.allocated == kept, "what they take on the disk: \(held.allocated) \(kept)")
+        check(usage.allocated == kept + taken(["Documents/a.txt", "Library/Application Support/NecroLoop/archives/x.zip",
+            "Library/Application Support/pairing.secret", "Library/Caches/c/d.bin", "tmp/t.part"]), "and all together: \(usage.allocated)")
+        let support = usage.folders[2]
+        check(support.files == 1 && support.bytes == 40 && support.entries == 3 && support.kinds == ["other": NG2LoopUsage.Kind(files: 1, bytes: 40)],
+              "files directly in a folder that has measured folders: \(support)")
+        check(usage.folders[5].files == 1 && usage.folders[5].entries == 2 && usage.folders[5].bytes == 5 && usage.folders[5].kinds["part"]?.files == 1,
+              "a link is counted as an entry of no size: \(usage.folders[5])")
+        let text = String(decoding: try! JSONEncoder().encode(usage), as: UTF8.self)
+        for name in ["pairing", "secret", "frame-", "a.txt", "run1", "op1", "x.zip", "payload"] {
+            check(!text.contains(name), "no file's name and no name below the third folder: \(name)")
+        }
+        let cut = NG2LoopUsage.measure(home: home, free: nil, at: 0, limit: 3)
+        check(!cut.complete && cut.free == nil, "says when it stopped at its limit")
+        let none = NG2LoopUsage.measure(home: home.appendingPathComponent("missing"), free: nil, at: 0)
+        check(none.unread == 1 && none.folders.isEmpty && none.bytes == 0, "says that a folder could not be looked at: \(none)")
+        var asked = 0
+        let halted = NG2LoopUsage.measure(home: home, free: nil, at: 0, stop: { asked += 1; return asked > 2 })
+        check(!halted.complete && halted.files < 8 && asked == 3, "ends when it is told to: \(asked) \(halted.files)")
+    }),
+    ("share_tells_storage", {
+        // TEST173: the measured folders go with the recordings.
+        let store = freshStore()
+        _ = play([Script(stop: "target", runs: [ring])], store: store)
+        let home = storeRoot.deletingLastPathComponent().appendingPathComponent(caseName + "-home")
+        try? FileManager.default.removeItem(at: home)
+        try! FileManager.default.createDirectory(at: home.appendingPathComponent("Library/Caches/k"), withIntermediateDirectories: true)
+        try! Data(repeating: 1, count: 321).write(to: home.appendingPathComponent("Library/Caches/k/v.bin"))
+        let share = try! store.makeShare(now: Date(timeIntervalSince1970: 1_798_000_000), build: "5058", home: home, free: 4_200_000_000)
+        let session = members(share.files.last!)
+        guard let data = session["loop/storage.json"], let usage = try? JSONDecoder().decode(NG2LoopUsage.self, from: data) else {
+            check(false, "the session file holds loop/storage.json: \(session.keys.sorted())"); return
+        }
+        check(usage.at == 1_798_000_000 && usage.free == 4_200_000_000 && usage.bytes == 321
+              && usage.folders.map { $0.path } == ["Library/Caches"], "what was measured when it was sent: \(usage)")
+        // The copies made for sending are not what fills the iPhone.
+        let own = try! store.makeShare(now: Date(timeIntervalSince1970: 1_798_000_050), build: "5058", home: storeRoot)
+        let mine = session2(own)
+        check(own.files.count == 2 && mine?.folders.first { $0.path == "archives" }?.files == 1
+              && mine?.folders.first { $0.path == "share" }?.files == 0, "measured before anything is copied: \(String(describing: mine?.folders))")
+        func session2(_ share: NG2LoopStore.Share) -> NG2LoopUsage? {
+            members(share.files.last!)["loop/storage.json"].flatMap { try? JSONDecoder().decode(NG2LoopUsage.self, from: $0) }
+        }
+        let plain = try! store.makeShare(now: Date(timeIntervalSince1970: 1_798_000_100), build: "5058")
+        check(members(plain.files.last!)["loop/storage.json"] == nil, "nothing is measured when no container is named")
     }),
     ("notification_permission", {
         let (_, _, state) = play([]) { $0.permission = "denied" }

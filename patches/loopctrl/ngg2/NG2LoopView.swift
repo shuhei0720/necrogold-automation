@@ -208,6 +208,7 @@ struct NG2LoopHome<Settings: View>: View {
             NG2LoopValueRow(name: "サーバー", value: model.serverRunning ? "動作中" : "停止中（開始すると動きます）",
                      color: model.serverRunning ? found : .secondary)
             NG2LoopValueRow(name: "空き容量", value: space.text, color: space.enough ? found : .red)
+            NG2LoopValueRow(name: "LoopCtrlの使用量", value: NG2LoopWords.used(model.usedBytes), color: .secondary)
         }
     }
 
