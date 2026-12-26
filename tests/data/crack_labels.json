@@ -1,5 +1,5 @@
 {
- "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls on the received images. The four screenshots of 2026-12-23 (IMG_8885, IMG_8886, IMG_8888: restart; IMG_8887: a stone-mixed wall, continue) are the user's own judgement. The three TEST163 stops (254f111b capture 24 and 33ddc7ac capture 124: the hardest wall; c339f7fc capture 123: a dirt wall) are the user's own judgement too (typed in iSH at each stop, 2026-12-23). Every other entry was labelled by Claude by eye on the saved captures of TEST139-172 and is not confirmed by the user (the four added at TEST170 are the judged pictures kept with the records of three TEST164 runs, 7697fee2 capture 75, b7651bde capture 54 and c9146e4d capture 31, which the corpus could not read before, and 918e09f1 capture 247 of TEST165): every reading that ends the level (kind dirt or brick, the hardest wall) and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
+ "note": "TEST163 (FR-163-CRACK-STOP). Cracked walls on the received images. The four screenshots of 2026-12-23 (IMG_8885, IMG_8886, IMG_8888: restart; IMG_8887: a stone-mixed wall, continue) are the user's own judgement. The three TEST163 stops (254f111b capture 24 and 33ddc7ac capture 124: the hardest wall; c339f7fc capture 123: a dirt wall) are the user's own judgement too (typed in iSH at each stop, 2026-12-23). Every other entry was labelled by Claude by eye on the saved captures of TEST139-173 and is not confirmed by the user (the four added at TEST170 are the judged pictures kept with the records of three TEST164 runs, 7697fee2 capture 75, b7651bde capture 54 and c9146e4d capture 31, which the corpus could not read before, and 918e09f1 capture 247 of TEST165): every reading that ends the level (kind dirt or brick, the hardest wall) and a few stone-mixed (cobble) cracks, which must stay a continue reading. x,y is the cell relative to the player. tools/crack_corpus.py fails on a restart-class reading that is not listed here.",
  "cracks": [
   {"capture": 1, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},
   {"capture": 25, "kind": "dirt", "run_id": "05ef1d9140e1437c85fc9c586358effa", "x": 3, "y": -1},
@@ -103,6 +103,11 @@
   {"capture": 134, "kind": "dirt", "run_id": "e5c0eb7852ba4210a1c7fea62e881697", "x": -1, "y": -3},
   {"capture": 1, "kind": "brick", "run_id": "f78a2934cebb4fabb4a3d39bd713c608", "x": 4, "y": 1},
   {"capture": 1, "kind": "dirt", "run_id": "fb8f446f74bc48aab3e51b80e41182f1", "x": -3, "y": 2},
+  {"capture": 48, "kind": "dirt", "run_id": "156efd3f409c4f7db1833b42eb43c4be", "x": 4, "y": 3},
+  {"capture": 97, "kind": "dirt", "run_id": "3750c1f694db44f3b2f5ad0bbaacf185", "x": 3, "y": -3},
+  {"capture": 21, "kind": "brick", "run_id": "86686c02b1af490f806bb8db21ddfa26", "x": 4, "y": -1},
+  {"capture": 1, "kind": "dirt", "run_id": "b2c4511d003f4fd4993c7a71087207a9", "x": 1, "y": -3},
+  {"capture": 48, "kind": "dirt", "run_id": "b2c4511d003f4fd4993c7a71087207a9", "x": 5, "y": 1},
   {"file": "20261223-cracked-dirt-wall-IMG_8886.jpg", "kind": "dirt", "sha256": "647e4e4386e12b9e6d79ba3accbd32665eafcd5ea4fe6509b614272809a62588", "x": -1, "y": 3},
   {"file": "20261223-cracked-hard-wall-torch-below-IMG_8885.jpg", "kind": "brick", "sha256": "143251a7f73dbaab3756a5ab77aa0657762e0576a7b4ac7b48ba469e93d3e92e", "x": 0, "y": 3},
   {"file": "20261223-cracked-hard-wall-torch-right-IMG_8888.jpg", "kind": "brick", "sha256": "ebff66d6fd18c5b6460c5aa49128602881d76edbeb7b15d139c846ee67ac6895", "x": 1, "y": 1},

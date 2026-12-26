@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-26（日本時間）: 今はTEST173（`test173-build5058`、実機未確認）。TEST172の受領は47回中46回で商品を判定、読めず1回、容量不足で終了。[台帳](device-tests/README.md)
+2026-12-26（日本時間）: 今はTEST173（`test173-build5058`）。受領は59回中58回で商品を判定、指輪2回、読めず1回、容量不足で終了。[台帳](device-tests/README.md)
 
 - TEST173: 右下の文字を明るい壁の前でも読む。容量の内訳を記録。計画[1](plans/test173-floor-label-bright-wall.md)・[2](plans/test173-storage-breakdown.md)
 - TEST172: 受領の5回を直した（引き継いだ扉の一歩、何も読めなければ進む、取り直しの時間、最初の画面の待ち）。[計画](plans/test172-receipt-fixes.md)
@@ -11,4 +11,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、記録と読む道具、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST173の受領→容量が戻らない原因と対策を利用者に確認。
+次: 容量が戻らない件の対策を利用者に確認→TEST174。
