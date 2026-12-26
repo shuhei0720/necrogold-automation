@@ -2,9 +2,10 @@
 
 2026-12-27（日本時間）: 今はTEST174（`test174-build5059`）。受領は19回中18回で商品を判定、指輪1回、未確定1回。容量は解決。[台帳](device-tests/README.md)
 
-- TEST174: 掃除で消すはずの回が残る件を直し、たまった取り置き（21.8GB）を起動時に消す。[計画](plans/test174-storage-returned.md)
-- TEST173: 右下の文字、容量の内訳。計画[1](plans/test173-floor-label-bright-wall.md)・[2](plans/test173-storage-breakdown.md)
-- TEST172: 受領の5回を直した（扉の前後、取り直しの時間、最初の画面）。[計画](plans/test172-receipt-fixes.md)
+- TEST175（作成中）: 扉のマスで待って時間切れになる件。[計画](plans/test175-edge-item-neighbour.md)
+- TEST174: 掃除で回が残る件、たまった取り置きの掃除。[計画](plans/test174-storage-returned.md)
+- TEST173: 右下の文字、容量の内訳。[1](plans/test173-floor-label-bright-wall.md)・[2](plans/test173-storage-breakdown.md)
+- TEST172: 扉の前後、取り直しの時間、最初の画面。[計画](plans/test172-receipt-fixes.md)
 - TEST171: タップの後も続ける、通知の帯。計画[1](plans/test171-finished-tap-goes-on.md)・[2](plans/test171-covered-pause-button.md)・[3](plans/test171-return-after-own-pause.md)
 - TEST170: 残っていた6項目を閉じた。[計画](plans/test170-remaining-items.md)
 - TEST169〜167: 整理、値段の行、扉の向き。計画[169](plans/test169-repository-cleanup.md)・[168](plans/test168-price-ink-rows.md)・[167](plans/test167-doorway-price-row-far-gold.md)
@@ -12,4 +13,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: 未確定の1回（FR-174-EDGE-ITEM）の対策を利用者に確認して直す。
+次: TEST175を配布し、実機テストを頼む。

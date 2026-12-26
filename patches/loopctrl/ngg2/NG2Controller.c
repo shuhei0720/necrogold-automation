@@ -897,9 +897,11 @@ static NG2ControllerEvent *event(NG2Controller *p){return p->event_count?&p->eve
  * protected cell that is no ITEM in either frame and has an ITEM 4-neighbour
  * in the tile array in both frames is terrain as any other cell: outside the
  * near 3x3s it may change among UNKNOWN, FLOOR, DIRT and STONE. Its own
- * ITEM, its GOLD or DOOR, a protection change, and a protected cell with no
- * ITEM beside it on screen (an item just outside the array protects an edge
- * cell) remain changes. */
+ * ITEM, its GOLD or DOOR and a protection change remain changes.
+ * TEST175 (FR-174-EDGE-ITEM): an item just outside the array protects an
+ * edge cell the same way (ng2_protect), so a neighbour outside the array
+ * counts too (TEST174 f984b105: the floor above goods below the last row,
+ * under the flashing sign, was read DIRT once and held the decided step). */
 static int still_terrain(int t){
     return t==NG2_TILE_UNKNOWN||t==NG2_TILE_FLOOR||t==NG2_TILE_DIRT||t==NG2_TILE_STONE;
 }
@@ -909,8 +911,8 @@ static int still_near(int x,int y,int d){
 static int still_item_beside(const NG2Scene *a,const NG2Scene *b,int x,int y){
     int k;
     for(k=1;k<=4;++k)
-        if(tile_index(x+dx[k],y+dy[k])>=0&&tile(a,x+dx[k],y+dy[k])==NG2_TILE_ITEM
-            &&tile(b,x+dx[k],y+dy[k])==NG2_TILE_ITEM)return 1;
+        if(tile_index(x+dx[k],y+dy[k])<0||(tile(a,x+dx[k],y+dy[k])==NG2_TILE_ITEM
+            &&tile(b,x+dx[k],y+dy[k])==NG2_TILE_ITEM))return 1;
     return 0;
 }
 /* TEST160 (FR-159-PASSED-DOOR): an opened door's cell is floor and an iron

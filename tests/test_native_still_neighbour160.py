@@ -17,9 +17,9 @@ cell were the same as the anchor's.
    of the player and of the step's destination, may change between
    UNKNOWN, FLOOR, DIRT and STONE. An ITEM cell's change, a protected cell
    turning GOLD or DOOR, a protected cell with no ITEM beside it on screen
-   (an item just outside the tile array protects an edge cell) and a
-   protection change still refuse, and so does any change near the player or
-   the destination.
+   and a protection change still refuse, and so does any change near the
+   player or the destination. (TEST175: an edge cell protected by an item just
+   outside the tile array is such a neighbour too.)
 2. FR-159-PASSED-DOOR. Lap 2 (5706366f, call 1262): the player had opened
    the door at the top of the shop's right wall, walked through it and one
    cell into the shop, and the upper route had reserved a step DOWN. The
@@ -171,13 +171,14 @@ class PartialNeighbour160Tests(partial.NativePartialStillView154Tests):
                 self.p.rejected()
 
     def test_TEST160_protection_with_no_item_beside_it_on_screen_still_stops(self):
-        """An item just outside the tile array protects an edge cell with no
-        ITEM beside it in the array: nothing on screen shows that item, so its
-        cell's reading is not known to be only a neighbour's."""
+        """A protected cell inside the array with no ITEM beside it is no
+        item's neighbour.  (Until TEST175 this test used the edge cell (6,-5):
+        such a cell is the neighbour of an item just outside the array, and
+        its reading is now the same view, tests/test_native_edge_item175.py.)"""
         terrain, _ = self.p.pending(direction=3, side=1, initial='door',
-                                    extra={**partial.LAP6, (6, -5): 'stone'},
-                                    protected=partial.HALO | {(6, -5)})
-        self.p.observe(self.later(terrain, {(6, -5): 'dirt'}))
+                                    extra={**partial.LAP6, (6, -3): 'stone'},
+                                    protected=partial.HALO | {(6, -3)})
+        self.p.observe(self.later(terrain, {(6, -3): 'dirt'}))
         self.p.rejected()
 
 
@@ -382,8 +383,7 @@ class OnePressNeighbour160Tests(one_press.OnePress151Tests):
 
     def test_TEST160_a_protected_cell_with_no_item_beside_it_still_refuses(self):
         """Review P2-1: the same remote protected cell with no ITEM beside
-        it on screen (its item just off the tile array): its DIRT reading is
-        a change, as before TEST160."""
+        it: its DIRT reading is a change, as before TEST160."""
         fit = self.fit
 
         def no_item(terrain):
