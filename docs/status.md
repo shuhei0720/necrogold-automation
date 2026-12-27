@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-27（日本時間）: 今はTEST175（`test175-build5060`）、実機待ち。TEST174の受領は19回中18回で商品を判定、指輪1回、未確定1回。容量は解決。[台帳](device-tests/README.md)
+2026-12-27（日本時間）: 今はTEST175（`test175-build5060`）。受領は133回中128回で商品を判定、指輪2回、判定できず5回。[台帳](device-tests/README.md)
 
 - TEST175: 扉のマスで待って時間切れになる件。[計画](plans/test175-edge-item-neighbour.md)
 - TEST174: 掃除で回が残る件、たまった取り置きの掃除。[計画](plans/test174-storage-returned.md)
@@ -13,4 +13,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST175の実機の記録を受け取る。
+次: 原因2つ（`FR-175-`）の対策を利用者に確認し、TEST176で直す。
