@@ -796,6 +796,11 @@ def replay_parts(lib, parts, limit=None, observe=None):
 
 
 GROWN = False
+# TEST176 took members out of the controller: an image shorter than that
+# layout was saved by an older one and is not a prefix of today's.  The
+# images of TEST155 to TEST175 are of the older layout too and are longer
+# (779064 to 837872): raise this when a member is added that passes 779064.
+GROWN_FROM = 766040
 REREAD = False
 TILE_NAMES = {1: 'floor', 2: 'gold', 3: 'stone', 4: 'dirt', 5: 'door', 6: 'item'}
 TILE_CODES = {name: code for code, name in TILE_NAMES.items()}
@@ -829,6 +834,7 @@ def replay(lib, trace, limit=None, observe=None):
     With GROWN (``--grown``), a build whose controller only appended members
     at its end restores the older, shorter image as its prefix and zero-fills
     the rest: that is the state of a controller that had never used them.
+    An image from before the last removal of a member (GROWN_FROM) is refused.
     Every other layout field must still match.
     """
     h = trace.header
@@ -837,7 +843,7 @@ def replay(lib, trace, limit=None, observe=None):
     lib.ng2_replay_layout(C.byref(built))
     image_bytes = h['image_bytes']
     for field, value in zip(LAYOUT_FIELDS, built):
-        if field == 'image_bytes' and GROWN and h[field] < value:
+        if field == 'image_bytes' and GROWN and GROWN_FROM <= h[field] < value:
             image_bytes = value
             continue
         require(h[field] == value, 'controller layout differs: %s is %d in the trace, %d in this build'

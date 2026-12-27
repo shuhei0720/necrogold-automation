@@ -410,7 +410,11 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # ints), and the reason and start of the first view's present hold
         # (one uint64 and one int), appended before the trace member (837848
         # before).
-        self.assertEqual(837872, self.lib.ng2_replay_image_bytes(),
+        # TEST176 premise change: the answers of ng2_motion are kept in one
+        # place after the trace member, outside the image, so the ordinary
+        # partial route's proof and the passage source's memory are gone from
+        # it (837872 before).
+        self.assertEqual(766040, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):

@@ -353,6 +353,17 @@ class GrownLayoutTests(unittest.TestCase):
         raw, _ = make_trace()
         self.trace = rt.Trace(raw)
         self.addCleanup(setattr, rt, 'GROWN', False)
+        # The made trace's image is a few bytes long.
+        self.addCleanup(setattr, rt, 'GROWN_FROM', rt.GROWN_FROM)
+        rt.GROWN_FROM = 0
+
+    def test_an_image_from_before_a_member_was_removed_is_refused(self):
+        rt.GROWN = True
+        rt.GROWN_FROM = self.trace.header['image_bytes'] + 1
+        with self.assertRaisesRegex(rt.TraceError, 'image_bytes'):
+            rt.replay(self.FakeLib(self.trace.header, 16), self.trace, limit=0)
+        rt.GROWN_FROM = self.trace.header['image_bytes']
+        rt.replay(self.FakeLib(self.trace.header, 16), self.trace, limit=0)
 
     def test_a_longer_image_in_the_build_is_refused_by_default(self):
         lib = self.FakeLib(self.trace.header, 16)

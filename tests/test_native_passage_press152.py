@@ -11,7 +11,8 @@ TEST151 lap 1 (bd314a8e): the begin of a refined passage ticket recomputed
 the motion from the source anchor to the C-owned scene, which observe had
 already computed for the same bytes. That took 4.5 ms on the device and the
 input went out after its window. The result is now kept for the exact scene
-bytes and direction.
+bytes and direction (TEST176: in the one place that keeps every such result,
+view_motion; tests/test_native_motion_once176.py).
 
 Procedural scenes only (the TEST119 refined passage route); passing this file
 is not iPhone acceptance.
@@ -36,9 +37,9 @@ int test152_same_step(const NG2Decision*a,const NG2Decision*b){return same_step(
 int test152_same_continuous(const NG2Decision*a,const NG2Decision*b){return same_continuous_action(a,b);}
 int test152_memo_new_source(NG2Controller*p,const NG2Scene*a,const NG2Scene*b,const NG2Scene*s,
     int d,NG2Motion*first,NG2Motion*second){
-    int r;p->passage_source.anchor=*a;r=passage_source_motion(p,s,d,first);
+    int r;p->passage_source.anchor=*a;r=view_motion(p,&p->passage_source.anchor,s,d,first);
     create_passage_source(p);p->passage_source.anchor=*b;
-    return r*2+passage_source_motion(p,s,d,second);
+    return r*2+view_motion(p,&p->passage_source.anchor,s,d,second);
 }
 '''
 

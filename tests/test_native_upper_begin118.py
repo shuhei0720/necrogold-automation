@@ -18,9 +18,15 @@ from tests import test_native_upper_entry112 as old
 from tests.test_native_cycle094 import Cycle
 from tests.test_native_observation072 import Motion
 from tests.test_native_ring094 import Result
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_motion_memory, without_still_frame
 
 
+# TEST176: the answers of ng2_motion are kept by their pictures alone, for every
+# route (tests/test_native_motion_once176.py). These two tests count the
+# comparison made without this route's own proof, so they run without that
+# memory.
+@without_motion_memory('test_discarded_new_capture_cannot_use_the_old_pair_cache',
+                       'test_V1_retains_its_normal_begin_motion_call')
 @without_still_frame
 class NativeUpperBegin118Tests(unittest.TestCase):
     @classmethod

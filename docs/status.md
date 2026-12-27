@@ -13,4 +13,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: 原因2つ（`FR-175-`）の対策を利用者に確認し、TEST176で直す。
+次: 原因2つを直すTEST176の配布。[計画](plans/test176-motion-once-still-view-rest.md)

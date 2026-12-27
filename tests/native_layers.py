@@ -168,6 +168,14 @@ with fixtures and assertions unchanged (without_empty_walk,
 without_retake_worker_time, without_first_view_limit, as above);
 tests/test_native_empty_walk172.py, tests/test_native_retake_worker_time172.py
 and tests/test_native_first_view_limit172.py test the rules on the product.
+
+TEST176: the product controller keeps the last answers of ng2_motion in one
+place, by the bytes of the two pictures and the direction
+(FR-175-BEGIN-MOTION).  A test that counts the comparisons made without an
+earlier route's own proof compiles a copy whose NG2Controller.c defines
+WITHOUT_MOTION_MEMORY, with fixtures and assertions unchanged
+(without_motion_memory, as above); tests/test_native_motion_once176.py tests
+the memory on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -192,6 +200,7 @@ WITHOUT_FAR_GOLD_GAP = 'NG2_TEST_WITHOUT_FAR_GOLD_GAP'
 WITHOUT_EMPTY_WALK = 'NG2_TEST_WITHOUT_EMPTY_WALK'
 WITHOUT_RETAKE_WORKER_TIME = 'NG2_TEST_WITHOUT_RETAKE_WORKER_TIME'
 WITHOUT_FIRST_VIEW_LIMIT = 'NG2_TEST_WITHOUT_FIRST_VIEW_LIMIT'
+WITHOUT_MOTION_MEMORY = 'NG2_TEST_WITHOUT_MOTION_MEMORY'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -334,6 +343,12 @@ def without_first_view_limit_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_FIRST_VIEW_LIMIT.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_FIRST_VIEW_LIMIT)
+
+
+def without_motion_memory_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_MOTION_MEMORY.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_MOTION_MEMORY)
 
 
 def without_far_gold_gap_core(core):
@@ -547,6 +562,8 @@ retake_worker_time_layer, without_retake_worker_time = _rule_layer(
     without_retake_worker_time_core, 'WITHOUT_RETAKE_WORKER_TIME', 'without_retake_worker_time', 'TEST172')
 first_view_limit_layer, without_first_view_limit = _rule_layer(
     without_first_view_limit_core, 'WITHOUT_FIRST_VIEW_LIMIT', 'without_first_view_limit', 'TEST172')
+motion_memory_layer, without_motion_memory = _rule_layer(
+    without_motion_memory_core, 'WITHOUT_MOTION_MEMORY', 'without_motion_memory', 'TEST176')
 
 
 _still_frame_chosen = []

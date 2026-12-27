@@ -1,6 +1,6 @@
 {
  "schema": "regress-baseline-v3",
- "recorded_at_commit": "7e5fcc2fa40b1ec9422ee704499702b3df61fcda",
+ "recorded_at_commit": "5b1295b75832eede0e68b3da9650d82d7089073d",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
@@ -1267,6 +1267,10 @@
    "tests": 15,
    "ids": "08a72a625f30"
   },
+  "tests.test_native_motion_once176": {
+   "tests": 9,
+   "ids": "e2ac87abc34f"
+  },
   "tests.test_native_motion_references": {
    "tests": 18,
    "ids": "bd7d531f9f1f"
@@ -2359,6 +2363,10 @@
    "tests": 12,
    "ids": "2f10a0afed4a"
   },
+  "tests.test_native_still_view_rest176": {
+   "tests": 5,
+   "ids": "61f97c2aa0dd"
+  },
   "tests.test_native_stop099": {
    "tests": 6,
    "ids": "163d970b93aa"
@@ -2693,8 +2701,8 @@
    "ids": "7787e900dbee"
   },
   "tests.test_replay_trace_tool142": {
-   "tests": 18,
-   "ids": "31569756fd33"
+   "tests": 19,
+   "ids": "7c6abf6e9639"
   },
   "tests.test_restart_loop": {
    "tests": 10,

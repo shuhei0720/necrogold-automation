@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 from tests import test_native_controller as native
-from tests.native_layers import without_test154_partial_core, without_still_frame
+from tests.native_layers import without_motion_memory, without_test154_partial_core, without_still_frame
 from tests import test_native_cycle094 as cycle
 from tests import test_native_partial_entry097 as partial
 from tests import test_native_current_view114 as current
@@ -22,6 +22,12 @@ from tests import test_native_irregular110 as irregular
 from tests import test_native_upper_begin118 as counter
 
 
+# TEST176: the answers of ng2_motion are kept by their pictures alone, for every
+# route (tests/test_native_motion_once176.py). These two tests count the
+# comparison made when this route's own key did not match, so they run
+# without that memory.
+@without_motion_memory('test_each_identity_full_scene_and_epoch_mismatch_uses_fallback_or_refuses',
+                       'test_unproved_or_discarded_current_keeps_the_old_normal_motion')
 @without_still_frame
 class NativePartialBegin120Tests(unittest.TestCase):
     # TEST154: the earlier partial relations' guards run without the TEST154
