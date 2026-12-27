@@ -176,6 +176,14 @@ earlier route's own proof compiles a copy whose NG2Controller.c defines
 WITHOUT_MOTION_MEMORY, with fixtures and assertions unchanged
 (without_motion_memory, as above); tests/test_native_motion_once176.py tests
 the memory on the product.
+
+TEST177: once two agreeing pictures have shown the passages of a level's
+first view, a picture without motion in which a passage's mouth is unreadable
+or reads as a wall once does not withdraw it (FR-176-FIRST-VIEW-FLICKER).  A
+test whose premise is that one such picture withdraws the reserved first step
+compiles a copy whose NG2Controller.c defines WITHOUT_FIRST_VIEW_FLICKER, with
+fixtures and assertions unchanged (without_first_view_flicker, as above);
+tests/test_native_first_view_flicker177.py tests the rule on the product.
 """
 import atexit
 from contextlib import contextmanager
@@ -201,6 +209,7 @@ WITHOUT_EMPTY_WALK = 'NG2_TEST_WITHOUT_EMPTY_WALK'
 WITHOUT_RETAKE_WORKER_TIME = 'NG2_TEST_WITHOUT_RETAKE_WORKER_TIME'
 WITHOUT_FIRST_VIEW_LIMIT = 'NG2_TEST_WITHOUT_FIRST_VIEW_LIMIT'
 WITHOUT_MOTION_MEMORY = 'NG2_TEST_WITHOUT_MOTION_MEMORY'
+WITHOUT_FIRST_VIEW_FLICKER = 'NG2_TEST_WITHOUT_FIRST_VIEW_FLICKER'
 # Set only by tests/test_native_earlier_rules_on_product142.py in a child
 # process: the separated modules then run on the product core unchanged, so
 # that every case outside the listed calibration flips is still checked
@@ -349,6 +358,12 @@ def without_motion_memory_core(core):
     """Return a copy of ``core`` whose NG2Controller.c defines
     WITHOUT_MOTION_MEMORY.  It composes with the other switches."""
     return _switched_copy(core, 'NG2Controller.c', WITHOUT_MOTION_MEMORY)
+
+
+def without_first_view_flicker_core(core):
+    """Return a copy of ``core`` whose NG2Controller.c defines
+    WITHOUT_FIRST_VIEW_FLICKER.  It composes with the other switches."""
+    return _switched_copy(core, 'NG2Controller.c', WITHOUT_FIRST_VIEW_FLICKER)
 
 
 def without_far_gold_gap_core(core):
@@ -564,6 +579,8 @@ first_view_limit_layer, without_first_view_limit = _rule_layer(
     without_first_view_limit_core, 'WITHOUT_FIRST_VIEW_LIMIT', 'without_first_view_limit', 'TEST172')
 motion_memory_layer, without_motion_memory = _rule_layer(
     without_motion_memory_core, 'WITHOUT_MOTION_MEMORY', 'without_motion_memory', 'TEST176')
+first_view_flicker_layer, without_first_view_flicker = _rule_layer(
+    without_first_view_flicker_core, 'WITHOUT_FIRST_VIEW_FLICKER', 'without_first_view_flicker', 'TEST177')
 
 
 _still_frame_chosen = []

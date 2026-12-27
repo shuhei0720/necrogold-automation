@@ -12,11 +12,13 @@ agreed with any later picture, so the view never settled:
 With a candidate the walk clock was already running, so the wait lasted the
 whole sync budget: the app stood still for 12 s and then ended the run.
 
-A first view may be held for a while for good reasons.  In four earlier
-received runs an enemy walked onto a candidate's mouth and off again for 4 s
-to 8 s before the view settled (TEST160 8cc23007, TEST163 fa9abf7f, TEST164
-f3c7e223 and 9bd3d59a); each of those holds was interrupted by a different
-picture after 1.66 s at most (0.44 s for uncertain gold), 1,626 levels.
+A first view may be held for a while and still settle.  In four earlier
+received runs a candidate's mouth came and went for 4 s to 8 s (TEST160
+8cc23007, TEST163 fa9abf7f, TEST164 f3c7e223 and 9bd3d59a); each of those
+holds was interrupted by a different picture after 1.66 s at most (0.44 s for
+uncertain gold), 1,626 levels.  This was taken for an enemy walking on and
+off; TEST177 looked at the pictures: it is the unlit mouth itself, flickering
+(FR-176-FIRST-VIEW-FLICKER, test_native_first_view_flicker177).
 
 Rule: when one of those two reasons has held every picture for the
 state-transition limit (4 s), the wait is not a transition and ends there.

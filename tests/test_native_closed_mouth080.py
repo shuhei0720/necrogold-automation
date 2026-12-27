@@ -17,7 +17,7 @@ from tests import test_native_controller as fixture
 from tests import test_native_recovery as mechanics
 from tests import test_native_passage072 as passage
 from tests import test_native_observation072 as observation
-from tests.native_layers import without_unsent_replan
+from tests.native_layers import without_first_view_flicker, without_unsent_replan
 
 CORE = mechanics.CORE
 PERIOD = fixture.PERIOD
@@ -31,6 +31,10 @@ SECOND = fixture.SECOND
 # TEST080 closed-mouth rule and its guards are tested here on the controller
 # without those rules (tests/native_layers.py), fixtures and assertions
 # unchanged; tests/test_native_mouth_floor_beyond162.py tests the product.
+# TEST177: one picture whose mouth reads as a wall no longer withdraws the
+# reserved first step (tests/test_native_first_view_flicker177.py). This test
+# states the earlier rule, so it runs without the new one.
+@without_first_view_flicker('test_gold_goods_protection_cancel_owner_and_unknown_input_preempt_closed_skip')
 @without_unsent_replan
 class NativeClosedMouth080Tests(unittest.TestCase):
     @classmethod

@@ -128,6 +128,16 @@ int ng2_unlocalized_passage_motion_zero(const NG2Scene *a,const NG2Scene *b,int3
 #else
 #define FIRST_VIEW_LIMIT_RULES 1
 #endif
+/* TEST177: a settled passage of the first view survives a flickering reading
+ * of its mouth (FR-176-FIRST-VIEW-FLICKER).  Tests of the earlier rule, whose
+ * premise is that one picture without the passage withdraws the reserved
+ * first step, build with NG2_TEST_WITHOUT_FIRST_VIEW_FLICKER
+ * (tests/native_layers.py). */
+#ifdef NG2_TEST_WITHOUT_FIRST_VIEW_FLICKER
+#define FIRST_VIEW_FLICKER_RULES 0
+#else
+#define FIRST_VIEW_FLICKER_RULES 1
+#endif
 /* TEST176: one place keeps the last motion answers (view_motion).  Tests of
  * the earlier memories, which count the comparisons made when their own key
  * does not match, build with NG2_TEST_WITHOUT_MOTION_MEMORY
@@ -573,6 +583,12 @@ struct NG2Controller {
      * for another reason or not at all.  Appended for the same reason. */
     uint64_t first_view_hold_ns172;
     int first_view_hold172;
+    /* TEST177: two agreeing pictures, the later one past the settling time of
+     * the level's first picture, have shown the passages in passage_pending
+     * (first_view_flicker177).  Appended for the same reason, like the next. */
+    int first_view_sure177;
+    /* TEST177: when this level's restart was first ready for its PAUSE (pause_waits). */
+    uint64_t pause_wait_ns177;
     /* TEST142 replay trace. Every saved state image is the bytes before this
      * member, so the trace never records or restores itself. */
     NG2Trace *trace;
@@ -1134,6 +1150,42 @@ static int pause_ui_ready(const NG2Controller *p,uint64_t now){
         }
     }
     return 1; /* Already on the floor, without a preceding UI transition. */
+}
+/* TEST177 (FR-176-VOLUME-BAR-PAUSE; TEST176 546998b9): iOS draws its volume
+ * bar at the top centre, over the game's pause button, for about 2.2 s after
+ * the last press.  A tap there goes to the bar and the run ended with
+ * ``capture`` 4 s later.  The bar is one row of a scene's signature (the grey
+ * of every 4th pixel) across the columns of the button in which a white and
+ * a grey part lie side by side, each even: neighbours within 3, one edge at
+ * most (with one sample in between).  Both of its ends lie in the window
+ * BAR_LEFT to BAR_END, so an even picture or a sheet across the top is none
+ * (ng2_pause_covered reads those on the rows of the tap).  In 73,799
+ * received floor pictures the bar gives 35 to 59 samples and everything else
+ * at most 16; 24 is between. */
+enum { BUTTON_LEFT=109, BUTTON_RIGHT=114, BAR_ROWS=4, BAR_LEFT=80, BAR_END=144, BAR_SAMPLES=24, BAR_GREY=24, BAR_EVEN=3 };
+static int pause_button_hidden(const NG2Scene *s){
+    int x,y,first;
+    for(y=0;y<BAR_ROWS;++y){
+        const unsigned char *row=s->signature+224*y;
+        for(first=BAR_LEFT+1;first<=BUTTON_LEFT;++first){
+            int edge=0,edge_at=0,before=(int)row[first]-(int)row[first-1];
+            if(row[first-1]>=BAR_GREY&&before>=-BAR_EVEN&&before<=BAR_EVEN)continue; /* not where it begins */
+            for(x=first;x<BAR_END&&row[x]>=BAR_GREY;++x){
+                int step=x>first?(int)row[x]-(int)row[x-1]:0;
+                if(step>=-BAR_EVEN&&step<=BAR_EVEN)continue;
+                if(edge&&!(edge==1&&x==edge_at+1))break;
+                ++edge;edge_at=x;
+            }
+            if(x>BUTTON_RIGHT&&x<BAR_END&&x-first>=BAR_SAMPLES)return 1;
+        }
+    }
+    return 0;
+}
+/* Only the pause waits, and never past ``latest``: from then on it is tried
+ * as before, so that no picture can keep a run from being paused.  Steps
+ * touch the sides of the screen and are not affected. */
+static int pause_waits(const NG2Controller *p,uint64_t now,uint64_t latest){
+    return now<latest&&p->have_scene&&p->scene.state==NG2_FLOOR&&pause_button_hidden(&p->scene);
 }
 static void clear_model(NG2Controller *p){
     p->stationary_qualification.valid=0;
@@ -1877,7 +1929,7 @@ static void reset_level(NG2Controller *p,uint64_t end){
     p->initial_view_id=p->initial_view_start=p->initial_view_end=0;
     p->initial_candidate_id=p->initial_candidate_end=p->initial_candidate_prefix=0;
     p->initial_candidate_mask=0;p->initial_view_pending=p->initial_candidate_waiting=0;
-    p->first_view_hold172=0;p->first_view_hold_ns172=0;
+    p->first_view_hold172=0;p->first_view_hold_ns172=0;p->first_view_sure177=0;p->pause_wait_ns177=0;
     p->initial_scene_reacquiring=0;memset(&p->initial_scene_previous,0,sizeof(p->initial_scene_previous));
     memset(p->initial_candidate_tiles,0,sizeof(p->initial_candidate_tiles));
     p->crack_leave164=0;
@@ -2013,16 +2065,65 @@ static int recheck_initial_scene(NG2Controller *p,const NG2Scene *scene,uint64_t
  * moved by hand before the app sent anything; both waits lasted the whole
  * sync budget, 12 s.  In every earlier received level such a reason lasted
  * 0.44 s and 1.66 s at most without another picture in between (a fade; an
- * enemy on the mouth), 1,626 levels.  The tick ends the wait when one of
+ * unlit mouth that flickers, taken for an enemy then), 1,626 levels.  The tick ends the wait when one of
  * them has held every picture for the state-transition limit. */
 enum { FIRST_VIEW_HOLD_UNCERTAIN=1, FIRST_VIEW_HOLD_CONTRADICTED=2 };
 static void first_view_hold(NG2Controller *p,int kind,int before,uint64_t start){
     if(before!=kind)p->first_view_hold_ns172=start;
     p->first_view_hold172=kind;
 }
+/* Every settled passage that the picture does not show has a wall read at its mouth. */
+static int first_view_closed(const NG2Controller *p,const NG2Scene *scene,uint32_t mask){
+    int bit,x,y;
+    for(bit=0;bit<10;++bit)if(p->passage_pending&~mask&(UINT32_C(1)<<bit)){
+        passage_mouth(bit,&x,&y);
+        if(tile(scene,x,y)!=NG2_TILE_DIRT&&tile(scene,x,y)!=NG2_TILE_STONE)return 0;
+    }
+    return 1;
+}
+/* The picture agrees with the one remembered before it: the same passages,
+ * the same readings around every mouth in question. */
+static int first_view_agrees(const NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t prefix,uint32_t mask,const unsigned char support[30]){
+    int bit;
+    if(!p->initial_candidate_id||id<=p->initial_candidate_id||start<p->initial_candidate_end
+        ||prefix!=p->initial_candidate_prefix||mask!=p->initial_candidate_mask
+        ||unlocalized_gold_floor(scene)!=p->initial_candidate_unlocalized)return 0;
+    for(bit=0;bit<10;++bit)if((p->passage_pending|mask)&(UINT32_C(1)<<bit))
+        if(memcmp(support+3*bit,p->initial_candidate_tiles+3*bit,3))return 0;
+    return 1;
+}
+/* This picture agrees with the one before it on the passages in passage_pending. */
+static void first_view_sure(NG2Controller *p,uint64_t start){
+    if(start>p->sync_ns&&start-p->sync_ns>=UI_SETTLE_NS)p->first_view_sure177=1;
+}
+/* TEST177 (FR-176-FIRST-VIEW-FLICKER; TEST176 f4899f6b): nothing moved, and
+ * the unlit mouth of a passage in the left wall was read FLOOR, UNKNOWN,
+ * DIRT and STONE in turn.  Every other reading withdrew the reserved first
+ * step and settled the view anew: three steps withdrawn, 6.4 s, and two
+ * STONE readings in a row then left the level without a look into it.  Once
+ * two agreeing pictures have shown the passages of the first view, the later
+ * one UI_SETTLE_NS after the level's first picture (before that a level may
+ * still be fading in), a picture without motion against the last one does not
+ * take a passage away because its mouth is no wall in it (unreadable, or
+ * covered by anything) or is read as a wall once: 1 is returned and the
+ * settled passages stay.  Two agreeing pictures in a row that read every
+ * missing mouth as a wall (or show another passage) are the change they were
+ * before.  What the reserved step has to prove before it is sent is its own
+ * rule and is not touched here. */
+static int first_view_flicker177(NG2Controller *p,const NG2Scene *scene,uint64_t id,
+    uint64_t start,uint64_t end,uint64_t prefix,uint32_t mask,const unsigned char support[30]){
+    NG2Motion still={0};
+    if(!FIRST_VIEW_FLICKER_RULES||!p->first_view_sure177||p->initial_view_pending||p->initial_candidate_waiting
+        ||!p->passage_active||!p->passage_pending||!p->have_scene||p->last_observed_prefix!=prefix
+        ||(!mask&&unlocalized_gold_floor(scene)))return 0; /* neither the gold nor a passage: initial_uncertain_floor's wait */
+    if(first_view_closed(p,scene,mask)&&first_view_agrees(p,scene,id,start,prefix,mask,support))return 0;
+    if(!view_motion(p,&p->scene,scene,NG2_LEFT,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
+    remember_initial_candidate(p,scene,id,end,prefix);return 1;
+}
 static int recheck_initial_view(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix){
-    unsigned char support[30];uint32_t mask,missing;int bit,x,y,closed=1,independent,same,held;
+    unsigned char support[30];uint32_t mask;int closed,agrees,held;
     if(p->finish_requested||p->s.goods||level_inputs(p)||level_moves(p)||p->s.lead_confirmed
         ||p->s.x||p->s.y||p->s.input_state>1
         ||p->observe_now<start||p->observe_now-start>FRESH
@@ -2044,31 +2145,29 @@ static int recheck_initial_view(NG2Controller *p,const NG2Scene *scene,uint64_t 
     }
     if(!passage_floor(scene))return 0;
     mask=ng2_passage_candidates(scene);initial_candidate_support(scene,support);
-    if(!p->initial_view_pending&&!p->initial_candidate_waiting&&mask==p->passage_pending)return 0;
+    if(!p->initial_view_pending&&!p->initial_candidate_waiting&&mask==p->passage_pending){
+        if(p->passage_active){
+            if(first_view_agrees(p,scene,id,start,prefix,mask,support))first_view_sure(p,start);
+            /* so that a reading before this one is not in a row with a later one */
+            remember_initial_candidate(p,scene,id,end,prefix);
+        }
+        return 0;
+    }
+    if(first_view_flicker177(p,scene,id,start,end,prefix,mask,support))return 0;
     if(mask&&!p->s.walk_started_ns){
         p->s.walk_started_ns=end;
         if(!p->initial_view_end)p->sync_ns=end;
     }
     if(mask!=p->passage_pending||p->initial_candidate_waiting){
-        not_sent(p,end,NG2_REASON_SCREEN);clear_slots(p);p->initial_candidate_waiting=1;
+        not_sent(p,end,NG2_REASON_SCREEN);clear_slots(p);p->initial_candidate_waiting=1;p->first_view_sure177=0;
     }
     if(p->initial_view_pending&&(id<=p->initial_view_id||start<p->initial_view_end
         ||start<p->initial_view_start||start-p->initial_view_start<UI_SETTLE_NS)){
         return 1;
     }
-    missing=p->passage_pending&~mask;
-    for(bit=0;bit<10;++bit)if(missing&(UINT32_C(1)<<bit)){
-        passage_mouth(bit,&x,&y);
-        if(tile(scene,x,y)!=NG2_TILE_DIRT&&tile(scene,x,y)!=NG2_TILE_STONE)closed=0;
-    }
-    independent=p->initial_candidate_id&&id>p->initial_candidate_id
-        &&start>=p->initial_candidate_end&&prefix==p->initial_candidate_prefix;
-    same=mask==p->initial_candidate_mask
-        &&unlocalized_gold_floor(scene)==p->initial_candidate_unlocalized;
-    for(bit=0;bit<10;++bit)if((p->passage_pending|mask)&(UINT32_C(1)<<bit))
-        if(memcmp(support+3*bit,p->initial_candidate_tiles+3*bit,3))same=0;
-    if(!independent||!same||!closed){
-        if(independent&&same)first_view_hold(p,FIRST_VIEW_HOLD_CONTRADICTED,held,start);
+    closed=first_view_closed(p,scene,mask);agrees=first_view_agrees(p,scene,id,start,prefix,mask,support);
+    if(!agrees||!closed){
+        if(agrees)first_view_hold(p,FIRST_VIEW_HOLD_CONTRADICTED,held,start);
         remember_initial_candidate(p,scene,id,end,prefix);return 1;
     }
     p->initial_view_pending=0;
@@ -2083,7 +2182,7 @@ static int recheck_initial_view(NG2Controller *p,const NG2Scene *scene,uint64_t 
             select_passage(p,scene);
             if(!p->s.walk_started_ns)p->s.walk_started_ns=p->initial_view_end?p->initial_view_end:end;
             p->s.phase=NG2_PHASE_SYNC;
-            p->passage_release_proof_id=id;
+            p->passage_release_proof_id=id;first_view_sure(p,start);
         }else {p->passage_bit=-1;p->s.phase=NG2_PHASE_FLOOR;}
     }
     remember_initial_candidate(p,scene,id,end,prefix);return 1;
@@ -11193,7 +11292,8 @@ static int irregular_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     kind=p->irregular.stage==NG2_IRREGULAR_PAUSE?NG2_ACTION_PAUSE:
         p->irregular.stage==NG2_IRREGULAR_DEATH_CONTINUE?NG2_ACTION_DEATH_CONTINUE:
         p->irregular.stage==NG2_IRREGULAR_RESTART_READY?NG2_ACTION_RESTART:0;
-    if(!kind||!irregular_ui(p,kind)||(kind==NG2_ACTION_PAUSE&&!pause_ui_ready(p,now)))return 0;
+    if(!kind||!irregular_ui(p,kind)||(kind==NG2_ACTION_PAUSE&&(!pause_ui_ready(p,now)
+        ||pause_waits(p,now,p->irregular.parent_deadline_ns-SECOND))))return 0;
     if(kind==NG2_ACTION_DEATH_CONTINUE&&p->irregular.continue_command_id)return 0;
     if(kind==NG2_ACTION_RESTART&&(p->irregular.restart_command_id
         ||(p->irregular.kind==NG2_IRREGULAR_DEATH&&!p->irregular.continue_outcome_ns)))return 0;
@@ -11744,7 +11844,8 @@ static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
      * PAUSE now would leave only PAUSE frames, which bind nothing. */
     if(!(p->cycle.pending&&!p->cycle.capture_id&&p->step_unsettled155)
         &&!p->cycle_pause_attempted&&!p->need_fresh_cleanup&&fresh(p,now)&&p->scene.state==NG2_FLOOR
-        &&p->last_observed_prefix==p->s.last_completed_id&&pause_ui_ready(p,now)){
+        &&p->last_observed_prefix==p->s.last_completed_id&&pause_ui_ready(p,now)
+        &&!pause_waits(p,now,p->cycle.hold_started_ns+TRANSITION-SECOND)){
         int result;
         p->cycle_pause_attempted=1;result=reserve(p,now,NG2_ACTION_PAUSE,0,0,out);
         if(result==1)p->cycle.pause_source_capture_id=out->source_capture_id;
@@ -11780,7 +11881,8 @@ static int initial_restart_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(!p->have_scene||!fresh(p,now)||!initial->parent
         ||p->last_observed_prefix!=p->s.last_completed_id
         ||!restart_yield_ui_source(p,p->s.last_capture_id,p->s.last_capture_start_ns,now,0))return 0;
-    if(initial->stage==NG2_INITIAL_PAUSE&&p->scene.state==NG2_FLOOR&&pause_ui_ready(p,now)){
+    if(initial->stage==NG2_INITIAL_PAUSE&&p->scene.state==NG2_FLOOR&&pause_ui_ready(p,now)
+        &&!pause_waits(p,now,initial->parent-SECOND)){
         result=reserve(p,now,NG2_ACTION_PAUSE,0,0,out);
         if(result==1)initial->pause=out->id;
         return result;
@@ -11916,7 +12018,8 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     if(p->finish_requested){
         if(p->have_scene&&p->scene.state==NG2_PAUSE&&fresh(p,now)){p->s.paused=1;terminal(p,now,p->s.reason);return 0;}
         if(!p->final_pause_attempted&&!p->need_fresh_cleanup&&fresh(p,now)&&p->scene.state==NG2_FLOOR
-            &&p->last_observed_prefix==p->s.last_completed_id&&pause_ui_ready(p,now)){
+            &&p->last_observed_prefix==p->s.last_completed_id&&pause_ui_ready(p,now)
+            &&!pause_waits(p,now,p->finish_ns+TRANSITION-SECOND)){
             p->final_pause_attempted=1;return reserve(p,now,NG2_ACTION_PAUSE,0,0,out);}
         if(now>=p->finish_ns&&now-p->finish_ns>=TRANSITION)terminal(p,now,p->s.reason);
         return 0;
@@ -11945,7 +12048,9 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
             finish(p,now,NG2_REASON_SCREEN);
         return 0;
     }
+    if(p->s.phase!=NG2_PHASE_FLOOR)p->pause_wait_ns177=0; /* a later restart of this level waits anew */
     if(p->s.phase==NG2_PHASE_FLOOR&&(p->scene.gold_state==NG2_GOLD_CLEAR||p->crack_leave164)){
+        uint64_t latest;
         /* TEST164: a cracked level is left whatever its gold or passages,
          * gold that no cell explains included. */
         if(p->passage_unlocalized_gold&&!p->crack_leave164){finish(p,now,NG2_REASON_NO_PATH);return 0;}
@@ -11953,6 +12058,10 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         if(!p->crack_leave164&&!clear_gold_floor(&p->scene)){finish(p,now,NG2_REASON_SCREEN);return 0;}
         if(p->s.restarts>=restart_budget(p)){mint_clear_handoff(p,now);finish(p,now,NG2_REASON_LIMIT);return 0;}
         if(!pause_ui_ready(p,now))return 0;
+        if(!p->pause_wait_ns177)p->pause_wait_ns177=now;
+        latest=p->pause_wait_ns177+12*SECOND;
+        if(initial_recoverable(p))latest=minimum(latest,sync_deadline(p)-SECOND); /* the level's own limit */
+        if(pause_waits(p,now,latest))return 0;
         /* restart_intent is the authority of "no candidate here", which a
          * later gold wall or passage withdraws; a crack's is not. */
         memcpy(p->restart_fingerprint,p->scene.fingerprint,48);p->restart_baseline_valid=1;
@@ -12551,7 +12660,7 @@ static void crack_leave(NG2Controller *p,uint64_t now){
     p->passage_pending=0;p->passage_initial_reanchor=0;
     p->passage_unlocalized_gold=p->initial_candidate_unlocalized=0;
     p->initial_view_pending=p->initial_candidate_waiting=p->initial_scene_reacquiring=0;
-    p->first_view_hold172=0;p->first_view_hold_ns172=0;
+    p->first_view_hold172=0;p->first_view_hold_ns172=0;p->first_view_sure177=0;p->pause_wait_ns177=0;
     p->restart_intent=p->restart_baseline_valid=p->restart_pending=0;
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
     p->crack_leave164=1;p->s.phase=NG2_PHASE_FLOOR;

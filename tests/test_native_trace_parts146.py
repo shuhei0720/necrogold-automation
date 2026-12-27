@@ -414,7 +414,11 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         # place after the trace member, outside the image, so the ordinary
         # partial route's proof and the passage source's memory are gone from
         # it (837872 before).
-        self.assertEqual(766040, self.lib.ng2_replay_image_bytes(),
+        # TEST177 premise change: whether the first view's passages are sure
+        # (an int in the former padding) and when the restart's pause was
+        # first ready (one uint64), appended before the trace member (766040
+        # before).
+        self.assertEqual(766048, self.lib.ng2_replay_image_bytes(),
                          'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):
