@@ -43,6 +43,13 @@ gap is a candidate; the refusals that follow in that method are asserted on
 the product by tests/test_native_passage_far_gold167.py; see
 ``docs/plans/test167-doorway-price-row-far-gold.md`` section 3.
 
+Since TEST177 it also names one case of closed_mouth080 that runs without the
+rule for a flickering mouth (``without_first_view_flicker``): its premise is
+that one picture withdraws the reserved first step.  What it states after
+that premise is asserted on the product by
+tests/test_native_first_view_flicker177.py; see
+``docs/plans/test177-volume-bar-first-view-flicker.md`` section 4.
+
 Every other case of these modules must still pass on the product core.  A
 case that newly differs, or a listed case that now passes, fails this test so
 that someone looks at it before the list is changed.  A test method stops at
@@ -136,6 +143,7 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
                                          without_doorway_wait_core,
                                          without_doorway_first_core,
                                          without_doorway_empty_core,
+                                         without_first_view_flicker_core,
                                          without_far_gold_gap_core)
         core = ROOT / 'patches/loopctrl/ngg2'
         layers = ((earlier_rules_core, 'NG2Navigation.c', '#define NG2_TEST_EARLIER_RULES_ONLY 1\n'),
@@ -156,6 +164,8 @@ class EarlierRulesOnProduct142Tests(unittest.TestCase):
                    '#define NG2_TEST_WITHOUT_DOORWAY_FIRST 1\n'),
                   (without_doorway_empty_core, 'NG2Controller.c',
                    '#define NG2_TEST_WITHOUT_DOORWAY_EMPTY 1\n'),
+                  (without_first_view_flicker_core, 'NG2Controller.c',
+                   '#define NG2_TEST_WITHOUT_FIRST_VIEW_FLICKER 1\n'),
                   (without_far_gold_gap_core, 'NG2Navigation.c',
                    '#define NG2_TEST_WITHOUT_FAR_GOLD_GAP 1\n'))
         prior = os.environ.pop(ON_PRODUCT, None)

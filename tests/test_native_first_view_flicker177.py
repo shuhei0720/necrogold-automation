@@ -145,6 +145,33 @@ class NativeFirstViewFlicker177Tests(unittest.TestCase):
                 self.assertEqual((2, 0, 0), (left.kind, self.status().reason, self.status().moves),
                                  'the level is left for the next one')
 
+    def test_a_withdrawn_step_cannot_be_sent_and_is_no_look_into_the_passage(self):
+        # What test_native_closed_mouth080 states for one picture, on the product for two.
+        room, command = self.reserved()
+        closed = read(room, 'dirt')
+        self.show(closed)
+        self.show(closed)
+        self.assert_withdrawn(command)
+        self.assertEqual((0, 0, 0), (self.status().moves, self.status().inputs, self.status().restarts))
+        self.assertNotIn(self.tick()[1].kind, (3, 4))
+        self.reject_old_callbacks_without_mutation(command)
+
+    def test_an_input_of_unknown_outcome_is_never_repeated_whatever_the_mouth_reads(self):
+        for kind in ('floor', *FLICKER, 'door'):
+            with self.subTest(read=kind):
+                room, command = self.reserved()
+                self.now = command.not_before_ns
+                self.assertEqual(1, self.lib.ng2_controller_begin(self.engine, command.id, self.now, 1, 0, 1))
+                self.now += 2
+                self.assertEqual(1, self.lib.ng2_controller_complete(self.engine, command.id, self.now, -1))
+                before = self.all_public_bytes()
+                for _ in range(3):
+                    self.now += 100_000_000
+                    self.observe(read(room, kind))
+                    self.assertEqual(before, self.all_public_bytes())
+                    self.assertEqual((4, 0), (self.status().input_state, self.status().restarts))
+                    self.assertNotIn(self.tick()[1].kind, (3, 4))
+
     def test_two_wall_readings_with_the_mouth_seen_between_are_not_in_a_row(self):
         room, command = self.reserved()
         for kind in ('dirt', 'floor', 'dirt', 'unknown', 'dirt', 'stone', 'dirt'):
