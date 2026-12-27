@@ -12,9 +12,13 @@ import unittest
 from tests import test_native_controller as native
 from tests import test_native_upper_begin118 as counted
 from tests import test_native_upper_snapshot118 as snapshot
-from tests.native_layers import without_still_frame
+from tests.native_layers import without_motion_memory, without_still_frame
 
 
+# TEST176: the answers of ng2_motion are kept by their pictures alone, for every
+# route (tests/test_native_motion_once176.py). This test counts the comparison
+# made after a discarded picture, so it runs without that memory.
+@without_motion_memory('test_changed_current_and_discarded_capture_cannot_borrow_the_old_fact')
 @without_still_frame
 class NativeUpperMaterial122Tests(unittest.TestCase):
     @classmethod
