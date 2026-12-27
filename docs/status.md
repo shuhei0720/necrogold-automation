@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-27（日本時間）: 今はTEST176（`test176-build5061`）、実機待ち。TEST175の受領は133回中128回で商品を判定、指輪2回。[台帳](device-tests/README.md)
+2026-12-27（日本時間）: 今はTEST176（`test176-build5061`）。受領は24回中23回で商品を判定、指輪1回。[台帳](device-tests/README.md)
 
 - TEST176: 送る直前の計算、遠くの1マスの揺れ。[計画](plans/test176-motion-once-still-view-rest.md)
 - TEST175: 扉のマスで待って時間切れになる件。[計画](plans/test175-edge-item-neighbour.md)
@@ -13,4 +13,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST176の実機の記録を受け取る。
+次: 音量のバーと最初の画面の揺れ（FR-176の2つ）の対策を利用者に確認する。

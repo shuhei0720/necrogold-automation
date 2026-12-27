@@ -1,6 +1,6 @@
 {
  "schema": "necrogold-goods-view-labels-v1",
- "source": "TEST150-166 and 170-175 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
+ "source": "TEST150-166 and 170-176 received run ZIPs (private store runs/*); images are not in this repository. Only the game as the user sets it now (item names and the beat heart not shown, TEST150 on); the older images were removed (user 2026-12-17). The target screenshot is kept; TEST160 lap 1 (2ddcd1e8) gave the first received run images of the target (15).",
  "labeler": "AI visual check of half-size contact sheets, edge cases (rings, empty slots, the beat heart, the top edge) at full size (2026-12-13); the shop always holds 3 items (user 2026-12-13: two shown means not near enough)",
  "meaning": {
   "full": "all 3 items of the row and their prices are on screen and visible",
@@ -6388,6 +6388,28 @@
    "items": 0,
    "target": false,
    "why": "TEST175 (c80107d1, ended undecided); outside or in the side door of the shop; the merchant and the SHOP signs are shown, no goods yet (AI label)"
+  },
+  {
+   "test": "test176",
+   "run_id": "e6ee4016b9bd4dd8a05e9d3919bf0d4b",
+   "capture": 138,
+   "raw_sha256": "3729dafdf3b2f702edafaca08c2636e6e09028585d2a907152ce76c0fa0cbca9",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "TEST176 (e6ee4016, the run that stopped on the target); outside the open door at the bottom of the shop; the target ring 250, a sword-like item 250 and a shovel 100 with all three prices read (AI label; same picture and price as TEST174's confirmed ring)"
+  },
+  {
+   "test": "test176",
+   "run_id": "e6ee4016b9bd4dd8a05e9d3919bf0d4b",
+   "capture": 139,
+   "raw_sha256": "9b0d5905fbe287260673e1a24b559398accf73870f075cbdcda3e6a5ff5b2bb2",
+   "perception_goods": 1,
+   "full": true,
+   "items": 3,
+   "target": true,
+   "why": "TEST176 (e6ee4016, the run that stopped on the target); outside the open door at the bottom of the shop; the target ring 250, a sword-like item 250 and a shovel 100 with all three prices read (AI label; same picture and price as TEST174's confirmed ring)"
   }
  ],
  "screenshots": [
