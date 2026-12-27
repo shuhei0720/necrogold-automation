@@ -2107,17 +2107,20 @@ static void first_view_sure(NG2Controller *p,uint64_t start){
  * still be fading in), a picture without motion against the last one does not
  * take a passage away because its mouth is no wall in it (unreadable, or
  * covered by anything) or is read as a wall once: 1 is returned and the
- * settled passages stay.  Two agreeing pictures in a row that read every
- * missing mouth as a wall (or show another passage) are the change they were
- * before.  What the reserved step has to prove before it is sent is its own
- * rule and is not touched here. */
+ * settled passages stay; so they do when one more is seen once.  Two
+ * agreeing pictures in a row that read every missing mouth as a wall (or show
+ * one more passage), and one picture that reads them as a wall and
+ * shows another passage, are the change they were before.  What the reserved
+ * step has to prove before it is sent is its own rule and is not touched
+ * here. */
 static int first_view_flicker177(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t prefix,uint32_t mask,const unsigned char support[30]){
     NG2Motion still={0};
     if(!FIRST_VIEW_FLICKER_RULES||!p->first_view_sure177||p->initial_view_pending||p->initial_candidate_waiting
         ||!p->passage_active||!p->passage_pending||!p->have_scene||p->last_observed_prefix!=prefix
         ||(!mask&&unlocalized_gold_floor(scene)))return 0; /* neither the gold nor a passage: initial_uncertain_floor's wait */
-    if(first_view_closed(p,scene,mask)&&first_view_agrees(p,scene,id,start,prefix,mask,support))return 0;
+    if(first_view_closed(p,scene,mask)&&(first_view_agrees(p,scene,id,start,prefix,mask,support)
+        ||((mask&~p->passage_pending)&&(p->passage_pending&~mask))))return 0; /* or a wall here and a passage there */
     if(!view_motion(p,&p->scene,scene,NG2_LEFT,&still)||still.kind!=NG2_BLOCKED||still.dx||still.dy)return 0;
     remember_initial_candidate(p,scene,id,end,prefix);return 1;
 }

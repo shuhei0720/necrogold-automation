@@ -178,6 +178,31 @@ class NativeFirstViewFlicker177Tests(unittest.TestCase):
             self.show(read(room, kind), STEP // 4)
             self.assert_kept(command)
 
+    def test_one_more_passage_seen_once_keeps_the_reserved_step(self):
+        room, command = self.reserved()
+        more = read(room, 'floor', (0, -3))
+        self.show(more)
+        self.assert_kept(command)
+        self.show(room)
+        self.assert_kept(command)
+        self.show(more)
+        self.assert_kept(command)
+
+    def test_two_unlit_mouths_that_flicker_in_turn_keep_the_reserved_step(self):
+        # TEST173 0acb5938: two dark passages in one wall, now the one, now the other to be seen.
+        room, command = self.reserved()
+        other = read(read(room, 'unknown'), 'floor', (0, -3))
+        for view in (other, room, other, room):
+            self.show(view, STEP // 2)
+            self.assert_kept(command)
+
+    def test_a_wall_there_and_another_passage_withdraws_the_step_at_once_as_before(self):
+        for kind in ('dirt', 'stone'):
+            with self.subTest(read=kind):
+                room, command = self.reserved()
+                self.show(read(read(room, kind), 'floor', (0, -3)))
+                self.assert_withdrawn(command)
+
     def test_a_picture_that_moved_is_judged_as_before(self):
         for direction in (2, 3, 4):
             with self.subTest(moved=direction):
