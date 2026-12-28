@@ -1,11 +1,11 @@
 {
  "schema": "regress-baseline-v5",
- "recorded_at_commit": "0a2004a4ccf3677c02a0544fc457b8c96d1860f5",
+ "recorded_at_commit": "7a2c5146b2e123d3861c58cbdb1331b69d7fccb9",
  "python": "CPython 3.13.9, Pillow 11.3.0",
  "modules": {
   "test_apply_ngg2": {
-   "tests": 36,
-   "ids": "adffa89642f8"
+   "tests": 35,
+   "ids": "a4b1a99ccd7a"
   },
   "test_apply_patch": {
    "tests": 12,
@@ -14,10 +14,6 @@
   "test_check_ngg2": {
    "tests": 11,
    "ids": "924523e5d34b"
-  },
-  "test_check_ngg2_rpc": {
-   "tests": 6,
-   "ids": "f6a47ea450ff"
   },
   "test_package": {
    "tests": 8,
@@ -43,13 +39,9 @@
    "tests": 6,
    "ids": "43abd2369f2c"
   },
-  "tests.test_crack_wiring163": {
-   "tests": 4,
-   "ids": "6558ea4c2544"
-  },
   "tests.test_device_data_tool": {
    "tests": 11,
-   "ids": "10945f9726fb"
+   "ids": "1f8f8f0c399d"
   },
   "tests.test_device_report_tool": {
    "tests": 17,
@@ -72,8 +64,8 @@
    "ids": "3f9faeac1571"
   },
   "tests.test_goods_row_evidence147": {
-   "tests": 7,
-   "ids": "18c0becbe38f"
+   "tests": 5,
+   "ids": "cccd9a420dab"
   },
   "tests.test_native_beat": {
    "tests": 12,
@@ -91,10 +83,6 @@
    "tests": 6,
    "ids": "30dba1381832"
   },
-  "tests.test_native_handoff099": {
-   "tests": 8,
-   "ids": "8969d2bff928"
-  },
   "tests.test_native_icon066": {
    "tests": 6,
    "ids": "53244e5ac58e"
@@ -104,8 +92,8 @@
    "ids": "063b9249fc1c"
   },
   "tests.test_native_irregular110": {
-   "tests": 32,
-   "ids": "0db8214ea66e"
+   "tests": 31,
+   "ids": "ef0071068f93"
   },
   "tests.test_native_irregular_producer110": {
    "tests": 11,
@@ -153,7 +141,7 @@
   },
   "tests.test_native_restart_yield112": {
    "tests": 17,
-   "ids": "466567c0ffd3"
+   "ids": "cae2fa6ff60a"
   },
   "tests.test_native_shadow_floor084": {
    "tests": 5,
@@ -178,10 +166,6 @@
   "tests.test_native_wall_face_floor162": {
    "tests": 7,
    "ids": "c3c594447657"
-  },
-  "tests.test_overlay_table147": {
-   "tests": 5,
-   "ids": "be80709a5384"
   },
   "tests.test_real_corpus": {
    "tests": 38,
@@ -236,8 +220,8 @@
    "ids": "afed973b5883"
   },
   "tests.test_rule_limits": {
-   "tests": 10,
-   "ids": "856087d7e3c2"
+   "tests": 12,
+   "ids": "9416c01ca479"
   },
   "tests.test_rule_motion": {
    "tests": 14,
