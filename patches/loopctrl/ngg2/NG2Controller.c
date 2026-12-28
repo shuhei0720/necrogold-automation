@@ -1500,13 +1500,13 @@ static int passage_plan(const NG2Controller *p,const NG2Scene *s,NG2Decision *ou
     return passage_floor(s)&&choose_step(p,s,out)&&safe_step(p,s,out->direction);
 }
 /* The one rule of the passage walk's waits (TEST178; it replaces one rule per
- * kind of wait): two pictures from the same place that plan the same press end
- * the wait. A picture that plans another one becomes the picture to agree
- * with. One that shows motion, or on which nothing can be planned, only
- * waits, up to the bounds set when the wait began. */
+ * kind of wait): the first picture from the same place on which the next step
+ * can be planned ends the wait, up to the bounds set when the wait began.
+ * That step then has to stand on every further picture until it is sent
+ * (step_stands). */
 static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t now){
-    NG2Motion still={0};NG2Decision a,b;int kind=p->passage_wait_kind,gold=actual_gold(scene),x,y,d=p->command.direction;
+    NG2Motion still={0};NG2Decision next;int kind=p->passage_wait_kind,gold=actual_gold(scene),x,y,d=p->command.direction;
     if(!kind||p->finish_requested)return;
     if(scene->state!=NG2_FLOOR){finish(p,now,NG2_REASON_SCREEN);return;}
     if(!gold&&(scene->goods==NG2_GOODS_PARTIAL||passage_goods_protected(scene))){
@@ -1525,7 +1525,8 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
         diagnostic_comparison(p,id,NG2_REVALIDATE_STATE,NULL);return;
     }
     if(!same_place(p,&p->passage_anchor,scene,d,&still)){
-        diagnostic_comparison(p,id,NG2_REVALIDATE_MOTION,&still);return;
+        diagnostic_comparison(p,id,NG2_REVALIDATE_MOTION,&still);
+        p->passage_anchor=*scene;p->passage_anchor_id=id;p->passage_anchor_start=start;p->passage_anchor_end=end;return;
     }
     if(!gold&&!passage_floor(scene)){diagnostic_comparison(p,id,NG2_REVALIDATE_GOLD,&still);return;}
     if(!gold&&kind==PASSAGE_WAIT_BLOCKED&&closed_passage_mouth(p,scene)){
@@ -1535,16 +1536,11 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
     if(!gold&&kind==PASSAGE_WAIT_GOAL&&p->s.x==x&&p->s.y==y){
         passage_next_candidate(p,scene,now,1);p->proof_capture_id=id;return;
     }
-    if(!passage_plan(p,scene,&b)){diagnostic_comparison(p,id,NG2_REVALIDATE_ROUTE,&still);return;}
-    if(actual_gold(&p->passage_anchor)==gold&&passage_plan(p,&p->passage_anchor,&a)&&same_press(&a,&b)){
-        diagnostic_comparison(p,id,NG2_REVALIDATE_NONE,&still);
-        p->passage_wait_kind=0;p->proof_capture_id=p->passage_release_proof_id=id;
-        if(gold){p->passage_active=0;p->passage_unlocalized_gold=0;clear_recovery_slot(p);}
-        p->s.phase=NG2_PHASE_SYNC;return;
-    }
-    diagnostic_comparison(p,id,NG2_REVALIDATE_ROUTE,&still);
-    p->passage_wait_kind=gold?PASSAGE_WAIT_GOLD:PASSAGE_WAIT_ROUTE;p->passage_anchor=*scene;
-    p->passage_anchor_id=id;p->passage_anchor_start=start;p->passage_anchor_end=end;
+    if(!passage_plan(p,scene,&next)){diagnostic_comparison(p,id,NG2_REVALIDATE_ROUTE,&still);return;}
+    diagnostic_comparison(p,id,NG2_REVALIDATE_NONE,&still);
+    p->passage_wait_kind=0;p->proof_capture_id=p->passage_release_proof_id=id;
+    if(gold){p->passage_active=0;p->passage_unlocalized_gold=0;clear_recovery_slot(p);}
+    p->s.phase=NG2_PHASE_SYNC;
 }
 static void update_passage_progress(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     uint64_t start,uint64_t end,uint64_t now){
@@ -1714,17 +1710,13 @@ static int credit_unit_move(NG2Controller *p,const NG2Scene *before,const NG2Sce
     return 1;
 }
 /* What the sent step did, read against either picture of the place it was
- * sent from: the newest one before the input (`stand`), and the one it was planned on.
- * In either the camera may still have settled, and lights and enemies differ
- * with every beat.  That nothing happened is proven by the first alone.  At
- * the last look, a full beat after the first, the camera has settled; only
- * the sent step itself is taken from the settled reading. */
-static void step_motion(const NG2Controller *p,const NG2Scene *scene,int d,int last,NG2Motion *motion){
-    const NG2Scene *from[2]={&p->stand,&p->before};int i,settled;
-    for(settled=0;settled<=last;++settled)for(i=0;i<2;++i)
-        if(settled?ng2_motion_settled(from[i],scene,d,motion)&&motion->kind==NG2_MOVED&&motion->dx==dx[d]&&motion->dy==dy[d]
-            :view_motion(p,from[i],scene,d,motion)&&motion->kind!=NG2_MOTION_UNKNOWN&&motion->kind!=NG2_TWEEN
-                &&(!i||motion->kind!=NG2_BLOCKED))return;
+ * sent from: the newest one before the input (`stand`), and the one it was
+ * planned on.  In either the camera may still have settled, and lights and
+ * enemies differ with every beat.  That nothing happened is proven by the
+ * first alone. */
+static void step_motion(const NG2Controller *p,const NG2Scene *scene,int d,NG2Motion *motion){
+    if(view_motion(p,&p->stand,scene,d,motion)&&motion->kind!=NG2_MOTION_UNKNOWN)return;
+    if(view_motion(p,&p->before,scene,d,motion)&&motion->kind!=NG2_MOTION_UNKNOWN&&motion->kind!=NG2_BLOCKED)return;
     motion->kind=NG2_MOTION_UNKNOWN;motion->dx=motion->dy=0;
 }
 static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start,uint64_t end){
@@ -1747,7 +1739,7 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         if(p->motion_wait.attempts==MOTION_ASSESSMENTS-1
             &&(start<p->motion_retry_start_ns||start-p->motion_retry_start_ns<p->command_period))return;
     }
-    step_motion(p,scene,direction,p->motion_wait.attempts==MOTION_ASSESSMENTS-1,&motion);
+    step_motion(p,scene,direction,&motion);
     if(!p->motion_wait.attempts)p->motion_retry_start_ns=start;
     p->motion_retry_last_ns=start;
     ++p->motion_wait.attempts;p->motion_wait.last_capture_id=id;p->motion_wait.last_motion=motion.kind;
