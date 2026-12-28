@@ -155,7 +155,7 @@ class Game:
         self.prefix = self.serial = 0
         self.next_picture, self.taking, self.pictures = self.now, None, {}
         self.command = self.tap = self.worker = None
-        self.log, self.judgements, self.taps, self.cracks = [], [], [], []
+        self.log, self.judgements, self.taps, self.begun, self.cracks = [], [], [], [], []
         self.foreground, self.locked, self.owner, self.answer = 1, 0, 1, 1  # what the app tells with every call
 
     @property
@@ -285,6 +285,7 @@ class Game:
             if self.lib.ng2_controller_begin(self.engine, command.id, self.now, self.foreground, self.locked, self.owner):
                 self.tap = (command, self.now, False)
                 self.taps.append(command)
+                self.begun.append(self.now)
         out = core.Command()
         if self.lib.ng2_controller_tick(self.engine, self.now, self.foreground, self.locked, self.owner, C.byref(out)) == 1:
             self.command = out

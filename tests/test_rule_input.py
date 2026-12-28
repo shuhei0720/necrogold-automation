@@ -56,18 +56,19 @@ class InputTests(unittest.TestCase):
         """A sheet, a banner or a dark screen lies over the game: whatever was planned is not sent."""
         for moment in ('a step planned', 'the pause screen'):
             for after in range(0, 520 if moment == 'a step planned' else 200, 40):
-                since = []
+                since, covered = [], []
 
-                def see(scene, game, reached=self.MOMENTS[moment], after=after, since=since):
+                def see(scene, game, reached=self.MOMENTS[moment], after=after, since=since, covered=covered):
                     if not since and reached(game):
                         since.append(game.now + after * MS)
                     if since and game.now >= since[0]:
+                        covered.append(game.now)
                         scene.state = scene.restart_label = scene.goods = scene.beat_valid = 0
                     return scene
                 game = self.game(see=see).play(seconds=30)
                 with self.subTest(moment, after=after):
-                    # the picture taken at that moment is the first the Controller could know
-                    late = [tap.kind for tap in game.taps if tap.not_before_ns > since[0] + 60 * MS]
+                    known = covered[0] + game.PICTURE_TAKES + 5 * MS  # the Controller has the first covered picture
+                    late = [tap.kind for tap, begun in zip(game.taps, game.begun) if begun > known]
                     self.assertEqual([], late)
                     self.assertIsNotNone(game.end)
 
