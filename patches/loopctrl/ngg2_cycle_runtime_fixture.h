@@ -1,6 +1,7 @@
 #ifndef NGG2_CYCLE_RUNTIME_FIXTURE_H
 #define NGG2_CYCLE_RUNTIME_FIXTURE_H
 #include "ngg2/NG2Core.h"
+#include "ngg2/NG2Controller.h"
 #include "ngg2/NG2Ring.h"
 /* Procedural worker proof for host control/callback tests only. This is never
  * compiled into the runner and does not assert image or device accuracy. */
@@ -12,4 +13,12 @@ void ng2_fixture_cycle_result(const NG2Scene *, uint64_t started_ns,
  * goods0=CLEAR, goods1=VISIBLE, goods2=PARTIAL; no device pixels are embedded. */
 int ng2_fixture_cycle_search_rgba(uint8_t *out, size_t length, int32_t world_x,
     int32_t variant, int32_t goods);
+void ng2_fixture_partial_unknown110(const NG2Scene *, uint64_t, uint64_t, NG2RingResult *);
+int ng2_fixture_irregular110(uint8_t *, size_t, int, int, int);
+int ng2_fixture_shop117_rgba(uint8_t *, size_t, int, int, int, double);
+typedef void (*NG2FixtureBegin)(void *, uint64_t, uint64_t, int32_t);
+void ng2_fixture_begin_install(NG2FixtureBegin, void *);
+uint64_t ng2_fixture_not_before(uint64_t);
+void ng2_fixture_stop_detail(int32_t, const NG2ControllerStopDetail *);
+void ng2_test_pause(uint8_t *, size_t);
 #endif

@@ -26,6 +26,54 @@ class Cycle(C.Structure):
             "queued_capture_id", "queued_capture_start_ns", "queued_prefix")]
 
 
+def offers(scene, left=-1, row=-2):
+    """Three offers in one row with the cells they protect, on ``scene``."""
+    def index(x, y):
+        return (y + 5) * 23 + x + 11
+    for x in range(left - 1, left + 4):
+        scene.protected_cells[index(x, row)] = 1
+        if left <= x < left + 3:
+            scene.tiles[index(x, row)] = 6
+            scene.protected_cells[index(x, row - 1)] = scene.protected_cells[index(x, row + 1)] = 1
+    return scene
+
+
+def absence_proof(value, scene):
+    """The numbers the image judgement writes when it proves, on the picture
+    ``scene`` was read from, that none of the three offers is the ring."""
+    items = [i for i in range(230) if scene.tiles[i] == 6] or [3 * 23 + 10]
+    x, y = items[0] % 23 - 11, items[0] // 23 - 5
+    left, sy = 448 + 36 * x, 207 + 36 * y - 48
+    value.row_count, value.selected_row, value.selected_partial, value.partial_count = 1, 0, -1, 2
+    row, proof = value.rows[0], value.certificate
+    row.left, row.sy, row.word_slot, row.outcome = left, sy, -1, 3
+    for index, slot in enumerate([*row.slots, value.partial[0], value.partial[1]]):
+        place = index if index < 3 else (-1, 3)[index - 3]
+        slot.cx, slot.sy, slot.slot = left + 36 * place, sy, index if index < 3 else 0
+        slot.icon_score = slot.icon_upper_bound = .1
+        slot.outcome, slot.kind = 3, 3
+        slot.icon_box[:] = (slot.cx - 16, sy + 30, 32, 28)
+        slot.non_target_icon_box[:] = (slot.cx - 18, sy + 24, 36, 67)
+    proof.layout_version, proof.policy_version, proof.board_mode, proof.accepted_rows = 7, 24, 24, 1
+    proof.scene_state, proof.scene_goods = scene.state, scene.goods
+    proof.actual_gold_cells = sum(tile == 2 for tile in scene.tiles)
+    proof.observed_items = proof.observed_prices = proof.non_target_items = 3
+    proof.row[:] = (left, sy)
+    proof.strip_box[:] = (left - 54, sy + 24, 180, 67)
+    proof.board_boxes[0][:] = (left - 15, sy - 15, 30, 30)
+    proof.sign_boxes[0][:] = (left - 11, sy - 4, 22, 7)
+    proof.board_counts[0] = 500
+    proof.sign_iou[0] = proof.sign_coverage[0] = 1
+    for side in range(2):
+        end = proof.endcaps[side]
+        end.box[:] = (left + 144 * side - 48, sy + 36, 25, 25)
+        end.r, end.g, end.b, end.spread, end.count = 25, 15, 14, 1, 625
+    for index in range(3):
+        proof.item_boxes[index][:] = row.slots[index].non_target_icon_box[:]
+        proof.price_boxes[index][:] = (row.slots[index].cx - 4, sy + 75, 9, 8)
+    return value
+
+
 def configure(lib):
     lib.ng2_controller_cycle_status.argtypes = [C.c_void_p, C.POINTER(Cycle)]
     for name in ("worker_begin", "durable"):
@@ -87,6 +135,7 @@ class NativeCycle094Tests(unittest.TestCase):
         value = h.scene(state=2, gold=2)
         value.goods = 1 if partial else 2
         value.tiles[3 * 23 + 8] = 2
+        offers(value)
         self.assertEqual(1, h.observe(value))
         return value
 
@@ -99,42 +148,7 @@ class NativeCycle094Tests(unittest.TestCase):
                        selected_row=-1, selected_partial=-1,
                        started_ns=h.now, finished_ns=h.now + 1)
         if outcome == 3:
-            # A procedural worker certificate exercises the controller trust
-            # boundary; pixel/bank accuracy is tested by native_ring_bank094.
-            value.row_count = 1
-            value.selected_row = 0
-            value.selected_partial = -1
-            row = value.rows[0]
-            row.left, row.sy, row.word_slot, row.outcome = 300, 90, -1, 3
-            witness = value.certificate
-            witness.layout_version = witness.policy_version = witness.accepted_rows = 1
-            witness.board_mode = 1
-            witness.scene_state, witness.scene_goods, witness.actual_gold_cells = 2, 2, 1
-            witness.observed_items = witness.observed_prices = witness.non_target_items = 3
-            witness.row[:] = (300, 90)
-            witness.strip_box[:] = (246, 114, 180, 65)
-            witness.merchant_box[:] = (326, 80, 20, 20)
-            witness.merchant_score = witness.merchant_coverage = 1
-            for side in range(2):
-                witness.sign_boxes[side][:] = (289 + 72 * side, 84, 22, 7)
-                witness.board_boxes[side][:] = (288 + 72 * side, 80, 24, 20)
-                witness.board_counts[side] = 200
-                witness.sign_iou[side] = witness.sign_coverage[side] = 1
-                endcap = witness.endcaps[side]
-                endcap.box[:] = (252 + 144 * side, 126, 25, 25)
-                endcap.r, endcap.g, endcap.b, endcap.spread, endcap.count = 25, 15, 14, 1, 625
-                endcap.floor_full = endcap.floor_upper = endcap.floor_lower = 1
-            for index, slot in enumerate(row.slots):
-                slot.cx, slot.sy, slot.slot = 300 + 36 * index, 90, index
-                slot.icon_score = slot.icon_upper_bound = .1
-                slot.icon_score_exact = 1
-                slot.outcome, slot.kind, slot.non_target_id = 3, 1, index + 1
-                slot.non_target_icon_score = slot.non_target_name_iou = slot.non_target_name_coverage = 1
-                slot.non_target_icon_box[:] = (slot.cx - 6, 124, 13, 13)
-                slot.non_target_name_box[:] = (slot.cx - 6, 145, 13, 7)
-                witness.item_boxes[index][:] = slot.non_target_icon_box[:]
-                witness.name_boxes[index][:] = slot.non_target_name_box[:]
-                witness.price_boxes[index][:] = (slot.cx - 4, 159, 9, 7)
+            absence_proof(value, h._last_fixture_scene)
         if mutate:
             mutate(value)
         h.now += 1
@@ -179,6 +193,11 @@ class NativeCycle094Tests(unittest.TestCase):
         floor.fingerprint[:] = bytes([80 if changed else 0] * 48)
         self.assertEqual(1, h.observe(floor))
         return floor
+
+    def test_goods_in_the_first_picture_have_the_whole_time_of_a_judgement(self):
+        self.h.now = 100 * SECOND  # the clock does not start with the run
+        self.goods()
+        self.assertEqual(self.cycle().capture_start_ns + 3 * SECOND, self.cycle().continuation_deadline_ns)
 
     def test_goods_hold_keeps_cycle_open_after_real_pause_observation(self):
         h = self.h

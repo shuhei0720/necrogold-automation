@@ -1118,7 +1118,6 @@ static void walk_begins(NG2Controller *p,uint64_t end){
 }
 static void start_floor(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t end){
     if(scene->state!=NG2_FLOOR)return;
-    if(!p->sync_ns)p->sync_ns=end; /* the run's first level */
     if(unlocalized_gold_floor(scene))p->passage_unlocalized_gold=1;
     if((scene->goods==NG2_GOODS_PARTIAL||passage_goods_protected(scene))&&!actual_gold(scene)){
         finish(p,end,NG2_REASON_PARTIAL_GOODS);return;
@@ -3043,6 +3042,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     p->observing162=scene;
     still_note155(p,scene,id,start);
     if(campaign_expired(p,commit)){ng2_controller_cancel(p,commit,NG2_REASON_SESSION);return 0;}
+    if(!p->sync_ns&&scene->state==NG2_FLOOR)p->sync_ns=end; /* the run's first level begins, whatever it shows */
     /* TEST144: the ground read on frames of this level (route choice only). */
     if(stable==1)ground_note(p,scene);
     if(p->restart_yield.s.enabled&&!p->restart_yield.s.initial_pause_seen){

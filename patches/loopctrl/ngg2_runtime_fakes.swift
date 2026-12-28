@@ -233,6 +233,9 @@ enum NG2Fake {
     // the timestamps supplied to the real C beat model. Other modes retain
     // their wall-clock and explicit watchdog/deadline-advance contracts.
     static var fixedClock: UInt64?
+    // A host this many times slower than the clock a case reads: a slow moment of
+    // the machine then stays within the product's own time bounds.
+    static var slowdown: UInt64 = 1, slowdownBase: UInt64 = 0
     static var fixedCaptureAdvance: UInt64 = 80_000_000
     static var pending = 0
     static var replyData: Data?
@@ -242,7 +245,7 @@ enum NG2Fake {
     static var observeEntries: [UInt64] = []
     static var observeExits: [UInt64] = []
     static func reset(_ next: Mode) {
-        lock.fixtureLocked { mode = next; requests = 0; activations = 0; touches = 0; failTouch = false; authenticatedOwnerActive = true; authorizedOwners = ["fixture-owner"]; frontPID = 42; callbacks = []; offset = 0; fixedClock = nil; fixedCaptureAdvance = 80_000_000; pending = 0 }
+        lock.fixtureLocked { mode = next; requests = 0; activations = 0; touches = 0; failTouch = false; authenticatedOwnerActive = true; authorizedOwners = ["fixture-owner"]; frontPID = 42; callbacks = []; offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance = 80_000_000; pending = 0 }
         lock.fixtureLocked {
             replyData = nil; replyError = nil
             captureTimeProvider = nil
@@ -270,9 +273,7 @@ enum NG2Fake {
         NG2RuntimeTestHooks.afterCaptureDrainProcessed = nil
         NG2RuntimeTestHooks.beforeCaptureFailureCommit = nil
         NG2RuntimeTestHooks.analysisRGBA = nil
-        #if NG2_CYCLE_TEST094
         NG2RuntimeCycleTestHooks.rgba = nil
-        #endif
         cycleTap = nil
         applyShopGesture = nil
         NG2RuntimeTestHooks.afterWatchdogCheck = nil
@@ -378,7 +379,11 @@ enum NG2Fake {
         return NG2Raster.png(rgba)!
     }
     static func virtualClock() -> UInt64 {
-        lock.fixtureLocked { fixedClock ?? (DispatchTime.now().uptimeNanoseconds + offset) }
+        lock.fixtureLocked {
+            if let value = fixedClock { return value }
+            let host = DispatchTime.now().uptimeNanoseconds
+            return (slowdown == 1 ? host : slowdownBase + (host - slowdownBase) / slowdown) + offset
+        }
     }
     static func advance(_ ns: UInt64) {
         lock.fixtureLocked {

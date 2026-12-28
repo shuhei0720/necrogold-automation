@@ -11,7 +11,7 @@ builds the production source and runs its own cases:
 * raster: a screenshot becomes the 896x414 picture the core reads (CoreGraphics);
 * perception: the strict O2 build of the app reads the same scene as the O0 build;
 * runtime: the Runtime with the real C core, a drawn game and a clock of its own.
-  Each case of ``ngg2_runtime_tests.swift`` runs in its own process, and every
+  Each case of the files in RUNTIME_TESTS runs in its own process, and every
   case that stages a step runs once more with a slow main thread;
 * capture: the screenshot daemon's callbacks (Objective-C).
 
@@ -31,6 +31,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import generate_shop117_pixels as drawn_shop
 
 HERE = Path(__file__).resolve().parent
 PARTS = ('ticket', 'api', 'raster', 'perception', 'runtime', 'capture')
@@ -237,34 +239,31 @@ def perception(upstream, output):
 
 # runtime ---------------------------------------------------------------------------------------
 
-PAUSE_PICTURE = '''#include "NG2Core.h"
-#include "NG2Templates.h"
-#include <string.h>
-void ng2_test_pause(uint8_t *out,size_t length) {
-    const NG2Template *t=&ng2_template_continue; int x,y;
-    if(!out||length!=896u*414u*4u)return;
-    memset(out,0,length);
-    for(size_t i=3;i<length;i+=4)out[i]=255;
-    for(y=0;y<t->h;++y)for(x=0;x<t->w;++x)
-        if((t->mask[y*((t->w+7)/8)+x/8]>>(7-x%8))&1) {
-            size_t p=((t->y+y)*896u+t->x+x)*4u;
-            out[p]=out[p+1]=out[p+2]=255;
-        }
-}
-'''
+RUNTIME_TESTS = ('ngg2_runtime_support.swift', 'ngg2_runtime_tests.swift', 'ngg2_startup_tests.swift', 'ngg2_cycle_tests.swift')
+# The C fixture stands between the Runtime and these three functions of the core.
+WATCHED = ('ng2_controller_begin', 'ng2_controller_tick', 'ng2_controller_stop_detail')
+
+
+def runtime_tests():
+    return '\n'.join((HERE / name).read_text() for name in RUNTIME_TESTS) + '\nrequire(ngg2CaseRan, "no_such_case")\nprint("%s")\n' % RUNTIME_PASS
+
+
+def perception_masks(source):
+    """The marks of a lost heart and of a foe's heart, as the core has them."""
+    rows = [re.findall(r'static const uint(?:16|32)_t %s\[%d\]=\{[^{}]+\};' % size, source) for size in (('ng2_depleted_rows', 25), ('ng2_actor_heart_rows', 13))]
+    if any(len(found) != 1 for found in rows):
+        raise SystemExit('NG2Perception.c: the two heart marks are not found')
+    return '#include <stdint.h>\n' + '\n'.join(found[0] for found in rows) + '\n'
 
 
 def runtime_case_names(tests):
-    """Every case of the file: each listed name has a guard, and each guard is listed."""
-    block = re.search(r'^let ngg2Cases = \[\n(.*?)^\]\n', tests, flags=re.M | re.S)
-    names = re.findall(r'"(\w+)"', block.group(1)) if block else []
+    """Every case has one guard: runsCase("name") or cycleCase("name")."""
     code = re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', lambda found: found.group(1) or '', tests, flags=re.S)
-    guards = re.findall(r'(?<!func )runsCase\("(\w+)"\)', code)
-    calls = code.count('runsCase(') - code.count('func runsCase(')
-    if not names or len(set(names)) != len(names) or len(guards) != calls or set(guards) != set(names):
-        raise SystemExit('ngg2_runtime_tests.swift: the list of cases and their guards differ: %s'
-                         % sorted(set(guards) ^ set(names)))
-    return tuple(names)
+    names = tuple(dict.fromkeys(re.findall(r'\b(?:runsCase|cycleCase)\("(\w+)"', code)))
+    calls = len(re.findall(r'(?<!func )\b(?:runsCase|cycleCase)\((?!name\))', code))
+    if not names or calls != len(re.findall(r'\b(?:runsCase|cycleCase)\("\w+"', code)):
+        raise SystemExit('a case of the Runtime is not named by a literal')
+    return names
 
 
 def slow_host_cases(tests):
@@ -277,7 +276,9 @@ def slow_host_cases(tests):
         started = re.match(r'func (\w+)\(', line)
         if started:
             inside = started.group(1) in helpers
-        names = tuple(re.findall(r'runsCase\("(\w+)"\)', line)) or names
+        if line.startswith('final class '):
+            names = ()
+        names = tuple(re.findall(r'\b(?:runsCase|cycleCase)\("(\w+)"', line)) or names
         if not inside and admits.search(line):
             found.update(names)
         if line == '}':
@@ -470,7 +471,7 @@ FAULTS = {
 
 def broken_source(name, sources):
     file, old, new, _, _ = FAULTS[name]
-    text = old(sources[file]) if callable(old) else replaced(sources[file], old, new or '// fault: ' + name, name)
+    text = old(sources[file]) if callable(old) else replaced(sources[file], old, new or '// fault: ' + name + '\n' * old.endswith('\n'), name)
     if text == sources[file]:
         raise SystemExit('the fault %s changes nothing' % name)
     return file, text
@@ -480,11 +481,20 @@ def runtime(upstream, output, cases=None, faults=None):
     native, stage = upstream / 'LoopCtrlUITests', output / 'runtime'; stage.mkdir(parents=True)
     objects = native_objects(upstream, output)
     (stage / 'Bridge.h').write_text(''.join('#include "%s"\n' % name for name in (
-        'NG2Core.h', 'NG2Controller.h', 'NG2Ring.h', 'ngg2_runtime_scene_fixtures.h')) + 'void ng2_test_pause(uint8_t *, size_t);\n')
-    (stage / 'pause.c').write_text(PAUSE_PICTURE)
-    for source, target in ((stage / 'pause.c', 'pause.o'), (HERE / 'ngg2_runtime_scene_fixtures.c', 'scenes.o')):
-        build(['clang', '-std=c11', '-O2', '-I', native, '-c', source, '-o', stage / target], output, 'runtime-' + target[:-2])
-    tests = (HERE / 'ngg2_runtime_tests.swift').read_text()
+        'NG2Core.h', 'NG2Controller.h', 'NG2Ring.h', 'ngg2_runtime_scene_fixtures.h', 'ngg2_cycle_runtime_fixture.h')))
+    (stage / 'perception_masks.h').write_text(perception_masks((native / 'NG2Perception.c').read_text()))
+    drawn_shop.generate(stage / 'drawn_shop.h')
+    for name in ('ngg2_runtime_scene_fixtures', 'ngg2_cycle_runtime_fixture'):
+        build(['clang', '-std=c11', '-O2', '-Wall', '-Wextra', '-I', HERE, '-I', stage, '-I', native, '-c', HERE / (name + '.c'), '-o', stage / (name + '.o')],
+              output, 'runtime-' + name)
+
+    def controller(source, target, label):
+        build(['clang', '-std=c11', *native_object_flags(C), *['-D%s=%s_actual' % (name, name) for name in WATCHED], '-I', native, '-c', source, '-o', target],
+              output, label)
+
+    controller(native / C, stage / 'controller.o', 'runtime-controller')
+    objects[C] = stage / 'controller.o'
+    tests = runtime_tests()
     names = runtime_case_names(tests)
     (stage / 'RPCTypes.swift').write_text(rpc_types(upstream))
     (stage / 'main.swift').write_text(tests)
@@ -493,19 +503,18 @@ def runtime(upstream, output, cases=None, faults=None):
     def compiled(label, changed=None):
         """One executable; `changed` is one source with a fault in it."""
         folder = stage / label; folder.mkdir()
-        swift, linked = native / R, dict(objects)
+        linked, texts = dict(objects), dict(sources)
         if changed:
-            (folder / changed[0]).write_text(changed[1])
-            if changed[0] == R:
-                swift = folder / R
-            else:
-                linked[changed[0]] = folder / 'changed.o'
-                build(['clang', '-std=c11', *native_object_flags(changed[0]), '-I', native, '-c', folder / changed[0], '-o', folder / 'changed.o'],
-                      output, 'runtime-%s-c' % label)
+            texts[changed[0]] = changed[1]
+        (folder / R).write_text(texts[R] + (HERE / 'ngg2_runtime_host.swift').read_text())
+        if changed and changed[0] == C:
+            (folder / C).write_text(changed[1])
+            linked[C] = folder / 'changed.o'
+            controller(folder / C, linked[C], 'runtime-%s-c' % label)
         build(['swiftc', stage / 'RPCTypes.swift', native / 'NG2Ticket.swift', native / 'NG2Raster.swift', native / 'NG2CycleWire.swift',
-               native / 'NG2CycleSpool.swift', native / 'NG2CycleExport.swift', swift, HERE / 'ngg2_runtime_fakes.swift', stage / 'main.swift',
+               native / 'NG2CycleSpool.swift', native / 'NG2CycleExport.swift', folder / R, HERE / 'ngg2_runtime_fakes.swift', stage / 'main.swift',
                '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native), '-Xcc', '-I' + str(HERE), '-import-objc-header', stage / 'Bridge.h',
-               *linked.values(), stage / 'pause.o', stage / 'scenes.o', '-o', folder / 'tests'], output, 'runtime-' + label, 900)
+               *linked.values(), *stage.glob('ngg2_*.o'), '-o', folder / 'tests'], output, 'runtime-' + label, 900)
         return folder / 'tests'
 
     def attempt(program, label, *arguments):

@@ -83,14 +83,14 @@ def generate(destination, metadata=None):
                 while end < 253 and row[4*end:4*end+3] == colour:
                     end += 1
                 runs.append((end-start, *colour)); start=end
-        rows.append('static const NG2Shop117Run ng2_shop117_'+name+'[] = {\n'+
+        rows.append('static const NG2DrawnShopRun ng2_drawn_shop_'+name+'[] = {\n'+
             ''.join(' {'+','.join(str(v) for v in item)+'},\n' for item in runs)+'};\n')
         manifest.append(dict(name=name, width=253, height=146, left=left, top=top,
             rgba_sha256=sha(patch), run_count=len(runs)))
     header=('/* Public procedural drawings; not phone pixels or state. */\n'
-        '#ifndef NG2_RUNTIME117_SHOP_PIXELS_H\n#define NG2_RUNTIME117_SHOP_PIXELS_H\n'
+        '#ifndef NG2_DRAWN_SHOP_H\n#define NG2_DRAWN_SHOP_H\n'
         '#include <stdint.h>\n'
-        'typedef struct {uint16_t count;uint8_t r,g,b;} NG2Shop117Run;\n'+''.join(rows)+'#endif\n')
+        'typedef struct {uint16_t count;uint8_t r,g,b;} NG2DrawnShopRun;\n'+''.join(rows)+'#endif\n')
     destination.parent.mkdir(parents=True, exist_ok=True); destination.write_text(header)
     result=dict(schema='test117-procedural-shop-pixels-v1',
         generator_sha256=sha(Path(__file__).read_bytes()), source_sha256=identities,
