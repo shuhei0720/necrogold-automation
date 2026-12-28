@@ -1,8 +1,8 @@
 // TEST165: the loop behind the one-tap 「開始」.
 //
-// It drives the same necro_native_* requests an outside client sends, in the
-// same order: prepare, start a campaign, keep it alive, collect every run,
-// acknowledge it, clean up, start the next one.  It decides nothing about the
+// It is the one caller of the necro_native_* requests: prepare, start a
+// campaign, keep it alive, collect every run, acknowledge it, clean up, start
+// the next one.  It decides nothing about the
 // game: the controller plays, restarts and pauses as before.  What is new is
 // what happens after a campaign ends.  A picture that could not be read used
 // to end the session; here the run is written down with its pictures and the
@@ -650,8 +650,7 @@ final class NG2LoopDriver {
         guard NG2LoopHash.sha256(data) == sha else { throw Collect.refused("sha256") }
         return data
     }
-    /// The same journal an iSH client writes beside the manifest, so that the
-    /// tools read both the same way.
+    /// The journal beside the manifest, which the tools read an archive by.
     /// `images`: the rows of the manifest whose pictures the archive holds.
     private static func journal(_ id: String, manifest: [String: Any], export: String, digest: String,
                                 completed: Bool, images: [[String: Any]]) throws -> Data {

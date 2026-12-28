@@ -51,6 +51,7 @@ extension NG2Runtime {
             report["cancel_requested"] = .bool(run.cancelReason != 0)
             report["capture_outstanding"] = .bool(run.captureOutstanding)
             report["main_ticket_outstanding"] = .bool(run.mainOutstanding)
+            report["last_record_begun"] = .bool(run.cycle.terminalPersistenceStarted)
             report["native_inflight"] = .bool(run.inFlight)
             report["ui_frozen"] = .bool(run.uiFrozen)
             report["ended"] = .bool(run.terminal && !run.lease)
@@ -78,12 +79,17 @@ extension NG2Runtime {
             return active.lock.ng2Locked { [root.heartbeat, active.heartbeat, root.deadline] }
         }
     }
+    /// The pictures a run holds in memory; nil when nothing holds the run.
     func testRetainedIDs(_ id: String) -> [String: [UInt64]]? {
-        guard let run = testRun(id) else { return nil }
+        let ended = lock.ng2Locked { campaigns.values.compactMap { $0.active }.first { $0.id == id } }
+        guard let run = testRun(id) ?? ended else { return nil }
+        let boundary = run.restartYield
         return run.lock.ng2Locked {
             ["pinned": run.pinned.keys.sorted(), "irregular": run.irregular.frames.keys.sorted(),
              "cycle": run.cycle.frames.keys.sorted(), "recent": run.images.map { $0.id },
              "initial_found": [run.initial?.id, run.found?.id].compactMap { $0 },
+             "latest": [run.latest?.id].compactMap { $0 },
+             "restart": (boundary.classificationFrames + boundary.goodsFrames + [boundary.firstFloor].compactMap { $0 }).map { $0.id },
              "capture_pipeline": run.capturePipelineIDs.sorted()]
         }
     }

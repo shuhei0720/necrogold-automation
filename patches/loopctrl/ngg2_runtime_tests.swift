@@ -1114,7 +1114,15 @@ for staleFirst in [true, false] {
             NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
             return NG2Fake.captureDrainedRuns.contains(replan)
         }
-        require(!drained(replan) && runtime.hasLease && call("necro_native_start", identity()).1 != nil,
+        // The run ended and every picture came back; only the old callback has not.
+        let gate = NSLock()
+        var passes = 0
+        NG2RuntimeCycleTestHooks.afterTerminalDrainPass = { _, _, _, _ in gate.lock(); passes += 1; gate.unlock() }
+        pump("replan_run_waits_for_the_old_callback", timeout: 8) {
+            gate.lock(); defer { gate.unlock() }; return passes >= 50
+        }
+        NG2RuntimeCycleTestHooks.afterTerminalDrainPass = nil
+        require(report(replan)["last_record_begun"]?.boolValue == false && !drained(replan) && runtime.hasLease && call("necro_native_start", identity()).1 != nil,
             "replan_queued_stale_callback_keeps_core_and_lease")
         releaseOld()
     }

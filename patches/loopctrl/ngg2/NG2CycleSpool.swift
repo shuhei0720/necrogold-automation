@@ -2536,7 +2536,7 @@ final class NG2CycleSpool {
         if campaignQuota != nil || continuousProvenance != nil || campaignAccountingBlocked {
             return try verifiedRecoveryPublicationLocked()
         }
-        // Preserve the legacy publication boundary outside continuous mode.
+        // A run stored before there were campaigns.
         let path = supportURL.appendingPathComponent("NGG2RecoveryExports").path
         var value = stat()
         if lstat(path, &value) != 0 && errno == ENOENT { return false }

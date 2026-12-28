@@ -313,6 +313,50 @@ func testCycle094SearchRestart(_ root: URL) {
         "cycle094_distinct_first_last_skip_source_ids")
     publishFixtureClaim(id, requiredCaptureIDs: Set(pauseSources))
 }
+/// A level with gold walls and a cracked dirt wall is restarted at once; the
+/// record names the wall and the picture it was read on, which is kept.
+func testCrackRestart(_ root: URL) {
+    let clock = resetCycleFixture(root), id = identity(), gate = NSLock(), levels = 11
+    let start = cycleSearchPixels(worldX: 0, variant: 1), next = cycleSearchPixels(worldX: 108, variant: 1)
+    let cracked = [cyclePixels(worldX: 36, goods: false), cycleSearchPixels(worldX: 108, variant: 1)].map { level -> Data in
+        var pixels = level
+        let count = pixels.count
+        pixels.withUnsafeMutableBytes { raw in
+            require(ng2_fixture_cracked_wall(raw.bindMemory(to: UInt8.self).baseAddress, count, 4, -1) == 1, "crack_is_painted")
+        }
+        return pixels
+    }
+    var restarts = 0
+    NG2Fake.cycleTap = { x, y in
+        if x == 144 && y == 448 {
+            gate.lock(); restarts += 1; gate.unlock()
+            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
+        }
+    }
+    NG2RuntimeCycleTestHooks.rgba = { original in
+        NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
+        if paused { return original }
+        gate.lock(); defer { gate.unlock() }
+        return restarts == 0 ? start : (restarts <= levels ? cracked[(restarts - 1) % 2] : next)
+    }
+    NG2RuntimeTestHooks.beforeControlTick = { _ = campaignStatus(id); clock.advance(20_000_000) }
+    cycleStart(id)
+    pump("crack_run_plays_every_level", timeout: 60) { report(id)["restarts"]?.intValue == levels + 1 || drained(id) }
+    require(report(id)["restarts"]?.intValue == levels + 1, "crack_restarts_the_level")
+    cancel(id)
+    pump("crack_run_drains", timeout: 40) { cycleDrained(id) }
+    let terminal = ir110Record(root, id, "terminal")?["controller"]?.objectValue ?? [:]
+    let crack = terminal["crack"]?.objectValue ?? [:], records = (crack["records"]?.arrayValue ?? []).compactMap { $0.objectValue }
+    require(crack["schema"]?.stringValue == "ngg2-crack-v2" && records.count == levels && records.allSatisfy {
+        Set($0.keys) == ["kind", "x", "y", "score", "phase", "capture_id", "prefix", "at_ns"] && $0["kind"]?.stringValue == "dirt" &&
+        $0["x"]?.intValue == 4 && $0["y"]?.intValue == -1 }, "crack_record_names_the_wall")
+    // Also the last ones, when the pictures of the earlier inputs fill the room.
+    let judged = Set(records.compactMap { $0["capture_id"]?.intValue })
+    let pauses = (terminal["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 2 }
+    require(judged.count == levels && pauses.count == levels + 1 && ids(report(id)["pinned_capture_ids"]).isSuperset(of: judged) &&
+        ids(report(id)["recorded_capture_ids"]).isSuperset(of: judged), "crack_picture_is_kept")
+    publishFixtureClaim(id, requiredCaptureIDs: judged)
+}
 func testCycle094InitialStorageRecovery(_ root: URL) {
     _ = resetCycleFixture(root)
     let id = identity(), gate = NSLock()
@@ -2728,6 +2772,7 @@ func runtime116CheckHistory(_ id: String, _ child: String) {
     let touches = NG2Fake.countTouches(), activations = NG2Fake.countActivations()
     let another = identity()
     require(call("necro_native_start", another).1 == nil, "test116_a_new_campaign_follows_a_published_one")
+    pump("test116_an_ended_campaign_is_not_kept_in_memory") { runtime.testRetainedIDs(child) == nil }
     require(call("necro_native_start", child).1?.code == -32095, "test116_an_archived_child_is_not_started")
     let same = call("necro_native_start", id)
     require(same.1 == nil && same.0?["run_id"]?.stringValue == id && same.0?["state"]?.stringValue == "stopped",
@@ -3295,6 +3340,7 @@ func runtime117CheckChain(_ root: URL) {
         "test117_successor_floor_has_no_duplicate_initial_restart")
     require(runtime116RawHashes(root, id) == world.locked({ world.parentRaw }),
         "test117_parent_pictures_are_unchanged_by_its_child")
+    require(runtime.testRetainedIDs(id)?.values.allSatisfy { $0.isEmpty } == true, "test117_a_played_run_keeps_no_picture_in_memory")
     cancel(id); NG2Fake.release()
     pump("test117_actual_root_and_child_drain", timeout: 40 * Double(runtime117Slowdown)) { runtime116Drained(id) }
     runtime116ExportAll(root, id)
@@ -3347,6 +3393,7 @@ cycleCase("storage_fault") { testCycle094LateAndStorageHold($0, storage: true) }
 cycleCase("intent_cancel") { testCycle094IntentCancel($0, whileWriting: false) }
 cycleCase("intent_cancel_written") { testCycle094IntentCancel($0, whileWriting: true) }
 cycleCase("search_restart") { testCycle094SearchRestart($0) }
+cycleCase("crack_restart") { testCrackRestart($0) }
 cycleCase("started_unknown_completion") { testCycle094StartedUnknownCompletion($0) }
 cycleCase("slow_pause_candidate") { testCycle096SlowPause($0, negative: false) }
 cycleCase("slow_pause_negative") { testCycle096SlowPause($0, negative: true) }

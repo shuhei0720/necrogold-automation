@@ -13,7 +13,7 @@ _Static_assert(FLT_RADIX==2 && DBL_MANT_DIG==53 && sizeof(double)==8,"binary64 r
 _Static_assert(INT64_C(344)*765*765<=INT32_MAX,"fixed moment bounds fit int32");
 #define WIDTH 896
 #define HEIGHT 414
-/* Each volatile store completes one Python binary64 operation; no FMA. */
+/* Each volatile store completes one binary64 operation; no FMA. */
 static double add(double a,double b){volatile double r=a+b;return r;}
 static double sub(double a,double b){volatile double r=a-b;return r;}
 static double mul(double a,double b){volatile double r=a*b;return r;}
@@ -22,7 +22,7 @@ static double root(double a){volatile double r=sqrt(a);return r;}
 static double max0(double a){return a>0.0?a:0.0;}
 static int min_i(int a,int b){return a<b?a:b;}
 static int max_i(int a,int b){return a>b?a:b;}
-/* These are the exact binary64 values of the original Python literals. */
+/* The exact binary64 values of the limits. */
 #define F37 0x1.7ae147ae147aep-2
 #define F130 0x1.4cccccccccccdp+0
 #define F55 0x1.199999999999ap-1
@@ -30,7 +30,7 @@ static int max_i(int a,int b){return a>b?a:b;}
 #define F80 0x1.999999999999ap-1
 #define F20 0x1.999999999999ap-3
 const char *ring_feature_sha256(void){return FIXED_FEATURE_SHA256;}
-/* Caller owns rgba and cancellation. Raw best is rounded by the Python caller. */
+/* Caller owns rgba and cancellation. Raw best is rounded by the caller. */
 int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,int mode,
                 int (*cancelled)(void),double *raw_best,int box[4]){
     if((mode!=0&&mode!=1)||!rgba||bytes!=(size_t)WIDTH*HEIGHT*4||!raw_best||!box||fegetround()!=FE_TONEAREST)return -1;

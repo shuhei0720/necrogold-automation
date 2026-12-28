@@ -1,60 +1,14 @@
-/* Exact fixed-geometry translation of the Python observation stage.
+/* The white pixels and the goods rows of a picture.
  * No input, file, network, or device authority. Caller owns cancellation.
  */
 #include "ring.h"
+#if __has_include("../NG2ShopPriceGeometry.h")
+#include "../NG2ShopPriceGeometry.h"
+#else
+#include "../../patches/loopctrl/ngg2/NG2ShopPriceGeometry.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
-
-/* The fixed overlays (hud), the pixels an overlay may hide (the overlays and
- * the beat marker band) and the goods-row evidence test (TEST147). This
- * kernel is also the shipped i386 helper, bound to the files of this folder
- * only, so it keeps copies of ng2_overlay_hit and ng2_goods_row_seen
- * (NG2ShopPriceGeometry.h); tests/test_overlay_table147.py and
- * tests/test_goods_row_evidence147.py check that they agree. TEST155: the
- * beat heart is not shown (the user's game setting), so it has no box. */
-static int overlap(const int areas[][4],int count,int x0,int y0,int x1,int y1){
-    int i;
-    for(i=0;i<count;i++)
-        if(x0<areas[i][2]&&areas[i][0]<x1&&y0<areas[i][3]&&areas[i][1]<y1)return 1;
-    return 0;
-}
-
-static int hud(int x0,int y0,int x1,int y1){
-    static const int areas[6][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    return overlap(areas,6,x0,y0,x1,y1);
-}
-
-static int unseen(int x0,int y0,int x1,int y1){
-    return hud(x0,y0,x1,y1)||(y1>352&&y0<RING_HH&&x0<RING_W&&x1>0);
-}
-
-/* Each item area and each price's ink (read over sy+69..sy+91; grown by 4 px
- * across and one row up and down, TEST168) clear of the pixels an overlay
- * may hide. */
-static int row_seen(const unsigned char *rgba,int left,int sy){
-    int slot,x,y;
-    for(slot=0;slot<3;slot++){
-        int cx=left+36*slot,x0=RING_W,y0=RING_HH,x1=-1,y1=-1;
-        if(unseen(cx-17,sy+24,cx+18,sy+66))return 0;
-        for(y=sy+69;y<sy+92;y++)for(x=cx-11;x<cx+12;x++){
-            const unsigned char *p;int low,high;
-            if(x<0||x>=RING_W||y<0||y>=RING_HH)continue;
-            p=rgba+4*((size_t)y*RING_W+x);
-            low=p[0]<p[1]?p[0]:p[1];high=p[0]>p[1]?p[0]:p[1];
-            if(p[2]<low)low=p[2];
-            if(p[2]>high)high=p[2];
-            if(low>140&&high-low<40){
-                if(x<x0)x0=x;
-                if(x>x1)x1=x;
-                if(y<y0)y0=y;
-                if(y>y1)y1=y;
-            }
-        }
-        if(x1<0||unseen(x0-4,y0-1,x1+5,y1+2))return 0;
-    }
-    return 1;
-}
 
 #define PIXELS ((size_t)RING_W*RING_HH)
 typedef struct {int count,cx,sy;} Component;
@@ -75,7 +29,7 @@ static int white23(const RingObservation *out,int y,int x){
     return pop32((uint32_t)bits&UINT32_C(0x7fffff));
 }
 
-/* Python's sorted(component tuples, reverse=True). Equal records keep order. */
+/* The most pixels first, then the right and the lower one. Equal records keep order. */
 static int component_before(Component a,Component b){
     if(a.count!=b.count)return a.count>b.count;
     if(a.cx!=b.cx)return a.cx>b.cx;
@@ -93,14 +47,14 @@ static void keep_component(Component top[12],int *length,Component value){
 
 static void save_candidate(Candidate rows[24],int *length,Candidate value){
     int i;
-    /* Python dict assignment replaces the value without replacing the key. */
+    /* A row found again keeps its place and takes the new value. */
     for(i=0;i<*length;i++)if(rows[i].left==value.left&&rows[i].sy==value.sy){
         rows[i]=value;return;
     }
     rows[(*length)++]=value;
 }
 
-/* Python row key (-price, -count, sy, left), in ascending order. */
+/* By (-price, -count, sy, left), in ascending order. */
 static int row_before(Candidate a,Candidate b){
     if(a.price!=b.price)return a.price>b.price;
     if(a.count!=b.count)return a.count>b.count;
@@ -128,7 +82,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
         if(r>140&&g>140&&b>140&&maximum-minimum<40)
             out->white[y][x/64]|=UINT64_C(1)<<(x%64);
         green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
-        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!hud(x,y,x+1,y+1))
+        if(r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000&&!ng2_overlay_hit(x,y,x+1,y+1))
             signs[at]=1;
     }
     for(at=0;at<PIXELS;at++){
@@ -160,7 +114,7 @@ int ring_observe(const unsigned char *rgba,RingObservation *out){
     for(i=0;i<top_length;i++)for(j=0;j<2;j++){
         int left=top[i].cx-(j?72:0),sy=top[i].sy,start=sy+69;
         int slot,k,price=0,minimum_bright=RING_W*RING_HH;
-        if(left<18||left+72>=878||start<0||start+20>=RING_HH||!row_seen(rgba,left,sy))continue;
+        if(left<18||left+72>=878||start<0||start+20>=RING_HH||!ng2_goods_row_seen(rgba,RING_W*4,left,sy))continue;
         for(k=0;k<12;k++){
             int minimum=RING_W*RING_HH;
             for(slot=0;slot<3;slot++){

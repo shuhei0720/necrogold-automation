@@ -227,10 +227,11 @@ def runtime_tests():
 
 
 def perception_masks(source):
-    """The marks of a lost heart and of a foe's heart, as the core has them."""
-    rows = [re.findall(r'static const uint(?:16|32)_t %s\[%d\]=\{[^{}]+\};' % size, source) for size in (('ng2_depleted_rows', 25), ('ng2_actor_heart_rows', 13))]
+    """The marks of a lost heart, of a foe's heart and of the three cracks, as the core has them."""
+    rows = [re.findall(r'static const uint\d+_t %s=\{.*?\};' % re.escape(name), source, flags=re.S)
+            for name in ('ng2_depleted_rows[25]', 'ng2_actor_heart_rows[13]', 'ng2_crack_ink[3][36]')]
     if any(len(found) != 1 for found in rows):
-        raise SystemExit('NG2Perception.c: the two heart marks are not found')
+        raise SystemExit('NG2Perception.c: the marks of the fixtures are not found')
     return '#include <stdint.h>\n' + '\n'.join(found[0] for found in rows) + '\n'
 
 
@@ -280,13 +281,6 @@ def worker_analysis(source):
         '            let (analysisRGBA, analyzed) = NG2RuntimeTestHooks.analysisRGBA != nil ? controlQueue.sync(execute: scanFrame) : scanFrame()\n')
 
 
-def observe_placement(source):
-    clock = '                    let observeStart = Self.now()\n'
-    gate = '                let committed = run.lock.ng2Locked { () -> Bool in\n'
-    source = replaced(source, clock, '', 'observe-start-placement')
-    return replaced(source, gate, '                let observeStart = Self.now()\n' + gate, 'observe-start-placement')
-
-
 def foreground_query(source):
     begin = source.index('            let authorityQueryStart = Self.now()', source.index('    private func prepare('))
     return begin, source.index('\n        }\n        return sample', begin)
@@ -305,16 +299,14 @@ def final_query(source):
 
 
 def main_clock(source):
-    """The clock of the main thread is read before the wait, for everything but a step."""
+    """The clock of the main thread is read once, before the wait."""
     begin = source.index('        DispatchQueue.main.sync {', source.index('    private func execute('))
     end = source.index('                run.inFlight = true', begin)
     gate = source[begin:end]
-    stale = replaced(gate, '        DispatchQueue.main.sync {', '        DispatchQueue.main.sync {\n            let early = Self.now()', 'main-clock')
-    stale = replaced(stale, 'locked: locked, now: now, notBefore: command.not_before_ns',
-                     'locked: locked, now: command.kind == 4 ? now : early, notBefore: command.not_before_ns', 'main-clock')
-    stale = replaced(stale, 'ng2_controller_begin(core, command.id, now, foreground ? 1 : 0',
-                     'ng2_controller_begin(core, command.id, command.kind == 4 ? now : early, foreground ? 1 : 0', 'main-clock')
-    return source[:begin] + stale + source[end:]
+    for old, new in (('        DispatchQueue.main.sync {', '        DispatchQueue.main.sync {\n            let early = Self.now()'),
+                     ('let now = Self.now()', 'let now = early'), ('let sendNow = Self.now()', 'let sendNow = early')):
+        gate = replaced(gate, old, new, 'main-clock')
+    return source[:begin] + gate + source[end:]
 
 
 def final_generation(source):
@@ -332,12 +324,8 @@ def dispatch_record(source):
 COMMIT = 'guard run.generation == analysisGeneration, run.cancelReason == 0, !run.stopped, self.ownerActive(run) else { return false }'
 FAILED = 'guard run.generation == failureGeneration, run.cancelReason == 0, !run.stopped, self.ownerActive(run) else { return false }'
 REJECTED = 'guard run.mainCommandID == command.id, run.generation == generation, run.cancelReason == 0 else { return }'
-MANIFEST = 'guard exportEligibleLocked(run, generation: generation), run.exportCache?.id == id else {'
-CHUNK = 'guard exportEligibleLocked(run, generation: generation), run.exportCache?.id == exportID else {'
-BYTES = 'if bytes.count > 512 * 1024 || total + bytes.count > run.maximumExportBytes { continue }'
-ELIGIBLE = 'return allowed && (generation == nil || generation == run.generation)'
 R, C = 'NG2Runtime.swift', 'NG2Controller.c'
-PAGED, EVIDENCE, SLOT = 'testPagedResultsPublic', 'testStopEvidenceRetentionPublic', 'testInitialSlotPreparationPublic'
+EVIDENCE, SLOT = 'testStopEvidenceRetentionPublic', 'testInitialSlotPreparationPublic'
 # name: (file, the text or a function that changes the source, its replacement, the case, the line it stops at)
 FAULTS = {
     # nothing is captured, kept or sent after the run lost its permission
@@ -368,7 +356,8 @@ FAULTS = {
     'stale-cleanup': (R, 'run.lock.ng2Locked { run.mainCallbacks.remove(command.id) }',
                       'run.lock.ng2Locked { run.mainCallbacks.remove(command.id); run.mainCommandID = 0 }',
                       'replan_stale_callback', 'replan_replacement_only_one_input'),
-    'callback-drain': (R, 'mainOutstanding: run.mainOutstanding, legacyCaptures: legacy)', 'mainOutstanding: false, legacyCaptures: legacy)',
+    'callback-drain': (R, '                && run.capturePipelineIDs.isEmpty && !run.mainOutstanding\n        }\n        guard drained else { return }',
+                       '                && run.capturePipelineIDs.isEmpty\n        }\n        guard drained else { return }',
                        'replan_stale_callback', 'replan_queued_stale_callback_keeps_core_and_lease'),
     'legacy-pending': (R, 'if NG2CaptureBridge.pendingRequests != 0 {', 'if false {',
                        'legacy_actual_reply', 'legacy_timeout_actual_request_blocks_native_run'),
@@ -376,9 +365,6 @@ FAULTS = {
     'motion-clock': (R, 'ng2_controller_tick(core, Self.now(), run.foreground',
                      'ng2_controller_tick(core, status.input_state == 3 && status.inputs > 0 ? now : Self.now(), run.foreground',
                      'motion_deadline_late', 'motion_deadline_rechecked_after_analysis_before_next_tick'),
-    'observe-start-connection': (R, '"observe_start_ns": number(sample.observeStart),', '',
-                                 'observe_start_committed_boundary', 'MISSING_observe_start_ns'),
-    'observe-start-placement': (R, observe_placement, None, 'observe_start_committed_boundary', 'observe_start_actual_committed_C_entry'),
     'initial-slot-early-publication': (C, 'if(p->initial_slot_not_before-now>INITIAL_PUBLICATION)return 0;', '',
                                        SLOT, 'startup_publication_waits_for_latest_three_changes_without_replan_budget'),
     'initial-slot-missing-preparation-margin': (C, 'p->s.next_target_ns=ng2_next_target(&p->model,now,p->s.lead_ns+INITIAL_PREPARATION);',
@@ -404,49 +390,28 @@ FAULTS = {
                                     'competing_dispatch_record', 'dispatch_failure_stale_generation_does_not_publish'),
     'dispatch-failure-command': (R, REJECTED, REJECTED.replace('run.mainCommandID == command.id, ', ''),
                                  'competing_dispatch_record', 'dispatch_failure_stale_command_does_not_publish'),
-    # the pictures that explain a stop are kept, and the export is one unchanging copy
-    'difference-reference': (R, '                required.insert(change.source_capture_id); required.insert(change.observed_capture_id)\n', '',
-                             'rejected_difference_pins', 'rejected_difference_frames_pinned_beyond_recent_window'),
-    'raster-trace': (R, 'run.rasterSamples.append(NG2RasterSample(id: frame.id, trace: frame.rasterTrace))', '',
-                     'raster_trace', 'raster_trace_first_and_latest_retention_31'),
+    # the pictures that explain a stop are kept, and those of a played run are let go
+    'difference-reference': (R, '            + run.diagnosticCaptureIDs + [run.initialRejectedCaptureID]',
+                             '            + [run.initialRejectedCaptureID]',
+                             EVIDENCE, 'stop_evidence_latest_scene_comparisons_survive_pin_saturation'),
     'stop-evidence-pin-priority': (R, '            let priority = priorityCaptureIDs(run)',
                                    '            let priority = [run.terminalCaptureID, run.found?.id, run.initial?.id].compactMap { $0 }',
                                    EVIDENCE, 'stop_evidence_latest_scene_comparisons_survive_pin_saturation'),
     'stop-evidence-selection-priority': (R, '        let priority = needed.compactMap { available[$0] }',
                                          '        let priority = [run.images.last, run.found, run.initial].compactMap { $0 }',
-                                         EVIDENCE, 'stop_evidence_latest_comparisons_precede_selection_and_4MiB_budget'),
-    'export-manifest-reply-owner': (R, MANIFEST, 'guard current === run, run.exportCache?.id == id else {',
-                                    PAGED, 'paged_cached_manifest_reply_rechecks_auth_owner'),
-    'export-manifest-reply-current': (R, MANIFEST, 'guard (current !== run ? (ownerActive(run) && generation == run.generation) : '
-                                      '(exportEligibleLocked(run, generation: generation) && run.exportCache?.id == id)) else {',
-                                      PAGED, 'paged_cached_manifest_reply_rechecks_current_run'),
-    'export-chunk-reply-owner': (R, CHUNK, 'guard current === run, run.exportCache?.id == exportID else {',
-                                 PAGED, 'paged_cached_chunk_reply_rechecks_auth_owner'),
-    'export-chunk-reply-current': (R, CHUNK, 'guard (current !== run ? (ownerActive(run) && generation == run.generation) : '
-                                   '(exportEligibleLocked(run, generation: generation) && run.exportCache?.id == exportID)) else {',
-                                   PAGED, 'paged_cached_chunk_reply_rechecks_current_run'),
-    'export-chunk-offset': (R, '"capture_id": .int(captureID), "offset": .int(offset)', '"capture_id": .int(captureID), "offset": .int(0)',
-                            PAGED, 'paged_chunk_identity_offset_and_digest_bound'),
-    'export-parallel-build': (R, 'guard run.exportBuildID == nil else { return .busy }', '',
-                              PAGED, 'paged_parallel_build_and_new_run_do_not_amplify_cache'),
-    'export-per-image-boundary': (R, BYTES, BYTES.replace('bytes.count > 512', 'bytes.count >= 512'),
-                                  PAGED, 'paged_exact_per_image_aggregate_and_image_count_budget_524288'),
-    'export-total-boundary': (R, BYTES, BYTES.replace('total + bytes.count > run', 'total + bytes.count >= run'),
-                              PAGED, 'paged_exact_per_image_aggregate_and_image_count_budget_524288'),
-    'export-selection-count': (R, 'return Array(frames.prefix(evidencePinLimit(run)))', 'return Array(frames.prefix(evidencePinLimit(run) + 1))',
-                               PAGED, 'paged_24_retained_frames_select_only_original_20_image_budget'),
-    'export-manifest-immutable': (R, 'return (manifest, nil)',
-                                  'var refreshed = manifest; if (run.report["moves"]?.intValue ?? 0) == 0 { var snapshot = manifest["report"]?.objectValue ?? [:]; '
-                                  'snapshot["device_now_ns"] = number(Self.now()); refreshed["report"] = .object(snapshot) }; return (refreshed, nil)',
-                                  PAGED, 'paged_cached_manifest_is_immutable_including_report'),
-    'export-stale-generation-cache': (R, ELIGIBLE, 'if generation != nil && generation != run.generation { run.exportCache = nil }; ' + ELIGIBLE,
-                                      PAGED, 'paged_late_old_generation_reply_preserves_new_export_cache'),
-    'export-retired-raw-storage': (R, 'old.images.removeAll(); old.pinned.removeAll()\n                        '
-                                   'old.initial = nil; old.found = nil; old.latest = nil', '',
-                                   PAGED, 'paged_replacement_retires_previous_raw_and_encoded_storage'),
+                                         EVIDENCE, 'stop_evidence_latest_scene_comparisons_survive_pin_saturation'),
+    'stop-evidence-selection-count': (R, 'return Array(frames.prefix(Self.evidencePinLimit))', 'return Array(frames.prefix(Self.evidencePinLimit + 1))',
+                                      EVIDENCE, 'stop_evidence_latest_scene_comparisons_survive_pin_saturation'),
+    'crack-reading': (R, """                _ = analysisRGBA.withUnsafeBytes { ng2_crack_scan_rgba($0.bindMemory(to: UInt8.self).baseAddress,
+                    analysisRGBA.count, NG2Raster.stride, scene, &analysis.crack) }
+""", '', 'crack_restart', 'crack_restarts_the_level'),
+    'crack-picture': (R, '+ decisions + run.cycleDiagnosticCaptureIDs + run.crackCaptureIDs {', '+ decisions + run.cycleDiagnosticCaptureIDs {',
+                      'crack_restart', 'crack_picture_is_kept'),
+    'played-run-pictures': (R, '            old.images.removeAll(); old.pinned.removeAll(); old.initial = nil; old.found = nil; old.latest = nil\n', '',
+                            'chain_real_judgement', 'test117_a_played_run_keeps_no_picture_in_memory'),
     # a run of several shops lets go only when its judgement and its writer have returned
-    'cycle-drain': (R, '                    && !(run.cycle?.workerBusy ?? false) && (run.cycle == nil || run.cycle!.terminalPersisted)', '',
-                    'worker_cancel_drain', 'cycle094_cancel_holds_lease_until_worker_and_main_return'),
+    'cycle-drain': (R, '                    && !run.cycle.workerBusy && run.cycle.terminalPersisted\n', '',
+                    'worker_cancel_drain', 'cycle094_cancel_actual_drain'),
     'cycle-unknown-projection': (R, '"native_inflight": .bool(run.inFlight && !drained)', '"native_inflight": .bool(run.inFlight)',
                                  'started_unknown_completion', 'cycle094_unknown_synth_actual_drain_projection'),
 }

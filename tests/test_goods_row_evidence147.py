@@ -17,7 +17,6 @@ synthetic, laid out like capture 239.
 """
 import ctypes as C
 from pathlib import Path
-import random
 import subprocess
 import sys
 import tempfile
@@ -31,7 +30,6 @@ from test_native_perception import NativeScene, synthetic_floor  # noqa: E402
 
 CORE = ROOT / 'patches/loopctrl/ngg2'
 KERNEL = ROOT / 'tools/ring_native'
-BAND = (0, 352, 896, 414)
 
 
 class Observation(C.Structure):
@@ -157,39 +155,6 @@ class GoodsRowEvidenceTests(unittest.TestCase):
                 self.assertEqual(ring_box(*box), valid)
                 self.assertEqual(controller_box(*box), valid)
 
-    def test_the_kernel_copy_agrees_with_the_shared_definition(self):
-        # The kernel is also the shipped i386 helper and keeps its own copy.
-        harness = Path(self.tmp.name) / 'agree.c'
-        harness.write_text('#include "%s"\n#include "%s"\n'
-                           'int agree(const unsigned char *rgba,int left,int sy){\n'
-                           ' return 2*row_seen(rgba,left,sy)+ng2_goods_row_seen(rgba,896*4,left,sy);}\n'
-                           % (KERNEL / 'observe.c', CORE / 'NG2ShopPriceGeometry.h'))
-        library = Path(self.tmp.name) / 'agree.so'
-        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-fPIC',
-                        '-shared', str(harness), '-o', str(library)], check=True)
-        agree = C.CDLL(str(library)).agree
-        agree.argtypes = [C.c_char_p, C.c_int, C.c_int]
-        rng = random.Random(147)
-        outcomes = set()
-        for case in range(40):
-            image = Image.new('RGB', (896, 414), (40, 30, 20))
-            for _ in range(60):
-                x, y = rng.randrange(300, 896), rng.randrange(200, 414)
-                image.paste((200, 200, 200), (x, y, x + rng.randrange(1, 5), y + rng.randrange(1, 7)))
-            raw = image.convert('RGBA').tobytes()
-            for _ in range(40):
-                left, sy = rng.randrange(300, 700), rng.randrange(200, 300)
-                value = agree(raw, left, sy)
-                self.assertIn(value, (0, 3), (case, left, sy))
-                outcomes.add(value)
-        self.assertEqual(outcomes, {0, 3})
-
-    def test_unseen_is_the_overlays_and_the_beat_marker_band_without_a_heart(self):
-        header = (CORE / 'NG2ShopPriceGeometry.h').read_text()
-        self.assertIn('return ng2_overlay_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);', header)
-        self.assertNotIn('ng2_overlay_drawn_hit', header)
-        # The beat markers' rows in every received capture (354-386), with 2 px.
-        self.assertTrue(BAND[1] <= 354 - 2 and BAND[3] == 414)
 
 if __name__ == '__main__':
     unittest.main()

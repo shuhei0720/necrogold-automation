@@ -145,9 +145,8 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
  * hearts above him, and images read both as DIRT (review P1-3): a step
  * into him is an attack, so the middle column above the lowest ITEM row
  * (all of it when no ITEM cell is read) is never made FLOOR. Applying it
- * again changes nothing. One rule for Perception (NG2Perception.c) and the
- * Python twin (necroprobe/shop_navigation.py); the controller takes the
- * tiles as Perception reads them. Tile codes, states and cell order are
+ * again changes nothing. Perception (NG2Perception.c) applies it; the
+ * controller takes the tiles as Perception reads them. Tile codes, states and cell order are
  * NG2Core.h's (checked below when it is included). Returns the cells
  * changed. */
 #ifdef NG2_CORE_H

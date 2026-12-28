@@ -1,7 +1,7 @@
 #include "ngg2_cycle_runtime_fixture.h"
 #include "ngg2_runtime_scene_fixtures.h"
 #include "ngg2/NG2Templates.h"
-#include "perception_masks.h" /* two marks, cut out of NG2Perception.c by check_ngg2.py */
+#include "perception_masks.h" /* marks cut out of NG2Perception.c by check_ngg2.py */
 #include "drawn_shop.h"       /* the drawn shop, by generate_drawn_shop.py */
 #include <math.h>
 #include <pthread.h>
@@ -24,6 +24,15 @@ int ng2_fixture_cycle_search_rgba(uint8_t *out,size_t length,int32_t world_x,int
     if(goods==2)for(y=132;y<180;++y)for(x=250;x<286;++x){
         at=((size_t)y*896+(size_t)x)*4;out[at]=26;out[at+1]=16;out[at+2]=16;
     }
+    return 1;
+}
+/* The lit face of a dirt wall with its crack, `column` and `row` cells from the player. */
+int ng2_fixture_cracked_wall(uint8_t *out,size_t length,int column,int row){
+    static const uint8_t earth[3]={120,62,20},ink[3]={12,8,5};
+    int left=448+36*column-18,top=207+36*row-23,x,y;
+    if(!out||length!=896u*414u*4u||left<0||left+36>896||top<0||top+36>414)return 0;
+    for(y=0;y<36;++y)for(x=0;x<36;++x)
+        memcpy(out+((size_t)(top+y)*896+(size_t)(left+x))*4,ng2_crack_ink[0][y]>>x&1?ink:earth,3);
     return 1;
 }
 static void box(int32_t out[4],int x,int y,int w,int h){out[0]=x;out[1]=y;out[2]=w;out[3]=h;}

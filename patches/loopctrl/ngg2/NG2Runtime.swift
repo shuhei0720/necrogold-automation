@@ -332,7 +332,7 @@ private final class NG2PreparationLease {
 }
 
 // Scalar diagnostics are committed with their image. Dictionary construction
-// waits until a response or an untimed report flush, outside the admission lock.
+// waits until a record is written, outside the admission lock.
 // Copy retained C recovery records and their raw samples at the same serial
 // cache boundary. Report/export encoding must never query a later live model.
 private struct NG2RecoveryRecord {
@@ -531,14 +531,11 @@ private struct NG2StorageAdmission {
 /// Requests read immutable cached state and never touch C.
 final class NG2Runtime {
     static let shared = NG2Runtime()
-    static let methods: Set<String> = ["necro_native_start", "necro_native_cancel", "necro_native_irregular"]
     static let ownerParam = "_necro_owner"
     private static let evidencePinLimit = 24
     static let game = "jp.co.spike-chunsoft.necrodancerjp"
-    /// TEST165: the loop inside LoopCtrl.  It has no pairing token, because it
-    /// is this process.  An outside caller cannot take this name: the server
-    /// overwrites the owner with the identifier of the token that signed the
-    /// request, eight hexadecimal digits.
+    /// The loop inside LoopCtrl, the only owner a run can have: no request of
+    /// the server reaches this class.
     static let appOwner = "necro-app-loop"
     /// Run identities one launch may use.  The set only refuses a second use of
     /// an identity; the storage has its own limits.  128 ended an unattended
@@ -718,7 +715,7 @@ final class NG2Runtime {
             && NG2CaptureBridge.pendingRequests == 0
     }
     private func fenceStorageWork(_ work: NG2StorageWork, exporters: [NG2CycleExport]) {
-        // Legacy RPC UI work checks leaseError again inside its main closure.
+        // The server's own UI work checks leaseError again inside its main closure.
         // This FIFO fence also waits for a closure that passed that check just
         // before our exclusive claim. Nothing here sends a UI action.
         DispatchQueue.main.async {
@@ -1096,7 +1093,7 @@ final class NG2Runtime {
     /// The app's loop is the only caller. `start` begins a campaign and
     /// `cancel` ends it; everything else is a mode of `necro_native_irregular`.
     func handle(method: String, params: [String: JSONValue]?) -> ([String: JSONValue]?, JSONRPCError?) {
-        guard Self.methods.contains(method), let params, let owner = params[Self.ownerParam]?.stringValue,
+        guard ["necro_native_start", "necro_native_cancel", "necro_native_irregular"].contains(method), let params, let owner = params[Self.ownerParam]?.stringValue,
               !owner.isEmpty, let id = params["run_id"]?.stringValue, lowerHexIdentity(id) else {
             return failure("Invalid native request identity.", -32602)
         }
@@ -1198,13 +1195,6 @@ final class NG2Runtime {
                 return cycleNotStarted("Run identity or process limit prevents campaign admission.")
             }
             let run = NG2Run(owner: owner, id: id, now: campaign.started, campaign: campaign, reservation: reservation)
-            if let old = current {
-                old.lock.ng2Locked {
-                    old.images.removeAll(); old.pinned.removeAll()
-                    old.initial = nil; old.found = nil; old.latest = nil
-                    old.restartYield.classificationSources.removeAll()
-                }
-            }
             current = run; seen.insert(id); created = run
             campaign.active = run; campaigns[id] = campaign
             return (campaignReply(campaign), nil)
@@ -1468,8 +1458,7 @@ final class NG2Runtime {
         if run.lock.ng2Locked({ boundary.failed }) { run.cancel(17); ng2_controller_cancel(core, Self.now(), 17) }
     }
 
-    private func beginCampaignPersistence(_ run: NG2Run, kind: String) -> UUID? {
-        guard run.campaign != nil else { return nil }
+    private func beginCampaignPersistence(_ run: NG2Run, kind: String) -> UUID {
         let token = UUID(); run.lock.ng2Locked { run.campaignPersistenceTokens[token] = kind }; return token
     }
     private func continuousCompanion(_ value: NG2ControllerContinuousStatus) -> [String: JSONValue] {
@@ -1652,8 +1641,7 @@ final class NG2Runtime {
         lock.ng2Locked { recoveredCycles[child.id] = child; seen.insert(child.id) }
         stopContinuous(root, run: child, reason: reason)
     }
-    private func finishCampaignPersistence(_ run: NG2Run, _ token: UUID?) {
-        guard let token else { return }
+    private func finishCampaignPersistence(_ run: NG2Run, _ token: UUID) {
         #if NG2_RUNTIME_HOST_TEST
         let kind = run.lock.ng2Locked { run.campaignPersistenceTokens[token] ?? "" }
         NG2RuntimeContinuousTestHooks.beforePersistenceCommitReturn?(run.id, kind)
@@ -2269,7 +2257,7 @@ final class NG2Runtime {
                 else { self.cycle(run) }
             }
             #if NG2_RUNTIME_HOST_TEST
-            if run.campaign != nil { NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "intent") }
+            NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "intent")
             #endif
         }
     }
@@ -2327,7 +2315,7 @@ final class NG2Runtime {
                 self.refreshCycleEvidence(run); self.cycle(run)
             }
             #if NG2_RUNTIME_HOST_TEST
-            if run.campaign != nil { NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "outcome") }
+            NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "outcome")
             #endif
         }
     }
@@ -2398,7 +2386,7 @@ final class NG2Runtime {
                 self.refreshCycleEvidence(run); self.notifyCycleIfNeeded(run); self.cycle(run)
             }
             #if NG2_RUNTIME_HOST_TEST
-            if run.campaign != nil { NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "checkpoint") }
+            NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "checkpoint")
             #endif
         }
     }
@@ -2517,7 +2505,7 @@ final class NG2Runtime {
                 self.notifyCycleIfNeeded(run); self.cycle(run)
             }
             #if NG2_RUNTIME_HOST_TEST
-            if run.campaign != nil { NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "terminal") }
+            NG2RuntimeContinuousTestHooks.afterPersistenceEnqueueBeforeReturn?(run.id, "terminal")
             #endif
         }
     }
@@ -2933,7 +2921,7 @@ final class NG2Runtime {
         }
     }
 
-    /// The one picture a client keeps of an ordinary run: a shop judged to be
+    /// The one picture the app keeps of an ordinary run: a shop judged to be
     /// without the ring, ended by a budget, and nothing anywhere in the run
     /// that may be the ring.  Any other run has no such picture.
     private func ordinaryShopLocked(_ run: NG2Run, _ cycle: NG2CycleRun) -> UInt64? {
@@ -3081,7 +3069,7 @@ final class NG2Runtime {
                         previous.lock.ng2Locked { if !previous.lease { previous.cycle.published = true } }
                     }
                     unpublishedCycles.removeAll(where: { $0 == run.id })
-                    if (run.campaign != nil || cycle.recovered) && current !== run { recoveredCycles.removeValue(forKey: run.id) }
+                    if current !== run { recoveredCycles.removeValue(forKey: run.id) }
                 }
             }
         } else {
@@ -3924,40 +3912,38 @@ final class NG2Runtime {
                     recordDispatchFailure(run, command, generation: generation, authority: authority, entry: mainEntry, now: now, code: code)
                     return false
                 }
-                if command.kind == 4 || run.campaign != nil {
-                    // C may spend the remaining input window on pixel proofs.
-                    // Read live external guards first, then the actual clock,
-                    // while this same run gate still owns the begun command.
-                    let sendOwner = self.ownerActive(run)
-                    let sendLocked = LockStateMonitor.shared().isLocked
-                    let sendNow = Self.now()
-                    let sendAuthorityFresh = NG2TicketGuard.authoritySampleIsFresh(
-                        start: authority.start, end: authority.end, now: sendNow)
-                    guard NG2TicketGuard.permits(expectedGeneration: generation, currentGeneration: run.generation,
-                        cancelled: run.cancelReason != 0, ownerActive: sendOwner, foreground: foreground,
-                        locked: sendLocked, now: sendNow, notBefore: command.not_before_ns, deadline: command.deadline_ns),
-                        sendAuthorityFresh, run.campaign?.permits(sendNow) ?? true else {
-                        let campaignLost: Int32 = run.campaign.map { root in
-                            root.cancelReason != 0 ? root.cancelReason : (!root.permits(sendNow) ? 15 : 0)
-                        } ?? 0
-                        let lost: Int32 = campaignLost != 0 ? campaignLost : (!sendOwner ? 5 : (sendLocked ? 4 : (!sendAuthorityFresh ? 7 : 0)))
-                        let code = !sendOwner ? "owner" : (sendLocked ? "locked" : (!sendAuthorityFresh ? "authority_stale" :
-                            (sendNow < command.not_before_ns ? "too_early" : (sendNow > command.deadline_ns ? "too_late" : "controller_rejected"))))
-                        recordDispatchFailure(run, command, generation: generation, authority: authority,
-                            entry: mainEntry, now: sendNow, code: code)
-                        // No physical synth began. Settle state2 as certainly
-                        // not sent BEFORE releasing the gate to cancellation.
-                        ng2_controller_complete(core, command.id, sendNow, 0)
-                        postBeginNoSend = true
-                        if run.generation == generation && run.cancelReason == 0 && lost != 0 {
-                            run.cancelReason = lost; run.generation &+= 1
-                            run.stopped = true; run.latest = nil; run.preparation = nil
-                        }
-                        return false
+                // C may spend the remaining input window on pixel proofs.
+                // Read live external guards first, then the actual clock,
+                // while this same run gate still owns the begun command.
+                let sendOwner = self.ownerActive(run)
+                let sendLocked = LockStateMonitor.shared().isLocked
+                let sendNow = Self.now()
+                let sendAuthorityFresh = NG2TicketGuard.authoritySampleIsFresh(
+                    start: authority.start, end: authority.end, now: sendNow)
+                guard NG2TicketGuard.permits(expectedGeneration: generation, currentGeneration: run.generation,
+                    cancelled: run.cancelReason != 0, ownerActive: sendOwner, foreground: foreground,
+                    locked: sendLocked, now: sendNow, notBefore: command.not_before_ns, deadline: command.deadline_ns),
+                    sendAuthorityFresh, run.campaign?.permits(sendNow) ?? true else {
+                    let campaignLost: Int32 = run.campaign.map { root in
+                        root.cancelReason != 0 ? root.cancelReason : (!root.permits(sendNow) ? 15 : 0)
+                    } ?? 0
+                    let lost: Int32 = campaignLost != 0 ? campaignLost : (!sendOwner ? 5 : (sendLocked ? 4 : (!sendAuthorityFresh ? 7 : 0)))
+                    let code = !sendOwner ? "owner" : (sendLocked ? "locked" : (!sendAuthorityFresh ? "authority_stale" :
+                        (sendNow < command.not_before_ns ? "too_early" : (sendNow > command.deadline_ns ? "too_late" : "controller_rejected"))))
+                    recordDispatchFailure(run, command, generation: generation, authority: authority,
+                        entry: mainEntry, now: sendNow, code: code)
+                    // No physical synth began. Settle state2 as certainly
+                    // not sent BEFORE releasing the gate to cancellation.
+                    ng2_controller_complete(core, command.id, sendNow, 0)
+                    postBeginNoSend = true
+                    if run.generation == generation && run.cancelReason == 0 && lost != 0 {
+                        run.cancelReason = lost; run.generation &+= 1
+                        run.stopped = true; run.latest = nil; run.preparation = nil
                     }
-                    // begin consumed its C preparation epoch; its earlier
-                    // identity check remains owned by this same locked gate.
+                    return false
                 }
+                // begin consumed its C preparation epoch; its earlier
+                // identity check remains owned by this same locked gate.
                 run.inFlight = true
                 if command.kind == 3 { run.irregular.scanRestart = false }
                 return true
@@ -4024,10 +4010,8 @@ final class NG2Runtime {
             return NG2RecoveryRecord(trace: traces[index], samples: Array(samples.prefix(min(count, samples.count))))
         }
         var stopDetail = NG2ControllerStopDetail()
-        if run.campaign != nil {
-            var value = NG2ControllerContinuousStatus(); ng2_controller_continuous_status(core, &value)
-            run.lock.ng2Locked { run.campaignContinuation = value }
-        }
+        var continuation = NG2ControllerContinuousStatus(); ng2_controller_continuous_status(core, &continuation)
+        run.lock.ng2Locked { run.campaignContinuation = continuation }
         ng2_controller_stop_detail(core, &stopDetail)
         var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack()
         while cracks.count < 48, ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }
@@ -4180,7 +4164,6 @@ final class NG2Runtime {
                 run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
                 return // Exact episode roles retain pixels; historical pins cannot steal future credits.
             }
-            var required = Set<UInt64>()
             var diagnosticIDs: [UInt64] = []
             // C retains first1/latest2 in chronological order. Only the latest
             // two comparisons precede cumulative evidence, newest first.
@@ -4198,8 +4181,10 @@ final class NG2Runtime {
                 where id != 0 && !stopIDs.contains(id) { stopIDs.append(id) }
             run.cycleDiagnosticCaptureIDs = stopIDs
             run.crackCaptureIDs = snapshot.cracks.suffix(12).map { $0.capture_id }.filter { $0 != 0 }
-            required.formUnion(stopIDs); required.formUnion(run.crackCaptureIDs)
             run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
+            // Behind the priority list, while there is room: the pictures of every
+            // input and of every comparison.
+            var required = Set([run.initial?.id].compactMap { $0 })
             for event in events {
                 if event.command.source_capture_id != 0 { required.insert(event.command.source_capture_id) }
                 if event.observed_capture_id != 0 { required.insert(event.observed_capture_id) }
@@ -4207,8 +4192,6 @@ final class NG2Runtime {
             for change in changes {
                 required.insert(change.source_capture_id); required.insert(change.observed_capture_id)
             }
-            for frame in [run.initial, run.found].compactMap({ $0 }) { required.insert(frame.id) }
-            if s.terminal != 0 && s.last_capture_id != 0 { required.insert(s.last_capture_id) }
             var available = run.pinned
             for frame in run.images + [run.initial, run.found].compactMap({ $0 }) { available[frame.id] = frame }
             let priority = priorityCaptureIDs(run)
@@ -4226,13 +4209,6 @@ final class NG2Runtime {
             }
     }
 
-    // TEST142 replay trace. Diagnostic only: nothing on the device reads it
-    // back, and it grants no input, movement credit, recovery, goods or stop
-    // authority. The control queue exports it, as it makes every controller
-    // call, before the terminal writer is queued; the writer gets bytes only.
-    // Each level the controller can export, smallest detail last. The C
-    // export names the level it holds, so a level whose image is no longer
-    // complete repeats the next one and is left out by NG2ReplayTrace.
     // What the phone was when the run ended, for reading its timings.
     // Diagnostic only: nothing on the device reads it back, and it holds no
     // location, name or identifier of the phone or its owner.
@@ -4343,6 +4319,13 @@ final class NG2Runtime {
         if let failure { summary["failure"] = failure }
         return summary
     }
+    // TEST142 replay trace. Diagnostic only: nothing on the device reads it
+    // back, and it grants no input, movement credit, recovery, goods or stop
+    // authority. The control queue exports it, as it makes every controller
+    // call, before the terminal writer is queued; the writer gets bytes only.
+    // Each level the controller can export, smallest detail last. The C
+    // export names the level it holds, so a level whose image is no longer
+    // complete repeats the next one and is left out by NG2ReplayTrace.
     private static func controllerTraceExports(_ core: OpaquePointer?) -> [Data] {
         guard let core else { return [] }
         var result: [Data] = []

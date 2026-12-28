@@ -1,4 +1,4 @@
-/* TEST043: fixed zone1-1 profile, ported from necroprobe/beat_sync.py.
+/* TEST043: fixed zone1-1 profile.
  * All timestamps belong to one native monotonic clock. Capture start/end
  * midpoints remain unverified estimates, not compositor or touch timestamps.
  * Never construct this model by reusing an HTTP-clock model. Int functions
