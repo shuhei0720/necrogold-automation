@@ -9,7 +9,6 @@ that a test that was removed, renamed or never loaded shows up as well:
     INVENTORY  the module's set of tests changed (added, removed or renamed)
     MISSING    a module of the baseline has no file any more
     UNLISTED   a module file has no row in the baseline
-    UNSTEADY   not passing in the full run, passing alone, not a listed timed test
     INTERPRETER  a side ran on another interpreter than the baseline was recorded with
 
 Any of these (INTERPRETER only with --strict) makes the exit status 1.  A
@@ -41,12 +40,9 @@ directories two modules (or two users) fail each other.  Fixture overrides
 removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
 
-A few tests measure real time (a 0.75 s budget against a 0.4 s sleep) and can
-fail while every core is busy.  A module that does not pass is therefore run
-once more alone; what still fails is FAILED.  What passes
-alone is forgiven (FLAKY, reported) only for the tests the baseline lists
-under "timed" with the reason; for any other test it is UNSTEADY and fails
-the run, because a test that depends on what runs beside it hides regressions.
+There is no second chance and no list of tests that may fail: a test that
+measures real time leaves itself seconds to spare on a busy machine, and one
+that depends on what runs beside it is repaired.
 
 CI splits the run over several machines and compares once:
 
@@ -297,15 +293,6 @@ def other_interpreters(stored, python, selected):
     return rows
 
 
-def timed_tests(stored):
-    """The closed list of tests that may fail while the machine is busy: {test id: reason}."""
-    timed = stored.get('timed', {})
-    if type(timed) is not dict or any(type(key) is not str or type(value) is not str or not value.strip()
-                                      for key, value in timed.items()):
-        raise ValueError('"timed" maps a test id to the reason it depends on real time')
-    return timed
-
-
 def run_module(python, module, directory, env, timeout):
     out = Path(directory) / (module + '.json')
     log = Path(directory) / (module + '.log')
@@ -370,8 +357,8 @@ def compare(results, modules):
     return failed, inventory
 
 
-def execute(selected, args, stored):
-    """Run the selected modules; returns ({module: result}, interpreters, flaky, unsteady, directory, holder)."""
+def execute(selected, args):
+    """Run the selected modules; returns ({module: result}, interpreters, directory, holder)."""
     def pinned(given, name, binary):
         return given or (str(DEV / name / 'bin' / binary) if (DEV / name / 'bin' / binary).exists()
                          else sys.executable)
@@ -426,32 +413,10 @@ def execute(selected, args, stored):
             if bad or index % 25 == 0 or index == len(selected):
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
                       '%s, %d not passing' % (result['run'], len(bad)) if bad else 'ok'), flush=True)
-    flaky, unsteady = {}, {}
-    timed = timed_tests(stored)
-    for module in sorted(results) if not args.no_retry else ():
-        first = set(not_passing(results[module]))
-        if not first:
-            continue
-        for name in (module + '.json', module + '.log', module + '.failures.txt'):
-            if (directory / name).exists():
-                (directory / name).replace(directory / ('first-run.' + name))
-        role = module_group(module)[1]
-        again = run_module(pythons[role], module, directory, envs[role], args.timeout)
-        second = set(not_passing(again))
-        if second < first:  # something passes alone and nothing else stopped passing
-            alone = sorted(first - second)
-            forgiven = [text for text in alone if text.split(': ', 1)[0] in timed]
-            if forgiven:
-                flaky[module] = forgiven
-            if len(forgiven) < len(alone):
-                unsteady[module] = [text for text in alone if text not in forgiven]
-            results[module] = again
-        print('[  alone  ] %-52s %s' % (module, 'passes alone: %d' % len(first - second) if second < first
-                                         else 'the same alone'), flush=True)
     (directory / 'results.json').write_text(json.dumps(
         {'schema': RESULTS, 'python': versions, 'seconds': round(time.monotonic() - started),
-         'modules': results, 'flaky': flaky, 'unsteady': unsteady}, indent=1, sort_keys=True))
-    return results, versions, flaky, unsteady, directory, holder
+         'modules': results}, indent=1, sort_keys=True))
+    return results, versions, directory, holder
 
 
 def show_tracebacks(failed, directories, limit=600):
@@ -485,7 +450,7 @@ def show_tracebacks(failed, directories, limit=600):
 
 def gather(directories):
     """The results of earlier --results-only runs, each module exactly once."""
-    results, python, flaky, unsteady = {}, {}, {}, {}
+    results, python = {}, {}
     for directory in directories:
         data = json.loads((Path(directory) / 'results.json').read_text())
         if data.get('schema') != RESULTS:
@@ -497,9 +462,7 @@ def gather(directories):
             if module in results:
                 raise SystemExit('module %s is in more than one result set' % module)
             results[module] = result
-        flaky.update(data['flaky'])
-        unsteady.update(data['unsteady'])
-    return results, python, flaky, unsteady
+    return results, python
 
 
 def main():
@@ -537,8 +500,6 @@ def main():
     parser.add_argument('--strict', action='store_true', help='another interpreter than the recorded one fails (CI)')
     parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
-    parser.add_argument('--no-retry', action='store_true',
-                        help='do not run a module that does not pass once more alone')
     args = parser.parse_args()
 
     if args.compare and (args.modules or args.related or args.since or args.shard or args.results_only):
@@ -548,17 +509,13 @@ def main():
     stored = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
     if stored and stored.get('schema') != SCHEMA:
         parser.error('%s is not a %s file' % (args.baseline, SCHEMA))
-    try:
-        timed = timed_tests(stored)
-    except ValueError as error:
-        parser.error('%s: %s' % (args.baseline, error))
     modules = stored.get('modules', {})
     files = set(all_modules())
 
     started = time.monotonic()
     holder = None
     if args.compare:
-        results, python, flaky, unsteady = gather(args.compare)
+        results, python = gather(args.compare)
         selected = sorted(results)
         whole = True
         places = list(args.compare)
@@ -581,29 +538,18 @@ def main():
                 parser.error('--shard is I/N with 1 <= I <= N')
             selected = sorted(selected)[int(match.group(1)) - 1::int(match.group(2))]
             whole = False
-        results, python, flaky, unsteady, directory, holder = execute(selected, args, stored)
+        results, python, directory, holder = execute(selected, args)
         places = [directory]
     ran = sum(len(r['tests']) for r in results.values())
     passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
     print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
           % (len(results), ran, passing, sum(1 for r in results.values() if not_passing(r)),
              time.monotonic() - started))
-    for title, rows in (('FLAKY (a timed test not passing while the machine was busy, passing alone)', flaky),
-                        ('UNSTEADY (not passing in the full run, passing alone, not listed as timed)', unsteady)):
-        if rows:
-            print('\n%s: %d' % (title, sum(len(texts) for texts in rows.values())))
-            for module in sorted(rows):
-                for text in rows[module]:
-                    print('  %s  %s' % (module, text))
     if args.results_only:
         print('results kept in %s' % args.out)
         return 0
 
     failed, inventory = compare(results, modules)
-    for test in sorted(timed):
-        module = test.rsplit('.', 2)[0]
-        if module in results and results[module]['run'] == 'ran' and test not in results[module]['tests']:
-            inventory.append((module, 'timed test %s is not in the module' % test))
     interpreters = other_interpreters(stored, python, selected)
     if interpreters:
         print('\nINTERPRETER (not the one the baseline was recorded with): %d' % len(interpreters))
@@ -625,9 +571,8 @@ def main():
                              'sh tools/dev_setup.sh, or record every module of that side again with '
                              '--accept-interpreter%s'
                              % (role, recorded, used, (' (not in this run: %d)' % len(rest)) if rest else ''))
-        if failed or unsteady:
-            print('\nnothing recorded: every test has to pass, also beside the others. A test that measures '
-                  'real time is listed under "timed" in the baseline with the reason.')
+        if failed:
+            print('\nnothing recorded: every test has to pass, also beside the others.')
             for module, text in failed:
                 print('  %s  %s' % (module, text))
             return 1
@@ -641,8 +586,6 @@ def main():
             if any(module_group(m)[1] == role for m in selected):
                 recorded[role] = value
         payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': recorded}
-        if timed:
-            payload['timed'] = timed
         payload['modules'] = {m: modules[m] for m in sorted(modules)}
         args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
         total = sum(row['tests'] for row in modules.values())
@@ -662,11 +605,11 @@ def main():
             for module, text in rows:
                 print('  %s  %s' % (module, text))
     show_tracebacks(failed, places)
-    wrong = bool(failed or inventory or missing or unlisted or not_run or stale or unsteady
+    wrong = bool(failed or inventory or missing or unlisted or not_run or stale
                  or (interpreters and args.strict))
     if not wrong:
         print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
-    elif not (failed or missing or not_run or stale or unsteady or interpreters):
+    elif not (failed or missing or not_run or stale or interpreters):
         print('\nrecord the reviewed change with --update-baseline')
     del holder
     return 1 if wrong else 0

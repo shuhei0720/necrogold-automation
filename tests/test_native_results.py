@@ -600,10 +600,10 @@ class NativeResultsTests(TimerTestCase):
     def test_result_timeout_retains_http_stage_and_partial_numeric_timings(self):
         def delay_results(method, result):
             if method == 'necro_native_results':
-                time.sleep(.3)
+                time.sleep(3)
             return result
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True, transform=delay_results) as server:
-            record = self.execute(server, folder, results_seconds=.15)
+            record = self.execute(server, folder, results_seconds=1.5)
             row = record['events'][-1]
             self.assertEqual('rpc_deadline', row['error'])
             self.assertEqual('http', row.get('rpc_stage'))
@@ -617,9 +617,9 @@ class NativeResultsTests(TimerTestCase):
         initial = now[0]
         def delay_results(method, result):
             if method == 'necro_native_status':
-                now[0] = initial + 7_900_000_000
+                now[0] = initial + 6_500_000_000
             if method == 'necro_native_results':
-                time.sleep(.25)
+                time.sleep(3)
             return result
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True, transform=delay_results) as server:
             began = time.monotonic()
@@ -627,7 +627,7 @@ class NativeResultsTests(TimerTestCase):
             self.assertFalse(record['resolved'])
             self.assertEqual('rpc_deadline', record['stop_reason'])
             self.assertEqual('http', record['events'][-1]['rpc_stage'])
-            self.assertLess(time.monotonic()-began, 1)
+            self.assertLess(time.monotonic()-began, 6)
             self.assertEqual(1, sum(m == 'necro_native_results' for m,p in server.calls))
 
     def test_http_completed_crypto_and_json_deadlines_keep_the_matching_stage(self):
@@ -645,20 +645,20 @@ class NativeResultsTests(TimerTestCase):
                         value = parse(raw, *args)
                         if receiving[0] and ((stage == 'response_json' and 'ct' in value)
                                 or (stage == 'result_json' and 'result' in value)):
-                            time.sleep(.3)
+                            time.sleep(3)
                         return value
                     def slow_xor(*args):
                         if receiving[0] and stage == 'response_crypto':
-                            time.sleep(.3)
+                            time.sleep(3)
                         return xor(*args)
                     def slow_auth(key, data):
                         if receiving[0] and stage == 'response_auth' and data.startswith(b'resp'):
-                            time.sleep(.3)
+                            time.sleep(3)
                         return auth(key, data)
                     with patch.object(protocol, 'json_object', side_effect=slow_parse), \
                             patch.object(client.crypto, 'xor', side_effect=slow_xor), \
                             patch.object(protocol, 'mac', side_effect=slow_auth):
-                        record = self.execute(server, folder, client, results_seconds=.15)
+                        record = self.execute(server, folder, client, results_seconds=1.5)
                     row = record['events'][-1]
                     self.assertEqual('rpc_deadline', row['error'])
                     self.assertEqual(stage, row['rpc_stage'])
@@ -673,10 +673,10 @@ class NativeResultsTests(TimerTestCase):
         slow = [True]
         def delay_once(method, result):
             if method == 'necro_native_results' and slow[0]:
-                time.sleep(.3)
+                time.sleep(3)
             return result
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True, transform=delay_once) as server:
-            first = self.execute(server, folder, results_seconds=.15)
+            first = self.execute(server, folder, results_seconds=1.5)
             self.assertFalse(first['resolved'])
             self.assertEqual('rpc_deadline', first['stop_reason'])
             slow[0] = False

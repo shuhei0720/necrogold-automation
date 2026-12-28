@@ -207,13 +207,13 @@ class NativeServer:
 
     def client(self, timer):
         return native.NativeClient(HttpTransport(self.server.server_port), KEY, TOK,
-                                   deadline_owner=timer, crypto=Crypto(native=False), timeout=.5)
+                                   deadline_owner=timer, crypto=Crypto(native=False), timeout=2)
 
 
 class NativeWalkTests(TimerTestCase):
     def execute(self, server, folder, **options):
-        options.setdefault('max_seconds', 1)
-        options.setdefault('recovery_seconds', 1)
+        options.setdefault('max_seconds', 2)
+        options.setdefault('recovery_seconds', 2)
         options.setdefault('poll_seconds', .001)
         return native.run_session(server.client(self.timer), folder,
                                   lock_path=Path(folder)/'lock', **options)
@@ -299,7 +299,7 @@ class NativeWalkTests(TimerTestCase):
     def test_lost_start_response_is_never_restarted_and_same_run_is_collected(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(lose=['necro_native_start']) as server:
             result = native.run_session(server.client(self.timer), folder,
-                                        lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=.5)
+                                        lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=2)
             starts = [p for m,p in server.calls if m == 'necro_native_start']
             self.assertEqual(1, len(starts))
             self.assertTrue(result['resolved'])
@@ -317,7 +317,7 @@ class NativeWalkTests(TimerTestCase):
                     snapshots.append(json.loads((Path(folder)/'active.json').read_text()))
                 return call(method, params, **kwargs)
             client.call = checked
-            native.run_session(client, folder, lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=.5)
+            native.run_session(client, folder, lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=2)
             self.assertEqual(1, len(snapshots))
             self.assertTrue(snapshots[0]['start_attempted'])
             start = next(p for m,p in server.calls if m == 'necro_native_start')
@@ -346,7 +346,7 @@ class NativeWalkTests(TimerTestCase):
     def test_lost_cancel_and_poll_responses_reconnect_without_restarting_or_discarding(self):
         losses = ['necro_native_status']*10000 + ['necro_native_cancel']*3
         with tempfile.TemporaryDirectory() as folder, NativeServer(lose=losses) as server:
-            first = self.execute(server, folder, max_seconds=.3, recovery_seconds=.3)
+            first = self.execute(server, folder, max_seconds=2, recovery_seconds=2)
             self.assertFalse(first['resolved'])
             self.assertTrue(first['cancel_attempted'])
             attempted = sum(m == 'necro_native_cancel' for m,p in server.calls)
@@ -362,7 +362,7 @@ class NativeWalkTests(TimerTestCase):
     def test_cancel_budget_is_durable_across_reexecution_and_never_renews_lease(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(
                 lose=['necro_native_status'], lose_before=['necro_native_cancel']*10) as server:
-            first = self.execute(server, folder, max_seconds=.5, recovery_seconds=.3)
+            first = self.execute(server, folder, max_seconds=2, recovery_seconds=2)
             self.assertFalse(first['resolved'])
             self.assertEqual(3, first['cancel_attempts'])
             count = sum(m == 'necro_native_cancel' for m,p in server.calls)
@@ -571,7 +571,7 @@ class NativeImageTests(TimerTestCase):
     def test_old_journal_images_project_extra_fields_and_resave_no_secrets(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True) as server:
             result = native.run_session(server.client(self.timer), folder,
-                lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=.5)
+                lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=2)
             metadata, _raw = native._images([image_item()])[0]
             result['revision'] = 'native-walk-v1'
             bind_legacy_api(result)
@@ -601,7 +601,7 @@ class NativeImageTests(TimerTestCase):
                         [{k:v for k,v in metadata.items() if k != 'sha256'}]))
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True) as server:
             result = native.run_session(server.client(self.timer), folder,
-                lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=.5)
+                lock_path=Path(folder)/'lock', poll_seconds=.001, max_seconds=2)
             result['revision'] = 'native-walk-v15'
             bind_legacy_api(result)
             for images in invalid:

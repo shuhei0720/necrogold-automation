@@ -245,18 +245,18 @@ class NativeConnectTests(TimerTestCase):
 
     def test_started_recovery_performs_no_metadata_request(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(input_state=4) as server:
-            first = self.run_native(server, folder, max_seconds=.3)
+            first = self.run_native(server, folder, max_seconds=2)
             self.assertFalse(first['resolved'])
             server.schema_calls.clear()
             old_calls = len(server.calls)
-            result = self.run_native(server, folder, max_seconds=.3)
+            result = self.run_native(server, folder, max_seconds=2)
             self.assertEqual([], server.schema_calls)
             self.assertEqual(first['run_id'], result['run_id'])
             self.assertNotIn('necro_native_start', [m for m,p in server.calls[old_calls:]])
 
     def test_legacy_journal_and_event_projection_drop_arbitrary_fields(self):
         with tempfile.TemporaryDirectory() as folder, NativeServer(input_state=4) as server:
-            record = self.run_native(server, folder, max_seconds=.3)
+            record = self.run_native(server, folder, max_seconds=2)
             record.pop('preflight')
             record['revision'] = 'native-walk-v1'
             bind_legacy_api(record, server)
@@ -311,7 +311,7 @@ class NativeConnectTests(TimerTestCase):
     def test_authentication_failure_mac_failure_and_lost_native_start_are_never_retried(self):
         for options in ({'start_status':401}, {'bad_start_mac':True}, {'lose':['necro_native_start']}):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as folder, NativeServer(**options) as server:
-                record = self.run_native(server, folder, max_seconds=.5)
+                record = self.run_native(server, folder, max_seconds=2)
                 self.assertEqual(['/schema'], server.schema_calls)
                 self.assertEqual(1, sum(m == 'necro_native_start' for m,p in server.calls))
                 self.assertTrue(record['start_attempted'])

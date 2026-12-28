@@ -62,9 +62,6 @@ class RegressTool(unittest.TestCase):
         change(data)
         (self.root / 'tests/baseline.json').write_text(json.dumps(data, indent=1) + '\n')
 
-    def list_timed(self, test, reason='measures real time'):
-        self.rewrite_baseline(lambda data: data.setdefault('timed', {}).__setitem__(test, reason))
-
     def split_run(self, name):
         parts = []
         for index in (1, 2):
@@ -263,54 +260,14 @@ class RegressTool(unittest.TestCase):
                 self.assertFalse(first, 'the machine was busy')
         ''' % str(Path(self.holder.name) / 'ran-once')
 
-    def test_a_test_that_passes_alone_fails_the_run_unless_the_baseline_lists_it_as_timed(self):
+    def test_a_test_that_would_pass_alone_fails_the_run(self):
+        """One rule: every test passes, beside whatever else runs; there is no second chance."""
         self.record()
         self.write('tests/test_alpha.py', self.flaky_module().replace('def test_busy', 'def test_two'))
-        mark = Path(self.holder.name) / 'ran-once'
-        out = Path(self.holder.name) / 'flaky'
-        done = self.run_tool('--out', str(out), expect=1)
-        self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
-        self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
-        self.assertNotIn('FAILED', done.stdout)
-        self.assertNotIn('FLAKY', done.stdout)
-        self.assertIn('the machine was busy', (out / 'first-run.tests.test_alpha.failures.txt').read_text())
-        self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']},
-                         json.loads((out / 'results.json').read_text())['unsteady'])
-        # Listed in the baseline with its reason: forgiven, and still reported.
-        self.list_timed('tests.test_alpha.T.test_two')
-        mark.unlink()
-        done = self.run_tool('--out', str(out), expect=0)
-        self.assertIn('FLAKY (a timed test not passing while the machine was busy, passing alone): 1', done.stdout)
-        self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
-        self.assertNotIn('UNSTEADY', done.stdout)
-        results = json.loads((out / 'results.json').read_text())
-        self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']}, results['flaky'])
-        self.assertEqual({}, results['unsteady'])
-        # The same module without the second chance.
-        mark.unlink()
-        done = self.run_tool('--no-retry', expect=1)
-        self.assertIn('FAILED: 1', done.stdout)
-        # A test that fails alone as well stays FAILED, and the retry does not hide it.
-        self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass', 'def test_two(self): self.fail()'))
         done = self.run_tool(expect=1)
         self.assertIn('FAILED: 1', done.stdout)
-        self.assertNotIn('FLAKY', done.stdout)
-        self.assertNotIn('UNSTEADY', done.stdout)
-
-    def test_a_timed_entry_names_a_test_of_its_module_with_a_reason_and_survives_an_update(self):
-        self.record()
-        self.list_timed('tests.test_alpha.T.test_two', 'a 0.15 s budget against a 0.1 s sleep')
-        self.run_tool('--update-baseline', expect=0)
-        self.assertEqual({'tests.test_alpha.T.test_two': 'a 0.15 s budget against a 0.1 s sleep'},
-                         self.baseline()['timed'])
-        self.run_tool('--strict', expect=0)
-        self.list_timed('tests.test_alpha.T.test_gone')
-        done = self.run_tool(expect=1)
-        self.assertIn('timed test tests.test_alpha.T.test_gone is not in the module', done.stdout)
-        self.rewrite_baseline(lambda data: data.__setitem__('timed', {'tests.test_alpha.T.test_two': ''}))
-        done = self.run_tool()
-        self.assertEqual(2, done.returncode, done.stdout + done.stderr)
-        self.assertIn('timed', done.stderr)
+        self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
+        self.assertIn('the machine was busy', done.stdout)
 
     def test_the_traceback_of_a_new_failure_is_printed_also_for_a_split_run(self):
         self.record()
@@ -328,22 +285,16 @@ class RegressTool(unittest.TestCase):
         self.assertIn("AssertionError: 'left' != 'right'", done.stdout)
         self.assertIn('last words', done.stdout)
 
-    def test_a_result_that_passes_only_alone_is_never_recorded_and_is_carried_through_a_split_run(self):
+    def test_a_failure_is_never_recorded_and_is_carried_through_a_split_run(self):
         self.write('tests/test_alpha.py', self.flaky_module())
         mark = Path(self.holder.name) / 'ran-once'
-        # The first, busy result is not a pass.
         done = self.run_tool('--update-baseline', expect=1)
-        self.assertIn('UNSTEADY', done.stdout)
+        self.assertIn('nothing recorded', done.stdout)
         self.assertFalse((self.root / 'tests/baseline.json').exists())
         self.record()
         mark.unlink()
-        done = self.run_tool('--compare', *self.split_run('unlisted'), '--strict', expect=1)
-        self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
-        self.list_timed('tests.test_alpha.T.test_busy')
-        mark.unlink()
-        done = self.run_tool('--compare', *self.split_run('listed'), '--strict', expect=0)
-        self.assertIn('FLAKY (a timed test not passing while the machine was busy, passing alone): 1', done.stdout)
-        self.assertIn('no difference from the baseline', done.stdout)
+        done = self.run_tool('--compare', *self.split_run('busy'), '--strict', expect=1)
+        self.assertIn('FAILED: 1', done.stdout)
 
     def test_the_baseline_names_both_interpreters_exactly(self):
         self.record()

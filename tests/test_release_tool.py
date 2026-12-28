@@ -843,32 +843,6 @@ class Publication(Repository):
         self.assertIn('build 5026', body)
         self.assertIn('- `M` necroprobe/client.py', body)
 
-
-    def test_the_text_says_which_timed_tests_were_forgiven(self):
-        # A timed test that failed beside others and passed alone is forgiven (FLAKY); the
-        # release says so, and says when the results were not given to it.
-        def body(flaky):
-            return self.tool.release_body('TEST143\n', self.request_value, self.head, self.assets, [], flaky)
-        self.assertIn('- 時間を測る試験の許容（FLAKY）: なし\n', body({}))
-        listed = body({'tests.test_b': ['test_y: FAIL'], 'tests.test_a': ['test_x: FAIL', 'test_z: ERROR']})
-        self.assertIn('- 時間を測る試験の許容（FLAKY）: 3件（並列では不合格、単独で合格）\n'
-                      '  - `tests.test_a` test_x: FAIL\n  - `tests.test_a` test_z: ERROR\n'
-                      '  - `tests.test_b` test_y: FAIL\n', listed)
-        self.assertIn('- 時間を測る試験の許容（FLAKY）: 不明（試験の結果を渡していない）\n', body(None))
-
-    def test_the_forgiven_tests_are_read_from_every_part_of_the_ci_results(self):
-        parts = []
-        for index, flaky in enumerate(({'tests.test_a': ['test_x: FAIL']}, {})):
-            folder = Path(self.holder.name) / ('regress-%d' % index)
-            folder.mkdir()
-            (folder / 'results.json').write_text(json.dumps({'schema': 'regress-results-v2', 'flaky': flaky}))
-            parts.append(folder)
-        self.assertEqual({'tests.test_a': ['test_x: FAIL']}, self.tool.forgiven(parts))
-        (parts[1] / 'results.json').write_text(json.dumps({'schema': 'other', 'flaky': {}}))
-        with self.assertRaises(self.tool.Refused):
-            self.tool.forgiven(parts)
-
-
 class Package(Repository):
     """The package of a build: completed by the build job, checked again by the publish job."""
 
@@ -1021,10 +995,6 @@ class Workflow(unittest.TestCase):
         self.assertIn('    uses: ./.github/workflows/native.yml\n', self.job('swift'))
         for name in ('publish', 'rehearse'):
             self.assertIn('    needs: [declaration, tests, swift, build]\n', self.job(name))
-        for name in ('publish', 'rehearse'):
-            # The text lists the timed tests the CI parts of this run forgave.
-            self.assertIn('pattern: regress-*', self.job(name))
-            self.assertIn('--results "$RUNNER_TEMP"/parts/regress-*', self.job(name))
         native = (TOOL.parents[1] / '.github/workflows/native.yml').read_text()
         self.assertIn('\n  workflow_call:\n', native)
         self.assertIn('\n  workflow_dispatch:\n', native)

@@ -139,11 +139,11 @@ class ExportBatchTests(TimerTestCase):
                             elif failure == 'lost':
                                 server.lose.append(method)
                             elif failure == 'timeout':
-                                time.sleep(.15)
+                                time.sleep(3)
                         return result
                     server.page_transform = interrupt
                     first = self.execute(server, folder, clock=lambda: now[0],
-                        cancelled=lambda: stopped[0], export_seconds=.5, results_seconds=.1)
+                        cancelled=lambda: stopped[0], export_seconds=.5, results_seconds=1.5)
                     self.assertFalse(first['resolved'])
                     expected_error = {'invalid':'invalid_native_images', 'base64':'invalid_native_images',
                         'lost':'connection_error',

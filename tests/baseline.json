@@ -1,14 +1,9 @@
 {
  "schema": "regress-baseline-v4",
- "recorded_at_commit": "cdabcb86b2c0321c10956903361da6b89f1f7c48",
+ "recorded_at_commit": "0f6f979d7115ac0fb4b71f0568cd188b82e86e54",
  "python": {
   "target": "CPython 3.9.25, Pillow 11.3.0",
   "tool": "CPython 3.13.9, Pillow 11.3.0"
- },
- "timed": {
-  "tests.test_native_connect.NativeConnectTests.test_authentication_failure_mac_failure_and_lost_native_start_are_never_retried": "real time: a 0.5 s session against the stand-in server over real sockets (CI run 51467596896 failed it on a busy runner; the same commit passed on the branch and alone)",
-  "tests.test_native_paged_results.PagedResultsTests.test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation": "real time: a 0.75 s budget against a 0.4 s sleep in the stand-in server (0.15 s against 0.1 s until TEST172: that left 50 ms for the start, the status, the manifest and about forty fsync calls of the journal, and Release run 51829519748 and the development machine failed it alone)",
-  "tests.test_native_connect.NativeConnectTests.test_legacy_journal_and_event_projection_drop_arbitrary_fields": "real time: a 0.3 s session against the stand-in server over real sockets (CI run 51556334820 errored it on a busy runner; the same commit passed in the Release run and alone)"
  },
  "modules": {
   "test_apply_ngg2": {
@@ -404,16 +399,16 @@
    "ids": "d5030bfa1740"
   },
   "tests.test_regress_tool": {
-   "tests": 23,
-   "ids": "e60a055d6b5a"
+   "tests": 22,
+   "ids": "9601e363151f"
   },
   "tests.test_release_published169": {
    "tests": 18,
    "ids": "850c6e598c5b"
   },
   "tests.test_release_tool": {
-   "tests": 60,
-   "ids": "6badd43cd95b"
+   "tests": 58,
+   "ids": "7020e651c9ce"
   },
   "tests.test_replay_trace_corpus143": {
    "tests": 9,

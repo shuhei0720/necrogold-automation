@@ -327,15 +327,10 @@ class PagedResultsTests(TimerTestCase):
                 self.assertEqual('native_input_unresolved',record['stop_reason'])
 
     def test_paged_export_attempt_budget_is_finite_and_does_not_extend_the_invocation(self):
-        # Real time: every chunk takes CHUNK, and the budget ends 50 ms before
-        # the second chunk can (BUDGET = 2 * CHUNK - 0.05 on any machine, the
-        # same distance as the 0.15 s against 0.1 s this test used before).
-        # What the machine decides is only whether the first chunk arrives in
-        # time: the manifest and the journal's saves (for max_seconds also the
-        # start and the status; about forty fsync calls in all) must fit in
-        # BUDGET - CHUNK.  That was 50 ms, less than the saves alone take on a
-        # slow disk; it is 350 ms.
-        CHUNK, BUDGET = .4, .75
+        # Real time: one chunk fits in the budget and the second does not.  A
+        # busy machine has 2 s for all the rest (about forty saves of the
+        # journal); the second chunk ends 2 s after the budget.
+        CHUNK, BUDGET = 4, 6
         for option in ('export_seconds','max_seconds'):
             with self.subTest(option=option), tempfile.TemporaryDirectory() as folder, \
                     NativeServer(finish=True,transform=page_images(image_item(size=65553))) as server:

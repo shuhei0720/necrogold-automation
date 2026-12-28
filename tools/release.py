@@ -803,21 +803,7 @@ def verify_package(package, request, code):
     return assets
 
 
-REGRESS_RESULTS = 'regress-results-v2'
-
-
-def forgiven(parts):
-    """{module: [test: outcome]} of the timed tests forgiven (FLAKY) in the CI parts (tools/regress.py)."""
-    rows = {}
-    for part in parts:
-        data = json.loads((Path(part) / 'results.json').read_text())
-        require(data.get('schema') == REGRESS_RESULTS, '%s/results.json is not a %s file' % (part, REGRESS_RESULTS))
-        for module, texts in data.get('flaky', {}).items():
-            rows.setdefault(module, []).extend(texts)
-    return rows
-
-
-def release_body(notes, request, code, assets, changes, flaky=None):
+def release_body(notes, request, code, assets, changes):
     lines = [notes.rstrip('\n'), '', '---', '',
              '- 版: TEST%d / build %d（`CFBundleVersion`）' % (request['test'], request['build']),
              '- ソースのコミット: `%s`' % code,
@@ -825,14 +811,6 @@ def release_body(notes, request, code, assets, changes, flaky=None):
              '| ファイル | bytes | SHA-256 |', '| --- | ---: | --- |']
     for name in sorted(assets):
         lines.append('| `%s` | %d | `%s` |' % (name, len(assets[name]), sha256(assets[name])))
-    if flaky is None:
-        lines += ['', '- 時間を測る試験の許容（FLAKY）: 不明（試験の結果を渡していない）']
-    elif not flaky:
-        lines += ['', '- 時間を測る試験の許容（FLAKY）: なし']
-    else:
-        lines += ['', '- 時間を測る試験の許容（FLAKY）: %d件（並列では不合格、単独で合格）'
-                  % sum(len(texts) for texts in flaky.values())]
-        lines += ['  - `%s` %s' % (module, text) for module in sorted(flaky) for text in sorted(flaky[module])]
     lines += ['', '<details><summary>前の版から変わった製品ファイル: %d</summary>' % len(changes), '']
     lines += ['- `%s` %s' % (status, path) for status, path in changes]
     lines += ['', '</details>', '']
@@ -1008,8 +986,6 @@ def main(argv=None):
     sub.add_argument('package', type=Path)
     sub.add_argument('--body-only', type=Path, metavar='FILE',
                      help='check the package and write the Release text, publish nothing')
-    sub.add_argument('--results', type=Path, nargs='+', metavar='DIR',
-                     help='the CI parts (tools/regress.py --results-only) whose forgiven tests the text lists')
     sub = commands.add_parser('published', help='check the published files of the declared release')
     sub.add_argument('--from', dest='directory', type=Path, help='read the three files from DIR, fetch nothing')
     args = parser.parse_args(argv)
@@ -1067,8 +1043,7 @@ def main(argv=None):
             request = check(load_request(), code, release=True)
             assets = verify_package(args.package, request, code)
             body = release_body((ROOT / request['notes']).read_text(encoding='utf-8'), request, code, assets,
-                                product_changes(request['previous']['commit'], code),
-                                forgiven(args.results) if args.results else None)
+                                product_changes(request['previous']['commit'], code))
             if args.body_only:
                 args.body_only.write_text(body, encoding='utf-8')
                 print('the package is the one this commit declares; nothing was published')

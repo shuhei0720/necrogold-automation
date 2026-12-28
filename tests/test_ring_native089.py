@@ -180,7 +180,7 @@ class NativeRing089Tests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.mode='stall' if mode=='cancel' else mode
                 def cancelled(): return mode=='cancel' and bool(self.children) and self.children[-1].poll() is None
-                with self.configured(timeout=.08),self.assertRaises(ring.NativeRingError):
+                with self.configured(timeout=2),self.assertRaises(ring.NativeRingError):
                     self.invoke(cancelled)
                 self.assertEqual(before,self.snapshot())
                 if mode=='ignore-term': self.assertEqual(-signal.SIGKILL,self.children[-1].returncode)
