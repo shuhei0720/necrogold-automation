@@ -14,7 +14,7 @@
 | 割れ目 | `NG2Ring.c` の `ng2_crack_scan_rgba`、Controllerの `crack_leave` | `tests/test_rule_crack.py`・`tools/crack_corpus.py` |
 | 取得・画像変換 | `patches/loopctrl/ngg2/NG2Raster.swift`・`NG2CaptureBridge.m` | `tests/test_native_raster.py` |
 | 並行処理・前面・取消・触る処理 | `patches/loopctrl/ngg2/NG2Runtime.swift`・`NG2Ticket.swift` | `patches/loopctrl/check_ngg2.py`・`ngg2_runtime_tests.swift` |
-| 保存・受領・掃除 | `patches/loopctrl/ngg2/NG2CycleSpool.swift`・`NG2CycleExport.swift` | `patches/loopctrl/check_spool.py`・`check_stored_runs.py`・`check_retention_spool131.py`・`check_handover_spool128.py` |
+| 保存・受領・掃除 | `patches/loopctrl/ngg2/NG2CycleSpool.swift`・`NG2CycleExport.swift` | `patches/loopctrl/check_spool.py`・`check_stored_runs.py`・`check_retention_spool131.py` |
 | アプリの画面とループ | `patches/loopctrl/ngg2/NG2Loop*.swift` | `patches/loopctrl/check_loop165.py`・[Screens](../.github/workflows/screens.yml) |
 | 基準・CI・配布 | `tools/regress.py`・`tests/baseline.json`・`tools/release.py`・`patches/loopctrl/apply_ngg2.py`・`verify_package.py` | [検証の入口](testing.md)、[CI](../.github/workflows/ci.yml)・[Swift](../.github/workflows/native.yml)・[配布](../.github/workflows/release.yml) |
 

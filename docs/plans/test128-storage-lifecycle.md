@@ -2,7 +2,7 @@
 
 更新: 2026-11-29（UTC）。基準CODE2c6830a/build2002に対する全原本引渡し案を実装し、CODE `42dfb839153e21f326fb4cb311fc52c873aae61f` / CI46285467774/#9 / app3009でソフトウェア検証と五項目照合を完了した。実機受入はこれから。256件への拡張案は利用者の「また満杯になる」という指摘で中止し、未配布。前案を今回の改善として数えない。以下は採用した設計と境界。
 
-2026-11-30日本時間追補: build3009実機引渡しは約125MiBでrpc_deadlineとなり未完了。[TEST129](test129-handover-latency.md)で全兄弟の再hashを除き、対象全SHAは維持し、引渡しreadだけ8秒・巻途中も同inventoryのfresh再確認へ修正する。以下のRPC2秒・各chunk全file再読の記述はTEST128当初案として残し、この三点にはTEST129と[限定契約の追補](../contracts/storage-handover128.md)を適用する。
+2026-11-30日本時間追補: build3009実機引渡しは約125MiBでrpc_deadlineとなり未完了。[TEST129](test129-handover-latency.md)で全兄弟の再hashを除き、対象全SHAは維持し、引渡しreadだけ8秒・巻途中も同inventoryのfresh再確認へ修正する。以下のRPC2秒・各chunk全file再読の記述はTEST128当初案として残し、この三点にはTEST129と[限定契約の追補](https://github.com/shuhei0720/necrogold-automation/blob/test178-build5063/docs/contracts/storage-handover128.md)を適用する。
 
 ## 1. 概要
 
@@ -16,7 +16,7 @@
 
 ## 3. 詳細設計
 
-正確なwire/byte列/状態は[限定契約](../contracts/storage-handover128.md)へ固定してから実装する。optional cap `necrogold_native_storage_handover128_v1`、irregular query mode `storage_handover`、action preview/status/inventory/chunk/retire。ゲーム入力・launch・cancel・keepalive・C実行はしない。通常TEST126の必須cap/ledger/start8秒/RPC2秒は変えない。
+正確なwire/byte列/状態は[限定契約](https://github.com/shuhei0720/necrogold-automation/blob/test178-build5063/docs/contracts/storage-handover128.md)へ固定してから実装する。optional cap `necrogold_native_storage_handover128_v1`、irregular query mode `storage_handover`、action preview/status/inventory/chunk/retire。ゲーム入力・launch・cancel・keepalive・C実行はしない。通常TEST126の必須cap/ledger/start8秒/RPC2秒は変えない。
 
 ### 読取・資源
 

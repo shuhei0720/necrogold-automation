@@ -16,7 +16,7 @@ python3 -m unittest discover -s patches/loopctrl -p 'test_*.py'
 
 - 不一致・欠け・二重の適用は、書き換える前に止まる。途中で失敗したら、入れたファイルを戻す。
 - `ngg2/` か差し込みを変えたら、NG-G1だけを当てた別の写しで `python3 patches/loopctrl/apply_ngg2.py --seal /path/to/ngg1-checkout` を行い、`ngg2-manifest.json` の差も見る。CIは封印を作らない。
-- できること（`necrogold_native_*`）は `RPCMethod.capabilityTags` に書く。`verify_package.py` の `capability_tags` が、全部を1つの決まりで確かめる。
+- 端末内の制御は、アプリの中のループだけが呼ぶ。外からの要求としては登録しない（`verify_package.py` の `OUTSIDE` が、組み込んだ後のソースで確かめる）。
 - `ngg2_*_tests.*`・`ngg2_*fixture*`・`check_*.py`・`screens/` は検査用で、IPAには入らない（`verify_package.py` が確かめる）。`mac-cases.json` は、macOSで走らせる場合の一覧。
 - 取得と入力の時刻は端末の単調時計で、画面の生成やゲームの受付の時刻ではない。
 

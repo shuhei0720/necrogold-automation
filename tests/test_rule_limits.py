@@ -50,6 +50,19 @@ class LimitTests(unittest.TestCase):
         self.assertEqual('screen', game.end)
         self.assertLess((game.now - since[0]) / SECOND, 4.5)
 
+    def test_a_run_judges_four_shops_that_need_no_step(self):
+        """A shop reached by walking ends the run; one in view at once is judged and left where the run stands."""
+        def series(shops):
+            before = [Level(levels.SIGHT['side deep'], seed=seed + 1) for seed in range(shops)]
+            for level in before:
+                level.open = True
+            return Game(self, *before, Level(levels.SIGHT['left'], seed=9), first=False).play(seconds=60)
+        three, four = series(3), series(4)
+        self.assertEqual([NEGATIVE] * 4, three.judgements)  # the fourth was walked to
+        self.assertEqual([PAUSE, RESTART] * 3 + [MOVE] * 4, [tap.kind for tap in three.taps][:10])
+        self.assertEqual(('limit', [NEGATIVE] * 4), (four.end, four.judgements))
+        self.assertEqual([PAUSE, RESTART] * 3 + [PAUSE], [tap.kind for tap in four.taps])
+
     def test_a_walk_ends_after_forty_five_seconds(self):
         """An app that is slow to send: one step in ten seconds, the others are planned again."""
         class Slow(Game):

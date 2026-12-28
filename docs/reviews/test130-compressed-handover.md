@@ -1,6 +1,6 @@
 # TEST130: 圧縮引渡しの検証
 
-2026-11-30（日本時間）。[計画](../plans/test130-compressed-handover.md)・[契約](../contracts/storage-handover130.md)。実機DIAG130の結果に基づく通信/圧縮/leaseの限定変更。通常ゲーム・認識・C/R12/Ringは変更しない。実機引渡し完了と速度は未受入。
+2026-11-30（日本時間）。[計画](../plans/test130-compressed-handover.md)・[契約](https://github.com/shuhei0720/necrogold-automation/blob/test178-build5063/docs/contracts/storage-handover130.md)。実機DIAG130の結果に基づく通信/圧縮/leaseの限定変更。通常ゲーム・認識・C/R12/Ringは変更しない。実機引渡し完了と速度は未受入。
 
 ## 実機からの根拠
 

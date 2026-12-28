@@ -854,12 +854,14 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
             triggerParked = true; triggerCapture = capture; return true
         }
         if shouldPark { triggerRelease.wait() }
-        let restartACK = (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        let shown = report(id), levelBegun = shown["restarts"]?.intValue == 1
+        let restartACK = (shown["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
             .last { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }
         let afterRestartACK = restartACK?["id"]?.intValue == Int(prefix) &&
             (restartACK?["end_ns"]?.intValue ?? Int.max) <= Int(start)
         ir110Locked(gate) {
-            if phase == 0 && !baseline { baseline = true; if !saturated { phase = 1 } }
+            // The player dies on a level the run has seen begin.
+            if phase == 0 && !baseline && levelBegun { baseline = true; if !saturated { phase = 1 } }
             if phase == 3 && afterRestartACK {
                 if newFloor == 0 {
                     newFloor = capture
