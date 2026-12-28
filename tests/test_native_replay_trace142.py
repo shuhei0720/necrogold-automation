@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tools'))
 import replay_trace as rt  # noqa: E402
 from tests import native_core as core, native_levels as levels, native_world as world  # noqa: E402
+from tests.native_case import app_run  # noqa: E402
 from tests.native_core import Scene  # noqa: E402
 from test_replay_trace_tool142 import read_gray_png  # noqa: E402
 
@@ -69,11 +70,14 @@ class ReplayTraceRecordTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def setUp(self):
-        self.engine = self.lib.ng2_controller_create_cycle(T0)
-        self.assertTrue(self.engine)
-        self.addCleanup(self.lib.ng2_controller_destroy, self.engine)
+        self.engine = self.new_run()
         self.now = T0 + SECOND
         self.number = 0
+
+    def new_run(self):
+        engine = app_run(self.lib, T0)
+        self.addCleanup(self.lib.ng2_controller_destroy, engine)
+        return engine
 
     def trace(self, level=2, engine=None):
         return rt.Trace(rt.export(self.lib, engine or self.engine, level))
@@ -86,8 +90,8 @@ class ReplayTraceRecordTests(unittest.TestCase):
     def observe(self, s, engine=None):
         self.number += 1
         self.now += 70_000_000
-        return self.lib.ng2_controller_observe(engine or self.engine, C.byref(s), self.number,
-                                               self.now - 20_000_000, self.now - 1, 0, 1)
+        self.lib.ng2_controller_observe_irregular_at(engine or self.engine, C.byref(s), C.byref(core.none()),
+                                                     self.number, self.now - 20_000_000, self.now - 1, 0, 1, self.now)
 
     def tick(self, engine=None):
         self.now += 5_000_000
@@ -95,14 +99,14 @@ class ReplayTraceRecordTests(unittest.TestCase):
         return self.lib.ng2_controller_tick(engine or self.engine, self.now, 1, 0, 1, C.byref(command))
 
     def test_each_state_changing_call_is_recorded_once_with_its_arguments_and_result(self):
-        l, e = self.lib, self.engine
+        l = self.lib
+        e = l.ng2_controller_create_cycle(T0)
+        self.addCleanup(l.ng2_controller_destroy, e)
         ring, irregular = (C.c_uint8 * RING)(), (C.c_uint8 * IRREGULAR)()
         ring[0], irregular[0] = 7, 9
-        s1, s2, s3, s4 = scene(1), scene(2), scene(3), scene(4)
+        s3, s4 = scene(3), scene(4)
         command = rt.Command()
         calls = [
-            (4, lambda: l.ng2_controller_observe_at(e, C.byref(s1), 11, 101, 102, 0, 1, 103), (11, 101, 102, 0, 1, 103)),
-            (3, lambda: l.ng2_controller_observe(e, C.byref(s2), 12, 104, 105, 0, -1), (12, 104, 105, 0, -1)),
             (5, lambda: l.ng2_controller_observe_irregular_at(e, C.byref(s3), irregular, 13, 106, 107, 1, 0, 108),
              (13, 106, 107, 1, 0, 108)),
             (6, lambda: l.ng2_controller_tick(e, T0 + 2 * SECOND, 1, 0, 1, C.byref(command)), (T0 + 2 * SECOND, 1, 0, 1)),
@@ -121,7 +125,6 @@ class ReplayTraceRecordTests(unittest.TestCase):
             (20, lambda: l.ng2_controller_irregular_outcome_commit(e, 70, -3, 71, 72, 73, 74), (70, -3, 71, 72, 73, 74)),
             (21, lambda: l.ng2_controller_irregular_storage_failed(e, 75, 76), (75, 76)),
             (22, lambda: l.ng2_controller_enable_irregular(e), ()),
-            (23, lambda: l.ng2_controller_enable_restart_yield(e), ()),
             (24, lambda: l.ng2_controller_restart_yield_goods(e, C.byref(s4), 77, 78, 79, 80, 81), (77, 78, 79, 80, 81)),
             (25, lambda: l.ng2_controller_restart_yield_permit(e, 82, 83, 84, 85), (82, 83, 84, 85)),
             (26, lambda: l.ng2_controller_enable_continuous(e, 2, 86), (2, 86)),
@@ -134,13 +137,12 @@ class ReplayTraceRecordTests(unittest.TestCase):
         for kind, call, _ in calls:
             results.append(call())
             if kind in rt.SCENE_KINDS:
-                afters[kind] = self.status()
-        trace = self.trace()
-        # CREATE is the first call of the world run (ReplayTraceWorldTests).
-        self.assertEqual(set(rt.KINDS) - {1}, {row['kind'] for row in trace.calls})
+                afters[kind] = self.status(e)
+        trace = self.trace(engine=e)
+        self.assertEqual(set(rt.KINDS), {row['kind'] for row in trace.calls})
         self.assertEqual((2, (T0,)), (trace.calls[0]['kind'], tuple(trace.calls[0]['a'][:1])))
         self.assertEqual(len(calls) + 1, len(trace.calls))
-        scenes = {3: s2, 4: s1, 5: s3, 24: s4}
+        scenes = {5: s3, 24: s4}
         for (kind, _, arguments), result, row in zip(calls, results, trace.calls[1:]):
             with self.subTest(kind=rt.KINDS[kind]):
                 self.assertEqual(kind, row['kind'])
@@ -167,10 +169,12 @@ class ReplayTraceRecordTests(unittest.TestCase):
         self.assertEqual(0, self.lib.ng2_replay_trace_depth(e))
 
     def test_a_public_call_made_inside_another_is_not_recorded(self):
-        self.lib.ng2_controller_observe(self.engine, C.byref(scene(5)), 1, T0 + 10, T0 + 20, 0, 1)
-        self.lib.ng2_controller_enable_continuous(self.engine, 1, T0 + 100 * SECOND)
+        # A picture after the end of the run's time cancels it by the public call.
+        self.now = T0 + 2880 * SECOND
+        self.observe(scene(5))
+        self.assertEqual(1, rt.Status.from_buffer_copy(self.status()).terminal)
         kinds = [row['kind'] for row in self.trace().calls]
-        self.assertEqual([2, 3, 26], kinds)
+        self.assertEqual([2, 22, 26, 5], kinds)
         self.assertEqual(0, self.lib.ng2_replay_trace_depth(self.engine))
 
     def test_rings_keep_the_newest_calls_and_scenes_and_count_every_call(self):
@@ -180,8 +184,8 @@ class ReplayTraceRecordTests(unittest.TestCase):
             self.tick()
         trace = self.trace()
         h = trace.header
-        self.assertEqual((9601, 8192, 9601 - 8192), (h['calls_total'], h['call_count'], h['first_call']))
-        self.assertEqual(list(range(h['first_call'], 9601)), [row['sequence'] for row in trace.calls])
+        self.assertEqual((9603, 8192, 9603 - 8192), (h['calls_total'], h['call_count'], h['first_call']))
+        self.assertEqual(list(range(h['first_call'], 9603)), [row['sequence'] for row in trace.calls])
         self.assertEqual((600, 512, 88), (h['scenes_total'], h['scene_count'], h['first_scene']))
         self.assertEqual(list(range(88, 600)), sorted(trace.scenes))
 
@@ -198,7 +202,7 @@ class ReplayTraceRecordTests(unittest.TestCase):
                 trace = self.trace(level=1)
                 self.assertEqual((1, index, expected), (trace.header['image_present'],
                                                         trace.header['image_scene'], trace.image))
-                observe = [row for row in trace.calls if row['kind'] == 3][-1]
+                observe = [row for row in trace.calls if row['kind'] == 5][-1]
                 self.assertEqual(observe['sequence'], trace.header['image_call'])
 
     def test_each_level_uses_only_an_image_whose_later_inputs_are_all_kept(self):
@@ -218,8 +222,7 @@ class ReplayTraceRecordTests(unittest.TestCase):
             with self.subTest(level=level):
                 self.assertEqual(0, self.trace(level).header['image_present'])
         # A structure input lost from its ring also retires an image.
-        other = self.lib.ng2_controller_create_cycle(T0)
-        self.addCleanup(self.lib.ng2_controller_destroy, other)
+        other = self.new_run()
         self.observe(scene(7), engine=other)
         self.assertEqual(1, self.trace(1, other).header['image_present'])
         ring = (C.c_uint8 * RING)()
@@ -232,7 +235,6 @@ class ReplayTraceRecordTests(unittest.TestCase):
     def test_irregular_observations_do_not_retire_the_saved_image(self):
         # Every irregular frame carries an observation. A run of 150 such
         # Scenes keeps both images, as a run of ordinary Scenes does.
-        self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
         observation = (C.c_uint8 * IRREGULAR)()
         for index in range(150):
             observation[0] = index % 4
@@ -248,7 +250,6 @@ class ReplayTraceRecordTests(unittest.TestCase):
         self.assertEqual(bytes([149 % 4]) + bytes(IRREGULAR - 1), newer.scenes[149]['observation'])
 
     def test_an_irregular_call_without_a_scene_or_observation_replays(self):
-        self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
         self.observe(scene(700))
         observation = (C.c_uint8 * IRREGULAR)()
         observation[0], observation[4] = 1, 1
@@ -260,7 +261,7 @@ class ReplayTraceRecordTests(unittest.TestCase):
                                                      self.now - 1, 0, 1, self.now)
         self.tick()
         trace = self.trace(level=1)
-        missing, empty = [row for row in trace.calls if row['kind'] == 5]
+        missing, empty = [row for row in trace.calls if row['kind'] == 5][1:]
         self.assertEqual(0, missing['scene'])
         self.assertEqual(bytes(IRREGULAR), trace.scenes[empty['scene'] - 1]['observation'])
         report = rt.replay(self.lib, trace)
@@ -300,8 +301,7 @@ class ReplayTraceRecordTests(unittest.TestCase):
         self.assertEqual(0, export(None, 0, None, 0))
 
     def test_a_controller_without_its_trace_gives_the_same_results(self):
-        other = self.lib.ng2_controller_create_cycle(T0)
-        self.addCleanup(self.lib.ng2_controller_destroy, other)
+        other = self.new_run()
         self.assertEqual(1, self.lib.ng2_replay_drop_trace(other))
         saved = (self.now, self.number)
         for engine in (self.engine, other):
@@ -668,8 +668,7 @@ class ReplayTraceDecisionRingTests(ReplayTraceRecordTests):
         self.assertEqual(0, self.lib.ng2_controller_trace_export(self.engine, 2, None, 0))
 
     def test_keeping_decisions_changes_nothing_the_controller_reads(self):
-        other = self.lib.ng2_controller_create_cycle(T0)
-        self.addCleanup(self.lib.ng2_controller_destroy, other)
+        other = self.new_run()
         size = self.lib.ng2_replay_image_bytes()
         states = []
         saved = (self.now, self.number)
@@ -706,12 +705,10 @@ class ReplayTraceLongRunTests(unittest.TestCase):
 
     def run_frames(self, irregular, frames, seed):
         lib = self.lib
-        engine = lib.ng2_controller_create_cycle(T0)
+        engine = app_run(lib, T0)
         self.addCleanup(lib.ng2_controller_destroy, engine)
-        if irregular:
-            self.assertEqual(1, lib.ng2_controller_enable_irregular(engine))
         rng = random.Random(seed)
-        observation, ring = (C.c_uint8 * IRREGULAR)(), (C.c_uint8 * RING)()
+        ring = (C.c_uint8 * RING)()
         now = T0 + SECOND
         for index in range(frames):
             now += 66_000_000
@@ -720,12 +717,11 @@ class ReplayTraceLongRunTests(unittest.TestCase):
                 s.tiles[rng.randrange(230)] = rng.choice((1, 3, 4))
             for _ in range(50):
                 s.signature[rng.randrange(SIGNATURE)] = rng.randrange(20, 100)
+            seen = core.none()
             if irregular:
-                observation[0] = rng.randrange(4)
-                lib.ng2_controller_observe_irregular_at(engine, C.byref(s), observation, index + 1,
-                                                        now - 20_000_000, now - 1, 0, 1, now)
-            else:
-                lib.ng2_controller_observe_at(engine, C.byref(s), index + 1, now - 20_000_000, now - 1, 0, 1, now)
+                seen.kind = rng.randrange(4)
+            lib.ng2_controller_observe_irregular_at(engine, C.byref(s), C.byref(seen), index + 1,
+                                                    now - 20_000_000, now - 1, 0, 1, now)
             if index % 40 == 39:
                 ring[0] = rng.randrange(256)
                 if irregular:

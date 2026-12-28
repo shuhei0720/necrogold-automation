@@ -171,9 +171,12 @@ class NativeIcon084Tests(controller.ControllerCase):
                           state.paused, state.terminal))
         self.assertEqual(0, self.motion_wait().active)
         self.assertEqual(original_ticket, bytes(self.events()[0].command))
+        self.assertEqual(0, self.tick()[0], 'goods seen while the step settles wait for a still picture')
+        # The same picture where the run begins: no step is under way.
+        self.fresh_engine()
+        self.assertEqual(1, self.observe(goods))
         ready, pause = self.tick()
         self.assertEqual((1, 2, self.number), (ready, pause.kind, pause.source_capture_id))
-        self.assertEqual(1, len([event for event in self.events() if event.command.kind == 4]))
         self.ack(pause)
         self.assertEqual((0, 0), (self.status().paused, self.status().terminal),
                          'a UI ACK alone cannot claim an observed PAUSE')
@@ -183,11 +186,11 @@ class NativeIcon084Tests(controller.ControllerCase):
         self.assertEqual(1, paused.state)
         self.now += 100_000_000
         self.assertEqual(1, self.observe(paused, prefix=pause.id))
-        self.assertEqual((1, 1, 1, 1, 1),
-                         (self.status().terminal, self.status().goods, self.status().paused,
+        self.assertEqual((self.number, 1, 1, 1, 0),
+                         (self.cycle().pause_capture_id, self.status().goods, self.status().paused,
                           self.status().reason, self.status().inputs))
         self.assertEqual(0, self.tick()[0])
-        self.assertEqual([4, 2], [event.command.kind for event in self.events()])
+        self.assertEqual([2], [event.command.kind for event in self.events()])
 
 
 if __name__ == '__main__':

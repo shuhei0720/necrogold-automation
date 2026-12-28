@@ -75,7 +75,7 @@ FAULTS = {
         CONTROLLER, 'if(p->lead_index>=6){', 'if(p->lead_index>=0){',
         'test_rule_input.InputTests.test_the_first_steps_are_tried_with_another_lead_whatever_a_misread_picture_shows'),
     'the series goes on after its end': (
-        CONTROLLER, 'return p->campaign.enabled?minimum(bound,p->campaign.root_deadline_ns):bound;', 'return bound;', 'test_rule_limits'),
+        CONTROLLER, 'return minimum(p->s.started_ns+180*SECOND,p->campaign.root_deadline_ns);', 'return p->s.started_ns+180*SECOND;', 'test_rule_limits'),
     'a walk goes on after its end': (CONTROLLER, 'p->s.walk_started_ns+45*SECOND', 'p->s.walk_started_ns+95*SECOND', 'test_rule_limits'),
     'a dark screen after the pause ends nothing': (
         CONTROLLER, 'if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}',
@@ -101,7 +101,7 @@ FAULTS = {
         '||p->s.input_state||!fresh(p,now)\n        ||p->last_observed_prefix!=p->s.last_completed_id)return 0;\n'
         '    p->last_now=now;p->cycle.durable_ns=now;', 'test_rule_goods'),
     'a cracked wall takes a restart that is not there': (
-        CONTROLLER, 'if(p->s.restarts>=restart_budget(p))return 0;\n    taken=', 'taken=', 'test_rule_crack'),
+        CONTROLLER, 'if(p->s.restarts>=RUN_RESTARTS)return 0;\n    taken=', 'taken=', 'test_rule_crack'),
     'a door that was not passed counts as passed': (
         WALK, 'rx*ddx[d]+ry*ddy[d]>0) { out->reason=4;return 0; }', '0) { out->reason=4;return 0; }', 'test_rule_route'),
     'a ground that is only a little alike is the same ground': (
@@ -109,7 +109,7 @@ FAULTS = {
     'the goods are looked at again without end': (
         CONTROLLER, '||p->cycle_looks>=2||now>', '||now>', 'test_rule_pause'),
     'a death is followed by a restart that is not there': (
-        CONTROLLER, 'else if(p->s.restarts>=restart_budget(p)||p->s.inputs>=16||episodes>12||now>=parent)', 'else if(0)', 'test_native_irregular110'),
+        CONTROLLER, 'else if(p->s.restarts>=RUN_RESTARTS||p->s.inputs>=16||episodes>12||now>=parent)', 'else if(0)', 'test_native_irregular110'),
     'a closed mouth is pressed whatever it is made of': (
         CONTROLLER, 'if(view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]', 'if(view->tiles[k]==NG2_TILE_FLOOR||scene->tiles[beyond]', 'test_rule_first_view'),
     'a closed mouth is pressed without a floor behind it': (

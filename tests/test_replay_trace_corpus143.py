@@ -182,7 +182,7 @@ class ReplayCorpusAndExplainTests(unittest.TestCase):
         self.assertNotIn('terminal', out.splitlines()[0])
         functions = re.findall(r'^  (\w+)\s+[\d, -]+$', out, re.M)
         self.assertIn('ng2_controller_tick', functions, out)
-        self.assertNotIn('ng2_controller_create', functions, out)
+        self.assertNotIn('ng2_controller_create_cycle', functions, out)
 
     def test_explain_refuses_a_replay_that_differs_from_the_device_run_unless_asked(self):
         # Review of 2026-12-13: explain builds with gcc for gcov, the phone with
@@ -223,10 +223,7 @@ class ExplainRuleTests(unittest.TestCase):
                   'terminal(p,now,p->s.reason);',
                   'cycle_failure(p,now,NG2_RING_KERNEL,NG2_REASON_LATE);',
                   'if(guard){ng2_controller_cancel(p,now,NG2_REASON_SESSION);return 0;}']
-        others = ['if(reason!=NG2_REASON_LIMIT||p->handoff.kind!=NG2_HANDOFF_RESTARTED_BUDGET)'
-                  'restart_yield_invalidate(p);',
-                  'if(reason!=NG2_REASON_LIMIT||!p->handoff.kind)p->handoff_fault=1;',
-                  'freeze_stop_detail(p,now,reason,NULL);',
+        others = ['freeze_stop_detail(p,now,reason,NULL);',
                   'if(p->s.input_state==3&&p->command.kind==NG2_ACTION_MOVE&&reason!=NG2_REASON_GOODS)'
                   'end_visual_wait(p);',
                   'if(p->s.terminal)return 0;']

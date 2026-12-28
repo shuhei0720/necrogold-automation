@@ -336,7 +336,7 @@ class GrownLayoutTests(unittest.TestCase):
             for index, field in enumerate(rt.LAYOUT_FIELDS):
                 built[index] = self.header[field] + (self.extra if field == 'image_bytes' else 0)
 
-        def ng2_controller_create(self, _):
+        def ng2_controller_create_cycle(self, _):
             return 1
 
         def ng2_replay_restore(self, engine, image, size):

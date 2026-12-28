@@ -171,6 +171,10 @@ void ng2_test_rect_icon110(const unsigned char *mask,unsigned char *out){
             (state.inputs, state.moves, state.goods, state.reason, state.paused, state.terminal))
         self.assertEqual(0, self.motion_wait().active)
         self.assertEqual(original_ticket, bytes(self.events()[0].command))
+        self.assertEqual(0, self.tick()[0], 'goods seen while the step settles wait for a still picture')
+        # The same picture where the run begins: no step is under way.
+        self.fresh_engine()
+        self.assertEqual(1, self.observe(goods))
         ready, pause = self.tick()
         self.assertEqual((1, 2, self.number), (ready, pause.kind, pause.source_capture_id))
         self.ack(pause)
@@ -179,11 +183,11 @@ void ng2_test_rect_icon110(const unsigned char *mask,unsigned char *out){
         perception.paint_template(paused_image, 'continue')
         self.now += 100_000_000
         self.assertEqual(1, self.observe(self.analyze(paused_image), prefix=pause.id))
-        self.assertEqual((1, 1, 1, 1, 1),
-            (self.status().terminal, self.status().goods, self.status().paused,
+        self.assertEqual((self.number, 1, 1, 1, 0),
+            (self.cycle().pause_capture_id, self.status().goods, self.status().paused,
              self.status().reason, self.status().inputs))
         self.assertEqual(0, self.tick()[0])
-        self.assertEqual([4, 2], [e.command.kind for e in self.events()])
+        self.assertEqual([2], [e.command.kind for e in self.events()])
 
 
 if __name__ == '__main__':

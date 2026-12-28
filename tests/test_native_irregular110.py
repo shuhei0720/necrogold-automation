@@ -1,9 +1,8 @@
-"""Opt-in irregular retries through public C boundaries.
+"""The irregular retries through public C boundaries.
 
 All Scenes, clocks and companion counts are procedural. These tests do not
 claim an iPhone enemy blockage, a known post-death menu, or Runtime callback
-drain. The explicit before-feature adapter below ignores the new companion
-on old C, so Red is the old BLOCKED behavior rather than a missing symbol.
+drain.
 """
 import ctypes as C
 from copy import deepcopy
@@ -11,73 +10,10 @@ import unittest
 
 from tests import native_case as native
 from tests import native_core as cycle
-from tests.native_core import Result
-
-
-class Observation(C.Structure):
-    _fields_ = [('abi_version', C.c_uint32), ('struct_size', C.c_uint32)] + [
-        (name, C.c_int32) for name in ('kind', 'glyph_intersection', 'glyph_union',
-            'hud_mask', 'empty_hearts', 'matches', 'left', 'top', 'width', 'height')] + [
-        (name, C.c_int32 * 3) for name in ('heart_inter', 'heart_union', 'heart_red',
-            'heart_dark', 'heart_bright')] + [('enemy_mask', C.c_uint32)] + [
-        (name, C.c_int32 * 4) for name in ('enemy_matches', 'enemy_inter', 'enemy_union',
-            'enemy_left', 'enemy_top', 'enemy_body_luma', 'enemy_body_saturation',
-            'enemy_red_outside', 'enemy_heart_count', 'enemy_width', 'enemy_height')]
-
-
-class Motion(C.Structure):
-    _fields_ = [(name, C.c_int32) for name in ('kind', 'dx', 'dy')]
-
-
-class Irregular(C.Structure):
-    _fields_ = [('abi_version', C.c_uint32), ('struct_size', C.c_uint32)] + [
-        (name, C.c_int32) for name in ('enabled', 'kind', 'stage', 'held_reason', 'episodes')] + [
-        (name, C.c_uint64) for name in ('episode_id', 'trigger_capture_id', 'before_capture_id',
-            'live_baseline_capture_id', 'prefix', 'trigger_ns', 'parent_deadline_ns',
-            'proof_capture_id', 'continue_command_id', 'continue_capture_id', 'pause_capture_id',
-            'restart_command_id', 'next_floor_capture_id', 'durable_ns', 'continue_intent_ns',
-            'continue_outcome_ns', 'restart_intent_ns', 'outcome_ns')]
+from tests.native_core import Irregular, Motion, Observation, Result, death, enemy, menu, none
 
 
 SETTLE = 200_000_000
-
-
-def none():
-    return Observation(abi_version=1, struct_size=C.sizeof(Observation))
-
-
-def enemy(direction=1):
-    value = none()
-    value.kind, value.hud_mask = 3, 15
-    d = direction - 1
-    dx, dy = native.DIRS[direction]
-    cx, cy = 448 + 36 * dx, 207 + 36 * dy
-    value.enemy_mask = 1 << d
-    for name, number in (('enemy_matches', 1), ('enemy_inter', 137), ('enemy_union', 137),
-                         ('enemy_left', cx - 7), ('enemy_top', cy - 25),
-                         ('enemy_body_luma', 60), ('enemy_body_saturation', 110),
-                         ('enemy_red_outside', 0), ('enemy_heart_count', 1),
-                         ('enemy_width', 15), ('enemy_height', 13)):
-        getattr(value, name)[d] = number
-    return value
-
-
-def death():
-    value = none()
-    value.kind, value.glyph_intersection, value.glyph_union = 1, 476, 727
-    value.hud_mask, value.empty_hearts, value.matches = 15, 3, 1
-    value.left, value.top, value.width, value.height = 312, 312, 270, 24
-    for i in range(3):
-        value.heart_inter[i], value.heart_union[i] = 374, 397
-        value.heart_red[i], value.heart_dark[i], value.heart_bright[i] = 244, 220, 24
-    return value
-
-
-def menu(left=357, top=256):
-    value = none()
-    value.kind, value.glyph_intersection, value.glyph_union = 2, 223, 223
-    value.matches, value.left, value.top, value.width, value.height = 1, left, top, 181, 28
-    return value
 
 
 class NativeIrregular110Tests(unittest.TestCase):
@@ -91,30 +27,14 @@ class NativeIrregular110Tests(unittest.TestCase):
         self.q.setUp()
         self.addCleanup(self.q.doCleanups)
         self.h = self.q.h
-        self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.h.engine))
-        self.h.observe = lambda scene, **kwargs: self.observe(scene, none(), **kwargs)
 
     def irregular(self):
         value = Irregular()
         self.assertEqual(1, self.lib.ng2_controller_irregular_status(self.h.engine, C.byref(value)))
         return value
 
-    def observe(self, scene, observation=None, number=None, prefix=None, stable=1,
-                start=None, end=None, commit=None):
-        self.h.number += 1
-        cid = self.h.number if number is None else number
-        first = self.h.now - 2 if start is None else start
-        last = self.h.now if end is None else end
-        completed = self.h.prefix if prefix is None else prefix
-        now = self.h.now if commit is None else commit
-        before = self.h.status().accepted_frames
-        value = observation if observation is not None else none()
-        self.lib.ng2_controller_observe_irregular_at(self.h.engine, C.byref(scene),
-            C.byref(value), cid, first, last, completed, stable, now)
-        accepted = int(self.h.status().accepted_frames > before)
-        if accepted:
-            self.h._last_fixture_scene = native.Scene.from_buffer_copy(bytes(scene))
-        return accepted
+    def observe(self, scene, observation=None, **at):
+        return self.h.observe(scene, observation, **at)
 
     def stalled_first(self):
         terrain, command = self.h.continuous_walk(moves=1, direction=1)
@@ -350,7 +270,9 @@ class NativeIrregular110Tests(unittest.TestCase):
 
     def test_death_requires_positive_full_prompt_hearts_and_prior_live_baseline(self):
         state, live = self.death_trigger(baseline=False)
-        self.assertEqual((9, 8, 0), (state.stage, state.held_reason, state.live_baseline_capture_id))
+        self.assertEqual((0, 0), (state.kind, state.live_baseline_capture_id))
+        self.assertEqual((1, 17), (self.h.status().terminal, self.h.status().reason),
+                         'a run that begins on the death screen ends there')
         self.assertEqual(0, self.h.tick()[0])
         for fault in ('glyph', 'hud', 'empty', 'shape', 'red', 'dark', 'bright', 'box', 'abi'):
             with self.subTest(fault=fault):
@@ -594,28 +516,6 @@ class NativeIrregular110Tests(unittest.TestCase):
                     self.h.now = initial.parent_deadline_ns + 1
                     self.h.tick()
                     self.assertEqual((9, 2), (self.irregular().stage, self.irregular().held_reason))
-
-    def test_old_profile_and_late_or_duplicate_opt_in_preserve_existing_authority(self):
-        self.assertEqual(0, self.lib.ng2_controller_enable_irregular(self.h.engine))
-        self.advance()
-        self.observe(self.h.scene(2, 2, native.textured(), beat=True), none())
-        self.assertEqual(0, self.lib.ng2_controller_enable_irregular(self.h.engine))
-        legacy = self.lib.ng2_controller_create(native.SECOND)
-        self.addCleanup(self.lib.ng2_controller_destroy, legacy)
-        self.assertEqual(0, self.lib.ng2_controller_enable_irregular(legacy))
-        old_cycle = self.lib.ng2_controller_create_cycle(native.SECOND)
-        self.addCleanup(self.lib.ng2_controller_destroy, old_cycle)
-        normal = self.h.scene(2, 2, native.textured(), beat=True)
-        self.lib.ng2_controller_observe_at(old_cycle, C.byref(normal),
-            1, self.h.now - 2, self.h.now, 0, 1, self.h.now)
-        self.assertEqual(0, self.lib.ng2_controller_enable_irregular(old_cycle))
-        old_scene = self.h.scene(0)
-        value = death()
-        self.lib.ng2_controller_observe_irregular_at(old_cycle, C.byref(old_scene), C.byref(value),
-            2, self.h.now + 1, self.h.now + 3, 0, 1, self.h.now + 3)
-        command = native.Command()
-        self.lib.ng2_controller_tick(old_cycle, self.h.now + 3, 1, 0, 1, C.byref(command))
-        self.assertNotEqual(5, command.kind)
 
     def test_eighth_attempt_and_expired_visual_parent_cannot_create_enemy_retry(self):
         for fault in ('attempts', 'deadline'):

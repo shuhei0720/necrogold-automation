@@ -10,7 +10,7 @@ waits, but never past the run's own limits.
 import unittest
 
 from tests import native_levels as levels
-from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, RESUME, SECOND, TARGET, UNKNOWN, WIDTH, Game, Level
+from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, UNKNOWN, WIDTH, Game, Level
 
 SETTLED = 200 * MS
 
@@ -51,7 +51,7 @@ class PauseTests(unittest.TestCase):
                     self.assertTrue(game.qualified)
                     events = [event for event in game.events() if event.end_ns]
                     for before, after in zip(events, events[1:]):
-                        if after.command.kind == PAUSE and before.command.kind in (RESUME, RESTART):
+                        if after.command.kind == PAUSE and before.command.kind == RESTART:
                             seen += 1
                             self.assertGreaterEqual(after.command.source_start_ns - before.end_ns, SETTLED)
         self.assertGreater(seen, 7)

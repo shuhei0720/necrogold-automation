@@ -32,10 +32,8 @@ class NativeRecoveryTests(fixture.ControllerCase):
         return list(out)[:count]
 
     def observe_actual(self,scene,commit=None,start=None,end=None,prefix=None,stable=1):
-        self.number+=1
-        return self.lib.ng2_controller_observe_at(self.engine,C.byref(scene),self.number,
-            self.now-2 if start is None else start,self.now if end is None else end,
-            self.prefix if prefix is None else prefix,stable,self.now if commit is None else commit)
+        return self.observe(scene,start=start,end=end,prefix=prefix,stable=stable,
+                            commit=self.now if commit is None else commit)
 
     def all_public_bytes(self):
         return (bytes(self.status()),b''.join(bytes(e) for e in self.events()),
@@ -367,8 +365,8 @@ class NativeRecoveryTests(fixture.ControllerCase):
 
     def test_diagnostic_sync_deadline_is_clamped_at_signed_session_boundary(self):
         limit=1<<63;started=limit-180*SECOND-1
-        self.engine=self.lib.ng2_controller_create(started)
-        self.assertTrue(self.engine);self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
+        self.engine=fixture.app_run(self.lib,started,deadline=limit-1)
+        self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
         self.prefix=0;self.number=0;self.now=limit-8*SECOND
         terrain=textured()
         for _ in range(4):
@@ -400,7 +398,7 @@ class NativeRecoveryTests(fixture.ControllerCase):
         after=translated(terrain,command.direction);after.goods='visible'
         self.now=deadline-1_000_000
         self.observe_actual(self.scene(2,2,after,beat=False),commit=deadline+1_000_000)
-        self.assertEqual((1,1,0,0),(self.status().goods,self.status().reason,
+        self.assertEqual((1,9,0,0),(self.status().goods,self.status().reason,
                                    self.status().moves,self.motion_wait().active))
         self.now=deadline+1_000_000
         ready,pause=self.tick();self.assertEqual((1,2),(ready,pause.kind))
@@ -475,7 +473,7 @@ class NativeRecoveryTests(fixture.ControllerCase):
         self.observe_actual(self.scene(2,2,goods,beat=True));ready,pause=self.tick()
         self.assertEqual((1,2),(ready,pause.kind));self.ack(pause)
         self.now+=100_000_000;self.observe_actual(self.scene())
-        self.assertEqual(1,self.status().terminal)
+        self.assertEqual((1,self.number),(self.status().paused,self.cycle().pause_capture_id))
         self.assertEqual(first_record,bytes(self.recovery().records[0]))
         self.assertEqual(first_samples,tuple(bytes(s) for s in self.recovery_samples(0)))
 

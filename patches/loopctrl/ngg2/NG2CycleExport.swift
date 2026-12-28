@@ -2,7 +2,7 @@
 import Foundation
 
 #if NG2_RUNTIME_HOST_TEST
-enum NG2CycleExportHandoverTestHooks {
+enum NG2CycleExportStorageTestHooks {
     // Parks only the real queue tail, after its I/O/busy flag has completed.
     static var afterWorkBeforeReturn: (() -> Void)?
 }
@@ -85,7 +85,7 @@ final class NG2CycleExport {
             }
             self.gate.lock(); self.working = false; self.gate.unlock()
             #if NG2_RUNTIME_HOST_TEST
-            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            NG2CycleExportStorageTestHooks.afterWorkBeforeReturn?()
             #endif
         }
     }
@@ -288,7 +288,7 @@ final class NG2CycleExport {
             } catch { self.fail("cycle_export_read_integrity") }
             self.gate.lock(); self.working = false; self.gate.unlock()
             #if NG2_RUNTIME_HOST_TEST
-            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            NG2CycleExportStorageTestHooks.afterWorkBeforeReturn?()
             #endif
         }
         return (nil, "pending")
@@ -395,7 +395,7 @@ final class NG2CycleExport {
             } catch { self.fail("cycle_publication_storage_or_identity") }
             self.gate.lock(); self.working = false; self.gate.unlock()
             #if NG2_RUNTIME_HOST_TEST
-            NG2CycleExportHandoverTestHooks.afterWorkBeforeReturn?()
+            NG2CycleExportStorageTestHooks.afterWorkBeforeReturn?()
             #endif
         }
         return (pending, nil)

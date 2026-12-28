@@ -6,7 +6,7 @@
 #include "NG2Core.h"
 #include "NG2Ring.h"
 typedef struct NG2Controller NG2Controller;
-enum { NG2_ACTION_NONE=0, NG2_ACTION_RESUME=1, NG2_ACTION_PAUSE=2,
+enum { NG2_ACTION_NONE=0, NG2_ACTION_PAUSE=2,
        NG2_ACTION_RESTART=3, NG2_ACTION_MOVE=4, NG2_ACTION_DEATH_CONTINUE=5 };
 enum { NG2_PHASE_SEARCH=0, NG2_PHASE_FLOOR=1, NG2_PHASE_PAUSE=2,
        NG2_PHASE_RESTART=3, NG2_PHASE_SYNC=4, NG2_PHASE_WALK=5,
@@ -51,7 +51,7 @@ typedef struct {
  * count their union (sum<=230). Counters include the current allowance and
  * are bounded at continuous_count<=8 / chain_count<=2. */
 enum { NG2_REVALIDATE_NONE=0, NG2_REVALIDATE_INITIAL_ALLOWED=1,
-       NG2_REVALIDATE_STATE=4, NG2_REVALIDATE_BUDGET=5, NG2_REVALIDATE_TIMING=6,
+       NG2_REVALIDATE_STATE=4, NG2_REVALIDATE_TIMING=6,
        NG2_REVALIDATE_GOLD=8, NG2_REVALIDATE_ROUTE=10, NG2_REVALIDATE_MOTION=11 };
 typedef struct {
     int32_t x, y, tile_before, tile_after, protected_before, protected_after;
@@ -132,8 +132,7 @@ typedef struct {
     uint64_t queued_capture_id, queued_capture_start_ns, queued_prefix;
 } NG2ControllerCycleStatus;
 
-/* Explicit opt-in companion. Existing Scene/Status/Event/CycleStatus retain
- * their layouts and old profiles never obtain kind5 authority. */
+/* The companion of every run: a stalled step and the hero's death. */
 enum { NG2_IRREGULAR_NONE=0, NG2_IRREGULAR_STALLED=1, NG2_IRREGULAR_DEATH=2 };
 enum { NG2_IRREGULAR_IDLE=0, NG2_IRREGULAR_QUIESCE=1, NG2_IRREGULAR_CHECKPOINT=2,
        NG2_IRREGULAR_PAUSE=3, NG2_IRREGULAR_DEATH_CONTINUE=4, NG2_IRREGULAR_WAIT_MENU=5,
@@ -156,6 +155,10 @@ typedef struct {
     uint64_t restart_intent_ns,outcome_ns;
 } NG2ControllerIrregularStatus;
 int ng2_controller_enable_irregular(NG2Controller *);
+/* The one way in for a picture. stable=1 only if capture saw the same completed
+ * prefix and no inflight UI command at both boundaries. Scene bytes are copied
+ * before returning. commit_ns is the real clock of this call and may not
+ * backdate proof. */
 void ng2_controller_observe_irregular_at(NG2Controller *,const NG2Scene *,
     const NG2IrregularObservation *,uint64_t id,uint64_t start,uint64_t end,
     uint64_t prefix,int32_t stable,uint64_t commit_ns);
@@ -170,8 +173,8 @@ int ng2_controller_irregular_outcome_commit(NG2Controller *,uint64_t episode,
     int32_t action_kind,uint64_t command,uint64_t capture,uint64_t prefix,uint64_t now);
 int ng2_controller_irregular_storage_failed(NG2Controller *,uint64_t episode,uint64_t now);
 
-/* TEST099 read-only companions. No existing public layout or input contract
- * changes. A live stop snapshot may name a wait anchor before valid becomes1. */
+/* TEST099 read-only companion. A live stop snapshot may name a wait anchor
+ * before valid becomes 1. */
 enum { NG2_STOP_NONE=0, NG2_STOP_GENERIC=1, NG2_STOP_PASSAGE_WAIT=2,
        NG2_STOP_CYCLE_OBSERVE=3, NG2_STOP_CYCLE_CREDIT=4 };
 typedef struct {
@@ -182,19 +185,11 @@ typedef struct {
     uint64_t at_ns, source_capture_id, observed_capture_id, anchor_capture_id;
     uint64_t prefix, deadline_ns, last_comparison_capture_id;
 } NG2ControllerStopDetail;
-enum { NG2_HANDOFF_NONE=0, NG2_HANDOFF_NEGATIVE_LIMIT=1, NG2_HANDOFF_CLEAR_SEARCH_LIMIT=2,
-       NG2_HANDOFF_RESTARTED_BUDGET=3 };
-typedef struct {
-    uint32_t abi_version, struct_size;
-    int32_t kind, allowed, reason, reserved;
-    uint64_t qualified_ns, source_capture_id, source_prefix, pause_capture_id, completed_prefix;
-} NG2ControllerHandoff;
 void ng2_controller_stop_detail(const NG2Controller *, NG2ControllerStopDetail *out);
-void ng2_controller_handoff(const NG2Controller *, NG2ControllerHandoff *out);
 
-/* Explicit TEST112 opt-in. Existing POD layouts and cumulative budgets stay
- * unchanged. Runtime's real capture/worker drain is separate from C readiness.
- * Only controlQueue may call these after its owner/generation gate. */
+/* TEST112: the end of a run after its negative shop. Runtime's real capture and
+ * worker drain is separate from C readiness. Only controlQueue may call these
+ * after its owner/generation gate. */
 typedef struct {
     uint32_t abi_version, struct_size;
     int32_t enabled, pending, invalid, ready;
@@ -203,20 +198,17 @@ typedef struct {
     uint64_t prefix, level_id, parent_deadline_ns, goods_capture_id, goods_start_ns;
     uint64_t source_capture_id, source_start_ns, source_prefix;
 } NG2ControllerRestartYieldStatus;
-int ng2_controller_enable_restart_yield(NG2Controller *);
 void ng2_controller_restart_yield_status(const NG2Controller *, uint64_t now,
     NG2ControllerRestartYieldStatus *out);
 int ng2_controller_restart_yield_ready(const NG2Controller *, uint64_t now);
 /* DATA-only original goods; never install an older scene as a UI source. */
 int ng2_controller_restart_yield_goods(NG2Controller *, const NG2Scene *,
     uint64_t capture_id, uint64_t start_ns, uint64_t end_ns, uint64_t prefix, uint64_t now);
-/* A one-source quiescence permit. Any later FLOOR observation revokes it;
- * independent PAUSE confirmation instead completes the held boundary. */
+/* A one-source quiescence permit. Any later observation revokes it. */
 int ng2_controller_restart_yield_permit(NG2Controller *, uint64_t capture_id,
     uint64_t start_ns, uint64_t prefix, uint64_t now);
 
-/* TEST116 trusted native campaign boundary. Existing POD layouts and old
- * paused handoff authority remain unchanged. Runtime alone supplies a child
+/* TEST116: the campaign a run belongs to. Runtime alone supplies a child
  * FLOOR bootstrap after its sealed predecessor and real callback drains. */
 typedef struct {
     uint32_t abi_version, struct_size;
@@ -230,14 +222,13 @@ int ng2_controller_enable_continuous(NG2Controller *, int32_t successor_floor,
 /* Fresh irregular root only, configured after continuous/finite-yield mode.
  * One explicit first UI restart; no changed-world or negative-shop credit. */
 int ng2_controller_enable_initial_restart(NG2Controller *);
-/* DATA-only end, never a UI command or a reusable old handoff. */
+/* DATA-only end, never a UI command. */
 int ng2_controller_continuous_finish(NG2Controller *, uint64_t capture_id,
     uint64_t start_ns, uint64_t prefix, uint64_t now);
 void ng2_controller_continuous_status(const NG2Controller *, NG2ControllerContinuousStatus *out);
 
 /* Defaults: 16 directions, 12 restarts (48 in the campaign profile, TEST166),
  * 45s walking, 180s session. */
-NG2Controller *ng2_controller_create(uint64_t now);
 NG2Controller *ng2_controller_create_cycle(uint64_t now);
 void ng2_controller_destroy(NG2Controller *controller);
 void ng2_controller_cycle_status(const NG2Controller *, NG2ControllerCycleStatus *out);
@@ -259,14 +250,6 @@ int ng2_controller_cycle_fail(NG2Controller *, uint64_t job_id, uint64_t now, in
 /* Storage failure cannot truthfully become durable. It permanently forbids
  * RESTART and permits stopping only after the holding PAUSE (or old guards). */
 int ng2_controller_cycle_storage_failed(NG2Controller *, uint64_t job_id, uint64_t now);
-/* stable=1 only if capture saw the same completed prefix and no inflight UI
- * command at both boundaries. Scene bytes are copied before returning. */
-int ng2_controller_observe(NG2Controller *, const NG2Scene *, uint64_t capture_id,
-    uint64_t start_ns, uint64_t end_ns, uint64_t completed_prefix, int32_t stable);
-/* Runtime supplies the real C-call commit clock; legacy observe uses
- * max(capture end,last known controller clock). Neither may backdate proof. */
-int ng2_controller_observe_at(NG2Controller *, const NG2Scene *, uint64_t capture_id,
-    uint64_t start_ns, uint64_t end_ns, uint64_t completed_prefix, int32_t stable, uint64_t commit_ns);
 /* Tick reserves at most one immutable ticket. 1=ticket,0=none,-1=invalid. */
 int ng2_controller_tick(NG2Controller *, uint64_t now, int32_t foreground,
     int32_t locked, int32_t owner_active, NG2Command *out);
@@ -355,14 +338,14 @@ int ng2_controller_crack_record(const NG2Controller *, int32_t index, NG2Control
  * Scene record, and the signature bytes when stored is 1: a frame among the
  * signatures above is not written twice) and the image (the controller bytes
  * before its trace member). */
-enum { NG2_TRACE_CREATE=1, NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE=3, NG2_TRACE_OBSERVE_AT=4,
-       NG2_TRACE_OBSERVE_IRREGULAR_AT=5, NG2_TRACE_TICK=6, NG2_TRACE_BEGIN=7, NG2_TRACE_COMPLETE=8,
+/* 1, 3, 4 and 23 named calls that no longer exist. */
+enum { NG2_TRACE_CREATE_CYCLE=2, NG2_TRACE_OBSERVE_IRREGULAR_AT=5, NG2_TRACE_TICK=6, NG2_TRACE_BEGIN=7, NG2_TRACE_COMPLETE=8,
        NG2_TRACE_CANCEL=9, NG2_TRACE_CYCLE_WORKER_BEGIN=10, NG2_TRACE_CYCLE_ASSESS=11,
        NG2_TRACE_CYCLE_DURABLE=12, NG2_TRACE_CYCLE_INTENT_COMMIT=13, NG2_TRACE_CYCLE_OUTCOME_COMMIT=14,
        NG2_TRACE_CYCLE_FAIL=15, NG2_TRACE_CYCLE_STORAGE_FAILED=16, NG2_TRACE_IRREGULAR_RING_SETTLED=17,
        NG2_TRACE_IRREGULAR_DURABLE=18, NG2_TRACE_IRREGULAR_INTENT_COMMIT=19,
        NG2_TRACE_IRREGULAR_OUTCOME_COMMIT=20, NG2_TRACE_IRREGULAR_STORAGE_FAILED=21,
-       NG2_TRACE_ENABLE_IRREGULAR=22, NG2_TRACE_ENABLE_RESTART_YIELD=23, NG2_TRACE_RESTART_YIELD_GOODS=24,
+       NG2_TRACE_ENABLE_IRREGULAR=22, NG2_TRACE_RESTART_YIELD_GOODS=24,
        NG2_TRACE_RESTART_YIELD_PERMIT=25, NG2_TRACE_ENABLE_CONTINUOUS=26,
        NG2_TRACE_ENABLE_INITIAL_RESTART=27, NG2_TRACE_CONTINUOUS_FINISH=28, NG2_TRACE_CRACK_AT=29 };
 size_t ng2_controller_trace_export(const NG2Controller *, int32_t level, uint8_t *out, size_t capacity);

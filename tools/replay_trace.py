@@ -73,16 +73,16 @@ SCHEMA = 'ngg2-replay-trace-v1'
 MAGIC = b'NG2TRACE'
 HEADER = 128
 CALL = struct.Struct('<IHHiIII7Q')
-KINDS = {1: 'CREATE', 2: 'CREATE_CYCLE', 3: 'OBSERVE', 4: 'OBSERVE_AT', 5: 'OBSERVE_IRREGULAR_AT',
+KINDS = {2: 'CREATE_CYCLE', 5: 'OBSERVE_IRREGULAR_AT',
          6: 'TICK', 7: 'BEGIN', 8: 'COMPLETE', 9: 'CANCEL', 10: 'CYCLE_WORKER_BEGIN',
          11: 'CYCLE_ASSESS', 12: 'CYCLE_DURABLE', 13: 'CYCLE_INTENT_COMMIT',
          14: 'CYCLE_OUTCOME_COMMIT', 15: 'CYCLE_FAIL', 16: 'CYCLE_STORAGE_FAILED',
          17: 'IRREGULAR_RING_SETTLED', 18: 'IRREGULAR_DURABLE', 19: 'IRREGULAR_INTENT_COMMIT',
          20: 'IRREGULAR_OUTCOME_COMMIT', 21: 'IRREGULAR_STORAGE_FAILED', 22: 'ENABLE_IRREGULAR',
-         23: 'ENABLE_RESTART_YIELD', 24: 'RESTART_YIELD_GOODS', 25: 'RESTART_YIELD_PERMIT',
+         24: 'RESTART_YIELD_GOODS', 25: 'RESTART_YIELD_PERMIT',
          26: 'ENABLE_CONTINUOUS', 27: 'ENABLE_INITIAL_RESTART', 28: 'CONTINUOUS_FINISH',
          29: 'CRACK_AT'}
-SCENE_KINDS = (3, 4, 5, 24)
+SCENE_KINDS = (5, 24)
 VOID_KINDS = (5, 9)
 LAYOUT_FIELDS = ('image_bytes', 'scene_bytes', 'signature_offset', 'signature_bytes', 'status_bytes',
                  'call_record', 'scene_record', 'blob_bytes', 'abi_version', 'irregular_observation_bytes')
@@ -95,7 +95,7 @@ HEADER_FIELDS = ('version', 'header_bytes', 'level', 'image_bytes', 'scene_bytes
 # A decision: Scene number, TICK sequence, command id, kind, direction, restarts, stored (1: its frame
 # follows the Scene record), the command's source capture, the Scene's capture.
 DECISION = struct.Struct('<IIQiiIIQQ')
-ACTIONS = {0: 'NONE', 1: 'RESUME', 2: 'PAUSE', 3: 'RESTART', 4: 'MOVE', 5: 'DEATH_CONTINUE'}
+ACTIONS = {0: 'NONE', 2: 'PAUSE', 3: 'RESTART', 4: 'MOVE', 5: 'DEATH_CONTINUE'}
 PHASES = {0: 'SEARCH', 1: 'FLOOR', 2: 'PAUSE', 3: 'RESTART', 4: 'SYNC', 5: 'WALK', 6: 'FINISH', 7: 'DONE'}
 # The signature the phone records: the 896x416 analysis frame at one quarter.
 FRAMES = {23296: (224, 104)}
@@ -486,9 +486,7 @@ def compile_library(directory, core=CORE, fp_contract='on', coverage=False):
 def bind(lib):
     p, u64, i32, ptr = C.c_void_p, C.c_uint64, C.c_int32, C.c_void_p
     signatures = {
-        'create': ([u64], p), 'create_cycle': ([u64], p), 'destroy': ([p], None),
-        'observe': ([p, ptr, u64, u64, u64, u64, i32], i32),
-        'observe_at': ([p, ptr, u64, u64, u64, u64, i32, u64], i32),
+        'create_cycle': ([u64], p), 'destroy': ([p], None),
         'observe_irregular_at': ([p, ptr, ptr, u64, u64, u64, u64, i32, u64], None),
         'tick': ([p, u64, i32, i32, i32, C.POINTER(Command)], i32),
         'begin': ([p, u64, u64, i32, i32, i32], i32), 'complete': ([p, u64, u64, i32], i32),
@@ -504,7 +502,7 @@ def bind(lib):
         'irregular_intent_commit': ([p, u64, u64, u64, u64, u64], i32),
         'irregular_outcome_commit': ([p, u64, i32, u64, u64, u64, u64], i32),
         'irregular_storage_failed': ([p, u64, u64], i32),
-        'enable_irregular': ([p], i32), 'enable_restart_yield': ([p], i32),
+        'enable_irregular': ([p], i32),
         'restart_yield_goods': ([p, ptr, u64, u64, u64, u64, u64], i32),
         'restart_yield_permit': ([p, u64, u64, u64, u64], i32),
         'enable_continuous': ([p, i32, u64], i32), 'enable_initial_restart': ([p], i32),
@@ -572,15 +570,11 @@ def apply(lib, engine, trace, call, buffers):
         return buffer
 
     f = lambda name: getattr(lib, 'ng2_controller_' + name)
-    if k == 3:
-        return f('observe')(engine, scene(), a[0], a[1], a[2], a[3], i[4]), None
-    if k == 4:
-        return f('observe_at')(engine, scene(), a[0], a[1], a[2], a[3], i[4], a[5]), None
     if k == 5:
         # The observation travels in the Scene record of the same call. A call
         # without a Scene kept none. The controller stores the observation,
-        # observe_at refuses the NULL Scene, and the controller then puts the
-        # previous observation back; nothing reads it in between, so a NULL
+        # refuses the NULL Scene and then puts the previous observation back;
+        # nothing reads it in between, so a NULL
         # observation replays the call exactly. A NULL observation with a
         # Scene is recorded as zeros, which the controller refuses as it
         # refuses NULL (ABI version 0).
@@ -613,7 +607,7 @@ def apply(lib, engine, trace, call, buffers):
              19: ('irregular_intent_commit', lambda: (a[0], a[1], a[2], a[3], a[4])),
              20: ('irregular_outcome_commit', lambda: (a[0], i[1], a[2], a[3], a[4], a[5])),
              21: ('irregular_storage_failed', lambda: (a[0], a[1])),
-             22: ('enable_irregular', lambda: ()), 23: ('enable_restart_yield', lambda: ()),
+             22: ('enable_irregular', lambda: ()),
              24: ('restart_yield_goods', lambda: (scene(), a[0], a[1], a[2], a[3], a[4])),
              25: ('restart_yield_permit', lambda: (a[0], a[1], a[2], a[3])),
              26: ('enable_continuous', lambda: (i[0], a[1])), 27: ('enable_initial_restart', lambda: ()),
@@ -759,8 +753,8 @@ def replay_parts(lib, parts, limit=None, observe=None):
         require(parts.header[field] == layout[field], 'controller layout differs: %s is %d in the trace, %d in this build'
                 % (field, parts.header[field], layout[field]))
     first = parts.calls[0]
-    require(first['kind'] in (1, 2), 'the first call of the parts is not the creation')
-    engine = (lib.ng2_controller_create if first['kind'] == 1 else lib.ng2_controller_create_cycle)(first['a'][0])
+    require(first['kind'] == 2, 'the first call of the parts is not the creation')
+    engine = lib.ng2_controller_create_cycle(first['a'][0])
     require(engine, 'create failed')
     differences, replayed = [], 1
     try:
@@ -851,7 +845,7 @@ def replay(lib, trace, limit=None, observe=None):
     require(len(trace.image) == h['image_bytes'], 'the saved image is cut short')
     calls = [c for c in trace.calls if c['sequence'] >= h['image_call']]
     require(calls and calls[0]['sequence'] == h['image_call'], 'the calls after the image are incomplete')
-    engine = lib.ng2_controller_create(1)
+    engine = lib.ng2_controller_create_cycle(1)
     require(engine, 'create failed')
     differences = []
     replayed = 0

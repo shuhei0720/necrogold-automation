@@ -1,18 +1,15 @@
-"""Opt-in restart budget boundary with procedural public C lifecycle.
+"""The end of a run after its negative shop: the next run gets the new level untouched.
 
-The explicit before-feature adapter only ignores the opt-in. Semantic Red is
-old C continuing another level, not a missing symbol or compile failure.
-No phone speed/acceptance or Runtime queue-drain claim is made here.
+Procedural public C lifecycle. No phone speed, acceptance or Runtime
+queue-drain claim is made here.
 """
 import ctypes as C
 from copy import deepcopy
 import unittest
 
 from tests import native_case as native
-from tests import native_core as cycle
 from tests import test_native_irregular110 as irregular
-from tests.test_native_handoff099 import handoff
-from tests.native_core import Result
+from tests.native_core import Continuous, Result
 
 
 class Yield(C.Structure):
@@ -32,16 +29,11 @@ class NativeRestartYield112Tests(unittest.TestCase):
 
     def setUp(self):self.engine()
 
-    def engine(self,enabled=True):
+    def engine(self):
         self.f=irregular.NativeIrregular110Tests(methodName='run');self.f.lib=self.lib
         self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.h,self.q=self.f.h,self.f.q
-        if enabled:
-            self.assertEqual(1,self.enable())
         return self.h
-
-    def enable(self):
-        return self.lib.ng2_controller_enable_restart_yield(self.h.engine)
 
     def state(self):
         value=Yield()
@@ -55,15 +47,21 @@ class NativeRestartYield112Tests(unittest.TestCase):
             status.last_capture_start_ns if start is None else start,
             self.h.prefix if prefix is None else prefix,self.h.now)
 
-    def first_pause(self):
-        self.assertEqual(1,self.h.observe(self.h.scene(state=1)))
-        ready,resume=self.h.tick();self.assertEqual((1,1),(ready,resume.kind))
-        self.h.ack(resume);self.h.now+=210_000_000
+    def end(self):
+        """Runtime's one way to end the run on the new level; 1 = the next run may begin."""
+        status=self.h.status()
+        return self.lib.ng2_controller_continuous_finish(self.h.engine,status.last_capture_id,
+            status.last_capture_start_ns,self.h.prefix,self.h.now)
+
+    def proof(self):
+        value=Continuous();self.lib.ng2_controller_continuous_status(self.h.engine,C.byref(value));return value
+
+    def first_floor(self):
         floor=self.h.scene(2,2,native.textured(),beat=True)
         self.assertEqual(1,self.h.observe(floor));return floor
 
     def walked_negative(self):
-        self.first_pause()
+        self.first_floor()
         # Real public ACK/MOVED establishes spent directional budget. The
         # later unstarted ticket is revoked by ordinary goods priority.
         terrain,_command=self.h.continuous_walk(moves=1,direction=1)
@@ -102,14 +100,17 @@ class NativeRestartYield112Tests(unittest.TestCase):
             state.job_id,state.capture_id,state.prefix,self.h.now,C.byref(result)))
         return result
 
-    def finish_pause(self):
-        ready,pause=self.h.tick();self.assertEqual((1,2),(ready,pause.kind))
-        self.assertEqual(0,handoff(self.lib,self.h.engine).allowed)
-        self.h.ack(pause);self.h.now+=210_000_000
-        self.assertEqual(1,self.h.observe(self.h.scene(state=1)))
-        self.h.tick();return pause,handoff(self.lib,self.h.engine)
+    def finish(self):
+        issued=len(self.h.events());source=self.h.status().last_capture_id
+        self.assertEqual(1,self.end())
+        status,proof=self.h.status(),self.proof()
+        self.assertEqual((1,14,issued),(status.terminal,status.reason,len(self.h.events())),
+                         'the run ends on the new level without another input')
+        self.assertEqual((1,source,self.h.prefix),(proof.qualified,proof.source_capture_id,proof.source_prefix))
+        self.assertEqual((0,0),(self.h.tick()[0],self.end()))
+        return proof
 
-    def test_optin_after_durable_restart_never_enters_another_level_with_spent_budget(self):
+    def test_after_a_durable_restart_the_run_never_walks_another_level(self):
         old,restart,floor,capture,start=self.new_floor()
         spent=self.h.status().inputs
         self.assertEqual(1,spent)
@@ -132,41 +133,34 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual((old.job_id,restart.id,capture,start),
             (state.old_job_id,state.restart_command_id,state.new_floor_capture_id,state.new_floor_start_ns))
 
-    def test_optin_initial_floor_or_other_ui_is_input_free_but_old_start_is_unchanged(self):
-        for state in (0,2,3):
+    def test_a_run_begins_only_on_the_floor_its_predecessor_left(self):
+        for state in (0,1,3):
             with self.subTest(state=state):
                 self.engine();self.h.observe(self.h.scene(state=state,gold=1))
                 for _ in range(6):
                     self.h.now+=50_000_000;self.h.observe(self.h.scene(state=state,gold=1))
-                    self.assertEqual((0,0),(self.h.tick()[0],len(self.h.events())),
-                        'new opt-in requires a fresh initial PAUSE before any gameplay UI')
-        self.engine(enabled=False);self.h.observe(self.h.scene(state=1))
-        self.assertEqual((1,1),(self.h.tick()[0],self.h.events()[-1].command.kind))
+                    self.assertEqual((0,0),(self.h.tick()[0],len(self.h.events())))
 
     def test_old_negative_or_uncommitted_restart_is_not_a_yield_basis(self):
-        self.first_pause();self.h.now+=2;self.q.goods();self.h.now+=100_000_000;self.q.goods();self.q.assess(3,2);self.q.pause_observed();self.q.durable()
+        self.first_floor();self.h.now+=2;self.q.goods();self.h.now+=100_000_000;self.q.goods();self.q.assess(3,2);self.q.pause_observed();self.q.durable()
         self.assertEqual((0,0),(self.state().pending,self.permit()))
         self.engine();self.new_floor(commit=False)
         self.assertEqual((0,0),(self.state().pending,self.permit()))
-        self.assertEqual(0,handoff(self.lib,self.h.engine).allowed)
+        self.assertEqual(0,self.end())
 
-    def test_source_bound_permit_requires_live_current_floor_and_real_pause_confirmation(self):
-        _old,restart,_floor,_capture,_start=self.new_floor()
+    def test_source_bound_permit_requires_the_live_current_floor(self):
+        _old,restart,_floor,capture,_start=self.new_floor()
         for args in ((self.h.number+1,None,None),(None,self.h.now+1,None),(None,None,restart.id+1)):
             with self.subTest(args=args):self.assertEqual(0,self.permit(*args))
+        self.assertEqual(0,self.end(),'without a permit nothing ends')
         self.assertEqual(1,self.permit())
-        pause,proof=self.finish_pause()
-        self.assertEqual((3,1,14),(proof.kind,proof.allowed,proof.reason))
-        self.assertEqual((pause.source_capture_id,restart.id,pause.id,pause.id),
-            (proof.source_capture_id,proof.source_prefix,proof.completed_prefix,self.h.status().last_completed_id))
-        self.assertEqual(pause.observed_capture_id if hasattr(pause,'observed_capture_id') else self.h.events()[-1].observed_capture_id,
-            proof.pause_capture_id)
-        self.assertEqual((1,7,1,14),(self.h.status().terminal,self.h.status().phase,self.h.status().paused,self.h.status().reason))
+        proof=self.finish()
+        self.assertEqual((restart.id,capture),(proof.restart_command_id,proof.new_floor_capture_id))
 
     def test_later_floor_observation_revokes_permit_without_renewing_parent(self):
         _old,_restart,floor,_capture,_start=self.new_floor();state=self.state();self.assertEqual(1,self.permit())
         self.h.now+=10_000_000;self.h.observe(deepcopy(floor))
-        self.assertEqual((0,0),(self.state().permitted,self.h.tick()[0]))
+        self.assertEqual((0,0,0),(self.state().permitted,self.h.tick()[0],self.end()))
         self.assertEqual(state.parent_deadline_ns,self.state().parent_deadline_ns)
         self.assertEqual(1,self.permit())
 
@@ -197,7 +191,7 @@ class NativeRestartYield112Tests(unittest.TestCase):
                     if label=='row_invalid':r.row_count=1;r.rows[0].outcome=99
                     if label=='malformed':r.abi=99
                 self.probe(outcome,mutate,status)
-                self.assertEqual(0,self.permit());self.assertEqual(0,handoff(self.lib,self.h.engine).allowed)
+                self.assertEqual(0,self.permit());self.assertEqual(0,self.end())
                 self.assertNotEqual(3,self.h.tick()[1].kind)
 
     def test_retained_goods_cannot_replace_current_ui_scene_or_expired_prefix_source(self):
@@ -213,43 +207,33 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual(0,self.goods(floor,ident,start,start+1))
         self.assertEqual(0,self.permit(),'an expired protected source cannot count as inspected')
 
-    def test_original_budgets_cancellation_and_started_or_unknown_pause_cannot_mint_handoff(self):
-        for fault in ('parent','walk','session','cancel','foreground','locked','owner','unknown'):
+    def test_original_budgets_and_cancellation_end_the_hand_over(self):
+        for fault in ('parent','walk','session','cancel','foreground','locked','owner'):
             with self.subTest(fault=fault):
                 self.engine();self.new_floor();state=self.state()
                 if fault=='parent':self.h.now=state.parent_deadline_ns+1
                 elif fault=='walk':self.h.now=self.h.status().walk_started_ns+45*native.SECOND
                 elif fault=='session':self.h.now=self.h.status().started_ns+180*native.SECOND
                 elif fault=='cancel':self.lib.ng2_controller_cancel(self.h.engine,self.h.now,2)
-                elif fault in ('foreground','locked','owner'):
-                    self.h.tick(front=int(fault!='foreground'),locked=int(fault=='locked'),owner=int(fault!='owner'))
                 else:
-                    self.assertEqual(1,self.permit());ready,pause=self.h.tick();self.assertEqual(1,ready)
-                    self.h.now=max(self.h.now,pause.not_before_ns)
-                    self.assertEqual(1,self.lib.ng2_controller_begin(self.h.engine,pause.id,self.h.now,1,0,1))
-                    self.h.now+=1;self.lib.ng2_controller_complete(self.h.engine,pause.id,self.h.now,-1)
-                self.assertEqual(0,self.permit());self.assertEqual(0,handoff(self.lib,self.h.engine).allowed)
+                    self.h.tick(front=int(fault!='foreground'),locked=int(fault=='locked'),owner=int(fault!='owner'))
+                self.assertEqual(0,self.permit());self.assertEqual(0,self.end())
 
-    def test_enable_is_immutable_and_old_walking_restart_still_continues(self):
-        self.assertEqual(0,self.enable(),'the run flag cannot be enabled twice')
+    def test_a_run_is_given_its_campaign_once_and_before_its_first_picture(self):
+        given=lambda engine:self.lib.ng2_controller_enable_continuous(engine,1,native.SECOND+100*native.SECOND)
+        self.assertEqual(0,given(self.h.engine),'a campaign cannot be given twice')
         plain=self.lib.ng2_controller_create_cycle(native.SECOND)
-        try:self.assertEqual(0,self.lib.ng2_controller_enable_restart_yield(plain),'irregular opt-in is required')
+        try:
+            self.assertEqual(0,given(plain),'its irregular companion comes first')
+            self.assertEqual(1,self.lib.ng2_controller_enable_irregular(plain))
+            self.assertEqual(0,self.lib.ng2_controller_enable_irregular(plain))
+            floor=self.h.scene(2,2,native.textured(),beat=True);seen=irregular.none()
+            self.lib.ng2_controller_observe_irregular_at(plain,C.byref(floor),C.byref(seen),
+                1,self.h.now-2,self.h.now,0,1,self.h.now)
+            self.assertEqual(0,given(plain),'nor after a picture')
         finally:self.lib.ng2_controller_destroy(plain)
-        self.engine(enabled=False);self.new_floor()
-        self.assertEqual(0,self.enable(),'a flag cannot be installed after captures or inputs')
-        self.assertEqual((0,0),(self.state().enabled,self.state().pending))
-        for _ in range(27):
-            self.h.now+=100_000_000
-            floor=self.h.scene(2,2,native.textured(),beat=True);floor.fingerprint[:]=bytes([80])*48
-            self.h.observe(floor)
-        ready,command=self.h.tick()
-        if not ready and self.h.status().next_target_ns:
-            self.h.now=max(self.h.now,self.h.status().next_target_ns-self.h.status().lead_ns-100_000_000)
-            floor=self.h.scene(2,2,native.textured(),beat=True);floor.fingerprint[:]=bytes([80])*48
-            self.h.observe(floor);ready,command=self.h.tick()
-        self.assertEqual((1,4),(ready,command.kind),'old callers retain their existing next-level behavior')
 
-    def test_full_then_partial_sources_are_serial_once_and_pause_has_no_restart(self):
+    def test_full_then_partial_sources_are_serial_once_and_nothing_is_pressed(self):
         _old,restart,floor,ident,start=self.new_floor(goods=2)
         self.assertEqual(0,self.q.cycle().pending,'latest must not preempt the retained goods entrance')
         self.assertEqual(1,self.goods(floor,ident,start,start+1))
@@ -259,13 +243,11 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual(0,self.permit());self.probe()
         self.assertEqual(0,self.goods(floor,ident,start,start+1),'one immutable source per goods kind')
         self.assertEqual(1,self.goods(partial,partial_id,partial_start,partial_start+1));self.probe()
-        self.assertEqual(1,self.permit());pause,proof=self.finish_pause()
-        self.assertEqual(1,proof.allowed)
+        self.assertEqual(1,self.permit());self.finish()
         later=[event.command.kind for event in self.h.events() if event.command.id>restart.id]
-        self.assertEqual([2],later,'new floor is held; no MOVE, RESUME or second RESTART')
-        self.assertEqual(pause.id,self.h.status().last_completed_id)
+        self.assertEqual([],later,'new floor is left as it is; no MOVE, PAUSE or second RESTART')
 
-    def test_late_worker_hint_survives_frozen_data_timeout_without_handoff(self):
+    def test_late_worker_hint_survives_frozen_data_timeout(self):
         _old,_restart,floor,ident,start=self.new_floor(goods=2)
         self.assertEqual(1,self.goods(floor,ident,start,start+1));state=self.q.cycle()
         self.assertEqual(1,self.lib.ng2_controller_cycle_worker_begin(self.h.engine,
@@ -278,26 +260,23 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual(1,self.lib.ng2_controller_cycle_assess(self.h.engine,
             state.job_id,state.capture_id,state.prefix,self.h.now,C.byref(result)))
         self.assertEqual(1,self.q.cycle().candidate_latched)
-        self.assertEqual((0,0),(self.permit(),handoff(self.lib,self.h.engine).allowed))
+        self.assertEqual((0,0),(self.permit(),self.end()))
 
-    def test_irregular_ui_companion_vetoes_floor_permit_and_pause_confirmation(self):
-        for label in ('death','death_present','menu','invalid','pause_death'):
+    def test_irregular_ui_companion_vetoes_the_permit(self):
+        for label in ('death','death_present','menu','invalid'):
             with self.subTest(label=label):
                 self.engine();_old,_restart,floor,_ident,_start=self.new_floor()
-                if label=='pause_death':
-                    self.assertEqual(1,self.permit());ready,pause=self.h.tick();self.assertEqual(1,ready)
-                    self.h.ack(pause);self.h.now+=210_000_000;floor=self.h.scene(state=1)
-                else:self.h.now+=10_000_000
+                self.h.now+=10_000_000
                 observation=irregular.death()
                 if label=='death_present':observation.kind=0;observation.empty_hearts=2
                 if label=='menu':observation=irregular.menu()
                 if label=='invalid':observation.abi_version=99
                 self.f.observe(floor,observation)
                 self.assertEqual(0,self.permit(),'strong or malformed UI evidence cannot mint a normal boundary')
-                self.assertEqual(0,handoff(self.lib,self.h.engine).allowed)
+                self.assertEqual(0,self.end())
                 self.assertEqual(0,self.h.tick()[0],'a contradicted floor never licenses a holding PAUSE')
 
-    def test_stale_first_pause_or_invalid_pause_companion_never_opens_floor_start(self):
+    def test_a_stale_or_contradicted_first_floor_never_opens_the_run(self):
         for label in ('stale','invalid','menu','death_present'):
             with self.subTest(label=label):
                 self.engine();observation=irregular.none();kwargs={}
@@ -305,8 +284,8 @@ class NativeRestartYield112Tests(unittest.TestCase):
                 if label=='invalid':observation.abi_version=99
                 if label=='menu':observation=irregular.menu()
                 if label=='death_present':observation=irregular.death();observation.kind=0;observation.empty_hearts=2
-                self.f.observe(self.h.scene(state=1),observation,**kwargs)
-                self.assertEqual(0,self.state().initial_pause_seen,'only a fresh, compatible PAUSE opens the new opt-in gate')
+                self.f.observe(self.h.scene(2,2,native.textured(),beat=True),observation,**kwargs)
+                self.assertEqual(0,self.state().initial_pause_seen,'only a fresh, compatible floor opens the run')
                 if label=='stale':self.h.now=kwargs['commit']+10_000_000
                 else:self.h.now+=10_000_000
                 self.f.observe(self.h.scene(2,2,native.textured(),beat=True),irregular.none())
@@ -326,7 +305,7 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual(1,self.goods(full,full_id,full_start,full_start+1));self.probe()
         self.assertEqual(0,self.permit(),'nothing is paused while the newest picture shows no known screen')
         self.h.now+=5_000_000;self.assertEqual(1,self.h.observe(full))
-        self.assertEqual(1,self.permit());_pause,proof=self.finish_pause();self.assertEqual(1,proof.allowed)
+        self.assertEqual(1,self.permit());self.finish()
 
     def test_death_retires_budget_into_existing_irregular_owner_after_worker_settles(self):
         for candidate in (False,True):
@@ -353,9 +332,9 @@ class NativeRestartYield112Tests(unittest.TestCase):
                         settled.episode_id,settled.trigger_capture_id,settled.prefix,self.h.now))
                     ready,command=self.h.tick();self.assertEqual((1,5),(ready,command.kind),
                         'qualified DEATH keeps the existing checkpoint/continue path after DATA settles')
-                self.assertEqual((0,0),(self.permit(),handoff(self.lib,self.h.engine).allowed))
+                self.assertEqual((0,0),(self.permit(),self.end()))
 
-    def test_positive_invalid_yield_cleanup_pause_ack_is_observed_without_handoff_or_resend(self):
+    def test_a_possible_ring_on_the_new_level_is_held_by_one_pause(self):
         # Actual Mac223 commit/capture cases reached a real cleanup PAUSE ACK,
         # then accepted hundreds of PAUSE frames while input3 stayed open.
         for label,outcome in (('candidate',1),('target',2),('hint',0)):
@@ -369,7 +348,7 @@ class NativeRestartYield112Tests(unittest.TestCase):
                 spent=(self.h.status().inputs,self.h.status().moves,self.h.status().restarts)
                 ready,pause=self.h.tick();self.assertEqual((1,2),(ready,pause.kind))
                 self.assertGreater(pause.id,restart.id)
-                self.assertEqual((0,0),(handoff(self.lib,self.h.engine).kind,handoff(self.lib,self.h.engine).allowed))
+                self.assertEqual(0,self.end())
                 self.h.ack(pause);self.assertEqual(3,self.h.status().input_state)
                 ack=self.h.now
                 self.f.observe(self.h.scene(state=1),start=ack-2,end=ack-1,commit=ack)
@@ -387,6 +366,6 @@ class NativeRestartYield112Tests(unittest.TestCase):
                 self.assertEqual(1,self.q.cycle().candidate_latched)
                 self.assertEqual(2 if label=='target' else 1,self.q.cycle().outcome)
                 self.assertEqual(spent,(status.inputs,status.moves,status.restarts))
-                self.assertEqual((0,0),(self.permit(),handoff(self.lib,self.h.engine).allowed))
+                self.assertEqual((0,0),(self.permit(),self.end()))
                 count=len(self.h.events());self.h.now+=10_000_000;self.h.observe(self.h.scene(state=1))
                 self.assertEqual((0,count),(self.h.tick()[0],len(self.h.events())),'no second PAUSE or restart is issued')

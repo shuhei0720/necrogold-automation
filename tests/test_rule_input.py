@@ -10,7 +10,7 @@ from unittest import mock
 
 from tests import native_core as core
 from tests import native_levels as levels
-from tests.native_world import DIRT, MOVE, MS, PAUSE, REASONS, RESTART, RESUME, SECOND, VECTORS, Game, Level
+from tests.native_world import DIRT, MOVE, MS, PAUSE, REASONS, RESTART, SECOND, VECTORS, Game, Level
 
 REASON = {name: number for number, name in REASONS.items()}
 
@@ -152,13 +152,10 @@ class InputTests(unittest.TestCase):
                 self.assertTrue(game.show(game.level.scene(game.now), game.now - 20 * MS, game.now))
 
     def test_a_menu_tap_is_done_only_on_a_picture_begun_after_its_answer(self):
-        for kind, first, name in ((RESUME, True, 'the pause'), (PAUSE, False, 'closed'), (RESTART, False, 'closed'),
-                                  (PAUSE, False, 'left'), (RESTART, False, 'left')):
+        for kind, name in ((PAUSE, 'closed'), (RESTART, 'closed'), (PAUSE, 'left'), (RESTART, 'left')):
             with self.subTest(kind=kind, level=name):
                 level = Level(levels.CLOSED if name == 'closed' else levels.SIGHT['left'])
-                game = Game(self, level, Level(levels.SIGHT['left'], seed=9), first=first)
-                if first:  # an app of before the first restart: it goes on from the pause
-                    game.engine = self.plain(game)
+                game = Game(self, level, Level(levels.SIGHT['left'], seed=9), first=False)
                 game.play(until=lambda g: g.log and g.log[-1][0] == kind and not g.tap)
                 self.assertEqual(3, game.status().input_state)
                 scene, answered = game.picture(), game.now
@@ -168,11 +165,6 @@ class InputTests(unittest.TestCase):
                 game.now += 40 * MS
                 game.show(scene, game.now - 30 * MS, game.now)
                 self.assertEqual(0, game.status().input_state)
-
-    def plain(self, game):
-        engine = game.lib.ng2_controller_create_cycle(game.now)
-        self.addCleanup(game.lib.ng2_controller_destroy, engine)
-        return engine
 
     def test_a_player_moved_by_hand_is_never_somewhere_else_for_the_run(self):
         """Something else moves the player while a step is planned.  Once a picture shows it,

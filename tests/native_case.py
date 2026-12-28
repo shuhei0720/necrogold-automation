@@ -64,13 +64,22 @@ def stop_detail(lib, engine):
     return out
 
 
+def app_run(lib, started=SECOND, successor=1, deadline=None):
+    """A controller set up as the app sets it up; a successor begins on the floor its predecessor left."""
+    engine = lib.ng2_controller_create_cycle(started)
+    assert engine
+    assert lib.ng2_controller_enable_irregular(engine) == 1
+    assert lib.ng2_controller_enable_continuous(engine, successor, deadline or started + 2880 * SECOND) == 1
+    return engine
+
+
 class ControllerCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.lib=core.library()
 
     def setUp(self):
-        self.now=SECOND+100_000_000;self.number=0;self.prefix=0;self.engine=self.lib.ng2_controller_create(SECOND)
+        self.now=SECOND+100_000_000;self.number=0;self.prefix=0;self.engine=app_run(self.lib)
         self.assertTrue(self.engine);self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
 
     def scene(self,state=1,gold=0,terrain=None,beat=False):
@@ -89,12 +98,17 @@ class ControllerCase(unittest.TestCase):
             s.beat_spacing=104.;s.beat_center=446.
         return s
 
-    def observe(self,s,number=None,prefix=None,stable=1,start=None,end=None):
+    def observe(self,s,seen=None,number=None,prefix=None,stable=1,start=None,end=None,commit=None):
+        """Give one picture; ``seen`` is what it shows beside the map (default: nothing). 1 = it was taken in."""
         self.number+=1
-        result=self.lib.ng2_controller_observe(self.engine,C.byref(s),self.number if number is None else number,
-            self.now-2 if start is None else start,self.now if end is None else end,self.prefix if prefix is None else prefix,stable)
-        if result==1:self._last_fixture_scene=Scene.from_buffer_copy(bytes(s))
-        return result
+        end=self.now if end is None else end
+        before=self.status().accepted_frames
+        self.lib.ng2_controller_observe_irregular_at(self.engine,C.byref(s),C.byref(seen or core.none()),
+            self.number if number is None else number,self.now-2 if start is None else start,end,
+            self.prefix if prefix is None else prefix,stable,max(end,self.now) if commit is None else commit)
+        accepted=int(self.status().accepted_frames>before)
+        if accepted:self._last_fixture_scene=Scene.from_buffer_copy(bytes(s))
+        return accepted
 
     def tick(self,front=1,locked=0,owner=1):
         c=Command();result=self.lib.ng2_controller_tick(self.engine,self.now,front,locked,owner,C.byref(c));return result,c
@@ -110,6 +124,9 @@ class ControllerCase(unittest.TestCase):
 
     def recovery(self):
         out=RecoveryStatus();self.lib.ng2_controller_recovery_status(self.engine,C.byref(out));return out
+
+    def cycle(self):
+        out=core.Cycle();self.lib.ng2_controller_cycle_status(self.engine,C.byref(out));return out
 
     def ack(self,command):
         self.now=max(self.now,command.not_before_ns)
@@ -176,7 +193,7 @@ class ControllerCase(unittest.TestCase):
 
     def fresh_engine(self):
         self.now=SECOND+100_000_000;self.number=0;self.prefix=0
-        self.engine=self.lib.ng2_controller_create(SECOND)
+        self.engine=app_run(self.lib)
         self.assertTrue(self.engine);self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
 
     def continuous_walk(self,moves=2,direction=1,terrain=None):
@@ -195,7 +212,7 @@ class ControllerCase(unittest.TestCase):
 
 
 class CycleCase(unittest.TestCase):
-    """The run up to the goods and past them; ``h`` is the plain case on the same engine."""
+    """The run up to the goods and past them; ``h`` gives the pictures and times."""
     @classmethod
     def setUpClass(cls):
         ControllerCase.setUpClass()
@@ -205,13 +222,11 @@ class CycleCase(unittest.TestCase):
         self.h = ControllerCase(methodName="run")
         self.h.setUp()
         self.addCleanup(self.h.doCleanups)
-        self.h.engine = self.lib.ng2_controller_create_cycle(SECOND)
+        self.h.engine = app_run(self.lib)
         self.h.addCleanup(self.lib.ng2_controller_destroy, self.h.engine)
 
     def cycle(self):
-        value = core.Cycle()
-        self.lib.ng2_controller_cycle_status(self.h.engine, C.byref(value))
-        return value
+        return self.h.cycle()
 
     def goods(self, partial=False):
         h = self.h
