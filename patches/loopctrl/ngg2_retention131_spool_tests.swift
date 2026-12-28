@@ -742,9 +742,22 @@ if s131Case == "diagnostic_seed" {
     let missingTarget = try t131Create(s131Root, id: t131ID(3), published: false)
     let recovery = try t131AddRecoveryPublication(s131Root, runID: missingTarget.id)
     try FileManager.default.removeItem(at: s131Root.appendingPathComponent("NGG2RecoveryExports/" + missingTarget.id + "-" + recovery.exportID + "/export-" + recovery.exportID + ".json"))
+    let badRecovery = try t131Create(s131Root, id: t131ID(4), published: false)
+    let sent = try t131AddRecoveryPublication(s131Root, runID: badRecovery.id)
+    let folder = s131Root.appendingPathComponent("NGG2RecoveryExports")
+    for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) where name.hasPrefix(badRecovery.id) {
+        for file in try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(name).path) where file.hasSuffix("-published.json") {
+            try s132RewriteJSON(folder.appendingPathComponent(name + "/" + file)) { value in
+                var payload = value["payload"] as! [String: Any]
+                t131Check(payload["manifest_sha256"] as? String == sent.manifestSHA, "startup_the_receipt_of_the_recovery")
+                payload["manifest_sha256"] = String(repeating: "f", count: 64)
+                value["payload"] = payload
+            }
+        }
+    }
     let before = try t131Originals(s131Root), probe = s132StartupProbe()
-    t131Check(probe.pending == [badACK.id, changedSession.id, missingTarget.id] && probe.rawReads == 0 && probe.pngReads == 0,
-        "startup_bad_ack_changed_session_missing_manifest_remain_pending")
+    t131Check(probe.pending == [badACK.id, changedSession.id, missingTarget.id, badRecovery.id] && probe.rawReads == 0 && probe.pngReads == 0,
+        "startup_bad_ack_changed_session_missing_manifest_and_bad_recovery_ack_remain_pending")
     t131Check(try t131Originals(s131Root) == before, "startup_invalid_publication_never_grants_delete_authority")
 } else if s131Case == "startup_unpublished_unknown" {
     let unpublished = try t131Create(s131Root, id: t131ID(1), published: false)

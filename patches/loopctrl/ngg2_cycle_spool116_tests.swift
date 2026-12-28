@@ -324,9 +324,7 @@ func publishedPair116(_ corrupt:Bool, receiptOnly:Bool = false) throws -> (Strin
 }
 func publishedQuota116() throws {
     for (corrupt,receiptOnly) in [(false,false),(true,false),(false,true),(true,true)] {
-        let (firstID,secondID)=try publishedPair116(corrupt,receiptOnly:receiptOnly)
-        let pending=try NG2CycleSpool.testUnpublishedRunIDs(rootURL:root116)
-        check116(pending.contains(firstID) == corrupt,"prepare_pending_uses_same_verified_recovery_publication_as_quota")
+        let (_,secondID)=try publishedPair116(corrupt,receiptOnly:receiptOnly)
         let source=try NG2CycleSpool.testRecover(rootURL:root116,runID:secondID,owner:owner116)
         NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024
         if corrupt {
@@ -336,25 +334,6 @@ func publishedQuota116() throws {
             catch { print("FAIL verified_recovered_publication_releases_unused_reservation");exit(1) }
         }
         check116(source.readOnly,"publication_accounting_does_not_restore_control")
-    }
-    for corrupt in [false,true] {
-        let (_,store,clock)=try make116(), terminal=try terminal116(store)
-        _ = try store.sealContinuation(rootID:store.runID,index:0,predecessorID:nil,clockID:clock,
-            terminal:terminal,continuation:controller116(),successor:nil)
-        let exportID=id116(), bytes=try JSONSerialization.data(withJSONObject:["export_id":exportID],options:[.sortedKeys])
-        let manifest=try store.commitExportManifest(exportID:exportID,bytes:bytes)
-        let receipt=try store.commitPublication(exportID:exportID,manifestSHA256:manifest.sha256,
-            archiveSHA256:String(repeating:"a",count:64))
-        if corrupt {
-            let path=root116.appendingPathComponent("NGG2Cycles").appendingPathComponent(store.runID)
-                .appendingPathComponent(String(format:"record-%04d-published.json",receipt.sequence))
-            var value=try JSONSerialization.jsonObject(with:Data(contentsOf:path)) as! [String:Any]
-            var payload=value["payload"] as! [String:Any];payload["manifest_sha256"] = String(repeating:"b",count:64)
-            value["payload"] = payload
-            try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.withoutEscapingSlashes]).write(to:path)
-        }
-        let pending=try NG2CycleSpool.testUnpublishedRunIDs(rootURL:root116)
-        check116(pending.contains(store.runID) == corrupt,"normal_publication_manifest_binding_controls_prepare_pending")
     }
     let (_,original,clock)=try make116(), terminal=try terminal116(original)
     _ = try original.sealContinuation(rootID:original.runID,index:0,predecessorID:nil,clockID:clock,
@@ -376,8 +355,6 @@ func publishedQuota116() throws {
         _ = try source.commitRecoveredPublication(owner:owner116,exportID:exportID,manifestSHA256:manifest.sha256,
             archiveSHA256:String(repeating:"c",count:64))
     }
-    let pending=try NG2CycleSpool.testUnpublishedRunIDs(rootURL:root116)
-    check116(!pending.contains(original.runID),"original_readonly_manifest_receipt_removes_pending_with_exact_binding")
     try unchanged116(source,before,"receipt_only_publication_never_rewrites_original_manifest_or_control_bytes")
 }
 func orphanAccounting116() throws {

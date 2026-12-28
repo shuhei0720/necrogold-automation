@@ -790,11 +790,11 @@ def replay_parts(lib, parts, limit=None, observe=None):
 
 
 GROWN = False
-# TEST176 took members out of the controller: an image shorter than that
-# layout was saved by an older one and is not a prefix of today's.  The
-# images of TEST155 to TEST175 are of the older layout too and are longer
-# (779064 to 837872): raise this when a member is added that passes 779064.
-GROWN_FROM = 766040
+# The controller's size after the last members were taken out of it (TEST179).
+# A shorter image was saved by an older layout and is not a prefix of today's;
+# those of TEST155 to TEST178 are longer (296016 to 837872).  When members are
+# added that pass 296016, raise this to the size with them.
+GROWN_FROM = 295888
 REREAD = False
 TILE_NAMES = {1: 'floor', 2: 'gold', 3: 'stone', 4: 'dirt', 5: 'door', 6: 'item'}
 TILE_CODES = {name: code for code, name in TILE_NAMES.items()}

@@ -19,17 +19,15 @@ environment variable, then ``../necrogold-device-data``.
 Layout of the store::
 
     runs/test143/test-126-<run id>.zip        a run ZIP, bytes exactly as received
-    campaigns/test143/<campaign id>-r<N>.json the campaign-index.json of a campaign ZIP
+    campaigns/test143/<campaign id>-r<N>.json the campaign indexes returned until TEST144; none is added any more
     sessions/test143/session-<id>.zip         the session ZIP the app returns, as received
     index.json                                what is stored, with SHA-256 and a short summary
     README.md                                 the same as a table (generated)
 
 The returned files may be given as a folder: its run ZIPs are stored as runs
-and its session ZIP (the session record, the campaign indexes and the records
-of the other runs) as it is.  A campaign ZIP holds its index and a copy of its last run ZIP.  The copy is
-stored as a run only when that run was not received on its own; when it was,
-the two must be byte-identical.  ``add`` is idempotent, and refuses a run id
-that is already stored with different bytes.
+and its session ZIP (the session record and the records of the other runs) as
+it is.  ``add`` is idempotent, and refuses a run id that is already stored with
+different bytes.
 
 After ``add``: commit and push the data repository, then use
 ``tools/real_corpus.py check ... <data>/runs`` and
@@ -50,8 +48,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 'necrogold-device-data-v1'
 # An uploaded file can arrive with a prefix and without its extension.
 RUN_NAME = re.compile(r'(?:^|[^0-9a-z])test-126-([0-9a-f]{32})(?:\.zip)?$')
-CAMPAIGN_NAME = re.compile(r'(?:^|[^0-9a-z])test-126-campaign-([0-9a-f]{32})-r(\d+)(?:\.zip)?$')
-LAST_RUN = re.compile(r'^last-run/test-126-([0-9a-f]{32})\.zip$')
 SESSION_NAME = re.compile(r'(?:^|[^0-9a-z])session-([0-9]{8}T[0-9]{6}Z(?:-[0-9]{1,3})?)(?:\.zip)?$')
 SESSION_SCHEMA = 'necrogold-field-session-v1'
 # GitHub refuses a file over 100 MiB; a TEST146 run ZIP also holds its trace parts.
@@ -229,54 +225,20 @@ def add(data, test, files, note=None, received=None, build=None):
     index = load_index(data)
     report = []
     writes = {}
-    pending = []  # campaign ZIPs wait until every separately received run is stored
     expanded = []
     for path in map(Path, files):
         # a returned folder: every file directly in it
         expanded += sorted(item for item in path.iterdir() if item.is_file()) if path.is_dir() else [path]
     for path in expanded:
         raw = path.read_bytes()
-        campaign = CAMPAIGN_NAME.search(path.name)
         run = RUN_NAME.search(path.name)
         session = SESSION_NAME.search(path.name)
         if session:
             store_session(writes, index, test, session.group(1), raw, path.name, report)
-        elif campaign:
-            pending.append((path, raw, campaign.group(1), int(campaign.group(2))))
         elif run:
             store_run(writes, index, test, run.group(1), raw, 'run ZIP ' + sha256(raw)[:12], report)
         else:
-            raise DataError('%s: neither test-126-<run>.zip, test-126-campaign-<id>-r<N>.zip nor session-<id>.zip'
-                            % path.name)
-    for path, raw, campaign_id, revision in pending:
-        archive = open_zip(raw, path.name)
-        names = archive.namelist()
-        inner = [n for n in names if LAST_RUN.match(n)]
-        if 'campaign-index.json' not in names or len(inner) > 1 or len(names) != 1 + len(inner):
-            raise DataError('%s: expected campaign-index.json and at most one last-run ZIP' % path.name)
-        body = archive.read('campaign-index.json')
-        listing = json.loads(body)
-        if listing.get('campaign_id') != campaign_id or listing.get('revision') != revision:
-            raise DataError('%s: the index names another campaign or revision' % path.name)
-        last = None
-        if inner:
-            last = LAST_RUN.match(inner[0]).group(1)
-            store_run(writes, index, test, last, archive.read(inner[0]),
-                      'last run of campaign ZIP ' + sha256(raw)[:12], report)
-        key = '%s-r%d' % (campaign_id, revision)
-        relative = 'campaigns/%s/%s.json' % (test, key)
-        row = {'test': test, 'file': relative, 'sha256': sha256(body), 'zip_sha256': sha256(raw),
-               'zip_bytes': len(raw), 'last_run': last, 'state': listing.get('state'),
-               'stop_reason': listing.get('stop_reason'),
-               'runs': [{'run_id': r.get('run_id'), 'index': r.get('index'), 'outcome': r.get('outcome'),
-                         'controller_reason': r.get('controller_reason'), 'moves': r.get('moves'),
-                         'restarts': r.get('restarts')} for r in listing.get('runs') or []]}
-        known = index['campaigns'].get(key)
-        if known is not None and known != row:
-            raise DataError('campaign %s is already stored with other content' % key)
-        writes[relative] = body
-        index['campaigns'][key] = row
-        report.append('%s campaign %s (%d run(s) listed)' % ('same  ' if known else 'stored', key, len(row['runs'])))
+            raise DataError('%s: neither test-126-<run>.zip nor session-<id>.zip' % path.name)
     for relative, body in writes.items():
         target = data / relative
         target.parent.mkdir(parents=True, exist_ok=True)

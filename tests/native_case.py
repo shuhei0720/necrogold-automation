@@ -282,12 +282,3 @@ class CycleCase(unittest.TestCase):
     def intent(self, restart):
         return self.lib.ng2_controller_cycle_intent_commit(self.h.engine, self.cycle().job_id,
             restart.id, restart.source_capture_id, self.h.prefix, self.h.now)
-
-    def next_floor(self, restart, changed=True):
-        h = self.h
-        h.ack(restart)
-        h.now += 210_000_000
-        floor = h.scene(state=2, gold=2, terrain=textured(), beat=True)
-        floor.fingerprint[:] = bytes([80 if changed else 0] * 48)
-        self.assertEqual(1, h.observe(floor))
-        return floor

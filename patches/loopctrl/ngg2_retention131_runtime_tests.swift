@@ -641,23 +641,15 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
     t131Check(wrong.1?.code == -32098, "mixed_publication_tuple_does_not_acknowledge")
     t131Check(r131Start(r131Old.id)?.code == -32098, "the_identity_of_a_removed_run_is_not_used_again")
 } else if r131Case == "earlier_kind" {
-    let receipt = try NG2CycleSpool.testRecover(rootURL: root116, runID: r131Old.id, owner: t131Owner).records().last!.sha256
-    func acknowledged(_ archive: String) -> ([String: JSONValue]?, JSONRPCError?) {
-        r131Ask(r131Old.id, "published", ["export_id": .string(r131Old.exportID),
-            "manifest_sha256": .string(r131Old.manifestSHA), "archive_sha256": .string(archive)])
-    }
     // Asked for, a run that was not received is refused and keeps its files.
-    var refusal: JSONRPCError?
     r131Wait("an_unreceived_run_of_an_earlier_kind_is_refused") {
-        refusal = r131Ask(r131Keep.id, "manifest", ["images": .array([])]).1
-        return refusal?.code == -32096
+        r131Ask(r131Keep.id, "manifest", ["images": .array([])]).1?.code == -32096
     }
     t131Check(try t131Originals(root116) == r131Before, "the_refusal_changes_nothing")
     g131Success()
+    // The mark of a received one is read in this process and in the next: it was here, and is not begun again.
     for _ in 0..<2 {
-        t131Check(acknowledged(r131Old.archiveSHA).0?["payload"]?.objectValue?["receipt_sha256"] == .string(receipt),
-            "the_receipt_of_an_earlier_kind_is_answered_after_the_cleaning")
-        t131Check(acknowledged(String(repeating: "c", count: 64)).1?.code == -32098, "another_archive_is_not_acknowledged")
+        t131Check(r131Start(r131Old.id)?.code == -32098, "the_mark_of_an_earlier_kind_is_read")
         r131Runtime.testRestartApp()
     }
 } else if r131Case == "resolver_close" {

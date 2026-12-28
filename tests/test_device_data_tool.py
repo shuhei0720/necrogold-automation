@@ -34,18 +34,6 @@ def run_zip(run_id, moves=3, trace=True, images=2, session_run=None):
     return stream.getvalue()
 
 
-def campaign_zip(campaign_id, revision, last=None, runs=()):
-    stream = io.BytesIO()
-    with zipfile.ZipFile(stream, 'w') as archive:
-        archive.writestr('campaign-index.json', json.dumps({
-            'campaign_id': campaign_id, 'revision': revision, 'state': 'stopped', 'stop_reason': 'unknown',
-            'runs': [{'run_id': r, 'index': i, 'outcome': 'unknown', 'controller_reason': 6, 'moves': 3,
-                      'restarts': 1} for i, r in enumerate(runs)]}))
-        if last is not None:
-            archive.writestr('last-run/test-126-%s.zip' % last[0], last[1])
-    return stream.getvalue()
-
-
 SESSION = '20261212T113000Z'
 
 
@@ -78,10 +66,9 @@ class DeviceDataToolTests(unittest.TestCase):
         path.write_bytes(raw)
         return path
 
-    def test_a_run_and_its_campaign_copy_are_stored_once_with_a_summary(self):
+    def test_a_run_is_stored_with_a_summary(self):
         raw = run_zip(RUN_A)
-        files = [self.put('1234abcd-test-126-campaign-%s-r7' % RUN_A, campaign_zip(RUN_A, 7, (RUN_A, raw), [RUN_A])),
-                 self.put('test-126-%s.zip' % RUN_A, raw)]
+        files = [self.put('1234abcd-test-126-%s' % RUN_A, raw)]
         report = device_data.add(self.data, 'test143', files, note='first shop', received='2026-12-12', build=5025)
         index = json.loads((self.data / 'index.json').read_text())
         row = index['runs'][RUN_A]
@@ -90,8 +77,6 @@ class DeviceDataToolTests(unittest.TestCase):
         self.assertEqual((row['moves'], row['restarts'], row['reason'], row['trace'], row['images']),
                          (3, 1, 'capture', True, 2))
         self.assertEqual((self.data / row['file']).read_bytes(), raw)
-        campaign = index['campaigns'][RUN_A + '-r7']
-        self.assertEqual((campaign['last_run'], [r['run_id'] for r in campaign['runs']]), (RUN_A, [RUN_A]))
         self.assertEqual(index['tests']['test143'], {'received': '2026-12-12', 'note': 'first shop', 'build': 5025})
         self.assertEqual(sum('stored run' in line for line in report), 1)
         self.assertEqual(device_data.verify(self.data), [])
@@ -108,25 +93,31 @@ class DeviceDataToolTests(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertEqual(report, ['same   run %s (run ZIP %s)' % (RUN_A[:8], device_data.sha256(files[0].read_bytes())[:12])])
 
-    def test_a_campaign_whose_last_run_was_not_received_alone_supplies_the_run(self):
-        raw = run_zip(RUN_B, trace=False)
-        device_data.add(self.data, 'test142', [self.put('test-126-campaign-%s-r3.zip' % RUN_B,
-                                                        campaign_zip(RUN_B, 3, (RUN_B, raw), [RUN_B]))])
-        row = json.loads((self.data / 'index.json').read_text())['runs'][RUN_B]
-        self.assertEqual((row['sha256'], row['trace']), (device_data.sha256(raw), False))
-        self.assertTrue(row['origin'].startswith('last run of campaign ZIP '))
+    def test_a_campaign_index_of_an_earlier_receipt_stays_listed_and_checked(self):
+        device_data.add(self.data, 'test143', [self.put('test-126-%s.zip' % RUN_A, run_zip(RUN_A))])
+        body, relative = b'{"campaign_id": "x"}', 'campaigns/test139/%s-r3.json' % RUN_B
+        (self.data / relative).parent.mkdir(parents=True)
+        (self.data / relative).write_bytes(body)
+        index = json.loads((self.data / 'index.json').read_text())
+        row = {'test': 'test139', 'file': relative, 'sha256': device_data.sha256(body), 'runs': []}
+        index['campaigns'][RUN_B + '-r3'] = row
+        index['tests']['test139'] = {'received': '2026-12-09'}
+        (self.data / 'index.json').write_text(json.dumps(index))
+        device_data.add(self.data, 'test143', [self.put('test-126-%s.zip' % RUN_B, run_zip(RUN_B))])
+        self.assertEqual(row, json.loads((self.data / 'index.json').read_text())['campaigns'][RUN_B + '-r3'])
+        self.assertEqual([], device_data.verify(self.data))
+        (self.data / relative).write_bytes(b'{}')
+        self.assertEqual([relative + ': bytes differ from the index'], device_data.verify(self.data))
 
     def test_other_bytes_for_a_stored_run_or_a_wrong_file_are_refused_without_writing(self):
         device_data.add(self.data, 'test143', [self.put('test-126-%s.zip' % RUN_A, run_zip(RUN_A))])
         before = (self.data / 'index.json').read_bytes()
         cases = {
             'other bytes': self.put('x-test-126-%s.zip' % RUN_A, run_zip(RUN_A, moves=9)),
-            'campaign copy differs': self.put('test-126-campaign-%s-r2.zip' % RUN_A,
-                                              campaign_zip(RUN_A, 2, (RUN_A, run_zip(RUN_A, moves=8)), [RUN_A])),
             'session names another run': self.put('test-126-%s.zip' % RUN_B, run_zip(RUN_B, session_run=RUN_A)),
             'not a zip': self.put('test-126-%s.zip' % ('c' * 32), b'plain'),
             'unknown name': self.put('notes.zip', run_zip(RUN_A)),
-            'campaign id differs': self.put('test-126-campaign-%s-r2.zip' % ('d' * 32), campaign_zip(RUN_A, 2)),
+            'a campaign ZIP': self.put('test-126-campaign-%s-r2.zip' % RUN_A, run_zip(RUN_A)),
         }
         for name, path in cases.items():
             with self.subTest(name):
@@ -137,7 +128,7 @@ class DeviceDataToolTests(unittest.TestCase):
 
     def test_one_refused_file_in_a_batch_leaves_the_store_untouched(self):
         good = self.put('test-126-%s.zip' % RUN_A, run_zip(RUN_A))
-        bad = self.put('test-126-campaign-%s-r2.zip' % RUN_B, campaign_zip(RUN_A, 2))
+        bad = self.put('test-126-%s.zip' % RUN_B, run_zip(RUN_B, session_run=RUN_A))
         with self.assertRaises(device_data.DataError):
             device_data.add(self.data, 'test143', [good, bad])
         self.assertEqual([p for p in self.data.rglob('*') if p.is_file()], [])
@@ -186,7 +177,7 @@ class DeviceDataToolTests(unittest.TestCase):
 
     def test_a_session_archive_that_is_not_one_is_refused_without_writing(self):
         cases = {'another schema': session_zip(schema='other'), 'another session': session_zip(name='20261212T120000Z'),
-                 'no record': campaign_zip(RUN_A, 7)}
+                 'no record': run_zip(RUN_A)}
         for name, raw in cases.items():
             with self.subTest(name):
                 folder = self.returned_folder(raw)

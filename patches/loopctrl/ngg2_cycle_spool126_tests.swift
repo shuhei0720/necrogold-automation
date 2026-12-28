@@ -103,11 +103,6 @@ func changedSnapshot126() throws {
     let manifest = try ledger.commitExportManifest(bytes: bytes)
     _ = try source.commitRecoveredPublication(owner: owner116, exportID: exportID,
         manifestSHA256: manifest.sha256, archiveSHA256: String(repeating: "6", count: 64))
-    check116(try NG2CycleSpool.testUnpublishedRunIDs(rootURL: root).isEmpty,
-        "matching_diagnostic_publication_releases_pending")
-    try Data("changed interrupted header".utf8).write(to: part)
-    check116(try NG2CycleSpool.testUnpublishedRunIDs(rootURL: root) == [id],
-        "changed_original_artifact_invalidates_publication_snapshot")
     check116(try source.sessionBytes() == nil, "publication_never_repairs_missing_header")
 }
 

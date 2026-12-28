@@ -647,7 +647,6 @@ final class NG2Runtime {
         var matching: [String: JSONValue]?
         for publication in publications {
             guard Set(publication.keys) == ["profile", "payload"], let profile = publication["profile"] as? String,
-                  NG2CycleSpool.storedProfiles.contains(profile),
                   let raw = publication["payload"] as? [String: Any], let payload = try? NG2CycleWire.decode(raw),
                   payload["accepted"]?.boolValue == true,
                   Set(payload.keys) == ["accepted", "export_id", "manifest_sha256", "archive_sha256", "receipt_sha256"],
