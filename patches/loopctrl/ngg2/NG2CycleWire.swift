@@ -3,30 +3,20 @@ import Foundation
 import CryptoKit
 
 enum NG2CycleWire {
-    static let schema = "ngg2-cycle-v1"
-    static let profile = "normal-1-1-cycle-v1"
+    static let schema = "ngg2-irregular-cycle-v1"
+    /// The one kind of run, as every stored run names it.
+    static let profile = "normal-1-1-irregular-v1"
+    /// The kinds a receipt kept from earlier versions may name.
+    static let storedProfiles: Set<String> = ["normal-1-1-cycle-v1", profile]
     static let chunkBytes = 64 * 1024
     enum Failure: Error { case invalidAssessment, invalidJSON }
-    // Locally selected immutable protocol identity. Reply data never selects it.
-    struct ProtocolSpec: Equatable {
-        let profile, schema, method: String
-        static let standard = ProtocolSpec(profile: NG2CycleWire.profile, schema: NG2CycleWire.schema,
-            method: "necro_native_cycle")
-        static let irregular = ProtocolSpec(profile: "normal-1-1-irregular-v1",
-            schema: "ngg2-irregular-cycle-v1", method: "necro_native_irregular")
-        static func forProfile(_ profile: String) -> ProtocolSpec? {
-            profile == standard.profile ? standard : (profile == irregular.profile ? irregular : nil)
-        }
-    }
-
     static func number(_ value: UInt64) -> JSONValue { .int(Int(min(value, UInt64(Int64.max)))) }
     static func integer(_ value: Int32) -> JSONValue { .int(Int(value)) }
     static func hash(_ bytes: Data) -> String {
         SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
-    static func envelope(runID: String, mode: String, payload: [String: JSONValue],
-                         spec: ProtocolSpec = .standard) -> [String: JSONValue] {
-        ["schema": .string(spec.schema), "run_id": .string(runID), "profile": .string(spec.profile),
+    static func envelope(runID: String, mode: String, payload: [String: JSONValue]) -> [String: JSONValue] {
+        ["schema": .string(schema), "run_id": .string(runID), "profile": .string(profile),
          "mode": .string(mode), "payload": .object(payload)]
     }
     static func canonical(_ object: [String: JSONValue]) throws -> Data {

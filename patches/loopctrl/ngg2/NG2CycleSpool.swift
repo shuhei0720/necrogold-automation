@@ -151,7 +151,7 @@ final class NG2CycleSpool {
                   identity.root == token.rootID, identity.index == token.index,
                   identity.predecessor == token.predecessorID,
                   let clock = provenance["clock_id"] as? String, NG2CycleSpool.isHex(clock, count: 32),
-                  !clocks.contains(clock), provenance["native_profile"] as? String == "normal-1-1-irregular-v1" else {
+                  !clocks.contains(clock), provenance["native_profile"] as? String == NG2CycleWire.profile else {
                 throw Failure.invalid("campaign-create-token")
             }
             if token.index > 0 {
@@ -576,7 +576,7 @@ final class NG2CycleSpool {
             if value is NSNull { return true }
             guard let publication = value as? [String: Any], Set(publication.keys) == ["profile", "payload"],
                   let profile = publication["profile"] as? String,
-                  ["normal-1-1-cycle-v1", "normal-1-1-irregular-v1"].contains(profile),
+                  NG2CycleWire.storedProfiles.contains(profile),
                   let payload = publication["payload"] as? [String: Any],
                   Set(payload.keys) == ["accepted", "export_id", "manifest_sha256", "archive_sha256", "receipt_sha256"],
                   NG2CycleSpool.strictBool(payload["accepted"]) == true,
@@ -1091,7 +1091,7 @@ final class NG2CycleSpool {
         }
         func publications(_ source: NG2CycleSpool, siblings: [String], descriptors: inout [String: String]) throws -> [[String: Any]] {
             let profile = source.nativeProfile ?? "normal-1-1-cycle-v1"
-            guard ["normal-1-1-cycle-v1", "normal-1-1-irregular-v1"].contains(profile) else { throw Failure.invalid("retention-profile") }
+            guard NG2CycleWire.storedProfiles.contains(profile) else { throw Failure.invalid("retention-profile") }
             func validManifest(_ spool: NG2CycleSpool, _ manifest: ManifestRef) throws -> Bool {
                 let bytes = try spool.readExportManifest(manifest)
                 // Export.build always places the immutable original session at
@@ -1906,7 +1906,7 @@ final class NG2CycleSpool {
                           knownCaptureIDs: Set<UInt64>, futureRoles: Int,
                           pinnedCaptureIDs: Set<UInt64>) throws -> IrregularReservation {
         try writing {
-            guard nativeProfile == "normal-1-1-irregular-v1", irregularBudget == nil, manifestRef == nil,
+            guard nativeProfile == NG2CycleWire.profile, irregularBudget == nil, manifestRef == nil,
                   episode > lastReservedEpisode, episode < UInt64(Int64.max), generation > 0,
                   generation < UInt64(Int64.max), prefix < UInt64(Int64.max),
                   futureRoles >= 0, knownCaptureIDs.count <= 16,

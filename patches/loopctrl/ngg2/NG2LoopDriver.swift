@@ -213,7 +213,6 @@ enum NG2LoopPolicy {
 final class NG2LoopDriver {
     private struct Halt: Error { let stop: NG2LoopPolicy.Stop }
     private enum Collect: Error { case retired, refused(String) }
-    private static let query = "necro_native_irregular"
     private static let pending = -32094, notStarted = -32095, unavailable = -32096, retired = -32098
     private static let chunk = 64 * 1024
 
@@ -357,11 +356,10 @@ final class NG2LoopDriver {
 
     // MARK: Requests
 
-    private func query(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:],
-                       method: String = NG2LoopDriver.query) -> ([String: JSONValue]?, JSONRPCError?) {
+    private func query(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:]) -> ([String: JSONValue]?, JSONRPCError?) {
         var params: [String: JSONValue] = ["run_id": .string(id), "mode": .string(mode)]
         for (key, value) in extra { params[key] = value }
-        let answer = port.call(method, params)
+        let answer = port.call("necro_native_irregular", params)
         return (answer.0?["payload"]?.objectValue, answer.1)
     }
 
@@ -409,8 +407,7 @@ final class NG2LoopDriver {
             if stopRequested { throw Halt(stop: .user) }
             if port.paused() { throw Halt(stop: .paused) }
             let root = port.identifier()
-            let (value, error) = port.call("necro_native_start", ["run_id": .string(root),
-                "profile": .string("normal-1-1-irregular-v1"), "continuous_campaign": .bool(true), "initial_restart": .bool(true)])
+            let (value, error) = port.call("necro_native_start", ["run_id": .string(root)])
             if value != nil { return root }
             // Every refusal is an answer of the same process: nothing was
             // started, so a new identity may be tried after a moment.
@@ -525,12 +522,12 @@ final class NG2LoopDriver {
     }
 
     /// Retries while the native side is still preparing the answer.
-    private func fetch(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:], method: String) throws -> [String: JSONValue] {
+    private func fetch(_ id: String, _ mode: String, _ extra: [String: JSONValue] = [:]) throws -> [String: JSONValue] {
         let deadline = port.now() + 180
         var wait = 0.002
         while true {
             try attend()
-            let (value, error) = query(id, mode, extra, method: method)
+            let (value, error) = query(id, mode, extra)
             if let value { return value }
             guard let error else { throw Collect.refused("empty") }
             if error.code == Self.retired { throw Collect.retired }
@@ -545,16 +542,10 @@ final class NG2LoopDriver {
     private func keep(_ id: String, root: String, index: Int, campaignReason: String, leftOver: Bool,
                       last: Bool = true, stopped: Bool = false) throws -> NG2LoopRunFacts {
         let began = port.now()
-        var method = Self.query
-        var answer: [String: JSONValue]
         // Of an ordinary run that is not the last only the shop is kept as a
         // picture: the native side need not convert the others.
         let few = !leftOver && !last
-        do { answer = try fetch(id, "manifest", few ? ["images": .string("shop")] : [:], method: method) }
-        catch Collect.refused(let reason) where leftOver && reason.contains("profile") {
-            method = "necro_native_cycle"          // a run of an earlier, plain profile
-            answer = try fetch(id, "manifest", method: method)
-        }
+        let answer = try fetch(id, "manifest", few ? ["images": .string("shop")] : [:])
         guard let export = answer["export_id"]?.stringValue, let digest = answer["manifest_sha256"]?.stringValue,
               let text = answer["manifest_json"]?.stringValue, NG2LoopHash.sha256(Data(text.utf8)) == digest,
               let manifest = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
@@ -573,7 +564,7 @@ final class NG2LoopDriver {
                   let sha = row["sha256"] as? String, kind.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else {
                 throw Collect.refused("record")
             }
-            let data = try bytes(id, mode: "record", key: ["sequence": .int(sequence)], export: export, size: size, sha: sha, method: method)
+            let data = try bytes(id, mode: "record", key: ["sequence": .int(sequence)], export: export, size: size, sha: sha)
             if kind == "terminal" || kind == "checkpoint" || kind.hasPrefix("irregular"),
                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let payload = object["payload"] as? [String: Any] { facts.read(kind, payload) }
@@ -598,7 +589,7 @@ final class NG2LoopDriver {
         for row in images where pictured || number(row, "capture_id") == chosen || facts.crackCaptures.contains(number(row, "capture_id")) {
             let capture = number(row, "capture_id"), size = number(row, "bytes")
             guard capture > 0, size > 0, size <= 8 * 1024 * 1024, let sha = row["sha256"] as? String else { throw Collect.refused("image") }
-            let data = try bytes(id, mode: "batch", key: ["capture_id": .int(capture)], export: export, size: size, sha: sha, method: method)
+            let data = try bytes(id, mode: "batch", key: ["capture_id": .int(capture)], export: export, size: size, sha: sha)
             if pictured || facts.crackCaptures.contains(capture) {
                 try zip.add(folder + String(format: "images/capture-%06d.png", capture), data)
             }
@@ -639,14 +630,13 @@ final class NG2LoopDriver {
         }
         return facts
     }
-    private func bytes(_ id: String, mode: String, key: [String: JSONValue], export: String, size: Int, sha: String,
-                       method: String) throws -> Data {
+    private func bytes(_ id: String, mode: String, key: [String: JSONValue], export: String, size: Int, sha: String) throws -> Data {
         var data = Data(capacity: size)
         while data.count < size {
             var extra = key
             extra["export_id"] = .string(export); extra["offset"] = .int(data.count)
             if mode == "batch" { extra["count"] = .int(4) }
-            let answer = try fetch(id, mode, extra, method: method)
+            let answer = try fetch(id, mode, extra)
             var parts = [answer]
             if case .array(let chunks)? = answer["chunks"] { parts = chunks.compactMap { $0.objectValue } }
             guard !parts.isEmpty else { throw Collect.refused("chunk") }
@@ -672,7 +662,7 @@ final class NG2LoopDriver {
             }
         }
         let value: [String: Any] = ["schema": "ngg2-cycle-client-v1", "run_id": id,
-            "profile": manifest["profile"] ?? "normal-1-1-irregular-v1", "revision": "native-irregular-v1",
+            "profile": manifest["profile"] ?? NG2CycleWire.profile, "revision": "native-irregular-v1",
             "source": "loopctrl-app", "start_intent": true, "cancel_intent": false, "resolved": true, "published": false,
             "state": completed ? "completed" : "stopped", "last_error": NSNull(), "archive_sha256": NSNull(),
             "manifest_sha256": digest, "export_id": export, "records": rows(manifest["records"] as? [[String: Any]] ?? []), "images": rows(images)]

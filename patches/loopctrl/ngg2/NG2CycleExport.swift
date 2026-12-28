@@ -25,7 +25,6 @@ final class NG2CycleExport {
     private let terminalStatus: [String: JSONValue]
     private let recovered: Bool
     private let owner: String
-    private let spec: NG2CycleWire.ProtocolSpec
     private let queue: DispatchQueue
     // TEST166: the pictures this export converts; nil is every stored one.
     private let pictures: Set<UInt64>?
@@ -51,8 +50,8 @@ final class NG2CycleExport {
     /// `quiet`: something is being played.  One picture at a time, behind the
     /// player; otherwise several at once.
     init(spool: NG2CycleSpool, status: [String: JSONValue], recovered: Bool, owner: String,
-         spec: NG2CycleWire.ProtocolSpec = .standard, pictures: Set<UInt64>? = nil, quiet: Bool = true) {
-        self.spool = spool; terminalStatus = status; self.recovered = recovered; self.owner = owner; self.spec = spec
+         pictures: Set<UInt64>? = nil, quiet: Bool = true) {
+        self.spool = spool; terminalStatus = status; self.recovered = recovered; self.owner = owner
         self.pictures = pictures; self.quiet = quiet
         queue = DispatchQueue(label: "top.ebato.loopctrl.ngg2.cycle-export", qos: quiet ? .utility : .userInitiated)
     }
@@ -200,7 +199,7 @@ final class NG2CycleExport {
             let total = imageRows.reduce(0) { $0 + ($1["bytes"] as! Int) }
                 + recordRows.reduce(0) { $0 + ($1["bytes"] as! Int) }
             let object: [String: Any] = ["schema": "ngg2-cycle-manifest-v1", "run_id": spool.runID,
-                "profile": spec.profile, "export_id": identity,
+                "profile": NG2CycleWire.profile, "export_id": identity,
                 "complete": !interrupted && diagnostics.isEmpty && imageMap.count == rawFrames.count,
                 "interrupted": interrupted, "terminal": true, "workers_drained": true,
                 "input_state": status["input_state"] ?? 0, "native_inflight": false,
@@ -244,7 +243,7 @@ final class NG2CycleExport {
     private func verifyManifest(_ data: Data, images: [UInt64: Image], records: [Int: Record]) throws {
         guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["schema"] as? String == "ngg2-cycle-manifest-v1",
-              value["run_id"] as? String == spool.runID, value["profile"] as? String == spec.profile,
+              value["run_id"] as? String == spool.runID, value["profile"] as? String == NG2CycleWire.profile,
               let listedImages = value["images"] as? [[String: Any]],
               let listedRecords = value["records"] as? [[String: Any]],
               listedImages.count == images.count else { throw NG2CycleSpool.Failure.invalid("manifest-identity") }
@@ -308,13 +307,6 @@ final class NG2CycleExport {
             "total_bytes": .int(image.ref.bytes), "sha256": .string(image.ref.sha256),
             "data_base64": .string(bytes.base64EncodedString()), "next_offset": .int(offset + bytes.count),
             "eof": .bool(offset + bytes.count == image.ref.bytes)]
-    }
-    func chunk(captureID: UInt64, offset: Int) -> ([String: JSONValue]?, String?) {
-        if let reason = preflight({
-            guard let image = images[captureID] else { return false }
-            return offset >= 0 && offset < image.ref.bytes && offset % NG2CycleWire.chunkBytes == 0
-        }) { return (nil, reason) }
-        return request("i:\(captureID):\(offset)") { try self.imageChunk(captureID, offset: offset) }
     }
     func batch(requests: [(captureID: UInt64, offset: Int)]) -> ([String: JSONValue]?, String?) {
         guard (1...4).contains(requests.count) else { return (nil, "invalid_cycle_batch") }

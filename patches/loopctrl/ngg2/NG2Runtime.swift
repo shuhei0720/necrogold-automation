@@ -28,7 +28,7 @@ enum NG2RuntimeTestHooks {
     static var afterWatchdogCheck: ((String, UInt64) -> Void)?
     static var afterCaptureBackendReply: ((UInt64) -> Void)?
     static var beforeCaptureControlConsume: ((UInt64) -> Void)?
-    static var beforeReportEncode: ((String, UInt64) -> Void)?
+    static var beforeSnapshotEncode: ((String, UInt64) -> Void)?
     static var beforeDueDispatch: ((UInt64) -> Void)?
     static var beforeEvidenceRetention: ((UInt64) -> Void)?
 }
@@ -40,6 +40,9 @@ enum NG2RuntimeContinuousTestHooks {
         set { NG2CycleSpoolTestHooks.campaignDurationNS = newValue }
     }
     static var failCoreCreation = false
+    // The root plays the level it finds, as every later run of a campaign
+    // does, instead of restarting it first.
+    static var rootPlaysAtOnce = false
     static var afterPersistenceEnqueueBeforeReturn: ((String, String) -> Void)?
     static var beforePersistenceCommitReturn: ((String, String) -> Void)?
     static var afterSealEnqueueBeforeReturn: ((String) -> Void)?
@@ -95,7 +98,7 @@ private struct NG2Frame {
     let diagnosticOrientation: Int?
 }
 
-// One explicit finite native campaign. The cancel flag has a short separate
+// One finite campaign: the only way a run is played. The cancel flag has a short separate
 // gate: cancellation never waits for a gesture or a disk fsync to return.
 // Child replacement and the metadata index use gate; no I/O holds that gate.
 private final class NG2ContinuousCampaign {
@@ -108,7 +111,6 @@ private final class NG2ContinuousCampaign {
     }
     let gate = NSLock(), cancelGate = NSLock()
     let id, owner: String
-    let initialRestart: Bool
     let started, deadline: UInt64
     let quota: NG2CycleSpool.CampaignQuota
     var children: [Child]
@@ -119,9 +121,8 @@ private final class NG2ContinuousCampaign {
     var stopped = false, lease = true, pendingIO = false
     var terminalSafety: (Int32, Bool, Bool)?
     private var cancellation: Int32 = 0
-    init(id: String, owner: String, now: UInt64, quota: NG2CycleSpool.CampaignQuota, initialRestart: Bool = false) {
+    init(id: String, owner: String, now: UInt64, quota: NG2CycleSpool.CampaignQuota) {
         self.id = id; self.owner = owner; started = now
-        self.initialRestart = initialRestart
         #if NG2_RUNTIME_HOST_TEST
         deadline = now + min(NG2RuntimeContinuousTestHooks.rootDurationNS ?? 2_880_000_000_000, 2_880_000_000_000)
         #else
@@ -253,11 +254,11 @@ private final class NG2CycleJob {
     let run: NG2Run
     let frame: NG2Frame
     let generation, level, job, prefix, deadline: UInt64
-    let drainToken: NG2ClassificationDrainToken?
+    let drainToken: NG2ClassificationDrainToken
     init(_ run: NG2Run, frame: NG2Frame, state: NG2ControllerCycleStatus) {
         self.run = run; self.frame = frame; generation = frame.generation
         level = state.level_id; job = state.job_id; prefix = state.prefix; deadline = state.deadline_ns
-        drainToken = run.yieldAfterRestart ? NG2ClassificationDrainToken(run, frame: frame, job: state.job_id) : nil
+        drainToken = NG2ClassificationDrainToken(run, frame: frame, job: state.job_id)
     }
     var cancelled: Bool {
         run.lock.ng2Locked { run.cancelReason != 0 || run.stopped || run.generation != generation }
@@ -342,24 +343,6 @@ private final class NG2PreparationLease {
 
 // Scalar diagnostics are committed with their image. Dictionary construction
 // waits until a response or an untimed report flush, outside the admission lock.
-private struct NG2CaptureSample {
-    let id, start, end, decodeEnd, analysisStart, analysisEnd, observeStart, observeEnd: UInt64
-    let startPrefix, prefix: UInt64
-    let startInFlight, endInFlight, stable: Bool
-    init(_ frame: NG2Frame, observeStart: UInt64, observeEnd: UInt64) {
-        id = frame.id; start = frame.start; end = frame.end; decodeEnd = frame.decodeEnd
-        analysisStart = frame.analysisStart; analysisEnd = frame.analysisEnd
-        self.observeStart = observeStart; self.observeEnd = observeEnd
-        startPrefix = frame.startPrefix; prefix = frame.prefix
-        startInFlight = frame.startInFlight; endInFlight = frame.endInFlight; stable = frame.stable
-    }
-}
-
-private struct NG2RasterSample {
-    let id: UInt64
-    let trace: NG2Raster.Trace
-}
-
 // Copy retained C recovery records and their raw samples at the same serial
 // cache boundary. Report/export encoding must never query a later live model.
 private struct NG2RecoveryRecord {
@@ -376,40 +359,17 @@ private final class NG2ControllerSnapshot {
     let recovery: NG2ControllerRecoveryStatus
     let recoveryRecords: [NG2RecoveryRecord]
     let stopDetail: NG2ControllerStopDetail
-    let handoff: NG2ControllerHandoff
     let cracks: [NG2ControllerCrack]
     init(status: NG2ControllerStatus, events: [NG2ControllerEvent], changes: [NG2ControllerSceneChange],
          details: [NG2ControllerSceneDetail], motionWait: NG2ControllerMotionWait,
          recovery: NG2ControllerRecoveryStatus,
          recoveryRecords: [NG2RecoveryRecord], stopDetail: NG2ControllerStopDetail,
-         handoff: NG2ControllerHandoff, cracks: [NG2ControllerCrack] = []) {
+         cracks: [NG2ControllerCrack] = []) {
         self.status = status; self.events = events; self.changes = changes; self.details = details
         self.motionWait = motionWait
         self.recovery = recovery; self.recoveryRecords = recoveryRecords
-        self.stopDetail = stopDetail; self.handoff = handoff; self.cracks = cracks
+        self.stopDetail = stopDetail; self.cracks = cracks
     }
-}
-
-private struct NG2ExportImage {
-    let bytes: Data
-    let hash: String
-}
-
-private final class NG2ExportCache {
-    let id: String
-    let generation: UInt64
-    let manifest: [String: JSONValue]
-    let images: [UInt64: NG2ExportImage]
-    init(id: String, generation: UInt64, manifest: [String: JSONValue], images: [UInt64: NG2ExportImage]) {
-        self.id = id; self.generation = generation; self.manifest = manifest; self.images = images
-    }
-}
-
-private enum NG2ExportAdmission {
-    case denied
-    case busy
-    case cached(String, UInt64, [String: JSONValue])
-    case build(String, UInt64, [NG2Frame], UInt64, Set<UInt64>)
 }
 
 // TEST146: the run's controller trace in numbered parts from the creation
@@ -432,12 +392,8 @@ private final class NG2Run {
     let lock = NSLock()
     let owner: String
     let id: String
-    let profile: String
-    let maximumExportBytes: Int
-    let yieldAfterRestart: Bool
-    let continuousCampaign: Bool
-    let initialRestart: Bool
-    let restartYield: NG2RestartYieldRun?
+    let restartYield = NG2RestartYieldRun()
+    /// None only for a run read back from the storage: it is never played.
     let campaign: NG2ContinuousCampaign?
     let campaignIndex: Int
     let campaignPredecessor: String?
@@ -469,45 +425,35 @@ private final class NG2Run {
     var latest: NG2Frame?
     var images: [NG2Frame] = []
     var pinned: [UInt64: NG2Frame] = [:]
-    // Cached on controlQueue with the C snapshot. Results never query C.
+    // Cached on controlQueue with the C snapshot.
     var diagnosticCaptureIDs: [UInt64] = []
-    // Cycle-only readonly wait/first-failure evidence. IDs are replaced from
+    // Readonly wait/first-failure evidence. IDs are replaced from
     // each coherent snapshot; rasters share the bounded existing pin store.
     var cycleDiagnosticCaptureIDs: [UInt64] = []
     // TEST164: the captures the cracked-wall restarts were judged on, in
     // order (at most one per restart). They are checked after the run and
     // never take a place from the stop, goods or restart evidence.
     var crackCaptureIDs: [UInt64] = []
-    // Profile2 uses its existing twentieth slot for one original initial
-    // rejection raster. Replacements do not grow the pin/export budgets.
+    // One original initial rejection raster. Replacements do not grow the
+    // pin budget.
     var initialRejectedCaptureID: UInt64?
-    // Cycle-only optional partner of that coherent rejection. Existing
+    // Optional partner of that coherent rejection. Existing
     // critical/restart/dispatch evidence keeps the bounded store's priority.
     var initialRejectedSourceCaptureID: UInt64?
     var terminalCaptureID: UInt64?
-    var references = Set<UInt64>()
     var analyzedFrames: UInt64 = 0
-    var evictedFrames: UInt64 = 0
     var initial: NG2Frame?
     // At most one current negative PAUSE source per restart index, 0...11.
     // Only IDs are added; raw frames stay within the existing pinned store.
     var restartDecisionCaptureIDs: [Int32: UInt64] = [:]
     var found: NG2Frame?
-    var report: [String: JSONValue] = [:]
     var controllerSnapshot: NG2ControllerSnapshot?
-    var reportSnapshot: NG2ControllerSnapshot?
-    var reportGeneration: UInt64 = 0
     var preparation: NG2PreparationLease?
-    var captures: [NG2CaptureSample] = []
-    var rasterSamples: [NG2RasterSample] = []
-    var rasterSamplesDropped: UInt64 = 0
+    // The first of each, written into the terminal record.
     var captureFailure: [String: JSONValue]?
     var dispatchFailure: [String: JSONValue]?
-    var replacedFrames: UInt64 = 0
     var terminal = false
-    var successful = false
     var uiFrozen = false
-    var captureTimedOut = false
     var bootstrapUIStarted = false
     var startupRasterDeadline: UInt64 = 0
     var startupRasterReady = false
@@ -519,29 +465,16 @@ private final class NG2Run {
     var controlTimer: DispatchSourceTimer?
     var watchdog: DispatchSourceTimer?
     var lastCache: UInt64 = 0
-    // At most one immutable profile-bounded PNG export belongs to the current run.
-    // A builder retains its token until it actually returns, even if revoked.
-    var exportCache: NG2ExportCache?
-    var exportBuildID: String?
-    let cycle: NG2CycleRun?
-    let irregular: NG2IrregularRun?
+    let cycle = NG2CycleRun()
+    let irregular = NG2IrregularRun()
     let traceParts = NG2TraceParts()
-    init(owner: String, id: String, now: UInt64, profile: String = "normal-1-1-v1", clock: String? = nil,
-         yieldAfterRestart: Bool = false, initialRestart: Bool = false,
-         readOnlyContinuousMode: Bool = false, campaign: NG2ContinuousCampaign? = nil,
-         campaignIndex: Int = 0, predecessor: String? = nil,
+    init(owner: String, id: String, now: UInt64, clock: String? = nil,
+         campaign: NG2ContinuousCampaign? = nil, campaignIndex: Int = 0, predecessor: String? = nil,
          reservation: NG2CycleSpool.Reservation? = nil, successorPID: pid_t = 0) {
-        self.owner = owner; self.id = id; self.profile = profile
+        self.owner = owner; self.id = id
         self.campaign = campaign; self.campaignIndex = campaignIndex
-        continuousCampaign = campaign != nil || readOnlyContinuousMode
-        self.initialRestart = initialRestart
         campaignPredecessor = predecessor; campaignReservation = reservation; self.successorPID = successorPID
-        self.yieldAfterRestart = yieldAfterRestart || campaign != nil
-        restartYield = self.yieldAfterRestart ? NG2RestartYieldRun() : nil
         self.clock = clock ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        cycle = NG2Runtime.isCycleProfile(profile) ? NG2CycleRun() : nil
-        irregular = profile == NG2Runtime.irregularProfile ? NG2IrregularRun() : nil
-        maximumExportBytes = profile == NG2Runtime.evidenceProfile ? 10 * 1024 * 1024 : 4 * 1024 * 1024
         heartbeat = now; acceptedStarted = now
     }
     func cancel(_ reason: Int32) {
@@ -553,64 +486,15 @@ private final class NG2Run {
         if cancelReason == 0 { cancelReason = reason; generation &+= 1 }
         stopped = true
         latest = nil
-        exportCache = nil
         preparation = nil
     }
 }
 
-// Copy C and Runtime projections at one short gate. Encoding never queries C
-// or synchronously re-enters controlQueue, including from a main-thread hook.
-private struct NG2ResponseProjection {
-    let snapshot, reportSnapshot: NG2ControllerSnapshot?
-    let cachedReport: [String: JSONValue]
-    let generation, reportGeneration: UInt64
-    let id, clock, state, profile: String
-    let yieldAfterRestart: Bool
-    let continuousCampaign: Bool
-    let initialRestart: Bool
-    let inFlight, terminal, cancelled, captureOutstanding, captureTimedOut, bootstrapUIStarted: Bool
-    let lease, uiFrozen, mainOutstanding: Bool
-    let acceptedStarted, prefix, captureID, replacedFrames, analyzedFrames, evictedFrames: UInt64
-    let captures: [NG2CaptureSample]
-    let rasterSamples: [NG2RasterSample]
-    let rasterSamplesDropped: UInt64
-    let captureFailure, dispatchFailure: [String: JSONValue]?
-    let retained, references: Set<UInt64>
-    let pinnedCount, recentCount: Int
-    init(_ run: NG2Run) {
-        snapshot = run.controllerSnapshot; reportSnapshot = run.reportSnapshot; cachedReport = run.report
-        generation = run.generation; reportGeneration = run.reportGeneration
-        id = run.id; clock = run.clock; profile = run.profile
-        yieldAfterRestart = run.yieldAfterRestart && run.campaign == nil
-        continuousCampaign = run.continuousCampaign
-        initialRestart = run.initialRestart
-        state = run.terminal ? (run.lease ? "draining" : (run.successful ? "completed" : "stopped"))
-            : (run.controllerSnapshot == nil && run.report.isEmpty ? "accepted" : "running")
-        inFlight = run.inFlight; terminal = run.terminal; cancelled = run.cancelReason != 0
-        captureOutstanding = run.captureOutstanding; captureTimedOut = run.captureTimedOut
-        bootstrapUIStarted = run.bootstrapUIStarted; lease = run.lease; uiFrozen = run.uiFrozen
-        mainOutstanding = run.mainOutstanding; acceptedStarted = run.acceptedStarted; prefix = run.prefix
-        captureID = run.captureID; replacedFrames = run.replacedFrames
-        captures = run.captures; rasterSamples = run.rasterSamples; rasterSamplesDropped = run.rasterSamplesDropped
-        captureFailure = run.captureFailure; dispatchFailure = run.dispatchFailure
-        analyzedFrames = run.analyzedFrames; evictedFrames = run.evictedFrames
-        retained = Set(run.pinned.keys).union(run.images.map { $0.id })
-            .union(run.restartYield?.classificationSources.keys.map { $0 } ?? [])
-        references = run.references
-        pinnedCount = run.pinned.count; recentCount = run.images.count
-    }
-}
-
-// Publication retries retain only the already durable receipt. They share
-// the existing 64-entry history bound and never retain a run or image data.
-private struct NG2CyclePublication {
-    let profile: String
+// The receipt of a published run. A publication asked again is answered from
+// here; it never retains a run or image data.
+private struct NG2RunReceipt {
+    let owner, profile: String
     let payload: [String: JSONValue]
-}
-private struct NG2RunHistory {
-    let owner: String
-    let response: [String: JSONValue]?
-    var publication: NG2CyclePublication?
 }
 
 private final class NG2WeakCycleExporter {
@@ -655,17 +539,12 @@ private struct NG2StorageAdmission {
 
 /// One bounded native run. Controller C state is used only on controlQueue, except begin()
 /// on main while controlQueue synchronously waits for that exact call.
-/// Status/cancel RPCs read immutable cached dictionaries and never touch C.
+/// Requests read immutable cached state and never touch C.
 final class NG2Runtime {
     static let shared = NG2Runtime()
-    static let methods: Set<String> = ["necro_native_start", "necro_native_status", "necro_native_cancel", "necro_native_results", "necro_native_cycle", "necro_native_irregular"]
+    static let methods: Set<String> = ["necro_native_start", "necro_native_cancel", "necro_native_irregular"]
     static let ownerParam = "_necro_owner"
-    static let profile = "normal-1-1-v1"
-    static let evidenceProfile = "normal-1-1-evidence-v2"
-    static let cycleProfile = "normal-1-1-cycle-v1"
-    static let irregularProfile = "normal-1-1-irregular-v1"
-    static func isCycleProfile(_ profile: String) -> Bool { profile == cycleProfile || profile == irregularProfile }
-    private static let cycleEvidencePinLimit = 24
+    private static let evidencePinLimit = 24
     static let game = "jp.co.spike-chunsoft.necrodancerjp"
     /// TEST165: the loop inside LoopCtrl.  It has no pairing token, because it
     /// is this process.  An outside caller cannot take this name: the server
@@ -703,10 +582,9 @@ final class NG2Runtime {
     private var current: NG2Run?
     private var campaigns: [String: NG2ContinuousCampaign] = [:]
     private var seen = Set<String>()
-    // Metadata for at most 64 drained runs. Only the current run retains raw
-    // rasters (legacy20/cycle24 pins plus recent/capture/analysis handoff).
-    private var history: [String: NG2RunHistory] = [:]
-    private var historyOrder: [String] = []
+    // The receipts of at most 64 published runs.
+    private var receipts: [String: NG2RunReceipt] = [:]
+    private var receiptOrder: [String] = []
     private var streamCaptures = 0
     private var storageRequestReaders = 0
     private var storageRequestRevision: UInt64 = 0
@@ -719,9 +597,8 @@ final class NG2Runtime {
     // runner process. Worker drain does not certify the game input outcome.
     private var poisoned = false
     private init() {
-        // Empty legacy installations retain their immediate start path. When
-        // a cycle directory exists, the asynchronous crash-recovery admission
-        // check must finish before any profile can acquire new input.
+        // When a cycle directory exists, the asynchronous crash-recovery
+        // admission check must finish before a run can acquire new input.
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         if let support, ["NGG2Cycles", "NGG2RecoveryExports", "NGG2Retention"].contains(where: {
             FileManager.default.fileExists(atPath: support.appendingPathComponent($0).path)
@@ -764,25 +641,6 @@ final class NG2Runtime {
     var storageMaintenanceBlocksLegacy: Bool {
         lock.ng2Locked { storageWork != nil || storageRecoveryBlocked }
     }
-    // Cancellation and cached status never wait on disk corruption or a slow
-    // lookup. The same short RPC barrier still protects maintenance admission.
-    private func hasResidentMetadata(method: String, owner: String, id: String, params: [String: JSONValue]) -> Bool {
-        let snapshot = lock.ng2Locked { (current, campaigns[id], history[id], recoveredCycles[id]) }
-        let generic = method == "necro_native_cancel" || method == "necro_native_status"
-        if generic {
-            if let current = snapshot.0, current.id == id, current.owner == owner { return true }
-            if let root = snapshot.1, root.owner == owner { return true }
-            if let saved = snapshot.2, saved.owner == owner, saved.response != nil { return true }
-        }
-        if (method == "necro_native_cycle" || method == "necro_native_irregular"), params["mode"]?.stringValue == "status" {
-            if let current = snapshot.0, current.id == id, current.owner == owner, current.cycle != nil {
-                return current.lock.ng2Locked { current.cycle?.spool != nil || !current.terminal || current.lease }
-            }
-            return snapshot.3?.owner == owner
-        }
-        return false
-    }
-
     private func retiredEvidence(_ id: String) throws -> [String: Any]? {
         #if NG2_RUNTIME_HOST_TEST
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
@@ -800,18 +658,16 @@ final class NG2Runtime {
         try NG2CycleSpool.reconcileRetention()
     }
     // An old publication retry can acknowledge its original run-ZIP tuple.
-    private func retiredPublication(method: String, owner: String, id: String, params: [String: JSONValue],
+    private func retiredPublication(owner: String, id: String, params: [String: JSONValue],
                                     retired: [String: Any]) -> [String: JSONValue]? {
-        guard (method == "necro_native_cycle" || method == "necro_native_irregular"),
-              retired["owner_sha256"] as? String == NG2CycleWire.hash(Data(owner.utf8)),
+        guard retired["owner_sha256"] as? String == NG2CycleWire.hash(Data(owner.utf8)),
               params["mode"]?.stringValue == "published",
               Set(params.keys) == ["run_id", "mode", Self.ownerParam, "export_id", "manifest_sha256", "archive_sha256"] else { return nil }
         guard let publications = retired["publication_history"] as? [[String: Any]], !publications.isEmpty, publications.count <= 129 else { return nil }
-        let spec: NG2CycleWire.ProtocolSpec = method == "necro_native_irregular" ? .irregular : .standard
         var matching: [String: JSONValue]?
         for publication in publications {
             guard Set(publication.keys) == ["profile", "payload"], let profile = publication["profile"] as? String,
-                  NG2CycleWire.ProtocolSpec.forProfile(profile) != nil,
+                  NG2CycleWire.storedProfiles.contains(profile),
                   let raw = publication["payload"] as? [String: Any], let payload = try? NG2CycleWire.decode(raw),
                   payload["accepted"]?.boolValue == true,
                   Set(payload.keys) == ["accepted", "export_id", "manifest_sha256", "archive_sha256", "receipt_sha256"],
@@ -819,13 +675,13 @@ final class NG2Runtime {
                   ["manifest_sha256", "archive_sha256", "receipt_sha256"].allSatisfy({
                       payload[$0]?.stringValue.map { isSHA256($0) } ?? false
                   }) else { return nil }
-            if profile == spec.profile, params["export_id"] == payload["export_id"],
+            if profile == NG2CycleWire.profile, params["export_id"] == payload["export_id"],
                params["manifest_sha256"] == payload["manifest_sha256"], params["archive_sha256"] == payload["archive_sha256"] {
                 matching = payload
             }
         }
         guard let payload = matching else { return nil }
-        return NG2CycleWire.envelope(runID: id, mode: "published", payload: payload, spec: spec)
+        return NG2CycleWire.envelope(runID: id, mode: "published", payload: payload)
     }
 
     // Snapshot only under the metadata gate. A live main synth can hold its
@@ -863,9 +719,9 @@ final class NG2Runtime {
     private func drainedLocked(_ run: NG2Run, exporting: Bool) -> Bool {
         run.terminal && !run.lease && run.core == nil && captureReturnedLocked(run)
             && !run.captureOutstanding && !run.mainOutstanding && run.capturePipelineIDs.isEmpty
-            && run.campaignPersistenceTokens.isEmpty && !(run.cycle?.workerBusy ?? false)
-            && (run.restartYield?.captureControlTokens.isEmpty ?? true) && run.exportBuildID == nil
-            && (exporting || !(run.cycle?.exporter?.busy ?? false))
+            && run.campaignPersistenceTokens.isEmpty && !run.cycle.workerBusy
+            && run.restartYield.captureControlTokens.isEmpty
+            && (exporting || !(run.cycle.exporter?.busy ?? false))
     }
     // Once all old cores/threads/roots are terminal and drained, their worker
     // state cannot regain authority. Any new request changes this revision;
@@ -944,7 +800,7 @@ final class NG2Runtime {
     private func retentionEnvelope(id: String, status: [String: JSONValue]) -> [String: JSONValue] {
         var value = status
         value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= Self.processRunLimit || storageRecoveryBlocked })
-        return NG2CycleWire.envelope(runID: id, mode: "storage_retention", payload: value, spec: .irregular)
+        return NG2CycleWire.envelope(runID: id, mode: "storage_retention", payload: value)
     }
     private func retentionStoredStatus(owner: String, id: String, keepRunID: String?) throws -> [String: JSONValue] {
         let raw: [String: Any]
@@ -1205,11 +1061,7 @@ final class NG2Runtime {
 
     private func campaignReply(_ root: NG2ContinuousCampaign) -> [String: JSONValue] {
         let state = root.gate.ng2Locked { root.stopped ? (root.lease ? "draining" : "stopped") : "running" }
-        var result: [String: JSONValue] = ["run_id": .string(root.id), "profile": .string(Self.irregularProfile),
-            "state": .string(state), "api_version": .string("1.98.16-ngg2"),
-            "report": .object([:]), "continuous_campaign": .bool(true)]
-        if root.initialRestart { result["initial_restart"] = .bool(true) }
-        return result
+        return ["run_id": .string(root.id), "state": .string(state)]
     }
     private func campaignOwnsExports(_ owner: String) -> Bool {
         let roots = lock.ng2Locked { campaigns.values.filter { $0.owner == owner } }
@@ -1220,8 +1072,8 @@ final class NG2Runtime {
     /// reading and publishing it takes nothing from the player.  Or the same
     /// receipt again, which was already given.
     private func campaignReleased(_ id: String, owner: String, mode: String) -> Bool {
-        let (run, receipt) = lock.ng2Locked { (recoveredCycles[id], history[id]) }
-        guard let run else { return mode == "published" && receipt?.owner == owner && receipt?.publication != nil }
+        let (run, receipt) = lock.ng2Locked { (recoveredCycles[id], receipts[id]) }
+        guard let run else { return mode == "published" && receipt?.owner == owner }
         guard run.owner == owner, let root = run.campaign else { return false }
         let succeeded = root.gate.ng2Locked { () -> Bool in
             guard let active = root.active, active !== run, run.campaignIndex < active.campaignIndex,
@@ -1261,7 +1113,7 @@ final class NG2Runtime {
             return (active, root.children, root.stopped, root.lease, root.reason)
         }
         let liveState = snapshot.0?.lock.ng2Locked { () -> (Int32, Bool, Bool) in
-            (snapshot.0!.controllerSnapshot?.status.input_state ?? snapshot.0!.cycle?.recoveredInputState ?? 0,
+            (snapshot.0!.controllerSnapshot?.status.input_state ?? snapshot.0!.cycle.recoveredInputState,
              snapshot.0!.inFlight, snapshot.0!.uiFrozen)
         } ?? (0, false, false)
         let state = snapshot.2 ? root.gate.ng2Locked({ root.terminalSafety ?? liveState }) : liveState
@@ -1281,367 +1133,140 @@ final class NG2Runtime {
             "deadline_ns": number(root.deadline), "children": .array(rows)]
     }
 
+    /// The app's loop is the only caller. `start` begins a campaign and
+    /// `cancel` ends it; everything else is a mode of `necro_native_irregular`.
     func handle(method: String, params: [String: JSONValue]?) -> ([String: JSONValue]?, JSONRPCError?) {
-        guard Self.methods.contains(method), let owner = params?[Self.ownerParam]?.stringValue,
-              !owner.isEmpty, let id = params?["run_id"]?.stringValue,
-              lowerHexIdentity(id) else {
+        guard Self.methods.contains(method), let params, let owner = params[Self.ownerParam]?.stringValue,
+              !owner.isEmpty, let id = params["run_id"]?.stringValue, lowerHexIdentity(id) else {
             return failure("Invalid native request identity.", -32602)
         }
-        if params?["mode"]?.stringValue == "storage_retention" {
-            guard method == "necro_native_irregular" else { return failure("Unsupported retention request.", -32602) }
-            return handleRetention(owner: owner, id: id, params: params ?? [:])
+        let query = method == "necro_native_irregular", mode = query ? params["mode"]?.stringValue : nil
+        guard query || Set(params.keys) == ["run_id", Self.ownerParam] else {
+            return failure("Unknown native request parameter.", -32602)
         }
+        // Ending a campaign waits neither for the disk nor for a cleaning.
+        if method == "necro_native_cancel" { return cancelRequest(owner: owner, id: id) }
+        if mode == "storage_retention" { return handleRetention(owner: owner, id: id, params: params) }
         // Explicit false prepare observes cached startup state even while
         // durable storage recovery or maintenance excludes ordinary requests.
-        // handleCycle retains strict parameters and authenticated active owner.
-        if (method == "necro_native_cycle" || method == "necro_native_irregular"),
-           params?["mode"]?.stringValue == "prepare", params?["request_authorization"] == .bool(false) {
-            return handleCycle(owner: owner, id: id, params: params ?? [:],
-                spec: method == "necro_native_irregular" ? .irregular : .standard, cachedPreparation: true)
+        // handleCycle retains strict parameters and the active owner.
+        if mode == "prepare", params["request_authorization"] == .bool(false) {
+            return handleCycle(owner: owner, id: id, params: params, cachedPreparation: true)
         }
         guard beginStorageRequest() else {
-            if method == "necro_native_start", params?["continuous_campaign"]?.boolValue == true {
-                return cycleNotStarted("Native storage maintenance prevents campaign admission.")
-            }
-            return failure("Native storage maintenance is pending.", -32094)
+            return query ? failure("Native storage maintenance is pending.", -32094)
+                : cycleNotStarted("Native storage maintenance prevents campaign admission.")
         }
         defer { endStorageRequest() }
         #if NG2_RUNTIME_HOST_TEST
         NG2RuntimeStorageTestHooks.afterStorageReaderAdmission?()
         #endif
         do {
-            if !hasResidentMetadata(method: method, owner: owner, id: id, params: params ?? [:]),
-               let retired = try retiredEvidence(id) {
-                if let receipt = retiredPublication(method: method, owner: owner, id: id, params: params ?? [:], retired: retired) {
+            if let retired = try retiredEvidence(id) {
+                if query, let receipt = retiredPublication(owner: owner, id: id, params: params, retired: retired) {
                     return (receipt, nil)
                 }
                 return failure("evidence_retired", -32098)
             }
         } catch {
-            // Preserve the existing fresh-campaign quota-create diagnostic for
-            // an unavailable support directory. reserveNext repeats the new
-            // journal/retired guard before granting its storage-only token.
-            if method == "necro_native_start", params?["continuous_campaign"]?.boolValue == true,
-               case NG2CycleSpool.Failure.io(let code) = error,
+            // An unavailable support directory is reported by the quota of a
+            // new campaign. reserveNext repeats the new journal/retired guard
+            // before granting its storage-only token.
+            if !query, case NG2CycleSpool.Failure.io(let code) = error,
                code == "storage-support" || code == "support-unavailable" {
-                // The original quota constructor below reports this failure.
+                // The quota constructor below reports this failure.
             } else { return failure("Native storage recovery is pending.", -32094) }
         }
-        if method == "necro_native_cycle" || method == "necro_native_irregular" {
-            return handleCycle(owner: owner, id: id, params: params ?? [:],
-                spec: method == "necro_native_irregular" ? .irregular : .standard)
-        }
-        if method == "necro_native_results", campaignOwnsExports(owner) {
-            return failure("Native campaign evidence is deferred until gameplay drains.", -32094)
-        }
-        if method == "necro_native_cancel", let root = lock.ng2Locked({ campaigns[id] }), root.owner == owner {
-            guard Set((params ?? [:]).keys) == ["run_id", Self.ownerParam] else { return failure("Invalid campaign cancellation.", -32602) }
-            cancelCampaign(root, reason: 2)
-            var result: [String: JSONValue] = ["run_id": .string(root.id), "profile": .string(Self.irregularProfile),
-                "state": .string("draining"), "api_version": .string("1.98.16-ngg2"),
-                "report": .object([:]), "continuous_campaign": .bool(true)]
-            if root.initialRestart { result["initial_restart"] = .bool(true) }
-            return (result, nil)
-        }
-        if method == "necro_native_cancel", let active = lock.ng2Locked({ current }),
-           active.id == id, active.owner == owner, let root = active.campaign {
-            guard Set((params ?? [:]).keys) == ["run_id", Self.ownerParam] else { return failure("Invalid child cancellation.", -32602) }
-            cancelCampaign(root, reason: 2)
-            var result: [String: JSONValue] = ["run_id": .string(id), "profile": .string(Self.irregularProfile),
-                "state": .string("draining"), "api_version": .string("1.98.16-ngg2"),
-                "report": .object([:]), "continuous_campaign": .bool(true)]
-            if active.initialRestart { result["initial_restart"] = .bool(true) }
-            return (result, nil)
-        }
-        var exportMode: String?
-        if method == "necro_native_results", let value = params?["mode"] {
-            guard let mode = value.stringValue, mode == "manifest" || mode == "chunk" else {
-                return failure("Unsupported native results mode.", -32602)
-            }
-            exportMode = mode
-        }
-        let allowed: Set<String> = method == "necro_native_start" ? ["run_id", "profile", "yield_after_restart", "continuous_campaign", "initial_restart", Self.ownerParam]
-            : (method == "necro_native_status" ? ["run_id", "keepalive", Self.ownerParam]
-               : (exportMode == "chunk" ? ["run_id", "mode", "export_id", "capture_id", "offset", Self.ownerParam]
-                  : (exportMode == "manifest" ? ["run_id", "mode", Self.ownerParam] : ["run_id", Self.ownerParam])))
-        guard Set((params ?? [:]).keys).isSubset(of: allowed) else { return failure("Unknown native request parameter.", -32602) }
-        if method == "necro_native_start" {
-            guard let profile = params?["profile"]?.stringValue,
-                  profile == Self.profile || profile == Self.evidenceProfile || Self.isCycleProfile(profile) else {
-                return failure("Unsupported native profile.", -32602)
-            }
-            let yieldAfterRestart: Bool
-            if let value = params?["yield_after_restart"] {
-                guard profile == Self.irregularProfile, value.boolValue == true else {
-                    return failure("yield_after_restart is true-only and requires the irregular profile.", -32602)
-                }
-                yieldAfterRestart = true
-            } else { yieldAfterRestart = false }
-            let initialRestart: Bool
-            if let value = params?["initial_restart"] {
-                guard profile == Self.irregularProfile, value.boolValue == true else {
-                    return failure("initial_restart is true-only and requires the irregular profile.", -32602)
-                }
-                initialRestart = true
-            } else { initialRestart = false }
-            let continuous = params?["continuous_campaign"] != nil
-            if continuous && (params?["continuous_campaign"]?.boolValue != true || profile != Self.irregularProfile || yieldAfterRestart) {
-                return failure("continuous_campaign is true-only and excludes restart yield.", -32602)
-            }
-            if let root = lock.ng2Locked({ campaigns[id] }) {
-                guard root.owner == owner, continuous, profile == Self.irregularProfile,
-                      root.initialRestart == initialRestart else {
-                    return failure("Native campaign mode is immutable.", -32602)
-                }
-                return (campaignReply(root), nil)
-            }
-            if let archived = lock.ng2Locked({ history[id] }), archived.owner == owner,
-               continuous || archived.response?["continuous_campaign"]?.boolValue == true {
-                // Only the original root can be retried through campaigns.
-                // An archived child cannot become a different input root or
-                // be projected as a legacy-mode start under the same UUID.
-                return failure("Native campaign mode and root identity are immutable.", -32602)
-            }
-            // Only TEST117's new root mode needs this read-only retry check.
-            // Recovered objects have no campaign, controller, lease or quota;
-            // matching an old UUID cannot recreate input authority.
-            if let recovered = lock.ng2Locked({ recoveredCycles[id] }), recovered.owner == owner,
-               recovered.initialRestart || initialRestart {
-                guard recovered.profile == profile, recovered.yieldAfterRestart == yieldAfterRestart,
-                      recovered.initialRestart == initialRestart, recovered.continuousCampaign == continuous else {
-                    return failure("Native initial restart mode is immutable.", -32602)
-                }
-                return (response(recovered, includeInitialRestart: true), nil)
-            }
-            guard !RemoteSession.shared.paused else {
-                return continuous ? cycleNotStarted("Owner paused native control before campaign admission.") : failure("Owner paused native control.")
-            }
-            var campaign: NG2ContinuousCampaign?
-            var reservation: NG2CycleSpool.Reservation?
-            if continuous {
-                let storageAdmission = NG2CycleSpool.StorageAdmissionTrace()
-                do {
-                    let quota: NG2CycleSpool.CampaignQuota
-                    #if NG2_RUNTIME_HOST_TEST
-                    if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-                        quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root, rootID: id, owner: owner)
-                    } else { quota = try NG2CycleSpool.createCampaignQuota(rootID: id, owner: owner) }
-                    #else
-                    quota = try NG2CycleSpool.createCampaignQuota(rootID: id, owner: owner)
-                    #endif
-                    campaign = NG2ContinuousCampaign(id: id, owner: owner, now: Self.now(), quota: quota,
-                        initialRestart: initialRestart)
-                    reservation = try quota.reserveNext(runID: id, index: 0, predecessorID: nil,
-                        admissionTrace: storageAdmission)
-                } catch { return cycleNotStarted("Campaign storage quota is unavailable.",
-                    storageAdmission: storageAdmission.payload(error)) }
-            }
-            var created: NG2Run?
-            let answer: ([String: JSONValue]?, JSONRPCError?) = lock.ng2Locked {
-                if let old = current, old.owner == owner, old.id == id {
-                    guard old.profile == profile else { return failure("Native run profile is immutable.", -32602) }
-                    guard old.campaign == nil && !continuous && old.yieldAfterRestart == yieldAfterRestart
-                        && old.initialRestart == initialRestart else {
-                        return failure("Native restart yield option is immutable.", -32602)
-                    }
-                    return (response(old, includeInitialRestart: true), nil)
-                }
-                if let recovered = recoveredCycles[id], recovered.owner == owner,
-                   recovered.yieldAfterRestart || yieldAfterRestart || recovered.initialRestart || initialRestart {
-                    guard recovered.profile == profile && recovered.yieldAfterRestart == yieldAfterRestart
-                        && recovered.initialRestart == initialRestart
-                        && (!initialRestart || recovered.continuousCampaign == continuous) else {
-                        return failure("Native run profile and restart yield option are immutable.", -32602)
-                    }
-                    return (response(recovered, includeInitialRestart: true), nil)
-                }
-                if let archived = history[id], archived.owner == owner {
-                    guard let response = archived.response,
-                        response["profile"]?.stringValue == profile &&
-                        (response["yield_after_restart"]?.boolValue ?? false) == yieldAfterRestart &&
-                        (response["initial_restart"]?.boolValue ?? false) == initialRestart else {
-                        return failure("Native run profile is immutable.", -32602)
-                    }
-                    return (historical(response), nil)
-                }
-                guard cycleScanState == "ready", unpublishedCycles.isEmpty else {
-                    return Self.isCycleProfile(profile) ? cycleNotStarted("Native cycle evidence must be recovered and publication acknowledged before a new start.")
-                        : failure("Native cycle evidence must be recovered and publication acknowledged before a new start.")
-                }
-                if Self.isCycleProfile(profile) && notificationAuthorization != "authorized" && notificationAuthorization != "provisional" {
-                    return cycleNotStarted("Prepare native cycle notifications before starting gameplay.")
-                }
-                if let oldCycle = current?.cycle, !oldCycle.published {
-                    return Self.isCycleProfile(profile) ? cycleNotStarted("Previous native cycle publication is not acknowledged.")
-                        : failure("Previous native cycle publication is not acknowledged.")
-                }
-                if poisoned {
-                    return continuous ? cycleNotStarted("Unknown native input prevents campaign admission.")
-                        : failure("Unknown native input freezes new runs until the runner process restarts.")
-                }
-                if current?.lock.ng2Locked({ current?.lease ?? false }) == true {
-                    return continuous ? cycleNotStarted("Previous native run is still draining before campaign admission.")
-                        : failure("Previous native run is still draining.")
-                }
-                if campaigns.values.contains(where: { root in root.gate.ng2Locked { root.lease } }) {
-                    return continuous ? cycleNotStarted("Previous native campaign is still draining.")
-                        : failure("Previous native campaign is still draining.")
-                }
-                if current?.lock.ng2Locked({ current?.exportBuildID != nil }) == true {
-                    return continuous ? cycleNotStarted("Previous native export prevents campaign admission.")
-                        : failure("Previous native image export is still being prepared.")
-                }
-                if NG2CaptureBridge.pendingRequests != 0 {
-                    return continuous ? cycleNotStarted("Previous capture prevents campaign admission.")
-                        : failure("Previous daemon capture is still outstanding.")
-                }
-                if seen.contains(id) || seen.count >= Self.processRunLimit {
-                    return continuous ? cycleNotStarted("Run identity or process limit prevents campaign admission.")
-                        : failure("Run identity was already consumed or process run limit reached.")
-                }
-                let run = NG2Run(owner: owner, id: id, now: campaign?.started ?? Self.now(), profile: profile,
-                    yieldAfterRestart: yieldAfterRestart, initialRestart: initialRestart,
-                    campaign: campaign, reservation: reservation)
-                if let old = current {
-                    old.lock.ng2Locked {
-                        old.exportCache = nil
-                        old.images.removeAll(); old.pinned.removeAll()
-                        old.initial = nil; old.found = nil; old.latest = nil
-                        old.restartYield?.classificationSources.removeAll()
-                    }
-                }
-                current = run; seen.insert(id); created = run
-                if let campaign { campaign.active = run; campaigns[id] = campaign }
-                return (response(run, includeInitialRestart: true), nil)
-            }
-            if let run = created {
-                if run.cycle != nil { initializeCycle(run) }
-                else { controlQueue.async { self.start(run) } }
-            }
-            return answer
-        }
-        guard let run = lock.ng2Locked({ current }), run.owner == owner, run.id == id else {
-            if exportMode != nil { return failure("Paged native images require the current run.") }
-            guard let archived = lock.ng2Locked({ history[id] }), archived.owner == owner,
-                  let snapshot = archived.response else { return failure("Native run unavailable for this owner.") }
-            if method == "necro_native_status", let value = params?["keepalive"], value.boolValue == nil {
-                return failure("keepalive must be boolean.", -32602)
-            }
-            var result = historical(snapshot)
-            if method != "necro_native_cancel" { result.removeValue(forKey: "initial_restart") }
-            if method == "necro_native_results" {
-                guard snapshot["profile"]?.stringValue != Self.evidenceProfile else {
-                    return failure("Evidence profile requires paged image export.")
-                }
-                guard !RemoteSession.shared.paused else { return failure("Owner paused native export.") }
-                result["images"] = .array([])
-                result["exported_images"] = .int(0)
-            }
-            return (result, nil)
-        }
-        if method == "necro_native_status" {
-            if let value = params?["keepalive"], value.boolValue == nil { return failure("keepalive must be boolean.", -32602) }
-            let active = ownerActive(run)
-            run.lock.ng2Locked {
-                if run.campaign == nil && NG2TicketGuard.renewsHeartbeat(keepalive: params?["keepalive"]?.boolValue ?? false,
-                    ownerActive: active, cancelled: run.cancelReason != 0) { run.heartbeat = Self.now() }
-            }
-            return (response(run), nil)
-        }
-        if method == "necro_native_cancel" { run.cancel(2); return (response(run, includeInitialRestart: true), nil) }
-        if run.cycle != nil { return failure("Cycle profile requires the dedicated cycle query.") }
-        if exportMode == "manifest" { return exportManifest(run) }
-        if exportMode == "chunk" { return exportChunk(run, params ?? [:]) }
-        guard run.profile != Self.evidenceProfile else { return failure("Evidence profile requires paged image export.") }
-        guard ownerActive(run),
-              run.lock.ng2Locked({ run.terminal && !run.lease && !run.captureOutstanding && run.captureWorkerDone }) else {
-            return failure("Native images require a terminal, drained run and active owner.")
-        }
-        let legacyAdmission: ([NG2Frame], NG2ExportCache?, UInt64, String?)? = lock.ng2Locked {
-            run.lock.ng2Locked {
-                guard exportEligibleLocked(run), run.exportBuildID == nil else { return nil }
-                let cache = run.exportCache?.generation == run.generation ? run.exportCache : nil
-                let token = UUID().uuidString
-                run.exportBuildID = token
-                return (selectedExportFrames(run), cache, run.generation, token)
-            }
-        }
-        guard let (frames, cached, generation, token) = legacyAdmission else { return failure("Native image export is unavailable or being prepared.") }
-        defer { if let token { run.lock.ng2Locked { if run.exportBuildID == token { run.exportBuildID = nil } } } }
-        var images: [JSONValue] = []
-        var totalImageBytes = 0
-        var exportedIDs = Set<UInt64>()
-        // Encode stop/found/initial anchors before event evidence so a byte
-        // budget cannot silently give later ordinary frames their slots.
-        for frame in frames {
-            let encoded: Data?
-            if let cached { encoded = cached.images[frame.id]?.bytes; if encoded == nil { continue } }
-            else { encoded = exportPNG(frame) }
-            guard let bytes = encoded else { return failure("Native image encoding failed.") }
-            if bytes.count > 512 * 1024 || totalImageBytes + bytes.count > 4 * 1024 * 1024 { continue }
-            totalImageBytes += bytes.count
-            exportedIDs.insert(frame.id)
-            let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-            images.append(.object(["name": .string(String(format: "capture-%06llu.png", frame.id)),
-                "format": .string("png"), "data_base64": .string(bytes.base64EncodedString()),
-                "pixel_width": .int(896), "pixel_height": .int(414), "sha256": .string(hash),
-                "capture_id": number(frame.id), "capture_start_ns": number(frame.start),
-                "capture_end_ns": number(frame.end), "completed_prefix": number(frame.prefix),
-                "decode_end_ns": number(frame.decodeEnd), "completed_prefix_start": number(frame.startPrefix),
-                "completed_prefix_end": number(frame.prefix), "inflight_start": .bool(frame.startInFlight),
-                "inflight_end": .bool(frame.endInFlight),
-                "stable_prefix": .bool(frame.stable)]))
-        }
-        var result = response(run); result["images"] = .array(images)
-        result["retained_images"] = .int(frames.count)
-        result["exported_images"] = .int(images.count)
-        run.lock.ng2Locked {
-            result["omitted_image_count"] = number(run.analyzedFrames - min(run.analyzedFrames, UInt64(images.count)))
-            result["omitted_capture_ids"] = .array(run.references.subtracting(exportedIDs).sorted().map { number($0) })
-        }
-        result["exported_capture_ids"] = .array(exportedIDs.sorted().map { number($0) })
-        let valid = lock.ng2Locked { run.lock.ng2Locked { exportEligibleLocked(run, generation: generation) } }
-        guard valid else { return failure("Native export identity or owner changed.") }
-        return (result, nil)
+        return query ? handleCycle(owner: owner, id: id, params: params) : startCampaign(owner: owner, id: id)
     }
 
-    private func exportPNG(_ frame: NG2Frame) -> Data? {
-        guard let bytes = NG2Raster.png(frame.rgba) else { return nil }
-        #if NG2_RUNTIME_HOST_TEST
-        if let transform = NG2RuntimeExportTestHooks.transformExportPNG { return transform(bytes, frame.id) }
-        #endif
-        return bytes
+    /// Of a campaign, named by its root or by the run being played.
+    private func cancelRequest(owner: String, id: String) -> ([String: JSONValue]?, JSONRPCError?) {
+        let root = lock.ng2Locked { campaigns[id] ?? (current?.id == id ? current?.campaign : nil) }
+        guard let root, root.owner == owner else { return failure("Native run unavailable for this owner.") }
+        cancelCampaign(root, reason: 2)
+        return (["run_id": .string(id), "state": .string("draining")], nil)
     }
 
-    // Call only while holding Runtime.lock, then run.lock, in that order.
-    // A started/unknown input may still be diagnosed after worker drain; this
-    // read-only gate does not certify its outcome or release the UI poison.
-    private func exportEligibleLocked(_ run: NG2Run, generation: UInt64? = nil) -> Bool {
-        let allowed = current === run && ownerActive(run) && run.terminal && !run.lease
-            && !run.captureOutstanding && run.captureWorkerDone && !run.mainOutstanding
-        if !allowed { run.exportCache = nil }
-        if let cache = run.exportCache, cache.generation != run.generation { run.exportCache = nil }
-        // A late response from an older generation must not erase a newer
-        // generation's already authenticated export cache.
-        return allowed && (generation == nil || generation == run.generation)
+    private func startCampaign(owner: String, id: String) -> ([String: JSONValue]?, JSONRPCError?) {
+        // The same request again: never a second input root.
+        if let root = lock.ng2Locked({ campaigns[id] }), root.owner == owner { return (campaignReply(root), nil) }
+        guard !lock.ng2Locked({ identityUsedLocked(id) }) else {
+            return cycleNotStarted("Run identity or process limit prevents campaign admission.")
+        }
+        guard !RemoteSession.shared.paused else {
+            return cycleNotStarted("Owner paused native control before campaign admission.")
+        }
+        let campaign: NG2ContinuousCampaign, reservation: NG2CycleSpool.Reservation
+        let storageAdmission = NG2CycleSpool.StorageAdmissionTrace()
+        do {
+            let quota: NG2CycleSpool.CampaignQuota
+            #if NG2_RUNTIME_HOST_TEST
+            if let root = NG2RuntimeCycleTestHooks.spoolRoot {
+                quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root, rootID: id, owner: owner)
+            } else { quota = try NG2CycleSpool.createCampaignQuota(rootID: id, owner: owner) }
+            #else
+            quota = try NG2CycleSpool.createCampaignQuota(rootID: id, owner: owner)
+            #endif
+            campaign = NG2ContinuousCampaign(id: id, owner: owner, now: Self.now(), quota: quota)
+            reservation = try quota.reserveNext(runID: id, index: 0, predecessorID: nil, admissionTrace: storageAdmission)
+        } catch {
+            return cycleNotStarted("Campaign storage quota is unavailable.", storageAdmission: storageAdmission.payload(error))
+        }
+        var created: NG2Run?
+        let answer: ([String: JSONValue]?, JSONRPCError?) = lock.ng2Locked {
+            guard cycleScanState == "ready", unpublishedCycles.isEmpty else {
+                return cycleNotStarted("Native cycle evidence must be recovered and publication acknowledged before a new start.")
+            }
+            guard notificationAuthorization == "authorized" || notificationAuthorization == "provisional" else {
+                return cycleNotStarted("Prepare native cycle notifications before starting gameplay.")
+            }
+            if let current, !current.cycle.published {
+                return cycleNotStarted("Previous native cycle publication is not acknowledged.")
+            }
+            if poisoned { return cycleNotStarted("Unknown native input prevents campaign admission.") }
+            if current?.lock.ng2Locked({ current?.lease ?? false }) == true {
+                return cycleNotStarted("Previous native run is still draining before campaign admission.")
+            }
+            if campaigns.values.contains(where: { root in root.gate.ng2Locked { root.lease } }) {
+                return cycleNotStarted("Previous native campaign is still draining.")
+            }
+            if NG2CaptureBridge.pendingRequests != 0 {
+                return cycleNotStarted("Previous capture prevents campaign admission.")
+            }
+            if identityUsedLocked(id) {
+                return cycleNotStarted("Run identity or process limit prevents campaign admission.")
+            }
+            let run = NG2Run(owner: owner, id: id, now: campaign.started, campaign: campaign, reservation: reservation)
+            if let old = current {
+                old.lock.ng2Locked {
+                    old.images.removeAll(); old.pinned.removeAll()
+                    old.initial = nil; old.found = nil; old.latest = nil
+                    old.restartYield.classificationSources.removeAll()
+                }
+            }
+            current = run; seen.insert(id); created = run
+            campaign.active = run; campaigns[id] = campaign
+            return (campaignReply(campaign), nil)
+        }
+        if let run = created { initializeCycle(run) }
+        return answer
     }
-
-    private func evidencePinLimit(_ run: NG2Run) -> Int {
-        Self.isCycleProfile(run.profile) ? Self.cycleEvidencePinLimit : 20
+    /// Call under the Runtime lock. One identity is played at most once by a
+    /// process, also after its run was read back or published.
+    private func identityUsedLocked(_ id: String) -> Bool {
+        seen.contains(id) || seen.count >= Self.processRunLimit || recoveredCycles[id] != nil || receipts[id] != nil
     }
 
     private func priorityCaptureIDs(_ run: NG2Run, includingInitialSource: Bool = true) -> [UInt64] {
         var ids: [UInt64] = []
-        if let irregular = run.irregular {
-            let state = irregular.companion
-            let hint = state.stage == 0 && state.proof_capture_id != 0
-                ? [state.before_capture_id, state.proof_capture_id, state.live_baseline_capture_id]
-                : [state.live_baseline_capture_id]
-            let needed = irregularOwnsInput(state)
-                ? irregular.roles.keys.sorted().compactMap { irregular.roles[$0] } : hint
-            for id in needed where id != 0 && !ids.contains(id)
-                && !(run.cycle?.storedCaptureIDs.contains(id) ?? false) { ids.append(id) }
-        }
+        let state = run.irregular.companion
+        let hint = state.stage == 0 && state.proof_capture_id != 0
+            ? [state.before_capture_id, state.proof_capture_id, state.live_baseline_capture_id]
+            : [state.live_baseline_capture_id]
+        let roles = irregularOwnsInput(state)
+            ? run.irregular.roles.keys.sorted().compactMap { run.irregular.roles[$0] } : hint
+        for id in roles where id != 0 && !ids.contains(id) && !run.cycle.storedCaptureIDs.contains(id) { ids.append(id) }
         let decisions = run.restartDecisionCaptureIDs.keys.sorted().compactMap { run.restartDecisionCaptureIDs[$0] }
         let initial = decisions.isEmpty ? [run.initial?.id].compactMap({ $0 }) : []
         // Existing stop/goods/comparison evidence stays ahead of the bounded
@@ -1651,174 +1276,39 @@ final class NG2Runtime {
             + decisions + run.cycleDiagnosticCaptureIDs + run.crackCaptureIDs {
             if id != 0 && !ids.contains(id) { ids.append(id) }
         }
-        if includingInitialSource, Self.isCycleProfile(run.profile),
-           let source = run.initialRejectedSourceCaptureID, source != 0, !ids.contains(source) { ids.append(source) }
-        if let boundary = run.restartYield {
-            for id in [boundary.firstFloor?.id, boundary.firstPartial?.id, boundary.firstFull?.id].compactMap({ $0 }) where !ids.contains(id) {
-                ids.insert(id, at: 0)
-            }
-            for id in boundary.classificationSources.keys.sorted() where !ids.contains(id)
-                && !(run.cycle?.storedCaptureIDs.contains(id) ?? false) { ids.append(id) }
+        if includingInitialSource, let source = run.initialRejectedSourceCaptureID, source != 0, !ids.contains(source) {
+            ids.append(source)
         }
+        let boundary = run.restartYield
+        for id in [boundary.firstFloor?.id, boundary.firstPartial?.id, boundary.firstFull?.id].compactMap({ $0 }) where !ids.contains(id) {
+            ids.insert(id, at: 0)
+        }
+        for id in boundary.classificationSources.keys.sorted() where !ids.contains(id)
+            && !run.cycle.storedCaptureIDs.contains(id) { ids.append(id) }
         return ids
     }
 
     private func selectedExportFrames(_ run: NG2Run) -> [NG2Frame] {
         var available = run.pinned
-        let cycleFrames = run.irregular == nil ? [] : (run.cycle.map { Array($0.frames.values) } ?? [])
-        for frame in (run.irregular.map { Array($0.frames.values) } ?? []) + cycleFrames
-            + run.images + [run.initial, run.found, run.restartYield?.firstFloor,
-                run.restartYield?.firstPartial, run.restartYield?.firstFull].compactMap({ $0 }) { available[frame.id] = frame }
+        for frame in Array(run.irregular.frames.values) + Array(run.cycle.frames.values)
+            + run.images + [run.initial, run.found, run.restartYield.firstFloor,
+                run.restartYield.firstPartial, run.restartYield.firstFull].compactMap({ $0 }) { available[frame.id] = frame }
         var needed = priorityCaptureIDs(run)
-        if run.irregular != nil, let cycle = run.cycle {
-            for id in [cycle.companion.capture_id, cycle.companion.queued_capture_id,
-                       cycle.companion.pause_source_capture_id, cycle.companion.pause_capture_id,
-                       cycle.companion.next_floor_capture_id].filter({ $0 != 0 }) where !needed.contains(id) {
-                needed.insert(id, at: 0)
-            }
-        }
+        let state = run.cycle.companion
+        for id in [state.capture_id, state.queued_capture_id, state.pause_source_capture_id, state.pause_capture_id,
+                   state.next_floor_capture_id].filter({ $0 != 0 }) where !needed.contains(id) { needed.insert(id, at: 0) }
         let priority = needed.compactMap { available[$0] }
         var frames: [NG2Frame] = []
         for frame in priority + [run.images.last].compactMap({ $0 })
             + run.pinned.values.sorted(by: { $0.id > $1.id }) + Array(run.images.reversed()) {
             if !frames.contains(where: { $0.id == frame.id }) { frames.append(frame) }
         }
-        return Array(frames.prefix(evidencePinLimit(run)))
-    }
-
-    private func imageMetadata(_ frame: NG2Frame, hash: String, length: Int) -> [String: JSONValue] {
-        ["name": .string(String(format: "capture-%06llu.png", frame.id)), "format": .string("png"),
-         "pixel_width": .int(896), "pixel_height": .int(414), "sha256": .string(hash), "byte_length": .int(length),
-         "capture_id": number(frame.id), "capture_start_ns": number(frame.start), "capture_end_ns": number(frame.end),
-         "completed_prefix": number(frame.prefix), "decode_end_ns": number(frame.decodeEnd),
-         "completed_prefix_start": number(frame.startPrefix), "completed_prefix_end": number(frame.prefix),
-         "inflight_start": .bool(frame.startInFlight), "inflight_end": .bool(frame.endInFlight),
-         "stable_prefix": .bool(frame.stable)]
-    }
-
-    private func cachedManifest(_ run: NG2Run, id: String, generation: UInt64,
-                                manifest: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
-        #if NG2_RUNTIME_HOST_TEST
-        NG2RuntimeExportTestHooks.beforeExportReply?()
-        #endif
-        return lock.ng2Locked {
-            run.lock.ng2Locked {
-                guard exportEligibleLocked(run, generation: generation), run.exportCache?.id == id else {
-                    return failure("Native export identity or owner changed.")
-                }
-                return (manifest, nil)
-            }
-        }
-    }
-
-    private func exportManifest(_ run: NG2Run) -> ([String: JSONValue]?, JSONRPCError?) {
-        let admission: NG2ExportAdmission = lock.ng2Locked {
-            run.lock.ng2Locked {
-                guard exportEligibleLocked(run) else { return .denied }
-                if let cache = run.exportCache, cache.generation == run.generation {
-                    return .cached(cache.id, cache.generation, cache.manifest)
-                }
-                guard run.exportBuildID == nil else { return .busy }
-                let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-                run.exportBuildID = token
-                return .build(token, run.generation, selectedExportFrames(run), run.analyzedFrames, run.references)
-            }
-        }
-        switch admission {
-        case .denied: return failure("Native images require a terminal, drained current run and active owner.")
-        case .busy: return failure("Native image export is already being prepared.")
-        case .cached(let id, let generation, let manifest): return cachedManifest(run, id: id, generation: generation, manifest: manifest)
-        case .build(let token, let generation, let frames, let analyzedCount, let references):
-            defer { run.lock.ng2Locked { if run.exportBuildID == token { run.exportBuildID = nil } } }
-            #if NG2_RUNTIME_HOST_TEST
-            NG2RuntimeExportTestHooks.beforeExportEncode?()
-            #endif
-            let admitted = lock.ng2Locked { run.lock.ng2Locked { exportEligibleLocked(run, generation: generation) && run.exportBuildID == token } }
-            guard admitted else { return failure("Native export identity or owner changed.") }
-            var images: [UInt64: NG2ExportImage] = [:]
-            var metadata: [JSONValue] = []
-            var total = 0
-            // PNG and SHA work happens outside both locks. The immutable run
-            // profile bounds this export; v1 shares its order/budget with legacy.
-            for frame in frames {
-                guard let bytes = exportPNG(frame) else { return failure("Native image encoding failed.") }
-                if bytes.count > 512 * 1024 || total + bytes.count > run.maximumExportBytes { continue }
-                total += bytes.count
-                let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-                let row = imageMetadata(frame, hash: hash, length: bytes.count)
-                images[frame.id] = NG2ExportImage(bytes: bytes, hash: hash)
-                metadata.append(.object(row))
-            }
-            #if NG2_RUNTIME_HOST_TEST
-            NG2RuntimeExportTestHooks.afterExportEncode?()
-            #endif
-            let exported = Set(images.keys)
-            var manifest = response(run)
-            manifest["result_mode"] = .string("manifest")
-            manifest["export_id"] = .string(token)
-            manifest["chunk_bytes"] = .int(64 * 1024)
-            manifest["total_bytes"] = .int(total)
-            manifest["images"] = .array(metadata)
-            manifest["retained_images"] = .int(frames.count)
-            manifest["exported_images"] = .int(images.count)
-            manifest["exported_capture_ids"] = .array(exported.sorted().map { number($0) })
-            manifest["omitted_capture_ids"] = .array(references.subtracting(exported).sorted().map { number($0) })
-            manifest["omitted_image_count"] = number(analyzedCount - min(analyzedCount, UInt64(images.count)))
-            let installed = lock.ng2Locked {
-                run.lock.ng2Locked { () -> Bool in
-                    guard exportEligibleLocked(run, generation: generation), run.exportBuildID == token else { return false }
-                    run.exportCache = NG2ExportCache(id: token, generation: generation, manifest: manifest, images: images)
-                    return true
-                }
-            }
-            guard installed else { return failure("Native export identity or owner changed.") }
-            // Only run.exportCache retains the PNG collection after install.
-            // Cached metadata replies never carry a hidden 4 MiB cache retain
-            // across a concurrent replacement of the current run.
-            images.removeAll(keepingCapacity: false)
-            return cachedManifest(run, id: token, generation: generation, manifest: manifest)
-        }
-    }
-
-    private func exportChunk(_ run: NG2Run, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
-        guard let exportID = params["export_id"]?.stringValue, lowerHexIdentity(exportID),
-              case .int(let captureID)? = params["capture_id"], captureID > 0,
-              case .int(let offset)? = params["offset"], offset >= 0 else {
-            return failure("Invalid native image chunk identity or offset.", -32602)
-        }
-        let selection: (UInt64, Int, String, Data)? = lock.ng2Locked {
-            run.lock.ng2Locked {
-                guard exportEligibleLocked(run), let cache = run.exportCache, cache.generation == run.generation,
-                      cache.id == exportID, let image = cache.images[UInt64(captureID)], offset < image.bytes.count else { return nil }
-                let count = min(64 * 1024, image.bytes.count - offset)
-                // Force a bounded independent copy, rather than a Data slice
-                // that could keep the full PNG/cache alive after a new run.
-                let bytes = image.bytes.withUnsafeBytes { raw -> Data in
-                    Data(bytes: raw.baseAddress!.advanced(by: offset), count: count)
-                }
-                return (cache.generation, image.bytes.count, image.hash, bytes)
-            }
-        }
-        guard let (generation, length, hash, bytes) = selection else { return failure("Native image export or chunk is unavailable.") }
-        let result: [String: JSONValue] = ["run_id": .string(run.id), "result_mode": .string("chunk"),
-            "export_id": .string(exportID), "capture_id": .int(captureID), "offset": .int(offset),
-            "byte_length": .int(length), "sha256": .string(hash),
-            "data_base64": .string(bytes.base64EncodedString()), "chunk_bytes": .int(bytes.count)]
-        #if NG2_RUNTIME_HOST_TEST
-        NG2RuntimeExportTestHooks.beforeExportReply?()
-        #endif
-        return lock.ng2Locked {
-            run.lock.ng2Locked {
-                guard exportEligibleLocked(run, generation: generation), run.exportCache?.id == exportID else {
-                    return failure("Native export identity or owner changed.")
-                }
-                return (result, nil)
-            }
-        }
+        return Array(frames.prefix(Self.evidencePinLimit))
     }
 
     private func refreshCycleEvidence(_ run: NG2Run, frame: NG2Frame? = nil) {
-        guard let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let cycle = run.cycle
         var state = NG2ControllerCycleStatus(); ng2_controller_cycle_status(core, &state)
         run.lock.ng2Locked {
             let retained = cycle.frames
@@ -1830,8 +1320,8 @@ final class NG2Runtime {
             let needed = Set([state.capture_id, state.queued_capture_id, state.pause_source_capture_id,
                 state.pause_capture_id, state.next_floor_capture_id].filter { $0 != 0 })
             let available = [frame, run.initial, run.found].compactMap { $0 } + run.images + Array(run.pinned.values) + Array(retained.values)
-                + (run.irregular.map { Array($0.frames.values) } ?? [])
-                + [run.restartYield?.firstFloor, run.restartYield?.firstPartial, run.restartYield?.firstFull].compactMap { $0 }
+                + Array(run.irregular.frames.values)
+                + [run.restartYield.firstFloor, run.restartYield.firstPartial, run.restartYield.firstFull].compactMap { $0 }
             cycle.frames = cycle.frames.filter { needed.contains($0.key) }
             for item in available where needed.contains(item.id) { cycle.frames[item.id] = item }
         }
@@ -1846,8 +1336,8 @@ final class NG2Runtime {
     // prefix. The capture worker can therefore protect the very first stable
     // new-floor raster even when controlQueue has not consumed latest yet.
     private func armRestartYieldLocked(_ run: NG2Run, command: NG2Command, generation: UInt64) {
-        guard let boundary = run.restartYield, let cycle = run.cycle,
-              run.generation == generation, run.cancelReason == 0, ownerActive(run),
+        let boundary = run.restartYield, cycle = run.cycle
+        guard run.generation == generation, run.cancelReason == 0, ownerActive(run),
               cycle.companion.state == 6, cycle.companion.restart_command_id == command.id,
               (run.controllerSnapshot?.status.inputs ?? 0) > 0,
               cycle.companion.outcome == Int32(NG2_RING_NEGATIVE), cycle.companion.durable_ns != 0,
@@ -1862,16 +1352,16 @@ final class NG2Runtime {
 
     private func restartYieldRetainedIDsLocked(_ run: NG2Run, adding id: UInt64? = nil) -> Set<UInt64> {
         var ids = Set(run.pinned.keys).union(run.images.map { $0.id })
-        ids.formUnion(run.restartYield?.classificationSources.keys.map { $0 } ?? [])
-        ids.formUnion(run.cycle?.storedCaptureIDs ?? [])
+        ids.formUnion(run.restartYield.classificationSources.keys)
+        ids.formUnion(run.cycle.storedCaptureIDs)
         ids.formUnion(run.capturePipelineIDs)
-        ids.formUnion(run.restartYield?.captureControlTokens ?? [])
-        ids.formUnion(run.cycle?.classificationDrainTokens.values.map { $0.capture } ?? [])
-        ids.formUnion(run.cycle?.frames.keys.map { $0 } ?? [])
-        ids.formUnion(run.irregular?.frames.keys.map { $0 } ?? [])
+        ids.formUnion(run.restartYield.captureControlTokens)
+        ids.formUnion(run.cycle.classificationDrainTokens.values.map { $0.capture })
+        ids.formUnion(run.cycle.frames.keys)
+        ids.formUnion(run.irregular.frames.keys)
         ids.formUnion([run.initial?.id, run.found?.id, run.latest?.id,
-            run.restartYield?.firstFloor?.id, run.restartYield?.firstPartial?.id,
-            run.restartYield?.firstFull?.id, id].compactMap { $0 })
+            run.restartYield.firstFloor?.id, run.restartYield.firstPartial?.id,
+            run.restartYield.firstFull?.id, id].compactMap { $0 })
         return ids
     }
 
@@ -1885,11 +1375,10 @@ final class NG2Runtime {
     // may yield their slot; all protected sources stay immutable and retained.
     private func reserveRestartYieldPinLocked(_ run: NG2Run, frame: NG2Frame, protected: Set<UInt64>) -> Bool {
         if run.pinned[frame.id] != nil { return true }
-        let limit = evidencePinLimit(run)
-        if run.pinned.count == limit, let victim = pinVictimLocked(run, incoming: frame.id, protected: protected) {
-            run.pinned.removeValue(forKey: victim); run.evictedFrames += 1
+        if run.pinned.count == Self.evidencePinLimit, let victim = pinVictimLocked(run, incoming: frame.id, protected: protected) {
+            run.pinned.removeValue(forKey: victim)
         }
-        guard run.pinned.count < limit else { return false }
+        guard run.pinned.count < Self.evidencePinLimit else { return false }
         run.pinned[frame.id] = frame
         return true
     }
@@ -1897,7 +1386,7 @@ final class NG2Runtime {
     // Caller holds run.lock. These three aliases share the existing bounded pin
     // store; they never displace protected evidence to manufacture a boundary.
     private func retainRestartYieldCaptureLocked(_ run: NG2Run, frame: NG2Frame) {
-        guard let boundary = run.restartYield else { return }
+        let boundary = run.restartYield
         guard restartYieldRawBudgetFitsLocked(run, adding: frame.id) else {
             boundary.failed = true; return
         }
@@ -1923,7 +1412,6 @@ final class NG2Runtime {
         guard reserveRestartYieldPinLocked(run, frame: frame, protected: protected) else {
             boundary.failed = true; return
         }
-        run.references.insert(frame.id)
         if needsFloor { boundary.firstFloor = frame }
         if needsPartial { boundary.firstPartial = frame }
         if needsFull { boundary.firstFull = frame }
@@ -1933,7 +1421,8 @@ final class NG2Runtime {
     // before latest replacement. The DATA API consumes their original source;
     // it does not reinstall an old image as the current UI or motion scene.
     private func serviceRestartYield(_ run: NG2Run) {
-        guard let boundary = run.restartYield, let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let boundary = run.restartYield, cycle = run.cycle
         var state = NG2ControllerRestartYieldStatus()
         ng2_controller_restart_yield_status(core, Self.now(), &state)
         run.lock.ng2Locked { boundary.companion = state }
@@ -2035,7 +1524,8 @@ final class NG2Runtime {
     // Called only after all actual run callbacks and its terminal writer have
     // returned. The root keeps the UI lease while immutable files are sealed.
     private func finishContinuousTerminal(_ run: NG2Run) {
-        guard let root = run.campaign, let cycle = run.cycle else { return }
+        guard let root = run.campaign else { return }
+        let cycle = run.cycle
         guard !root.gate.ng2Locked({ root.pendingIO }) else { return }
         let admission = run.lock.ng2Locked { () -> (NG2CycleSpool, NG2CycleSpool.RecordRef)? in
             guard run.terminal, !run.lease, run.campaignPersistenceTokens.isEmpty,
@@ -2092,7 +1582,7 @@ final class NG2Runtime {
     }
     private func stopContinuous(_ root: NG2ContinuousCampaign, run: NG2Run, reason: String) {
         let safety = run.lock.ng2Locked {
-            (run.controllerSnapshot?.status.input_state ?? run.cycle?.recoveredInputState ?? 0,
+            (run.controllerSnapshot?.status.input_state ?? run.cycle.recoveredInputState,
              run.inFlight, run.uiFrozen)
         }
         root.gate.ng2Locked {
@@ -2115,8 +1605,8 @@ final class NG2Runtime {
         if root.cancelReason == 3 || root.cancelReason == 5 || [3, 5, 19].contains(lost) || !ownerActive(run)
             || (now >= prior.1 && now - prior.1 >= 5_000_000_000) { return "owner" }
         if now >= root.deadline || lost == 15 { return "session" }
-        if run.cycle?.companion.outcome == 2 { return "target" }
-        if run.cycle?.companion.outcome == 1 { return "candidate" }
+        if run.cycle.companion.outcome == 2 { return "target" }
+        if run.cycle.companion.outcome == 1 { return "candidate" }
         return run.controllerSnapshot?.status.reason == 14 ? "native_limit" : "unknown"
     }
     private func continuousBootstrapLoss(_ run: NG2Run) -> Int32 {
@@ -2145,14 +1635,13 @@ final class NG2Runtime {
         // originals exist. Old callbacks have all returned; no source crosses.
         old.lock.ng2Locked {
             old.images.removeAll(); old.pinned.removeAll(); old.initial = nil; old.found = nil; old.latest = nil
-            old.restartYield?.classificationSources.removeAll(); old.restartYield?.firstFloor = nil
-            old.restartYield?.firstPartial = nil; old.restartYield?.firstFull = nil
-            old.cycle?.frames.removeAll(); old.irregular?.frames.removeAll(); old.exportCache = nil
+            old.restartYield.classificationSources.removeAll(); old.restartYield.firstFloor = nil
+            old.restartYield.firstPartial = nil; old.restartYield.firstFull = nil
+            old.cycle.frames.removeAll(); old.irregular.frames.removeAll()
         }
         lock.ng2Locked { recoveredCycles[old.id] = old }
-        let child = NG2Run(owner: root.owner, id: reservation.runID, now: now, profile: Self.irregularProfile,
-            initialRestart: false, campaign: root, campaignIndex: reservation.index, predecessor: old.id,
-            reservation: reservation, successorPID: old.expectedPID)
+        let child = NG2Run(owner: root.owner, id: reservation.runID, now: now, campaign: root,
+            campaignIndex: reservation.index, predecessor: old.id, reservation: reservation, successorPID: old.expectedPID)
         initializeCycle(child, continuationFrom: old)
     }
     private func commitContinuousChild(_ child: NG2Run, replacing old: NG2Run) {
@@ -2187,10 +1676,10 @@ final class NG2Runtime {
         child.cancel(root.cancelReason == 0 ? 6 : root.cancelReason)
         child.lock.ng2Locked {
             child.terminal = true; child.captureWorkerDone = true; child.lease = false
-            child.cycle?.persistenceOutstanding = false
+            child.cycle.persistenceOutstanding = false
             // A partial initialization has no durable terminal proof. Do not
             // manufacture known-input evidence from a missing disk record.
-            child.cycle?.recoveredInputState = 4; child.cycle?.recovered = true; child.uiFrozen = true
+            child.cycle.recoveredInputState = 4; child.cycle.recovered = true; child.uiFrozen = true
         }
         root.gate.ng2Locked {
             if root.children.count == child.campaignIndex {
@@ -2220,10 +1709,11 @@ final class NG2Runtime {
     }
 
     private func serviceCycleAssessment(_ run: NG2Run) {
-        guard let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let cycle = run.cycle, irregular = run.irregular, boundary = run.restartYield
         refreshCycleEvidence(run)
         refreshIrregularEvidence(run)
-        if let irregular = run.irregular, irregularOwnsInput(irregular.companion) { return }
+        if irregularOwnsInput(irregular.companion) { return }
         let job: NG2CycleJob? = run.lock.ng2Locked {
             let state = cycle.companion
             guard !cycle.classificationOutstanding, cycle.classificationDrainTokens.isEmpty, state.pending == 1, state.worker_started_ns == 0,
@@ -2232,30 +1722,26 @@ final class NG2Runtime {
                   frame.generation == run.generation, frame.stable, !frame.startInFlight, !frame.endInFlight,
                   frame.startPrefix == state.prefix, frame.prefix == state.prefix,
                   frame.start == state.capture_start_ns else { return nil }
-            if let boundary = run.restartYield,
-               (boundary.failed || !restartYieldRawBudgetFitsLocked(run, adding: frame.id)) {
+            if boundary.failed || !restartYieldRawBudgetFitsLocked(run, adding: frame.id) {
                 boundary.failed = true; run.cancelLocked(17)
                 ng2_controller_cancel(core, Self.now(), 17); return nil
             }
-            if let prior = run.restartYield?.classificationSources[frame.id],
+            if let prior = boundary.classificationSources[frame.id],
                prior.generation != frame.generation || prior.job != state.job_id || prior.prefix != state.prefix {
-                run.restartYield?.failed = true; run.cancelLocked(17)
+                boundary.failed = true; run.cancelLocked(17)
                 ng2_controller_cancel(core, Self.now(), 17); return nil
             }
             guard ng2_controller_cycle_worker_begin(core, state.job_id, state.capture_id, state.prefix, Self.now()) == 1 else { return nil }
             var admitted = NG2ControllerCycleStatus(); ng2_controller_cycle_status(core, &admitted)
             cycle.companion = admitted; cycle.classificationOutstanding = true
-            if let boundary = run.restartYield {
-                boundary.classificationSources[frame.id] = NG2ClassificationSourceEvidence(frame: frame,
-                    generation: frame.generation, job: admitted.job_id, prefix: admitted.prefix)
-                run.references.insert(frame.id)
-                // Best-effort pin placement; the strong history remains even
-                // when all24 pins belong to other mandatory evidence.
-                _ = reserveRestartYieldPinLocked(run, frame: frame,
-                    protected: Set(priorityCaptureIDs(run) + [frame.id]))
-            }
+            boundary.classificationSources[frame.id] = NG2ClassificationSourceEvidence(frame: frame,
+                generation: frame.generation, job: admitted.job_id, prefix: admitted.prefix)
+            // Best-effort pin placement; the strong sources remain even
+            // when all 24 pins belong to other mandatory evidence.
+            _ = reserveRestartYieldPinLocked(run, frame: frame,
+                protected: Set(priorityCaptureIDs(run) + [frame.id]))
             let job = NG2CycleJob(run, frame: frame, state: admitted)
-            if let token = job.drainToken { cycle.classificationDrainTokens[token.id] = token }
+            cycle.classificationDrainTokens[job.drainToken.id] = job.drainToken
             return job
         }
         if let job {
@@ -2291,19 +1777,18 @@ final class NG2Runtime {
                         #if NG2_RUNTIME_HOST_TEST
                         NG2RuntimeCycleTestHooks.beforeClassificationCommitReturn?(job.job)
                         #endif
-                        if let token = job.drainToken {
-                            // A result may have cleared its logical flag while
-                            // its producer is still returning. Both serial
-                            // closures must return before this token can clear.
-                            self.classificationQueue.async {
-                                self.controlQueue.async {
-                                    run.lock.ng2Locked {
-                                        if cycle.classificationDrainTokens[token.id] === token {
-                                            cycle.classificationDrainTokens.removeValue(forKey: token.id)
-                                        }
+                        // A result may have cleared its logical flag while
+                        // its producer is still returning. Both serial
+                        // closures must return before this token can clear.
+                        let token = job.drainToken
+                        self.classificationQueue.async {
+                            self.controlQueue.async {
+                                run.lock.ng2Locked {
+                                    if cycle.classificationDrainTokens[token.id] === token {
+                                        cycle.classificationDrainTokens.removeValue(forKey: token.id)
                                     }
-                                    self.cycle(run)
                                 }
+                                self.cycle(run)
                             }
                         }
                     }
@@ -2319,24 +1804,22 @@ final class NG2Runtime {
                               current.capture_id == job.frame.id, current.prefix == job.prefix,
                               current.capture_start_ns == job.frame.start else { return }
                         cycle.assessment = encoded; cycle.assessmentAdopted = false; cycle.rawSHA256 = digest
-                        if let irregular = run.irregular {
-                            var state = NG2ControllerIrregularStatus()
-                            ng2_controller_irregular_status(currentCore, &state)
-                            if state.episode_id != 0 && self.irregularOwnsInput(state) {
-                                if returned != Int32(result.status) || encoded == nil {
-                                    irregular.hint = nil
-                                    _ = ng2_controller_irregular_ring_settled(currentCore, state.episode_id,
-                                        job.job, job.frame.id, job.prefix, nil, Self.now())
-                                } else {
-                                    irregular.hint = ["job_id": NG2CycleWire.number(job.job),
-                                        "capture_id": NG2CycleWire.number(job.frame.id), "prefix": NG2CycleWire.number(job.prefix),
-                                        "status": .string(NG2CycleWire.assessmentStatus(result.status)),
-                                        "outcome": .string(NG2CycleWire.outcome(result.outcome))]
-                                    _ = ng2_controller_irregular_ring_settled(currentCore, state.episode_id,
-                                        job.job, job.frame.id, job.prefix, &result, Self.now())
-                                }
-                                return
+                        var state = NG2ControllerIrregularStatus()
+                        ng2_controller_irregular_status(currentCore, &state)
+                        if state.episode_id != 0 && self.irregularOwnsInput(state) {
+                            if returned != Int32(result.status) || encoded == nil {
+                                irregular.hint = nil
+                                _ = ng2_controller_irregular_ring_settled(currentCore, state.episode_id,
+                                    job.job, job.frame.id, job.prefix, nil, Self.now())
+                            } else {
+                                irregular.hint = ["job_id": NG2CycleWire.number(job.job),
+                                    "capture_id": NG2CycleWire.number(job.frame.id), "prefix": NG2CycleWire.number(job.prefix),
+                                    "status": .string(NG2CycleWire.assessmentStatus(result.status)),
+                                    "outcome": .string(NG2CycleWire.outcome(result.outcome))]
+                                _ = ng2_controller_irregular_ring_settled(currentCore, state.episode_id,
+                                    job.job, job.frame.id, job.prefix, &result, Self.now())
                             }
+                            return
                         }
                         // A same-job late report may remain diagnostic evidence;
                         // it cannot reopen a terminal or restore input authority.
@@ -2372,7 +1855,8 @@ final class NG2Runtime {
     // The first enemy zero may precede its partner by a whole period. These
     // exact C IDs retain original pixels independently of recent4/pin24.
     private func refreshIrregularEvidence(_ run: NG2Run, frame: NG2Frame? = nil) {
-        guard let irregular = run.irregular, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let irregular = run.irregular, cycle = run.cycle
         var state = NG2ControllerIrregularStatus()
         guard ng2_controller_irregular_status(core, &state) == 1,
               (try? NG2CycleWire.irregular(state)) != nil else {
@@ -2384,9 +1868,9 @@ final class NG2Runtime {
             if completed || state.stage == 0 {
                 if completed {
                     let oldRoles = Set(irregular.roles.values)
-                    let normal = Set(run.cycle?.frames.keys.map { $0 } ?? [])
+                    let normal = Set(cycle.frames.keys)
                     run.pinned = run.pinned.filter {
-                        !oldRoles.contains($0.key) || !(run.cycle?.storedCaptureIDs.contains($0.key) ?? false) || normal.contains($0.key)
+                        !oldRoles.contains($0.key) || !cycle.storedCaptureIDs.contains($0.key) || normal.contains($0.key)
                     }
                 }
                 irregular.roles.removeAll(); irregular.menuFrames.removeAll(); irregular.observations.removeAll()
@@ -2403,10 +1887,8 @@ final class NG2Runtime {
                     irregular.roles["zero1"] = state.proof_capture_id
                     irregular.roles["zero2"] = state.trigger_capture_id
                 }
-                if let cycle = run.cycle {
-                    if cycle.companion.capture_id != 0 { irregular.roles["ring_source"] = cycle.companion.capture_id }
-                    if cycle.companion.queued_capture_id != 0 { irregular.roles["queued_source"] = cycle.companion.queued_capture_id }
-                }
+                if cycle.companion.capture_id != 0 { irregular.roles["ring_source"] = cycle.companion.capture_id }
+                if cycle.companion.queued_capture_id != 0 { irregular.roles["queued_source"] = cycle.companion.queued_capture_id }
             }
             irregular.companion = state
             run.irregularCapturePaused = state.stage == 1 || state.stage == 2
@@ -2438,14 +1920,13 @@ final class NG2Runtime {
                 ? [state.before_capture_id, state.live_baseline_capture_id, state.proof_capture_id]
                 : [state.live_baseline_capture_id]
             let needed = Set((irregularOwnsInput(state) ? Array(irregular.roles.values) : hints).filter { $0 != 0 })
-            let available = Array(irregular.frames.values) + (run.cycle.map { Array($0.frames.values) } ?? [])
+            let available = Array(irregular.frames.values) + Array(cycle.frames.values)
                 + run.images + Array(run.pinned.values) + [run.initial, run.found, frame].compactMap { $0 }
             for value in available where needed.contains(value.id) && value.stable {
                 irregular.observations[value.id] = value.analysis.irregular
             }
             irregular.observations = irregular.observations.filter { needed.contains($0.key) }
-            let durable = run.cycle?.storedCaptureIDs ?? []
-            let rawNeeded = needed.subtracting(durable)
+            let rawNeeded = needed.subtracting(cycle.storedCaptureIDs)
             irregular.frames = irregular.frames.filter { rawNeeded.contains($0.key) }
             for value in available where rawNeeded.contains(value.id) { irregular.frames[value.id] = value }
         }
@@ -2454,11 +1935,11 @@ final class NG2Runtime {
     private func irregularDrainedLocked(_ run: NG2Run, _ cycle: NG2CycleRun) -> Bool {
         !cycle.classificationOutstanding && cycle.classificationDrainTokens.isEmpty && !cycle.persistenceOutstanding && !run.mainOutstanding
             && !run.inFlight && !run.captureOutstanding && run.capturePipelineIDs.isEmpty && run.latest == nil
-            && (run.restartYield?.captureControlTokens.isEmpty ?? true) && NG2CaptureBridge.pendingRequests == 0
+            && run.restartYield.captureControlTokens.isEmpty && NG2CaptureBridge.pendingRequests == 0
     }
 
     private func releaseIrregularReservation(_ run: NG2Run, allowDrainedPoison: Bool = false) {
-        guard let cycle = run.cycle, let irregular = run.irregular else { return }
+        let cycle = run.cycle, irregular = run.irregular
         let value: (NG2CycleSpool, NG2CycleSpool.IrregularReservation)? = run.lock.ng2Locked {
             guard !cycle.workerBusy, !run.mainOutstanding,
                   !run.inFlight || (allowDrainedPoison && run.terminal && captureReturnedLocked(run) && !run.captureOutstanding),
@@ -2478,7 +1959,7 @@ final class NG2Runtime {
     }
 
     private func serviceIrregularPersistence(_ run: NG2Run) {
-        guard let irregular = run.irregular, let cycle = run.cycle else { return }
+        let irregular = run.irregular
         refreshIrregularEvidence(run)
         let state = run.lock.ng2Locked { irregular.companion }
         if state.stage == 9 || state.outcome_ns != 0 {
@@ -2493,11 +1974,10 @@ final class NG2Runtime {
                     && irregular.restartOutcome != state.episode_id {
             persistIrregularRecord(run, kind: "irregular_restart_outcome", command: nil)
         }
-        _ = cycle
     }
 
     private func persistIrregularIntent(_ run: NG2Run, command: NG2Command) {
-        guard let irregular = run.irregular else { return }
+        let irregular = run.irregular
         if command.kind == 5 && irregular.continueIntent != command.id {
             persistIrregularRecord(run, kind: "irregular_continue_intent", command: command)
         } else if command.kind == 3 && irregular.restartIntent != command.id {
@@ -2513,7 +1993,8 @@ final class NG2Runtime {
     }
 
     private func persistIrregularRecord(_ run: NG2Run, kind: String, command: NG2Command?) {
-        guard let irregular = run.irregular, let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let irregular = run.irregular, cycle = run.cycle
         refreshIrregularEvidence(run)
         var status = NG2ControllerStatus(); ng2_controller_status(core, &status)
         _ = cache(run, status, retainEvidence: false)
@@ -2554,7 +2035,7 @@ final class NG2Runtime {
             }
             cycle.persistenceOutstanding = true
             var historical = run.pinned
-            for value in run.restartYield?.classificationFrames ?? [] { historical[value.id] = value }
+            for value in run.restartYield.classificationFrames { historical[value.id] = value }
             for value in [run.initial, run.found].compactMap({ $0 }) { historical[value.id] = value }
             return (spool, state, irregular.roles, irregular.frames, run.controllerSnapshot,
                 historical, irregular.observations, run.generation, irregular.reservation, irregular.hint)
@@ -2747,7 +2228,8 @@ final class NG2Runtime {
     }
 
     private func persistCycleIntent(_ run: NG2Run, command: NG2Command) {
-        guard let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let cycle = run.cycle
         var status = NG2ControllerStatus(); ng2_controller_status(core, &status)
         _ = cache(run, status, retainEvidence: false)
         refreshCycleEvidence(run)
@@ -2833,7 +2315,8 @@ final class NG2Runtime {
     }
 
     private func persistCycleOutcome(_ run: NG2Run) {
-        guard let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let cycle = run.cycle
         var state = NG2ControllerCycleStatus(); ng2_controller_cycle_status(core, &state)
         let admission: (NG2CycleSpool, NG2Frame, UInt64, Bool, NG2ControllerSnapshot?)? = run.lock.ng2Locked {
             guard state.next_floor_capture_id != 0, state.outcome_ns == 0,
@@ -2899,7 +2382,8 @@ final class NG2Runtime {
     }
 
     private func persistCycleCheckpoint(_ run: NG2Run) {
-        guard let cycle = run.cycle, let core = run.core else { return }
+        guard let core = run.core else { return }
+        let cycle = run.cycle
         var state = NG2ControllerCycleStatus(); ng2_controller_cycle_status(core, &state)
         let admission: (NG2CycleSpool, [NG2Frame], Set<UInt64>, NG2ControllerSnapshot?, [String: JSONValue]?, String?, UInt64)? = run.lock.ng2Locked {
             guard state.job_id != 0, state.pending == 0, state.assessment_ns != 0, state.pause_capture_id != 0,
@@ -2960,37 +2444,30 @@ final class NG2Runtime {
     }
 
     private func persistCycleTerminal(_ run: NG2Run) {
-        guard let cycle = run.cycle else { return }
-        if run.irregular != nil {
-            let drained = run.lock.ng2Locked {
-                !cycle.workerBusy && captureReturnedLocked(run) && !run.captureOutstanding
-                    && run.capturePipelineIDs.isEmpty && !run.mainOutstanding
-            }
-            guard drained else { return }
-            // Logical UNKNOWN remains poisoned; only its actual callbacks have
-            // returned. Releasing unused credits grants no input permission.
-            releaseIrregularReservation(run, allowDrainedPoison: true)
+        let cycle = run.cycle, irregular = run.irregular
+        let drained = run.lock.ng2Locked {
+            !cycle.workerBusy && captureReturnedLocked(run) && !run.captureOutstanding
+                && run.capturePipelineIDs.isEmpty && !run.mainOutstanding
         }
+        guard drained else { return }
+        // Logical UNKNOWN remains poisoned; only its actual callbacks have
+        // returned. Releasing unused credits grants no input permission.
+        releaseIrregularReservation(run, allowDrainedPoison: true)
         let admission: (NG2CycleSpool, [NG2Frame], Set<UInt64>, NG2ControllerSnapshot?, NG2ControllerCycleStatus)? = run.lock.ng2Locked {
             guard !cycle.terminalPersistenceStarted, !cycle.workerBusy,
-                  (run.restartYield?.captureControlTokens.isEmpty ?? true), let spool = cycle.spool else { return nil }
+                  run.restartYield.captureControlTokens.isEmpty, let spool = cycle.spool else { return nil }
             cycle.terminalPersistenceStarted = true; cycle.persistenceOutstanding = true
-            var selected = selectedExportFrames(run)
-            if let boundary = run.restartYield {
-                // Dedicated cycle export emits every durable Spool frame.
-                // Keep selected24/pin24; history is a deduplicated raw44 union.
-                var originals = Dictionary(uniqueKeysWithValues: selected.map { ($0.id, $0) })
-                for frame in boundary.classificationFrames { originals[frame.id] = frame }
-                selected = originals.values.sorted { $0.id < $1.id }
-            }
-            if let irregular = run.irregular, irregular.checkpointEpisode != 0,
-               irregular.companion.outcome_ns == 0 {
+            // The export emits every durable frame: the 24 selected ones and
+            // each picture a shop was judged on, without repetition.
+            let boundary = run.restartYield
+            var originals = Dictionary(uniqueKeysWithValues: selectedExportFrames(run).map { ($0.id, $0) })
+            for frame in boundary.classificationFrames { originals[frame.id] = frame }
+            var selected = originals.values.sorted { $0.id < $1.id }
+            if irregular.checkpointEpisode != 0, irregular.companion.outcome_ns == 0 {
                 var required = Set(irregular.roles.values)
-                if let boundary = run.restartYield {
-                    required.formUnion([boundary.firstFloor?.id, boundary.firstPartial?.id,
-                        boundary.firstFull?.id].compactMap { $0 })
-                    required.formUnion(boundary.classificationSources.keys)
-                }
+                required.formUnion([boundary.firstFloor?.id, boundary.firstPartial?.id,
+                    boundary.firstFull?.id].compactMap { $0 })
+                required.formUnion(boundary.classificationSources.keys)
                 required.formUnion([irregular.companion.before_capture_id, irregular.companion.proof_capture_id,
                     irregular.companion.trigger_capture_id, irregular.companion.live_baseline_capture_id,
                     cycle.companion.capture_id, cycle.companion.queued_capture_id,
@@ -3017,9 +2494,9 @@ final class NG2Runtime {
         let assessment = run.lock.ng2Locked { cycle.assessment }
         let adopted = run.lock.ng2Locked { cycle.assessmentAdopted }
         let irregularProjection: [String: JSONValue]? = run.lock.ng2Locked {
-            guard let irregular = run.irregular else { return nil }
-            return irregular.recoveredProjection ?? (try? NG2CycleWire.irregular(irregular.companion))
+            irregular.recoveredProjection ?? (try? NG2CycleWire.irregular(irregular.companion))
         }
+        let failures = run.lock.ng2Locked { (run.captureFailure, run.dispatchFailure) }
         let persistenceToken = beginCampaignPersistence(run, kind: "terminal")
         persistenceQueue.async {
             var saved = Set<UInt64>()
@@ -3027,20 +2504,22 @@ final class NG2Runtime {
             var terminalRecord: NG2CycleSpool.RecordRef?
             do {
                 let fresh = frames.filter { !stored.contains($0.id) }
-                try spool.reserveCheckpoint(frames: fresh.count, metadataBytes: 256 * 1024, finalization: run.irregular != nil)
+                try spool.reserveCheckpoint(frames: fresh.count, metadataBytes: 256 * 1024, finalization: true)
                 for frame in fresh {
                     _ = try spool.commitFrame(captureID: frame.id, rgba: frame.rgba, metadata: self.cycleFrameMetadata(frame)); saved.insert(frame.id)
                 }
                 let traceParts = self.storeTraceParts(run, spool: spool, cycle: UInt64(max(state.completed_shops, 0)), state: partState)
+                guard let irregularProjection else { throw NG2CycleSpool.Failure.invalid("irregular-terminal-status") }
                 var body: [String: JSONValue] = ["cycle": .object(NG2CycleWire.companion(state)),
                     "assessment": assessment.map { .object($0) } ?? .null, "assessment_adopted": .bool(adopted),
-                    "controller": snapshot.map { .object(self.encodeCycleSnapshot($0, origin: "cycle_terminal")) } ?? .null]
-                if run.irregular != nil {
-                    guard let irregularProjection else { throw NG2CycleSpool.Failure.invalid("irregular-terminal-status") }
-                    body["irregular"] = .object(irregularProjection)
-                }
-                if run.campaign != nil, var controller = body["controller"]?.objectValue {
+                    "irregular": .object(irregularProjection), "controller": .null]
+                if let snapshot {
+                    var controller = self.encodeCycleSnapshot(snapshot, origin: "cycle_terminal")
                     controller["continuous_campaign"] = .object(self.continuousCompanion(run.campaignContinuation))
+                    // What could not be captured or was not sent, when that
+                    // happened: the reason alone does not name it.
+                    if let failure = failures.0 { controller["capture_failure"] = .object(failure) }
+                    if let failure = failures.1 { controller["dispatch_failure"] = .object(failure) }
                     body["controller"] = .object(controller)
                 }
                 // Sized after this writer's frames, so the trace spends no
@@ -3084,7 +2563,7 @@ final class NG2Runtime {
     }
 
     private func notifyCycleIfNeeded(_ run: NG2Run) {
-        guard let cycle = run.cycle else { return }
+        let cycle = run.cycle
         if let root = run.campaign, run.campaignContinuation.qualified == 1,
            root.permits(Self.now()), root.gate.ng2Locked({ !root.stopped }) { return }
         let outcome: Int32? = run.lock.ng2Locked {
@@ -3092,13 +2571,12 @@ final class NG2Runtime {
             guard (!cycle.recovered || preparedDiagnostic), !cycle.notificationRequested, ownerActive(run) else { return nil }
             let positive = run.controllerSnapshot?.status.paused == 1 && run.cancelReason == 0
                 && (cycle.companion.outcome == 1 || cycle.companion.outcome == 2)
-            let hintHeld = run.irregular?.companion.stage == 9 && run.irregular?.companion.held_reason == 4
-            // The loop inside LoopCtrl goes on after most ends and says itself
-            // when it has stopped; only a find is said here, at once.
-            guard positive || hintHeld || run.owner != Self.appOwner else { return nil }
-            guard positive || (run.terminal && cycleWorkersDrainedLocked(run, cycle)) else { return nil }
+            let hintHeld = run.irregular.companion.stage == 9 && run.irregular.companion.held_reason == 4
+            // The loop goes on after most ends and says itself when it has
+            // stopped; only a find is said here, at once.
+            guard positive || (hintHeld && run.terminal && cycleWorkersDrainedLocked(run, cycle)) else { return nil }
             cycle.notificationRequested = true; cycle.notificationState = "pending"
-            return positive ? cycle.companion.outcome : (hintHeld ? 3 : -1)
+            return positive ? cycle.companion.outcome : 3
         }
         guard let outcome else { return }
         #if NG2_RUNTIME_HOST_TEST
@@ -3106,15 +2584,9 @@ final class NG2Runtime {
         NG2RuntimeCycleTestHooks.afterNotification?(run.id)
         #else
         let content = UNMutableNotificationContent()
-        if outcome < 0 {
-            content.title = "自動操作を停止しました"
-            content.body = "iSHで保存を確認してください。"
-        } else {
-            content.title = outcome == 2 ? "のろいのゆびわを確認" : "のろいのゆびわの候補を保持"
-            content.body = outcome == 3 ? "未採用の解析結果に候補があるため停止しました。"
-                    + (run.owner == Self.appOwner ? "商品を確認してください。" : "iSHで記録を確認してください。")
-                : "ゲームをポーズしました。商品を確認してください。"
-        }
+        content.title = outcome == 2 ? "のろいのゆびわを確認" : "のろいのゆびわの候補を保持"
+        content.body = outcome == 3 ? "未採用の解析結果に候補があるため停止しました。商品を確認してください。"
+            : "ゲームをポーズしました。商品を確認してください。"
         content.sound = .default
         let request = UNNotificationRequest(identifier: "necro-cycle-" + run.id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in
@@ -3252,33 +2724,32 @@ final class NG2Runtime {
     }
 
     private func initializeCycle(_ run: NG2Run, continuationFrom predecessor: NG2Run? = nil) {
-        guard let cycle = run.cycle else { return }
-        if let root = run.campaign { root.gate.ng2Locked { root.pendingIO = true } }
+        guard let root = run.campaign else { return }
+        let cycle = run.cycle
+        root.gate.ng2Locked { root.pendingIO = true }
         run.lock.ng2Locked { cycle.persistenceOutstanding = true }
         persistenceQueue.async {
             do {
                 var provenance: [String: Any] = ["clock_id": run.clock, "accepted_started_ns": run.acceptedStarted,
                     "generation": run.generation, "runtime_instance_id": self.runtimeInstanceID,
                     "system_uptime_ns": UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000_000)]
-                if run.irregular != nil { provenance["native_profile"] = run.profile }
-                if run.yieldAfterRestart && run.campaign == nil { provenance["yield_after_restart"] = true }
-                if run.initialRestart { provenance["initial_restart"] = true }
-                if let root = run.campaign {
-                    provenance["continuous_campaign"] = ["schema": "ngg2-continuous-child-v1",
-                        "root_id": root.id, "index": run.campaignIndex,
-                        "predecessor_id": run.campaignPredecessor as Any? ?? NSNull(),
-                        "root_started_ns": root.started, "root_deadline_ns": root.deadline]
-                }
+                provenance["native_profile"] = NG2CycleWire.profile
+                // The root begins with a restart of the level it finds.
+                if Self.beginsWithRestart(run) { provenance["initial_restart"] = true }
+                provenance["continuous_campaign"] = ["schema": "ngg2-continuous-child-v1",
+                    "root_id": root.id, "index": run.campaignIndex,
+                    "predecessor_id": run.campaignPredecessor as Any? ?? NSNull(),
+                    "root_started_ns": root.started, "root_deadline_ns": root.deadline]
                 let spool: NG2CycleSpool
                 #if NG2_RUNTIME_HOST_TEST
-                if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-                    spool = try NG2CycleSpool.testCreate(rootURL: root, runID: run.id, owner: run.owner, provenance: provenance,
-                        quota: run.campaign?.quota, reservation: run.campaignReservation)
+                if let folder = NG2RuntimeCycleTestHooks.spoolRoot {
+                    spool = try NG2CycleSpool.testCreate(rootURL: folder, runID: run.id, owner: run.owner, provenance: provenance,
+                        quota: root.quota, reservation: run.campaignReservation)
                 } else { spool = try NG2CycleSpool.create(runID: run.id, owner: run.owner, provenance: provenance,
-                    quota: run.campaign?.quota, reservation: run.campaignReservation) }
+                    quota: root.quota, reservation: run.campaignReservation) }
                 #else
                 spool = try NG2CycleSpool.create(runID: run.id, owner: run.owner, provenance: provenance,
-                    quota: run.campaign?.quota, reservation: run.campaignReservation)
+                    quota: root.quota, reservation: run.campaignReservation)
                 #endif
                 try spool.reserveCheckpoint(frames: 6, metadataBytes: 256 * 1024)
                 self.controlQueue.async {
@@ -3293,7 +2764,7 @@ final class NG2Runtime {
                         self.persistenceQueue.async {
                             self.controlQueue.async { self.commitContinuousChild(run, replacing: predecessor) }
                         }
-                    } else if active, let root = run.campaign {
+                    } else if active {
                         self.persistenceQueue.async {
                             self.controlQueue.async {
                                 root.gate.ng2Locked { root.pendingIO = false }
@@ -3302,19 +2773,16 @@ final class NG2Runtime {
                                 } else { self.abortPreparedChild(run, predecessor: nil, reason: "cancelled") }
                             }
                         }
-                    } else if active { self.start(run) }
-                    else {
+                    } else {
                         if run.lock.ng2Locked({ run.cancelReason == 0 }) { run.cancel(15) }
                         run.lock.ng2Locked {
                             cycle.companion.state = 8; cycle.companion.status = 2
                             run.terminal = true; run.captureWorkerDone = true; run.lease = false
                         }
-                        if let root = run.campaign {
-                            self.persistenceQueue.async {
-                                self.controlQueue.async {
-                                    self.abortPreparedChild(run, predecessor: predecessor,
-                                        reason: root.cancelReason == 2 ? "cancelled" : "storage")
-                                }
+                        self.persistenceQueue.async {
+                            self.controlQueue.async {
+                                self.abortPreparedChild(run, predecessor: predecessor,
+                                    reason: root.cancelReason == 2 ? "cancelled" : "storage")
                             }
                         }
                     }
@@ -3327,10 +2795,8 @@ final class NG2Runtime {
                         cycle.companion.state = 8; cycle.companion.status = 3
                         run.terminal = true; run.captureWorkerDone = true; run.lease = false
                     }
-                    if run.campaign != nil {
-                        self.persistenceQueue.async {
-                            self.controlQueue.async { self.abortPreparedChild(run, predecessor: predecessor, reason: "storage") }
-                        }
+                    self.persistenceQueue.async {
+                        self.controlQueue.async { self.abortPreparedChild(run, predecessor: predecessor, reason: "storage") }
                     }
                     self.lock.ng2Locked { if !self.unpublishedCycles.contains(run.id) { self.unpublishedCycles.append(run.id) } }
                 }
@@ -3342,18 +2808,14 @@ final class NG2Runtime {
         let permission = lock.ng2Locked { notificationAuthorization }
         return run.lock.ng2Locked {
             let status = run.controllerSnapshot?.status
-            let cycle = run.cycle!
+            let cycle = run.cycle, irregular = run.irregular
             let drained = cycleWorkersDrainedLocked(run, cycle)
-            var payload: [String: JSONValue] = ["state": .string(run.terminal ? (run.lease ? "draining" : "stopped") : "running"),
+            return ["state": .string(run.terminal ? (run.lease ? "draining" : "stopped") : "running"),
                 "terminal": .bool(run.terminal), "workers_drained": .bool(drained),
                 "input_state": .int(Int(status?.input_state ?? cycle.recoveredInputState)), "ui_frozen": .bool(run.uiFrozen),
                 "native_inflight": .bool(run.inFlight && !drained), "cycle": .object(NG2CycleWire.companion(cycle.companion)),
-                "notification": .object(["authorization": .string(permission), "state": .string(cycle.notificationState)])]
-            if let irregular = run.irregular {
-                payload["irregular"] = .object(irregular.recoveredProjection
-                    ?? (try? NG2CycleWire.irregular(irregular.companion)) ?? [:])
-            }
-            return payload
+                "notification": .object(["authorization": .string(permission), "state": .string(cycle.notificationState)]),
+                "irregular": .object(irregular.recoveredProjection ?? (try? NG2CycleWire.irregular(irregular.companion)) ?? [:])]
         }
     }
 
@@ -3361,10 +2823,10 @@ final class NG2Runtime {
     // it is distinct from an actual native callback that is still executing.
     private func cycleWorkersDrainedLocked(_ run: NG2Run, _ cycle: NG2CycleRun) -> Bool {
         !run.lease && !cycle.workerBusy && captureReturnedLocked(run) && !run.captureOutstanding && !run.mainOutstanding
-            && (run.restartYield?.captureControlTokens.isEmpty ?? true)
+            && run.restartYield.captureControlTokens.isEmpty
     }
     // The worker's defer can enqueue a control callback before Thread.main
-    // actually returns. Every profile keeps the actual worker handle; the
+    // actually returns. The run keeps the actual worker handle; the
     // terminal timer releases its lease only after Thread.isFinished.
     private func captureReturnedLocked(_ run: NG2Run) -> Bool {
         guard run.captureWorkerDone else { return false }
@@ -3390,69 +2852,24 @@ final class NG2Runtime {
                 #else
                 spool = try NG2CycleSpool.recover(runID: id, owner: owner)
                 #endif
+                // A run is read back, never resumed: it has no campaign and so
+                // neither a controller nor input. Its header names its kind;
+                // one without a readable header is the app's own.
                 var clock: String?
-                var recoveredProfile = placeholder?.campaign != nil ? Self.irregularProfile : Self.cycleProfile
-                var recoveredYield = false
-                var recoveredInitial = false
-                var readOnlyContinuousMode = false
                 if let header = try? spool.sessionBytes(),
                    let object = try? JSONSerialization.jsonObject(with: header) as? [String: Any],
                    let provenance = object["provenance"] as? [String: Any] {
-                    if let storedProfile = provenance["native_profile"] {
-                        guard let name = storedProfile as? String,
-                              NG2CycleWire.ProtocolSpec.forProfile(name) != nil else {
-                            throw NG2CycleSpool.Failure.invalid("recovery-native-profile")
-                        }
-                        recoveredProfile = name
-                    }
-                    if let value = provenance["yield_after_restart"] {
-                        guard recoveredProfile == Self.irregularProfile,
-                              let bool = value as? NSNumber, CFGetTypeID(bool) == CFBooleanGetTypeID(), bool.boolValue else {
-                            throw NG2CycleSpool.Failure.invalid("recovery-restart-yield")
-                        }
-                        recoveredYield = true
-                    }
-                    if let value = provenance["initial_restart"] {
-                        guard recoveredProfile == Self.irregularProfile,
-                              let bool = value as? NSNumber, CFGetTypeID(bool) == CFBooleanGetTypeID(), bool.boolValue else {
-                            throw NG2CycleSpool.Failure.invalid("recovery-initial-restart")
-                        }
-                        recoveredInitial = true
-                        if let value = provenance["continuous_campaign"] {
-                            // A TEST117 root mode marker is metadata only. It
-                            // never creates a campaign/quota or restores input.
-                            func unsigned(_ value: Any?) -> UInt64? {
-                                guard let number = value as? NSNumber,
-                                      ["s", "i", "l", "q", "S", "I", "L", "Q"].contains(String(cString: number.objCType)),
-                                      number.int64Value >= 0, number.uint64Value < UInt64(Int64.max) else { return nil }
-                                return number.uint64Value
-                            }
-                            guard let mode = value as? [String: Any],
-                                  Set(mode.keys) == ["schema", "root_id", "index", "predecessor_id", "root_started_ns", "root_deadline_ns"],
-                                  mode["schema"] as? String == "ngg2-continuous-child-v1",
-                                  mode["root_id"] as? String == id, self.lowerHexIdentity(id),
-                                  unsigned(mode["index"]) == 0, mode["predecessor_id"] is NSNull,
-                                  let started = unsigned(mode["root_started_ns"]), started > 0,
-                                  let deadline = unsigned(mode["root_deadline_ns"]), deadline > started,
-                                  deadline - started <= 2_880_000_000_000 else {
-                                throw NG2CycleSpool.Failure.invalid("recovery-initial-root-mode")
-                            }
-                            readOnlyContinuousMode = true
-                        }
+                    guard provenance["native_profile"] as? String == NG2CycleWire.profile else {
+                        throw NG2CycleSpool.Failure.invalid("recovery-native-profile")
                     }
                     if let original = provenance["clock_id"] as? String, self.lowerHexIdentity(original) { clock = original }
                 }
-                let run = NG2Run(owner: owner, id: id, now: Self.now(), profile: recoveredProfile, clock: clock,
-                    yieldAfterRestart: recoveredYield, initialRestart: recoveredInitial,
-                    readOnlyContinuousMode: readOnlyContinuousMode)
-                let cycle = run.cycle!
+                let run = NG2Run(owner: owner, id: id, now: Self.now(), clock: clock)
+                let cycle = run.cycle, irregular = run.irregular
                 cycle.spool = spool; cycle.recovered = true; cycle.terminalPersisted = true
                 cycle.companion.state = 8
                 run.terminal = true; run.stopped = true; run.lease = false; run.captureWorkerDone = true
                 let records = try spool.records()
-                guard run.irregular != nil || !records.contains(where: { $0.kind.hasPrefix("irregular_") }) else {
-                    throw NG2CycleSpool.Failure.invalid("recovery-record-profile")
-                }
                 let intents = records.filter { $0.kind == "restart_intent" }
                 let outcomes = records.filter { $0.kind == "restart_outcome" }
                 let dangling = intents.contains { intent in
@@ -3470,73 +2887,71 @@ final class NG2Runtime {
                     return (controller?["input_state"] as? NSNumber)?.intValue == 4
                 }
                 var irregularDangling = false
-                if let irregular = run.irregular {
-                    // Recovery is read-only. Numeric identity must not accept
-                    // booleans, floating point truncation or a foreign episode.
-                    func u(_ value: Any?) -> UInt64? {
-                        guard let number = value as? NSNumber,
-                              ["s", "i", "l", "q", "S", "I", "L", "Q"].contains(String(cString: number.objCType)),
-                              number.int64Value >= 0, number.uint64Value < UInt64(Int64.max) else { return nil }
-                        return number.uint64Value
-                    }
-                    for (intentKind, outcomeKind, action, captureKey, commandKey, captureRole) in [
-                        ("irregular_continue_intent", "irregular_continue_outcome", UInt64(5), "continue_capture_id", "continue_command_id", "continue_outcome"),
-                        ("irregular_restart_intent", "irregular_restart_outcome", UInt64(3), "next_floor_capture_id", "restart_command_id", "new_floor")
-                    ] {
-                        for intent in records where intent.kind == intentKind {
-                            guard let command = intent.payload["command"] as? [String: Any],
-                                  let commandID = u(command["id"]), commandID > 0, u(command["kind"]) == action,
-                                  let original = intent.payload["irregular"] as? [String: Any],
-                                  let episode = u(original["episode_id"]), episode > 0,
-                                  u(original[commandKey]) == commandID,
-                                  let generation = u(intent.payload["generation"]) else {
-                                irregularDangling = true; continue
-                            }
-                            let complete = records.contains { outcome in
-                                guard outcome.kind == outcomeKind, outcome.sequence > intent.sequence,
-                                      u(outcome.payload["generation"]) == generation,
-                                      let state = outcome.payload["irregular"] as? [String: Any],
-                                      u(state["episode_id"]) == episode, u(state["prefix"]) == commandID,
-                                      u(state[commandKey]) == commandID,
-                                      let capture = u(state[captureKey]), capture > 0,
-                                      let frames = outcome.payload["frames"] as? [[String: Any]],
-                                      frames.contains(where: { $0["role"] as? String == captureRole
-                                          && u($0["capture_id"]) == capture && u($0["prefix"]) == commandID
-                                          && u($0["generation"]) == generation }),
-                                      let savedCommand = outcome.payload["command"] as? [String: Any],
-                                      u(savedCommand["id"]) == commandID, u(savedCommand["kind"]) == action,
-                                      let ack = outcome.payload["ack"] as? [String: Any],
-                                      u(ack["command_id"]) == commandID, u(ack["kind"]) == action,
-                                      ack["outcome"] as? String == "acked",
-                                      let started = u(ack["started_ns"]), started > 0,
-                                      let ended = u(ack["completed_ns"]), ended >= started else { return false }
-                                return true
-                            }
-                            if !complete { irregularDangling = true }
+                // Recovery is read-only. Numeric identity must not accept
+                // booleans, floating point truncation or a foreign episode.
+                func u(_ value: Any?) -> UInt64? {
+                    guard let number = value as? NSNumber,
+                          ["s", "i", "l", "q", "S", "I", "L", "Q"].contains(String(cString: number.objCType)),
+                          number.int64Value >= 0, number.uint64Value < UInt64(Int64.max) else { return nil }
+                    return number.uint64Value
+                }
+                for (intentKind, outcomeKind, action, captureKey, commandKey, captureRole) in [
+                    ("irregular_continue_intent", "irregular_continue_outcome", UInt64(5), "continue_capture_id", "continue_command_id", "continue_outcome"),
+                    ("irregular_restart_intent", "irregular_restart_outcome", UInt64(3), "next_floor_capture_id", "restart_command_id", "new_floor")
+                ] {
+                    for intent in records where intent.kind == intentKind {
+                        guard let command = intent.payload["command"] as? [String: Any],
+                              let commandID = u(command["id"]), commandID > 0, u(command["kind"]) == action,
+                              let original = intent.payload["irregular"] as? [String: Any],
+                              let episode = u(original["episode_id"]), episode > 0,
+                              u(original[commandKey]) == commandID,
+                              let generation = u(intent.payload["generation"]) else {
+                            irregularDangling = true; continue
                         }
-                    }
-                    unknown = unknown || records.contains { record in
-                        if let ack = record.payload["ack"] as? [String: Any], ack["outcome"] as? String == "unknown" { return true }
-                        if let state = record.payload["irregular"] as? [String: Any],
-                           state["held_reason"] as? String == "unknown_input" { return true }
-                        let controller = record.payload["controller"] as? [String: Any]
-                        let events = controller?["events"] as? [[String: Any]] ?? []
-                        return events.contains { u($0["outcome"]) == 4 }
-                    }
-                    if let raw = records.last(where: { $0.payload["irregular"] != nil })?.payload["irregular"] as? [String: Any] {
-                        let reference = try NG2CycleWire.irregular(irregular.companion)
-                        let numeric = reference.keys.filter { !["enabled", "kind", "stage", "held_reason"].contains($0) }
-                        let value = try NG2CycleWire.decode(raw)
-                        guard Set(value.keys) == Set(reference.keys),
-                              let enabled = value["enabled"], case .bool = enabled,
-                              u(raw["abi_version"]) == 1, numeric.allSatisfy({ u(raw[$0]) != nil }),
-                              ["none", "stalled", "death"].contains(raw["kind"] as? String ?? ""),
-                              ["idle", "quiesce", "checkpoint", "pause", "death_continue", "wait_menu", "restart_ready", "wait_restart", "outcome", "held"].contains(raw["stage"] as? String ?? ""),
-                              ["none", "menu_unrecognized", "deadline", "storage", "candidate", "unknown_input", "invalid_ui", "classification", "baseline_unavailable", "limit", "control_invalid"].contains(raw["held_reason"] as? String ?? "") else {
-                            throw NG2CycleSpool.Failure.invalid("recovery-irregular-status")
+                        let complete = records.contains { outcome in
+                            guard outcome.kind == outcomeKind, outcome.sequence > intent.sequence,
+                                  u(outcome.payload["generation"]) == generation,
+                                  let state = outcome.payload["irregular"] as? [String: Any],
+                                  u(state["episode_id"]) == episode, u(state["prefix"]) == commandID,
+                                  u(state[commandKey]) == commandID,
+                                  let capture = u(state[captureKey]), capture > 0,
+                                  let frames = outcome.payload["frames"] as? [[String: Any]],
+                                  frames.contains(where: { $0["role"] as? String == captureRole
+                                      && u($0["capture_id"]) == capture && u($0["prefix"]) == commandID
+                                      && u($0["generation"]) == generation }),
+                                  let savedCommand = outcome.payload["command"] as? [String: Any],
+                                  u(savedCommand["id"]) == commandID, u(savedCommand["kind"]) == action,
+                                  let ack = outcome.payload["ack"] as? [String: Any],
+                                  u(ack["command_id"]) == commandID, u(ack["kind"]) == action,
+                                  ack["outcome"] as? String == "acked",
+                                  let started = u(ack["started_ns"]), started > 0,
+                                  let ended = u(ack["completed_ns"]), ended >= started else { return false }
+                            return true
                         }
-                        irregular.recoveredProjection = value
+                        if !complete { irregularDangling = true }
                     }
+                }
+                unknown = unknown || records.contains { record in
+                    if let ack = record.payload["ack"] as? [String: Any], ack["outcome"] as? String == "unknown" { return true }
+                    if let state = record.payload["irregular"] as? [String: Any],
+                       state["held_reason"] as? String == "unknown_input" { return true }
+                    let controller = record.payload["controller"] as? [String: Any]
+                    let events = controller?["events"] as? [[String: Any]] ?? []
+                    return events.contains { u($0["outcome"]) == 4 }
+                }
+                if let raw = records.last(where: { $0.payload["irregular"] != nil })?.payload["irregular"] as? [String: Any] {
+                    let reference = try NG2CycleWire.irregular(irregular.companion)
+                    let numeric = reference.keys.filter { !["enabled", "kind", "stage", "held_reason"].contains($0) }
+                    let value = try NG2CycleWire.decode(raw)
+                    guard Set(value.keys) == Set(reference.keys),
+                          let enabled = value["enabled"], case .bool = enabled,
+                          u(raw["abi_version"]) == 1, numeric.allSatisfy({ u(raw[$0]) != nil }),
+                          ["none", "stalled", "death"].contains(raw["kind"] as? String ?? ""),
+                          ["idle", "quiesce", "checkpoint", "pause", "death_continue", "wait_menu", "restart_ready", "wait_restart", "outcome", "held"].contains(raw["stage"] as? String ?? ""),
+                          ["none", "menu_unrecognized", "deadline", "storage", "candidate", "unknown_input", "invalid_ui", "classification", "baseline_unavailable", "limit", "control_invalid"].contains(raw["held_reason"] as? String ?? "") else {
+                        throw NG2CycleSpool.Failure.invalid("recovery-irregular-status")
+                    }
+                    irregular.recoveredProjection = value
                 }
                 let noTerminal = !records.contains(where: { $0.kind == "terminal" })
                 if noTerminal || dangling || irregularDangling || unknown { cycle.recoveredInputState = 4; run.uiFrozen = true }
@@ -3564,16 +2979,15 @@ final class NG2Runtime {
     /// that may be the ring.  Any other run has no such picture.
     private func ordinaryShopLocked(_ run: NG2Run, _ cycle: NG2CycleRun) -> UInt64? {
         let shop = cycle.companion.capture_id
-        let hints = [cycle.assessment, run.irregular?.hint].compactMap { $0?["outcome"]?.stringValue }
+        let hints = [cycle.assessment, run.irregular.hint].compactMap { $0?["outcome"]?.stringValue }
         guard !cycle.recovered, cycle.companion.outcome == 3, cycle.companion.candidate_latched == 0,
               [0, 14, 15].contains(run.controllerSnapshot?.status.reason ?? -1),
-              run.irregular?.companion.held_reason != 4, !hints.contains("target"), !hints.contains("candidate"),
+              run.irregular.companion.held_reason != 4, !hints.contains("target"), !hints.contains("candidate"),
               cycle.storedCaptureIDs.contains(shop) else { return nil }
         return shop
     }
     private func beginCycleExport(_ run: NG2Run, shopOnly: Bool, quiet: Bool) {
-        guard let cycle = run.cycle else { return }
-        let status = cyclePayload(run)
+        let cycle = run.cycle, status = cyclePayload(run)
         let exporter: NG2CycleExport? = run.lock.ng2Locked {
             guard run.terminal, !run.lease, !cycle.workerBusy, cycle.exporter == nil, let spool = cycle.spool else { return nil }
             let shop = shopOnly ? ordinaryShopLocked(run, cycle) : nil
@@ -3581,7 +2995,7 @@ final class NG2Runtime {
                 NG2CycleExport.ordinaryPictures(shop: $0, cracks: run.crackCaptureIDs, stored: cycle.storedCaptureIDs)
             }
             let value = NG2CycleExport(spool: spool, status: status, recovered: cycle.recovered, owner: run.owner,
-                spec: NG2CycleWire.ProtocolSpec.forProfile(run.profile)!, pictures: pictures, quiet: quiet)
+                pictures: pictures, quiet: quiet)
             cycle.exporter = value; return value
         }
         if let exporter {
@@ -3593,17 +3007,14 @@ final class NG2Runtime {
         }
     }
 
-    private func handleCycle(owner: String, id: String, params: [String: JSONValue], spec: NG2CycleWire.ProtocolSpec = .standard, cachedPreparation: Bool = false) -> ([String: JSONValue]?, JSONRPCError?) {
-        let mode = params["mode"]?.stringValue ?? "status"
+    private func handleCycle(owner: String, id: String, params: [String: JSONValue], cachedPreparation: Bool = false) -> ([String: JSONValue]?, JSONRPCError?) {
+        let mode = params["mode"]?.stringValue ?? ""
         let base: Set<String> = ["run_id", "mode", Self.ownerParam]
         let extra: Set<String>
         switch mode {
         case "campaign_status": extra = ["keepalive"]
-        case "trial_support": extra = []
         case "prepare": extra = ["request_authorization"]
-        case "status": extra = ["keepalive"]
         case "manifest": extra = ["images"]
-        case "chunk": extra = ["export_id", "capture_id", "offset"]
         case "record": extra = ["export_id", "sequence", "offset"]
         case "batch": extra = ["export_id", "capture_id", "offset", "count"]
         case "published": extra = ["export_id", "manifest_sha256", "archive_sha256"]
@@ -3614,19 +3025,11 @@ final class NG2Runtime {
             return failure("Invalid or inactive cycle request.", -32602)
         }
         if mode == "campaign_status" {
-            guard spec.profile == Self.irregularProfile,
-                  let keepalive = params["keepalive"]?.boolValue,
-                  let root = lock.ng2Locked({ campaigns[id] }), root.owner == owner else {
+            guard let keepalive = params["keepalive"]?.boolValue, let root = lock.ng2Locked({ campaigns[id] }), root.owner == owner else {
                 return failure("Native campaign identity is unavailable; recover unpublished evidence.", -32097)
             }
             return (NG2CycleWire.envelope(runID: id, mode: mode,
-                payload: campaignPayload(root, keepalive: keepalive), spec: spec), nil)
-        }
-        if mode == "trial_support" {
-            let payload: [String: JSONValue] = ["stop_detail_schema": .string("ngg2-stop-detail-v1"),
-                "handoff_schema": .string("ngg2-trial-handoff-v1"), "maximum_run_ids": .int(128),
-                "pin_limit": .int(Self.cycleEvidencePinLimit)]
-            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload, spec: spec), nil)
+                payload: campaignPayload(root, keepalive: keepalive)), nil)
         }
         if mode == "prepare" {
             guard params["request_authorization"] == nil || params["request_authorization"]?.boolValue != nil else {
@@ -3644,26 +3047,25 @@ final class NG2Runtime {
                     "notification_authorization": .string(notificationAuthorization), "recovery_scan": .string(cycleScanState),
                     "unpublished_run_ids": .array(unpublishedCycles.sorted().map { .string($0) }), "reason": .string(reason)]
             }
-            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload, spec: spec), nil)
+            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload), nil)
         }
         let playing = campaignOwnsExports(owner)
-        let released = playing && mode != "status" && campaignReleased(id, owner: owner, mode: mode)
-        if mode != "status", playing, !released {
+        let released = playing && campaignReleased(id, owner: owner, mode: mode)
+        if playing, !released {
             return failure("Native campaign evidence is deferred until all gameplay callbacks drain.", -32094)
         }
         let existing = lock.ng2Locked { current }
         let run: NG2Run?
-        if let existing, existing.id == id, existing.owner == owner, existing.cycle != nil,
-           existing.lock.ng2Locked({ existing.cycle!.spool != nil || !existing.terminal || existing.lease }) { run = existing }
+        if let existing, existing.id == id, existing.owner == owner,
+           existing.lock.ng2Locked({ existing.cycle.spool != nil || !existing.terminal || existing.lease }) { run = existing }
         else { run = lock.ng2Locked { recoveredCycles[id] }.flatMap { $0.owner == owner ? $0 : nil } }
         // TEST170: one rule for a publication that is asked again.  When no
         // cycle holds this run's records any more, its durable receipt
         // answers.  The rule used to ask whether the run was still resident,
         // so the original of a recovered run, left without a store, sent the
         // same request to a new read-only recovery (-32094).
-        if mode == "published", run == nil, let saved = lock.ng2Locked({ history[id] }), saved.owner == owner,
-           let receipt = saved.publication {
-            guard receipt.profile == spec.profile,
+        if mode == "published", run == nil, let receipt = lock.ng2Locked({ receipts[id] }), receipt.owner == owner {
+            guard receipt.profile == NG2CycleWire.profile,
                   let exportID = params["export_id"]?.stringValue, lowerHexIdentity(exportID),
                   let manifestSHA = params["manifest_sha256"]?.stringValue, isSHA256(manifestSHA),
                   let archiveSHA = params["archive_sha256"]?.stringValue, isSHA256(archiveSHA),
@@ -3672,25 +3074,17 @@ final class NG2Runtime {
                   receipt.payload["archive_sha256"]?.stringValue == archiveSHA else {
                 return failure("Cycle publication conflicts with its durable receipt.", -32602)
             }
-            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: receipt.payload, spec: spec), nil)
+            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: receipt.payload), nil)
         }
-        guard let run, let cycle = run.cycle else {
-            if let existing, existing.id == id, existing.cycle != nil, existing.lock.ng2Locked({ existing.lease }) {
+        guard let run else {
+            if let existing, existing.id == id, existing.lock.ng2Locked({ existing.lease }) {
                 existing.cancel(5); return failure("Previous cycle workers must drain before read-only recovery.")
             }
             if let reason = lock.ng2Locked({ cycleRecoveryFailures[id] }) { return failure(reason, -32096) }
             beginCycleRecovery(owner: owner, id: id)
             return failure("Native cycle read-only recovery is pending.", -32094)
         }
-        guard run.profile == spec.profile else { return failure("Cycle query profile differs from immutable session.", -32602) }
-        if mode == "status" {
-            guard params["keepalive"] == nil || params["keepalive"]?.boolValue != nil else { return failure("keepalive must be boolean.", -32602) }
-            run.lock.ng2Locked {
-                if !cycle.recovered && run.campaign == nil && NG2TicketGuard.renewsHeartbeat(keepalive: params["keepalive"]?.boolValue ?? false,
-                    ownerActive: ownerActive(run), cancelled: run.cancelReason != 0) { run.heartbeat = Self.now() }
-            }
-            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: cyclePayload(run), spec: spec), nil)
-        }
+        let cycle = run.cycle
         if !released, let root = run.campaign, root.gate.ng2Locked({ root.lease }) {
             return failure("Native campaign evidence is deferred until all gameplay callbacks drain.", -32094)
         }
@@ -3723,12 +3117,9 @@ final class NG2Runtime {
             if answer.0?["accepted"]?.boolValue == true {
                 run.lock.ng2Locked { cycle.published = true }
                 lock.ng2Locked {
-                    let retained = history[run.id].flatMap { $0.owner == run.owner ? $0 : nil }
-                    var entry = retained ?? NG2RunHistory(owner: run.owner, response: nil, publication: nil)
-                    entry.publication = NG2CyclePublication(profile: run.profile, payload: answer.0!)
-                    rememberHistoryLocked(run.id, entry)
+                    rememberReceiptLocked(run.id, NG2RunReceipt(owner: run.owner, profile: NG2CycleWire.profile, payload: answer.0!))
                     if let previous = current, previous.id == run.id {
-                        previous.lock.ng2Locked { if !previous.lease { previous.cycle?.published = true } }
+                        previous.lock.ng2Locked { if !previous.lease { previous.cycle.published = true } }
                     }
                     unpublishedCycles.removeAll(where: { $0 == run.id })
                     if (run.campaign != nil || cycle.recovered) && current !== run { recoveredCycles.removeValue(forKey: run.id) }
@@ -3746,10 +3137,8 @@ final class NG2Runtime {
                 answer = exporter.record(sequence: sequence, offset: offset)
             } else {
                 guard case .int(let capture)? = params["capture_id"], capture > 0 else { return failure("Invalid cycle capture identity.", -32602) }
-                if mode == "batch" {
-                    guard case .int(let count)? = params["count"], (1...4).contains(count) else { return failure("Invalid cycle batch count.", -32602) }
-                    answer = exporter.batch(requests: (0..<count).map { (captureID: UInt64(capture), offset: offset + $0 * NG2CycleWire.chunkBytes) })
-                } else { answer = exporter.chunk(captureID: UInt64(capture), offset: offset) }
+                guard case .int(let count)? = params["count"], (1...4).contains(count) else { return failure("Invalid cycle batch count.", -32602) }
+                answer = exporter.batch(requests: (0..<count).map { (captureID: UInt64(capture), offset: offset + $0 * NG2CycleWire.chunkBytes) })
             }
             guard answer.0?["export_id"]?.stringValue == exportID || answer.0 == nil else {
                 return failure("Cycle export identity changed.")
@@ -3759,18 +3148,17 @@ final class NG2Runtime {
             let pending = answer.1 == "pending"
             return failure(answer.1 ?? "Native cycle export is pending.", pending ? -32094 : -32004)
         }
-        return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload, spec: spec), nil)
+        return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload), nil)
     }
 
     private func isSHA256(_ value: String) -> Bool {
         value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
-    // Caller owns the Runtime metadata gate. Receipt-only entries have no
-    // generic run projection, so recovery metadata cannot grant start/UI.
-    private func rememberHistoryLocked(_ id: String, _ entry: NG2RunHistory) {
-        history[id] = entry
-        if !historyOrder.contains(id) { historyOrder.append(id) }
-        if historyOrder.count > 64 { history.removeValue(forKey: historyOrder.removeFirst()) }
+    // Caller owns the Runtime metadata gate.
+    private func rememberReceiptLocked(_ id: String, _ receipt: NG2RunReceipt) {
+        receipts[id] = receipt
+        if !receiptOrder.contains(id) { receiptOrder.append(id) }
+        if receiptOrder.count > 64 { receipts.removeValue(forKey: receiptOrder.removeFirst()) }
     }
 
     private func cycleNotStarted(_ message: String, storageAdmission: [String: Any]? = nil) -> ([String: JSONValue]?, JSONRPCError?) {
@@ -3843,7 +3231,7 @@ final class NG2Runtime {
         }
         return now >= run.acceptedStarted && !run.startupRasterReady && run.startupRasterDeadline > now && run.startupPortraitFailures < 64
             && run.bootstrapUIStarted && run.prefix == 0 && !run.inFlight
-            && run.initial == nil && run.latest == nil && run.analyzedFrames == 0 && run.captures.isEmpty
+            && run.initial == nil && run.latest == nil && run.analyzedFrames == 0
             && run.mainCommandID == 0 && run.mainCallbacks.isEmpty && run.expectedPID > 0
             && !run.captureOutstanding && run.captureFailure == nil
     }
@@ -4206,118 +3594,27 @@ final class NG2Runtime {
         }
     }
     #endif
-    private func response(_ run: NG2Run, includeInitialRestart: Bool = false) -> [String: JSONValue] {
-        let projection = run.lock.ng2Locked { NG2ResponseProjection(run) }
-        var report = controllerReport(run, projection: projection)
-        if report.isEmpty {
-            report["events"] = .array([])
-            // Accepted response defaults belong only to this response copy.
-            report["recovery"] = encodeRecovery(NG2ControllerRecoveryStatus(), records: [])
-        }
-        report["schema"] = .string("ngg2-native-v1")
-        if report["input_state"] == nil { report["input_state"] = .int(0) }
-        if projection.inFlight && report["input_state"]?.intValue != 4 { report["input_state"] = .int(2) }
-        if report["terminal"] == nil { report["terminal"] = .int(projection.terminal ? 1 : 0) }
-        report["clock_id"] = .string(projection.clock)
-        report["device_now_ns"] = number(Self.now())
-        report["cancel_requested"] = .bool(projection.cancelled)
-        report["capture_outstanding"] = .bool(projection.captureOutstanding)
-        report["capture_timed_out"] = .bool(projection.captureTimedOut)
-        report["bootstrap_ui_started"] = .bool(projection.bootstrapUIStarted)
-        report["accepted_started_ns"] = number(projection.acceptedStarted)
-        report["workers_drained"] = .bool(!projection.lease)
-        report["ui_frozen"] = .bool(projection.uiFrozen)
-        report["main_ticket_outstanding"] = .bool(projection.mainOutstanding)
-        report["live_completed_prefix"] = number(projection.prefix)
-        report["native_inflight"] = .bool(projection.inFlight)
-        report["capture_backend"] = .string("direct_daemon_jpeg_only")
-        report["analysis_engine"] = .string("native_C_v1")
-        report["capture_time_semantics"] = .string("request_call_interval_not_presentation_timestamp")
-        report["input_time_semantics"] = .string("synth_call_interval_not_game_receipt_timestamp")
-        report["native_capture_requests"] = number(projection.captureID)
-        report["latest_frames_replaced"] = number(projection.replacedFrames)
-        report["captures"] = .array(projection.captures.map { sample in
-            .object(["id": number(sample.id), "start_ns": number(sample.start), "end_ns": number(sample.end),
-                "decode_end_ns": number(sample.decodeEnd), "analysis_start_ns": number(sample.analysisStart),
-                "analysis_end_ns": number(sample.analysisEnd), "observe_start_ns": number(sample.observeStart),
-                "observe_end_ns": number(sample.observeEnd), "completed_prefix_start": number(sample.startPrefix),
-                "completed_prefix_end": number(sample.prefix), "inflight_start": .bool(sample.startInFlight),
-                "inflight_end": .bool(sample.endInFlight), "stable": .bool(sample.stable)])
-        })
-        report["raster_samples"] = .array(projection.rasterSamples.map { sample in
-            let trace = sample.trace
-            return .object(["capture_id": number(sample.id), "source_width": .int(trace.sourceWidth),
-                "source_height": .int(trace.sourceHeight), "orientation": .int(trace.orientation),
-                "source_ns": number(trace.sourceNs), "draw_ns": number(trace.drawNs),
-                "orient_ns": number(trace.orientNs), "scale_ns": number(trace.scaleNs), "copy_pixels": number(trace.copyPixels)])
-        })
-        report["raster_samples_dropped"] = number(projection.rasterSamplesDropped)
-        report["capture_failure"] = projection.captureFailure.map { JSONValue.object($0) } ?? .null
-        report["dispatch_failure"] = projection.dispatchFailure.map { JSONValue.object($0) } ?? .null
-        report["daemon_requests_outstanding"] = .int(Int(NG2CaptureBridge.pendingRequests))
-        report["analyzed_capture_count"] = number(projection.analyzedFrames)
-        report["evicted_capture_count"] = number(projection.evictedFrames)
-        report["retained_image_count"] = .int(projection.retained.count)
-        report["pinned_image_count"] = .int(projection.pinnedCount)
-        report["recent_image_count"] = .int(projection.recentCount)
-        report["referenced_capture_ids"] = .array(projection.references.sorted().map { number($0) })
-        report["missing_capture_ids"] = .array(projection.references.subtracting(projection.retained).sorted().map { number($0) })
-        var result: [String: JSONValue] = ["run_id": .string(projection.id), "profile": .string(projection.profile), "state": .string(projection.state),
-            "api_version": .string("1.98.16-ngg2"), "report": .object(report)]
-        if projection.yieldAfterRestart { result["yield_after_restart"] = .bool(true) }
-        if projection.continuousCampaign { result["continuous_campaign"] = .bool(true) }
-        if includeInitialRestart && projection.initialRestart { result["initial_restart"] = .bool(true) }
-        return result
-    }
-
-    private func historical(_ snapshot: [String: JSONValue]) -> [String: JSONValue] {
-        var result = snapshot
-        var report = result["report"]?.objectValue ?? [:]
-        report["device_now_ns"] = number(Self.now())
-        report["historical_metadata_only"] = .bool(true)
-        report["retained_image_count"] = .int(0)
-        report["pinned_image_count"] = .int(0)
-        report["recent_image_count"] = .int(0)
-        report["missing_capture_ids"] = report["referenced_capture_ids"] ?? .array([])
-        result["report"] = .object(report)
-        result["retained_images"] = .int(0)
-        result["exported_images"] = .int(0)
-        result["omitted_image_count"] = report["analyzed_capture_count"] ?? .int(0)
-        result["omitted_capture_ids"] = report["referenced_capture_ids"] ?? .array([])
-        return result
-    }
-
-    private func start(_ run: NG2Run) {
-        if let root = run.campaign, !root.permits(Self.now()) { run.cancel(root.cancelReason == 0 ? 15 : root.cancelReason) }
-        let createdCore: OpaquePointer?
+    private static func beginsWithRestart(_ run: NG2Run) -> Bool {
         #if NG2_RUNTIME_HOST_TEST
-        if run.campaign != nil && NG2RuntimeContinuousTestHooks.failCoreCreation { createdCore = nil }
-        else { createdCore = run.cycle == nil ? ng2_controller_create(Self.now()) : ng2_controller_create_cycle(run.acceptedStarted) }
-        #else
-        createdCore = run.cycle == nil ? ng2_controller_create(Self.now()) : ng2_controller_create_cycle(run.acceptedStarted)
+        if NG2RuntimeContinuousTestHooks.rootPlaysAtOnce { return false }
         #endif
-        guard let core = createdCore else {
-            if run.campaign != nil {
-                abortPreparedChild(run, predecessor: nil, reason: "storage"); return
-            }
-            run.cancel(15); run.lock.ng2Locked { run.terminal = true; run.captureWorkerDone = true; run.lease = false }
-            return
-        }
+        return run.campaignIndex == 0
+    }
+    private func start(_ run: NG2Run) {
+        guard let root = run.campaign else { return }
+        if !root.permits(Self.now()) { run.cancel(root.cancelReason == 0 ? 15 : root.cancelReason) }
+        var createdCore = ng2_controller_create_cycle(run.acceptedStarted)
+        #if NG2_RUNTIME_HOST_TEST
+        if NG2RuntimeContinuousTestHooks.failCoreCreation { ng2_controller_destroy(createdCore); createdCore = nil }
+        #endif
+        guard let core = createdCore else { abortPreparedChild(run, predecessor: nil, reason: "storage"); return }
         run.core = core
-        if run.irregular != nil && ng2_controller_enable_irregular(core) != 1 {
-            run.cancel(17)
-            run.lock.ng2Locked { run.captureWorkerDone = true }
-            ng2_controller_cancel(core, Self.now(), 17); self.cycle(run); return
-        }
-        let enabled = run.campaign.map { ng2_controller_enable_continuous(core,
-            run.campaignIndex == 0 ? 0 : 1, $0.deadline) }
-            ?? (run.yieldAfterRestart ? ng2_controller_enable_restart_yield(core) : 1)
-        if enabled != 1 {
-            run.cancel(17)
-            run.lock.ng2Locked { run.captureWorkerDone = true }
-            ng2_controller_cancel(core, Self.now(), 17); self.cycle(run); return
-        }
-        if run.initialRestart && ng2_controller_enable_initial_restart(core) != 1 {
+        // The root restarts the level it finds; a successor plays the level
+        // its predecessor's restart has already opened.
+        let fromRestart = Self.beginsWithRestart(run)
+        guard ng2_controller_enable_irregular(core) == 1,
+              ng2_controller_enable_continuous(core, fromRestart ? 0 : 1, root.deadline) == 1,
+              !fromRestart || ng2_controller_enable_initial_restart(core) == 1 else {
             run.cancel(17)
             run.lock.ng2Locked { run.captureWorkerDone = true }
             ng2_controller_cancel(core, Self.now(), 17); self.cycle(run); return
@@ -4330,7 +3627,7 @@ final class NG2Runtime {
             guard let self, let run else { return }
             if !self.ownerActive(run) { run.cancel(5) }
             let time = Self.now()
-            if let root = run.campaign, !root.permits(time) { run.cancel(root.cancelReason == 0 ? 15 : root.cancelReason) }
+            if !root.permits(time) { run.cancel(root.cancelReason == 0 ? 15 : root.cancelReason) }
             if time >= run.acceptedStarted && time - run.acceptedStarted >= 180_000_000_000 { run.cancel(15) }
             let stale = run.lock.ng2Locked { time > run.heartbeat && time - run.heartbeat > 5_000_000_000 }
             if stale { run.cancel(19) }
@@ -4350,18 +3647,18 @@ final class NG2Runtime {
             let lost = self.continuousBootstrapLoss(run)
             if lost != 0 { run.cancel(lost); return }
             if run.lock.ng2Locked({ run.cancelReason == 0 }) && self.ownerActive(run) && !LockStateMonitor.shared().isLocked
-                && (run.campaign?.permits(Self.now()) ?? true) {
+                && root.permits(Self.now()) {
                 // One nonblocking LaunchServices activation also launches the
                 // game when needed. No Options/calibration screen is opened.
                 let allowed = run.lock.ng2Locked { () -> Bool in
-                    if run.cancelReason != 0 || !(run.campaign?.permits(Self.now()) ?? true) { return false }
+                    if run.cancelReason != 0 || !root.permits(Self.now()) { return false }
                     let lost = self.continuousBootstrapLoss(run)
                     if lost != 0 { run.cancelLocked(lost); return false }
                     run.bootstrapUIStarted = true
                     return true
                 }
-                if run.campaign != nil && !allowed { return }
-                if allowed && run.campaignIndex == 0 { _ = ForegroundApp.openBundleID(Self.game) }
+                if !allowed { return }
+                if run.campaignIndex == 0 { _ = ForegroundApp.openBundleID(Self.game) }
                 let observedPID = ForegroundApp.processID(forBundleID: Self.game)
                 run.expectedPID = run.campaignIndex > 0 ? run.successorPID : observedPID
                 run.foreground = run.expectedPID > 0 && ForegroundApp.frontmostPID() == run.expectedPID
@@ -4412,15 +3709,15 @@ final class NG2Runtime {
                 #endif
             }
             #if NG2_RUNTIME_HOST_TEST
-            if run.campaign != nil { NG2RuntimeContinuousTestHooks.afterCaptureThreadEnqueueBeforeReturn?(run.id) }
+            NG2RuntimeContinuousTestHooks.afterCaptureThreadEnqueueBeforeReturn?(run.id)
             NG2RuntimeStorageTestHooks.afterCaptureThreadEnqueueBeforeReturn?(run.id)
             #endif
         }
         while !run.lock.ng2Locked({ run.stopped }) {
             // Return tokens have the same four-entry bound as recent frames;
             // a parked control callback cannot accumulate raw queue closures.
-            if !streamsDrained || run.lock.ng2Locked({ run.irregularCapturePaused || (run.restartYield?.capturePaused ?? false)
-                || (run.restartYield?.captureControlTokens.count ?? 0) >= 4 }) {
+            if !streamsDrained || run.lock.ng2Locked({ run.irregularCapturePaused || run.restartYield.capturePaused
+                || run.restartYield.captureControlTokens.count >= 4 }) {
                 Thread.sleep(forTimeInterval: 0.005); continue
             }
             let finished = DispatchSemaphore(value: 0)
@@ -4437,11 +3734,10 @@ final class NG2Runtime {
             var startupDenied = false, pausedAdmission = false, rawQuotaDenied = false
             let admission: (UInt64, UInt64, Bool, UInt64, UInt64)? = run.lock.ng2Locked {
                 guard !run.stopped, run.cancelReason == 0, self.ownerActive(run) else { return nil }
-                if run.irregularCapturePaused || (run.restartYield?.capturePaused ?? false)
-                    || (run.restartYield?.captureControlTokens.count ?? 0) >= 4 { pausedAdmission = true; return nil }
-                if let boundary = run.restartYield,
-                   !self.restartYieldRawBudgetFitsLocked(run, adding: run.captureID + 1) {
-                    boundary.failed = true; run.cancelLocked(17); rawQuotaDenied = true; return nil
+                if run.irregularCapturePaused || run.restartYield.capturePaused
+                    || run.restartYield.captureControlTokens.count >= 4 { pausedAdmission = true; return nil }
+                if !self.restartYieldRawBudgetFitsLocked(run, adding: run.captureID + 1) {
+                    run.restartYield.failed = true; run.cancelLocked(17); rawQuotaDenied = true; return nil
                 }
                 if let prior = startupPortrait, !run.startupRasterReady,
                    !self.startupPortraitGateLocked(run, generation: prior.generation, now: Self.now()) {
@@ -4449,7 +3745,7 @@ final class NG2Runtime {
                     return nil
                 }
                 run.captureID += 1; run.captureOutstanding = true
-                if run.irregular != nil { run.capturePipelineIDs.insert(run.captureID) }
+                run.capturePipelineIDs.insert(run.captureID)
                 return (run.captureID, run.prefix, run.inFlight, run.generation, Self.now())
             }
             guard let before = admission else {
@@ -4483,7 +3779,12 @@ final class NG2Runtime {
                 finished.signal()
             }
             if finished.wait(timeout: .now() + 2) != .success {
-                run.lock.ng2Locked { run.captureTimedOut = true }
+                run.lock.ng2Locked {
+                    if run.captureFailure == nil {
+                        run.captureFailure = ["capture_id": number(before.0), "stage": .string("reply"),
+                            "code": .string("timeout"), "start_ns": number(start)]
+                    }
+                }
                 run.cancel(6)
                 // The daemon has no cancellation acknowledgement. Keep its one
                 // worker and UI lease until this exact outstanding reply drains.
@@ -4540,22 +3841,19 @@ final class NG2Runtime {
             // TEST163: a crack on a dirt wall or on the hardest wall, read on
             // the pixels the Scene came from. Pure image scanning like the
             // analysis above; the controller decides whether a report applies.
-            if analyzed == 0 && Self.isCycleProfile(run.profile) {
+            if analyzed == 0 {
                 _ = analysisRGBA.withUnsafeBytes { ng2_crack_scan_rgba($0.bindMemory(to: UInt8.self).baseAddress,
                     analysisRGBA.count, NG2Raster.stride, scene, &analysis.crack) }
             }
-            var irregularAnalyzed: Int32 = 0
-            if run.irregular != nil {
-                let flags: UInt32 = run.lock.ng2Locked { run.irregular!.scanRestart ? 1 : 0 }
-                #if NG2_RUNTIME_HOST_TEST
-                let companionRGBA = NG2RuntimeCycleTestHooks.irregularRGBA?(frameRGBA) ?? frameRGBA
-                #else
-                let companionRGBA = frameRGBA
-                #endif
-                irregularAnalyzed = companionRGBA.withUnsafeBytes {
-                    ng2_analyze_irregular_rgba($0.bindMemory(to: UInt8.self).baseAddress,
-                        companionRGBA.count, NG2Raster.stride, flags, &analysis.irregular)
-                }
+            let flags: UInt32 = run.lock.ng2Locked { run.irregular.scanRestart ? 1 : 0 }
+            #if NG2_RUNTIME_HOST_TEST
+            let companionRGBA = NG2RuntimeCycleTestHooks.irregularRGBA?(frameRGBA) ?? frameRGBA
+            #else
+            let companionRGBA = frameRGBA
+            #endif
+            let irregularAnalyzed = companionRGBA.withUnsafeBytes {
+                ng2_analyze_irregular_rgba($0.bindMemory(to: UInt8.self).baseAddress,
+                    companionRGBA.count, NG2Raster.stride, flags, &analysis.irregular)
             }
             let frame = NG2Frame(id: before.0, start: start, end: captureEnd, decodeEnd: decodeEnd,
                 generation: before.3, analysisStart: analysisStart, analysisEnd: Self.now(), analysis: analysis,
@@ -4564,7 +3862,7 @@ final class NG2Runtime {
                 rasterTrace: decoded.trace, encodedBytes: raw?.count ?? 0,
                 diagnosticOrientation: decoded.diagnosticOrientation)
             #if NG2_RUNTIME_HOST_TEST
-            if run.irregular != nil && analyzed == 0 && irregularAnalyzed == 0 {
+            if analyzed == 0 && irregularAnalyzed == 0 {
                 NG2RuntimeCycleTestHooks.afterIrregularAnalysis?(frame.id, frame.rgba, analysis.irregular)
             }
             #endif
@@ -4574,7 +3872,7 @@ final class NG2Runtime {
                     // companion is never supplied to C as an inspected NONE.
                     run.lock.ng2Locked {
                         if run.generation == before.3 && run.cancelReason == 0 && !run.stopped && self.ownerActive(run) {
-                            if run.initial == nil && (run.irregular?.archivedInitialID ?? 0) == 0 { run.initial = frame }
+                            if run.initial == nil && run.irregular.archivedInitialID == 0 { run.initial = frame }
                             run.images.append(frame)
                             if run.images.count > 4 { run.images.removeFirst() }
                             run.terminalCaptureID = frame.id
@@ -4590,26 +3888,22 @@ final class NG2Runtime {
             run.lock.ng2Locked {
                 if run.generation == before.3 && !run.stopped {
                     self.retainRestartYieldCaptureLocked(run, frame: frame)
-                    run.restartYield?.captureControlTokens.insert(frame.id)
-                    if let previous = run.latest {
-                        run.replacedFrames += 1; run.capturePipelineIDs.remove(previous.id)
-                    }
+                    run.restartYield.captureControlTokens.insert(frame.id)
+                    if let previous = run.latest { run.capturePipelineIDs.remove(previous.id) }
                     run.latest = frame
                 } else {
                     run.capturePipelineIDs.remove(frame.id)
                 }
             }
-            if run.lock.ng2Locked({ run.restartYield?.failed ?? false }) { run.cancel(17) }
+            if run.lock.ng2Locked({ run.restartYield.failed }) { run.cancel(17) }
             let publishedID = frame.id
             controlQueue.async {
                 self.cycle(run)
-                if run.yieldAfterRestart {
-                    // This serial item follows the actual frame-consumption
-                    // callback return, including a frame replaced in latest.
-                    self.controlQueue.async {
-                        run.lock.ng2Locked { run.restartYield?.captureControlTokens.remove(publishedID) }
-                        self.cycle(run)
-                    }
+                // This serial item follows the actual frame-consumption
+                // callback return, including a frame replaced in latest.
+                self.controlQueue.async {
+                    run.lock.ng2Locked { run.restartYield.captureControlTokens.remove(publishedID) }
+                    self.cycle(run)
                 }
             }
             Thread.sleep(forTimeInterval: 0.005)
@@ -4621,8 +3915,9 @@ final class NG2Runtime {
     // window before asking C to mint that PAUSE. No command is reserved here.
     private func waitForCycleAssessmentBeforePause(_ run: NG2Run, status: NG2ControllerStatus) -> Bool {
         run.lock.ng2Locked {
-            if run.yieldAfterRestart && !(run.cycle?.classificationDrainTokens.isEmpty ?? true) { return true }
-            guard let cycle = run.cycle, cycle.classificationOutstanding,
+            let cycle = run.cycle
+            if !cycle.classificationDrainTokens.isEmpty { return true }
+            guard cycle.classificationOutstanding,
                   cycle.companion.pending == 1, cycle.companion.state == Int32(NG2_CYCLE_ASSESS),
                   cycle.companion.full_seen == 1, cycle.companion.worker_started_ns != 0,
                   cycle.companion.capture_id != 0, run.mainCommandID == 0, !run.bootstrapOutstanding,
@@ -4647,8 +3942,7 @@ final class NG2Runtime {
 
     private func waitForIrregularPostCheckpointUI(_ run: NG2Run, status: NG2ControllerStatus) -> Bool {
         run.lock.ng2Locked {
-            guard let irregular = run.irregular else { return false }
-            let state = irregular.companion
+            let state = run.irregular.companion
             guard (state.stage == 3 || state.stage == 4), state.durable_ns != 0 else { return false }
             return status.last_capture_id == 0 || status.last_capture_start_ns < state.durable_ns
                 || status.last_completed_id != state.prefix
@@ -4685,39 +3979,24 @@ final class NG2Runtime {
                     NG2RuntimeObserveTestHooks.beforeObserve?()
                     #endif
                     let observeStart = Self.now()
-                    if run.irregular != nil {
-                        ng2_controller_observe_irregular_at(core, scene, &frame.analysis.irregular,
-                            frame.id, frame.start, frame.end, frame.prefix, frame.stable ? 1 : 0, observeStart)
-                    } else {
-                        ng2_controller_observe_at(core, scene, frame.id, frame.start, frame.end,
-                            frame.prefix, frame.stable ? 1 : 0, observeStart)
-                    }
+                    ng2_controller_observe_irregular_at(core, scene, &frame.analysis.irregular,
+                        frame.id, frame.start, frame.end, frame.prefix, frame.stable ? 1 : 0, observeStart)
                     // TEST163/TEST164: report a restart-class crack of the
                     // frame the controller has just been given. It takes the
                     // report only for its accepted floor scene of a level in
                     // play and then restarts that level (PAUSE, RESTART).
                     let crack = frame.analysis.crack
-                    let crackTaken = crack.found == 1 && Self.isCycleProfile(run.profile)
+                    let crackTaken = crack.found == 1
                         && ng2_controller_crack_at(core, frame.id, frame.prefix, crack.kind, crack.x, crack.y,
                             crack.score, Self.now()) == 1
                     #if NG2_RUNTIME_HOST_TEST
                     NG2RuntimeObserveTestHooks.afterObserve?()
                     #endif
-                    run.captures.append(NG2CaptureSample(frame, observeStart: observeStart, observeEnd: Self.now()))
-                    if run.captures.count > 256 { run.captures.removeFirst(run.captures.count - 256) }
-                    run.rasterSamples.append(NG2RasterSample(id: frame.id, trace: frame.rasterTrace))
-                    if run.rasterSamples.count > 32 {
-                        run.rasterSamples.remove(at: 1)
-                        run.rasterSamplesDropped += 1
-                    }
-                    if run.initial == nil && (run.irregular?.archivedInitialID ?? 0) == 0 { run.initial = frame }
-                    if scene.pointee.goods == 2 && run.found == nil && (run.irregular?.archivedFoundID ?? 0) == 0 { run.found = frame }
+                    if run.initial == nil && run.irregular.archivedInitialID == 0 { run.initial = frame }
+                    if scene.pointee.goods == 2 && run.found == nil && run.irregular.archivedFoundID == 0 { run.found = frame }
                     run.analyzedFrames += 1
                     run.images.append(frame)
-                    if run.images.count > 4 {
-                        let removed = run.images.removeFirst()
-                        if run.pinned[removed.id] == nil { run.evictedFrames += 1 }
-                    }
+                    if run.images.count > 4 { run.images.removeFirst() }
                     // The judged image is the evidence checked after the run.
                     if crackTaken { self.pinDispatchSourceLocked(run, frame.id) }
                     return true
@@ -4746,19 +4025,16 @@ final class NG2Runtime {
         if status.terminal != 0 {
             run.lock.ng2Locked {
                 run.terminal = true
-                run.successful = run.cycle == nil ? (status.goods == 1 && status.paused == 1)
-                    : (status.paused == 1 && (run.cycle!.companion.outcome == 1 || run.cycle!.companion.outcome == 2))
                 run.stopped = true; run.mainCommandID = 0; run.latest = nil; run.preparation = nil
             }
             cache(run, status)
-            flushReport(run)
             persistCycleTerminal(run)
             let legacy = lock.ng2Locked { streamCaptures } + Int(NG2CaptureBridge.pendingRequests)
             let drained = run.lock.ng2Locked {
                 NG2TicketGuard.canReleaseLease(captureWorkerDone: captureReturnedLocked(run),
                     captureOutstanding: run.captureOutstanding, mainOutstanding: run.mainOutstanding, legacyCaptures: legacy)
-                    && !(run.cycle?.workerBusy ?? false) && (run.cycle == nil || run.cycle!.terminalPersisted)
-                    && (run.restartYield?.captureControlTokens.isEmpty ?? true)
+                    && !run.cycle.workerBusy && run.cycle.terminalPersisted
+                    && run.restartYield.captureControlTokens.isEmpty
                     && run.campaignPersistenceTokens.isEmpty
             }
             if drained {
@@ -4767,18 +4043,6 @@ final class NG2Runtime {
                 run.watchdog?.cancel(); run.watchdog = nil
                 run.lock.ng2Locked { run.lease = false }
                 notifyCycleIfNeeded(run)
-                var snapshot = response(run, includeInitialRestart: true)
-                let retained = run.lock.ng2Locked {
-                    Set(run.pinned.keys).union(run.images.map { $0.id })
-                        .union(run.restartYield?.classificationSources.keys.map { $0 } ?? []).count
-                }
-                snapshot["retained_images"] = .int(retained)
-                snapshot["omitted_image_count"] = .int(retained)
-                snapshot["exported_images"] = .int(0)
-                lock.ng2Locked {
-                    rememberHistoryLocked(run.id, NG2RunHistory(owner: run.owner, response: snapshot,
-                        publication: history[run.id]?.publication))
-                }
                 finishContinuousTerminal(run)
             }
             #if NG2_RUNTIME_HOST_TEST
@@ -4804,10 +4068,9 @@ final class NG2Runtime {
                 let ticket = ng2_controller_tick(core, Self.now(), run.foreground ? 1 : 0,
                     LockStateMonitor.shared().isLocked ? 1 : 0, ownerActive(run) ? 1 : 0, &command)
                 if ticket == 1 {
-                    if run.cycle != nil && command.kind == 3 {
-                        refreshCycleEvidence(run)
-                    }
-                    if let irregular = run.irregular, command.kind == 2, irregularOwnsInput(irregular.companion) {
+                    let irregular = run.irregular, cycle = run.cycle
+                    if command.kind == 3 { refreshCycleEvidence(run) }
+                    if command.kind == 2, irregularOwnsInput(irregular.companion) {
                         let retained = run.lock.ng2Locked { () -> Bool in
                             guard let source = (run.images + Array(irregular.frames.values))
                                 .first(where: { $0.id == command.source_capture_id }),
@@ -4826,13 +4089,13 @@ final class NG2Runtime {
                             refreshIrregularEvidence(run); self.cycle(run); return
                         }
                     }
-                    if run.irregular != nil && (command.kind == 3 || command.kind == 5) {
+                    if command.kind == 3 || command.kind == 5 {
                         refreshIrregularEvidence(run)
-                        if irregularOwnsInput(run.irregular!.companion) {
+                        if irregularOwnsInput(irregular.companion) {
                             persistIrregularIntent(run, command: command); return
                         }
                     }
-                    if let cycle = run.cycle, command.kind == 3, cycle.companion.state == 6,
+                    if command.kind == 3, cycle.companion.state == 6,
                        cycle.companion.restart_command_id == command.id {
                         persistCycleIntent(run, command: command); return
                     }
@@ -4841,11 +4104,10 @@ final class NG2Runtime {
             }
         }
         if now - min(now, run.lastCache) >= 50_000_000 { ng2_controller_status(core, &status); cache(run, status) }
-        if run.lock.ng2Locked({ run.mainCommandID == 0 }) { flushReport(run) }
     }
 
-    // Shared dispatch keeps the unchanged old-profile callback gates. Only the
-    // cycle RESTART caller waits for its exact durable intent before entering.
+    // Only the caller of a RESTART waits for its exact durable intent before
+    // entering.
     private func dispatchReserved(_ run: NG2Run, command: NG2Command, core: OpaquePointer) -> Bool {
         var status = NG2ControllerStatus()
         let generation = run.lock.ng2Locked {
@@ -5054,7 +4316,7 @@ final class NG2Runtime {
                     // identity check remains owned by this same locked gate.
                 }
                 run.inFlight = true
-                if command.kind == 3 { run.irregular?.scanRestart = false }
+                if command.kind == 3 { run.irregular.scanRestart = false }
                 return true
             }
             guard permitted else { return }
@@ -5083,12 +4345,11 @@ final class NG2Runtime {
         if outcome == 0 && cancelled != 0 { ng2_controller_cancel(core, Self.now(), cancelled) }
         if !postBeginNoSend { ng2_controller_complete(core, command.id, Self.now(), outcome) }
         run.lock.ng2Locked {
-            if command.kind == 2 { run.restartYield?.capturePaused = false }
+            if command.kind == 2 { run.restartYield.capturePaused = false }
             if run.mainCommandID == command.id { run.mainCommandID = 0; run.preparation = nil }
         }
-        if run.lock.ng2Locked({ run.restartYield?.failed ?? false }) { run.cancel(17) }
+        if run.lock.ng2Locked({ run.restartYield.failed }) { run.cancel(17) }
         var status = NG2ControllerStatus(); ng2_controller_status(core, &status); cache(run, status)
-        flushReport(run)
         cycle(run)
     }
 
@@ -5119,13 +4380,12 @@ final class NG2Runtime {
             }
             return NG2RecoveryRecord(trace: traces[index], samples: Array(samples.prefix(min(count, samples.count))))
         }
-        var stopDetail = NG2ControllerStopDetail(), handoff = NG2ControllerHandoff()
+        var stopDetail = NG2ControllerStopDetail()
         if run.campaign != nil {
             var value = NG2ControllerContinuousStatus(); ng2_controller_continuous_status(core, &value)
             run.lock.ng2Locked { run.campaignContinuation = value }
         }
         ng2_controller_stop_detail(core, &stopDetail)
-        ng2_controller_handoff(core, &handoff)
         var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack()
         while cracks.count < 48, ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }
         // TEST056 HOST SNAPSHOT BEGIN.
@@ -5140,8 +4400,7 @@ final class NG2Runtime {
             events: Array(events.prefix(min(count, events.count))),
             changes: Array(changes.prefix(min(changeCount, changes.count))),
             details: Array(details.prefix(min(detailCount, details.count))), motionWait: motionWait,
-            recovery: recovery, recoveryRecords: recoveryRecords, stopDetail: stopDetail, handoff: handoff,
-            cracks: cracks)
+            recovery: recovery, recoveryRecords: recoveryRecords, stopDetail: stopDetail, cracks: cracks)
         if retainEvidence {
             #if NG2_RUNTIME_HOST_TEST
             NG2RuntimeTestHooks.beforeEvidenceRetention?(s.current_command_id)
@@ -5169,7 +4428,7 @@ final class NG2Runtime {
     // authority, movement credit, recovery permission or a synthesized frame.
     private func retainInitialRejectionLocked(_ run: NG2Run, _ snapshot: NG2ControllerSnapshot) {
         let status = snapshot.status
-        guard (run.profile == Self.evidenceProfile || Self.isCycleProfile(run.profile)), run.cancelReason == 0, !run.stopped,
+        guard run.cancelReason == 0, !run.stopped,
               !run.terminal, !run.inFlight, ownerActive(run),
               let previous = run.controllerSnapshot else { return }
         let old = previous.status
@@ -5207,22 +4466,18 @@ final class NG2Runtime {
               source.analysis.scene.pointee.gold_state == 1,
               source.analysis.scene.pointee.goods == 0 else { return }
         run.initialRejectedCaptureID = frame.id
-        run.references.insert(frame.id)
-        if Self.isCycleProfile(run.profile) {
-            run.initialRejectedSourceCaptureID = source.id
-            run.references.insert(source.id)
-        }
+        run.initialRejectedSourceCaptureID = source.id
         // Reserve the one existing slot even when the rest of pin work is
         // deferred until after dispatch. The previous snapshot is not reused.
         pinDispatchSourceLocked(run, frame.id)
-        if Self.isCycleProfile(run.profile) { pinDispatchSourceLocked(run, source.id) }
+        pinDispatchSourceLocked(run, source.id)
     }
 
     // Call under run.lock, before a dispatch snapshot can defer pin work.
     // A replacement within one level cannot add an unbounded evidence slot.
     private func retainRestartDecisionLocked(_ run: NG2Run, _ snapshot: NG2ControllerSnapshot) {
         let status = snapshot.status
-        guard (run.profile == Self.evidenceProfile || Self.isCycleProfile(run.profile)), run.cancelReason == 0, !run.stopped,
+        guard run.cancelReason == 0, !run.stopped,
               !run.terminal, !run.inFlight, ownerActive(run),
               status.restarts >= 0, status.restarts < 12, status.input_state == 1,
               status.reason == 0, status.goods == 0, status.terminal == 0,
@@ -5240,31 +4495,27 @@ final class NG2Runtime {
         guard scene.pointee.state == 2, scene.pointee.gold_state == 1, scene.pointee.goods == 0 else { return }
         run.restartDecisionCaptureIDs[status.restarts] = source
         run.initial = frame
-        run.references.insert(source)
     }
 
     // Call under run.lock. The source is already in recent/pinned immutable
     // frames; this reserves its existing slot before AX preparation can wait.
     private func pinVictimLocked(_ run: NG2Run, incoming: UInt64, protected: Set<UInt64>) -> UInt64? {
         if let ordinary = run.pinned.keys.sorted().first(where: { !protected.contains($0) }) { return ordinary }
-        guard Self.isCycleProfile(run.profile), let optional = run.initialRejectedSourceCaptureID,
+        guard let optional = run.initialRejectedSourceCaptureID,
               optional != incoming, run.pinned[optional] != nil,
               !priorityCaptureIDs(run, includingInitialSource: false).contains(optional) else { return nil }
         return optional
     }
 
     private func pinDispatchSourceLocked(_ run: NG2Run, _ source: UInt64) {
-        guard source != 0 else { return }
-        run.references.insert(source)
-        guard run.pinned[source] == nil,
+        guard source != 0, run.pinned[source] == nil,
               let frame = (run.images + [run.initial, run.found].compactMap({ $0 }))
                 .first(where: { $0.id == source }) else { return }
         let protected = Set(priorityCaptureIDs(run) + [source])
-        let limit = evidencePinLimit(run)
-        if run.pinned.count == limit, let evicted = pinVictimLocked(run, incoming: source, protected: protected) {
-            run.pinned.removeValue(forKey: evicted); run.evictedFrames += 1
+        if run.pinned.count == Self.evidencePinLimit, let evicted = pinVictimLocked(run, incoming: source, protected: protected) {
+            run.pinned.removeValue(forKey: evicted)
         }
-        if run.pinned.count < limit { run.pinned[source] = frame }
+        if run.pinned.count < Self.evidencePinLimit { run.pinned[source] = frame }
     }
 
     private func retainEvidence(_ run: NG2Run, _ snapshot: NG2ControllerSnapshot) {
@@ -5282,7 +4533,7 @@ final class NG2Runtime {
     // Call under run.lock. Every value comes from the same immutable C snapshot.
     private func retainEvidenceLocked(_ run: NG2Run, _ snapshot: NG2ControllerSnapshot) {
             let s = snapshot.status, events = snapshot.events, changes = snapshot.changes
-            if let irregular = run.irregular, irregularOwnsInput(irregular.companion) {
+            if irregularOwnsInput(run.irregular.companion) {
                 run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
                 return // Exact episode roles retain pixels; historical pins cannot steal future credits.
             }
@@ -5298,16 +4549,13 @@ final class NG2Runtime {
             if let source = events.last(where: { $0.command.kind == 4 })?.command.source_capture_id,
                source != 0 && !diagnosticIDs.contains(source) { diagnosticIDs.append(source) }
             run.diagnosticCaptureIDs = diagnosticIDs
-            if Self.isCycleProfile(run.profile) {
-                let stop = snapshot.stopDetail, handoff = snapshot.handoff
-                var cycleIDs: [UInt64] = []
-                for id in [stop.source_capture_id, stop.observed_capture_id, stop.anchor_capture_id,
-                           stop.last_comparison_capture_id, handoff.source_capture_id, handoff.pause_capture_id]
-                    where id != 0 && !cycleIDs.contains(id) { cycleIDs.append(id) }
-                run.cycleDiagnosticCaptureIDs = cycleIDs
-                run.crackCaptureIDs = snapshot.cracks.suffix(12).map { $0.capture_id }.filter { $0 != 0 }
-                required.formUnion(cycleIDs); required.formUnion(run.crackCaptureIDs)
-            }
+            let stop = snapshot.stopDetail
+            var stopIDs: [UInt64] = []
+            for id in [stop.source_capture_id, stop.observed_capture_id, stop.anchor_capture_id, stop.last_comparison_capture_id]
+                where id != 0 && !stopIDs.contains(id) { stopIDs.append(id) }
+            run.cycleDiagnosticCaptureIDs = stopIDs
+            run.crackCaptureIDs = snapshot.cracks.suffix(12).map { $0.capture_id }.filter { $0 != 0 }
+            required.formUnion(stopIDs); required.formUnion(run.crackCaptureIDs)
             run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
             for event in events {
                 if event.command.source_capture_id != 0 { required.insert(event.command.source_capture_id) }
@@ -5318,43 +4566,21 @@ final class NG2Runtime {
             }
             for frame in [run.initial, run.found].compactMap({ $0 }) { required.insert(frame.id) }
             if s.terminal != 0 && s.last_capture_id != 0 { required.insert(s.last_capture_id) }
-            run.references.formUnion(required)
             var available = run.pinned
             for frame in run.images + [run.initial, run.found].compactMap({ $0 }) { available[frame.id] = frame }
             let priority = priorityCaptureIDs(run)
             let protected = Set(priority)
-            let limit = evidencePinLimit(run)
+            let limit = Self.evidencePinLimit
             for id in priority where run.pinned[id] == nil {
                 guard let frame = available[id] else { continue }
                 if run.pinned.count == limit, let evicted = pinVictimLocked(run, incoming: id, protected: protected) {
-                    run.pinned.removeValue(forKey: evicted); run.evictedFrames += 1
+                    run.pinned.removeValue(forKey: evicted)
                 }
                 if run.pinned.count < limit { run.pinned[id] = frame }
             }
             for id in required.sorted() where run.pinned[id] == nil {
                 if run.pinned.count < limit, let frame = available[id] { run.pinned[id] = frame }
             }
-    }
-
-    private func controllerReport(_ run: NG2Run, projection: NG2ResponseProjection, origin: String = "response") -> [String: JSONValue] {
-        guard let snapshot = projection.snapshot else { return projection.cachedReport }
-        if snapshot === projection.reportSnapshot && projection.generation == projection.reportGeneration {
-            return projection.cachedReport
-        }
-        let report = encodeSnapshot(snapshot, origin: origin)
-        // A slow status encoder cannot replace a later C snapshot or a new
-        // generation's report. Its own coherent response may still be returned.
-        run.lock.ng2Locked {
-            if run.controllerSnapshot === snapshot && run.generation == projection.generation {
-                run.report = report; run.reportSnapshot = snapshot; run.reportGeneration = projection.generation
-            }
-        }
-        return report
-    }
-
-    private func flushReport(_ run: NG2Run) {
-        let projection = run.lock.ng2Locked { NG2ResponseProjection(run) }
-        _ = controllerReport(run, projection: projection, origin: "flush")
     }
 
     // TEST142 replay trace. Diagnostic only: nothing on the device reads it
@@ -5408,7 +4634,7 @@ final class NG2Runtime {
             // Parts of a run without a Spool, after a lost part or after the
             // terminal record are taken only to free them.
             let keep = parts.lock.ng2Locked { () -> Bool in
-                guard run.cycle != nil, !parts.finished, !parts.failed else { return false }
+                guard !parts.finished, !parts.failed else { return false }
                 guard written == size, size <= NG2ReplayTrace.maximumPartBytes else { parts.failed = true; return false }
                 parts.taken += 1; parts.pendingBytes += size
                 over = over || parts.packedBytes + parts.pendingBytes + NG2ReplayTrace.stopMarginBytes
@@ -5490,15 +4716,13 @@ final class NG2Runtime {
         return result
     }
 
-    // Only durable cycle records receive the separate readonly proof schemas.
-    // HTTP/controller reports retain their existing closed shape. No live C
-    // getter is queried by an asynchronous writer or response encoder.
+    // The controller's state as the durable records hold it. No live C getter
+    // is queried by the asynchronous writer.
     private func encodeCycleSnapshot(_ snapshot: NG2ControllerSnapshot, origin: String) -> [String: JSONValue] {
         var result = encodeSnapshot(snapshot, origin: origin)
-        let stop = snapshot.stopDetail, handoff = snapshot.handoff
+        let stop = snapshot.stopDetail
         let stages = ["none", "generic", "passage_wait", "cycle_observe", "cycle_credit"]
-        let kinds = ["none", "negative_limit", "clear_search_limit", "restarted_budget"]
-        let stage = Int(stop.stage), kind = Int(handoff.kind)
+        let stage = Int(stop.stage)
         result["stop_detail"] = .object(["schema": .string("ngg2-stop-detail-v1"), "valid": .bool(stop.valid == 1),
             "stage": .string(stages.indices.contains(stage) ? stages[stage] : "none"), "reason": integer(stop.reason),
             "at_ns": number(stop.at_ns), "source_capture_id": number(stop.source_capture_id),
@@ -5510,11 +4734,6 @@ final class NG2Runtime {
             "validation": integer(stop.validation), "motion_kind": integer(stop.motion_kind),
             "motion_dx": integer(stop.motion_dx), "motion_dy": integer(stop.motion_dy),
             "last_comparison_capture_id": number(stop.last_comparison_capture_id)])
-        result["handoff"] = .object(["schema": .string("ngg2-trial-handoff-v1"),
-            "kind": .string(kinds.indices.contains(kind) ? kinds[kind] : "none"), "allowed": .bool(handoff.allowed == 1),
-            "reason": integer(handoff.reason), "qualified_ns": number(handoff.qualified_ns),
-            "source_capture_id": number(handoff.source_capture_id), "source_prefix": number(handoff.source_prefix),
-            "pause_capture_id": number(handoff.pause_capture_id), "completed_prefix": number(handoff.completed_prefix)])
         // TEST164: every cracked-wall report the controller took, in order (the
         // wall kind, the cell seen from the player and the judged capture).
         // Each one left its level by a restart unless goods came into view.
@@ -5532,7 +4751,7 @@ final class NG2Runtime {
 
     private func encodeSnapshot(_ snapshot: NG2ControllerSnapshot, origin: String) -> [String: JSONValue] {
         #if NG2_RUNTIME_HOST_TEST
-        NG2RuntimeTestHooks.beforeReportEncode?(origin, snapshot.status.last_capture_id)
+        NG2RuntimeTestHooks.beforeSnapshotEncode?(origin, snapshot.status.last_capture_id)
         #endif
         let s = snapshot.status
         let events = snapshot.events, changes = snapshot.changes, details = snapshot.details
