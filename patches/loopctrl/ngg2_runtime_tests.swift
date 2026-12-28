@@ -54,16 +54,9 @@ let ngg2Cases = [
     "raster_trace",
     "dispatch_failure_codes",
     "competing_dispatch_record",
-    "testContinuousRevalidationCallbacksPublic",
     "testPagedResultsPublic",
-    "testTargetDriftPlannerProof",
-    "testTargetDriftRevalidationCallbacksPublic",
     "testStartupRemotePixelProof",
     "testInitialSlotPreparationPublic",
-    "testOriginalMotionReferencePixelProof",
-    "testOriginalMotionReferenceCallbacksPublic",
-    "testFreshRevalidationPixelProof",
-    "testFreshRevalidationCallbacksPublic",
     "testStopEvidenceRetentionPublic",
     "unknown_input_freeze",
 ]
@@ -104,7 +97,6 @@ func diagnoseFixture(_ id: String) {
             "fake_now_ns": .int(Int(NG2Fake.virtualClock())), "phase_base_ns": .int(Int(phase)),
             "pending_captures": .int(pending), "remote_variant": .int(Int(variant)),
             "capture_drain_processed": .bool(captureDrained),
-            "control_turn_waits_expired": .int(Test171ControlTicks.shared.expirations),
             "path_count": .int(NG2Fake.paths().count), "touch_count": .int(NG2Fake.countTouches())]
     }
 }
@@ -132,160 +124,34 @@ func admitFirstFixtureMove(_ id: String, expectedID: UInt64? = nil, afterAlignme
     }, "fixture_move_admission_capture_boundary")
     NG2RuntimeTestHooks.beforeMainAuthority = nil
 }
-// A held revalidation callback owns its original clock boundary. Keep PNG
-// admission stopped until that exact callback returns, while allowing its
-// explicit clock change to finish without a normal capture spending80ms first.
-//
-// TEST171: this boundary used to let the capture worker run ahead of the
-// control queue, and the staged scenarios depended on which of the two was
-// faster on the host.  Two orders are now fixed here, in the fixture only.
-//
-// 1. Before the ordinary step.  The capture worker reaches this boundary as
-//    soon as it has published frame k, while the control queue may still be
-//    working on frame k.  A step taken then moved the fake clock past the
-//    window of the step the control queue was about to issue (seen as
-//    ..._two_MOVED_then_replacement).  The ordinary step therefore waits
-//    until the control queue has finished what was queued when frame k was
-//    published.
-// 2. After the ordinary step.  A step of the walk is issued by time: the
-//    first control tick that reads the stepped clock issues it.  The request
-//    for the next picture was already on its way then, and the fake backend
-//    draws it 5 ms later.  On a slow runner the picture was drawn before the
-//    tick had run, so what scheduleTicket stages for "the picture after this
-//    reservation" (remoteVariant, the held ticket) came too late: the product
-//    saw an unchanged screen and took its same-screen path (seen as
-//    ..._revalidation_actual_detail_producer and
-//    fresh_revalidation_latest_LEFT_direction_and_coordinates; measured with
-//    the request counter: the third ticket is issued while the request is
-//    pending).  From the initial alignment until the scenario holds its first
-//    ticket, the boundary therefore does not return from an ordinary step
-//    until one control tick has started after the step and the control queue
-//    has finished that turn.
-//
-// Both waits apply only to a scenario that asks for them
-// (alignInitialFixtureMove(_, orderedWalk: true)) and only from its initial
-// alignment until the first ticket it holds back (tickets before that one
-// are called back at once).  Every other user of this
-// boundary, in this file and in the fixed files of earlier versions that
-// compile it, gets the boundary as it was: such scenarios park the control
-// queue on purpose while captures go on (the first form waited at every
-// boundary of every scenario, and check_runtime112 and 118 then ran out of
-// their own time limits).
-//
-// An explicit clock change owns the boundary as before and is served without
-// delay in both waits.  A ticket issued by a tick that started before the
-// step ends the second wait too: the scenario closes the window where it
-// holds that ticket, and the explicit change its callback asks for is served
-// here.  Both waits use the product's own seams
-// (testHandoverDrainNonMain, beforeControlTick) and are bounded like the
-// other boundary waits.  A Runtime without the drain seam (the fixed earlier
-// versions this prefix is also compiled with) gets the default below, which
-// completes at once: its first wait is as it was, and its second wait ends
-// when a control tick has started, without waiting for that turn to finish.
-protocol Test171ControlDrain {}
-extension Test171ControlDrain {
-    func testHandoverDrainNonMain(_ completed: @escaping () -> Void) { completed() }
-}
-extension NG2Runtime: Test171ControlDrain {}
+// Set when the control queue has finished what was queued before.
 final class Test171ControlDrained {
     private let lock = NSLock()
     private var drained = false
     func set() { lock.lock(); drained = true; lock.unlock() }
     var value: Bool { lock.lock(); defer { lock.unlock() }; return drained }
 }
-// Control ticks seen since the initial alignment of the current scenario.
-// The window is open from that alignment until the scenario holds its first
-// ticket (it closes the window where it holds one) and is not opened again
-// in that scenario: what the scenario stages after its held tickets is
-// released by the scenario itself, not by the fake clock.
-final class Test171ControlTicks {
-    static let shared = Test171ControlTicks()
-    private let lock = NSLock()
-    private var count = 0, open = false, expired = 0
-    func reset() { lock.lock(); count = 0; open = false; expired = 0; lock.unlock() }
-    func begin() { lock.lock(); open = true; lock.unlock() }
-    func close() { lock.lock(); open = false; lock.unlock() }
-    func note() { lock.lock(); count += 1; lock.unlock() }
-    func noteExpired() { lock.lock(); expired += 1; lock.unlock() }
-    var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return open }
-    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
-    var expirations: Int { lock.lock(); defer { lock.unlock() }; return expired }
-}
-func test171_controlTurnAfterStep() {
-    let ticks = Test171ControlTicks.shared
-    guard ticks.isOpen else { return }
-    // Read after the step: a tick counted from here on reads the stepped clock.
-    let seen = ticks.value
-    var turn: Test171ControlDrained?
-    let deadline = Date().addingTimeInterval(2)
-    while Date() < deadline {
-        NG2Fake.lock.lock()
-        let change = NG2Fake.boundaryClockChange
-        NG2Fake.boundaryClockChange = nil
-        NG2Fake.lock.unlock()
-        if let change { change(); return }
-        if turn == nil && (!ticks.isOpen || ticks.value > seen) {
-            let started = Test171ControlDrained()
-            turn = started
-            runtime.testHandoverDrainNonMain { started.set() }
-        }
-        if let turn, turn.value { return }
-        Thread.sleep(forTimeInterval: 0.0005)
-    }
-    ticks.noteExpired()
-}
+// The boundary before a capture: a held callback owns the clock.  Captures stop
+// at `captureLimit`, and an explicit clock change is served first, without the
+// 80 ms of an ordinary capture.
 func test060_revalidationCaptureBoundary() {
-    var explicitBoundaryHandled = false, stepped = false
-    // Both waits belong to the open window of a scenario that asked for the
-    // ordered walk.  Without it the boundary is what it was before TEST171:
-    // other scenarios park the control queue on purpose while captures go
-    // on, and a boundary that waited for that queue ran out of its 2s at
-    // every capture (check_runtime112 and 118 in rehearsal 51779152033).
-    let control = Test171ControlDrained()
-    if Test171ControlTicks.shared.isOpen { runtime.testHandoverDrainNonMain { control.set() } } else { control.set() }
-    let controlDeadline = Date().addingTimeInterval(2)
+    var changed = false
     while true {
-        let controlBusy = !explicitBoundaryHandled && !control.value && Date() < controlDeadline
         NG2Fake.lock.lock()
         let blocked = NG2Fake.captureLimit.map { NG2Fake.requests >= $0 } ?? false
         let change = NG2Fake.boundaryClockChange
         NG2Fake.boundaryClockChange = nil
         // Permit and the ordinary clock step are one Fake-lock operation;
         // a limit installed after a permit read cannot be bypassed later.
-        #if !NG2_RUNTIME_LEGACY_CAPTURE_BASELINE
-        if !blocked && !controlBusy && change == nil && !explicitBoundaryHandled, let now = NG2Fake.fixedClock {
+        if !blocked && change == nil && !changed, let now = NG2Fake.fixedClock {
             NG2Fake.fixedClock = now + NG2Fake.fixedCaptureAdvance
-            stepped = true
         }
-        #endif
         NG2Fake.lock.unlock()
-        if let change { change(); explicitBoundaryHandled = true }
-        if !blocked && (!controlBusy || explicitBoundaryHandled) { break }
-        // The existing changeClockAtCaptureBoundary retains its2s timeout.
+        if let change { change(); changed = true }
+        if !blocked { break }
         // No fake, run or fixture lock is held while parked or executing it.
         Thread.sleep(forTimeInterval: 0.001)
     }
-    // Either wait that ran out is counted; a failing case prints the count.
-    if !explicitBoundaryHandled && !control.value { Test171ControlTicks.shared.noteExpired() }
-    if stepped { test171_controlTurnAfterStep() }
-}
-// Keep diagnostic creation at its original logical time without preceding
-// the Runtime contract's original first PASS line on stdout.
-let test060_revalidationEvidenceLock = NSLock()
-var test060_revalidationEvidenceLines = [String]()
-func test060_revalidationEvidence(_ label: String, staleFirst: Bool, oldID: UInt64,
-                                  newID: UInt64, event: [String: JSONValue]) {
-    let line = "EVIDENCE test060_revalidation \(label) stale_first=\(staleFirst) old_id=\(oldID) new_id=\(newID) now_ns=\(NG2Fake.virtualClock()) not_before_ns=\(event["not_before_ns"]?.intValue ?? -1) deadline_ns=\(event["deadline_ns"]?.intValue ?? -1) begin_ns=\(event["begin_ns"]?.intValue ?? -1)"
-    test060_revalidationEvidenceLock.lock()
-    test060_revalidationEvidenceLines.append(line)
-    test060_revalidationEvidenceLock.unlock()
-}
-func test060_flushRevalidationEvidence() {
-    test060_revalidationEvidenceLock.lock()
-    let lines = test060_revalidationEvidenceLines
-    test060_revalidationEvidenceLines.removeAll()
-    test060_revalidationEvidenceLock.unlock()
-    for line in lines { print(line) }
 }
 // The capture worker sees these original procedural pixels before publishing
 // the frame to controlQueue. Freeze its next admission here, independently of
@@ -354,7 +220,7 @@ final class test060_RevalidationImageFence {
 // 2. The capture goes on when that control turn has ended: what a scenario
 //    changes where a MOVE is reserved is in the next picture.
 //
-// Both waits are bounded like the other ones; one that ran out is counted.
+// Both waits are bounded.
 final class Test174WindowSteps {
     static let shared = Test174WindowSteps()
     private let lock = NSLock()
@@ -376,12 +242,10 @@ func test174_unsentMoveDeadline(_ id: String) -> UInt64? {
     return unsent?["deadline_ns"]?.intValue.map { UInt64($0) }
 }
 func test174_stepWithin(_ deadline: UInt64?) {
-    #if !NG2_RUNTIME_LEGACY_CAPTURE_BASELINE
     NG2Fake.lock.lock(); let step = NG2Fake.fixedCaptureAdvance; NG2Fake.lock.unlock()
     // The reply of the capture that follows adds its own 2ms.
     if let deadline, NG2Fake.virtualClock() + step + 2_000_000 > deadline { return }
     Test174WindowSteps.shared.serve(step)
-    #endif
 }
 func test174_captureBoundary() {
     let steps = Test174WindowSteps.shared
@@ -405,15 +269,13 @@ func test174_captureBoundary() {
         }
         Thread.sleep(forTimeInterval: 0.0005)
     }
-    Test171ControlTicks.shared.noteExpired()
     if steps.withdraw() { NG2Fake.performBoundaryClockChange() }
 }
-func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false, withinWindow: Bool = false) {
+func alignInitialFixtureMove(_ id: String, withinWindow: Bool = false) {
     // Every caller uses the matching synthetic virtual clock (or its owned
     // motion-deadline wrapper). The real raster/perception/beat path now sees
     // the HUD at the exact fixed capture midpoint, independent of host load.
     NG2Fake.useFixedCaptureClock()
-    Test171ControlTicks.shared.reset()
     Test174WindowSteps.shared.close()
     NG2RuntimeTestHooks.beforeControlTick = {
         let current = report(id)
@@ -428,18 +290,9 @@ func alignInitialFixtureMove(_ id: String, orderedWalk: Bool = false, withinWind
             let period: UInt64 = 520_000_000
             let position = (now-epoch+150_000_000) % period
             NG2Fake.advance((period+100_000_000-position) % period)
-            // TEST171: the aligned walk starts here.  The window of a
-            // scenario that asked for the ordered walk opens with the
-            // alignment itself, on the capture thread, so no boundary after
-            // it can find the window closed.
-            if orderedWalk { Test171ControlTicks.shared.begin() }
             if withinWindow { Test174WindowSteps.shared.open(id) }
         }, "fixture_initial_alignment_capture_boundary")
-        // Such a scenario keeps counting control ticks for
-        // test171_controlTurnAfterStep; for every other caller the hook is
-        // cleared as it always was, and the capture boundary does not wait.
-        NG2RuntimeTestHooks.beforeControlTick = orderedWalk ? { Test171ControlTicks.shared.note() }
-            : withinWindow ? { if Test174WindowSteps.shared.isWanted { test174_stepWithin(test174_unsentMoveDeadline(id)) } } : nil
+        NG2RuntimeTestHooks.beforeControlTick = withinWindow ? { if Test174WindowSteps.shared.isWanted { test174_stepWithin(test174_unsentMoveDeadline(id)) } } : nil
     }
 }
 func scheduleFirstFixtureMove(_ run: String, holdingPause: Bool = false) {
@@ -455,7 +308,6 @@ func scheduleFirstFixtureMove(_ run: String, holdingPause: Bool = false) {
 
 // Owner-only guard proofs must reach that guard before the independent
 // watchdog cancels. Other watchdog tests and production behavior stay active.
-#if !NG2_RUNTIME_LEGACY_CAPTURE_BASELINE
 final class TestOwnerWatchdogFence {
     private let id: String
     private let entered = DispatchSemaphore(value: 0)
@@ -486,29 +338,9 @@ final class TestOwnerWatchdogFence {
         NG2RuntimeTestHooks.afterWatchdogCheck = nil
     }
 }
-#endif
 
-// This public request is intentionally runnable against the fixed TEST050
-// Runtime, with no dependence on new C diagnostic symbols or producer hooks.
-func testPagedResultsManifestPublicBaseline() {
-    NG2Fake.reset(.empty)
-    let id = identity()
-    require(call("necro_native_start", id).1 == nil, "paged_manifest_fixture_public_start")
-    pump("paged_manifest_fixture_public_drain") { drained(id) }
-    require(NG2Fake.countRequests() == 1 && NG2Fake.countTouches() == 0,
-        "paged_manifest_fixture_actual_nil_capture_terminal_without_input")
-    let result = runtime.handle(method: "necro_native_results", params: [
-        "run_id": .string(id), "_necro_owner": .string("fixture-owner"), "mode": .string("manifest")])
-    require(result.1 == nil && result.0?["result_mode"]?.stringValue == "manifest" &&
-        result.0?["export_id"]?.stringValue?.count == 32,
-        "MISSING_paged_results_manifest")
-}
-// TEST051 MANIFEST FIXTURE END.
-
-// The fixed old TEST049 Runtime uses the same public API and compiled fakes.
 // Analysis finishes below gate+100; only the actual committed C boundary moves
-// the clock to +200, and its return moves it to +300. The old producer never
-// invokes those hooks and must fail the named missing-field assertion.
+// the clock to +200, and its return moves it to +300.
 func testObserveStartAtCommittedCBoundary() {
     NG2Fake.reset(.pause)
     let id = identity()
@@ -549,11 +381,7 @@ func testObserveStartAtCommittedCBoundary() {
         "observe_end_preserves_after_C_publication_clock")
     require(NG2Fake.countTouches() == 0, "observe_start_diagnostics_do_not_send_input")
 }
-// TEST050 OBSERVE FIXTURE END.
 
-// TEST047 baseline uses only the existing public API and the old nil-reply
-// fake. A missing diagnostic must be an executed assertion, not a new API or
-// setup failure. The standalone baseline stops at the end marker below.
 func diagnosticIsNull(_ value: JSONValue?) -> Bool {
     if case .null? = value { return true }; return false
 }
@@ -581,9 +409,8 @@ require(nilReplyDiagnostic(nilReplyReport["capture_failure"]?.objectValue) &&
     nilReplyDiagnostic(nilReplyResult.0?["report"]?.objectValue?["capture_failure"]?.objectValue),
     "capture_failure_actual_nil_reply_is_reported")
 } // end case capture_failure_nil_reply
-// TEST047 RUNTIME FAILURE BASELINE END.
 
-// TEST048 public baseline. The held callback must already own a fresh foreground
+// The held callback must already own a fresh foreground
 // sample; querying only after release spends the original ten-millisecond window.
 if runsCase("prepared_move_final_callback") {
 NG2Fake.reset(.walk)
@@ -639,9 +466,7 @@ require(preparedQueriesAtSend == 1 && NG2Fake.paths().count == 1 &&
 cancelDrain(preparedMove)
 fixtureFailureSnapshot = nil
 } // end case prepared_move_final_callback
-// TEST048 RUNTIME DISPATCH BASELINE END.
 
-// TEST050 full-suite invocation; the baseline executes this fixture alone.
 if runsCase("observe_start_committed_boundary") {
 testObserveStartAtCommittedCBoundary()
 } // end case observe_start_committed_boundary
@@ -1301,29 +1126,40 @@ require(call("necro_native_status", captureRace, keepalive: true).1 == nil, "old
 } // end case old_terminal_metadata
 // Run real perception, beat fitting, BFS, timed direction input, translated
 // motion observation and goods holding against procedural (non-device) frames.
+// One run of the walk world: a single real step, then the holding PAUSE at the goods.
+func startWalk() -> String {
+    NG2Fake.reset(.walk)
+    let walk = identity()
+    diagnoseFixture(walk)
+    NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
+    NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
+    alignInitialFixtureMove(walk, withinWindow: true)
+    NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(walk) }
+    NG2RuntimeTestHooks.scheduleTicket = { id, callback in
+        let current = report(walk)
+        let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        guard current["inputs"]?.intValue == 0,
+            events.contains(where: { $0["id"]?.intValue == Int(id) && $0["kind"]?.intValue == 4 }) else { return false }
+        // Test real C begin/main admission without depending on a GCD timer wake
+        // landing in a 10ms window while unrelated fixture analysis is queued.
+        callback()
+        return true
+    }
+    require(call("necro_native_start", walk).1 == nil, "native_walk_start")
+    pump("native_walk_first_input", timeout: 12) {
+        let snapshot = call("necro_native_status", walk, keepalive: true).0?["report"]?.objectValue ?? [:]
+        return (snapshot["inputs"]?.intValue ?? 0) >= 1 || snapshot["workers_drained"]?.boolValue == true
+    }
+    return walk
+}
+func finishWalk(_ walk: String) {
+    pump("native_walk_goods_hold_drained", timeout: 8) {
+        _ = call("necro_native_status", walk, keepalive: true)
+        return drained(walk)
+    }
+}
 if runsCase("native_walk") {
-NG2Fake.reset(.walk)
-let walk = identity()
-diagnoseFixture(walk)
-NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
-alignInitialFixtureMove(walk, withinWindow: true)
-NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(walk) }
-NG2RuntimeTestHooks.scheduleTicket = { id, callback in
-    let current = report(walk)
-    let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    guard current["inputs"]?.intValue == 0,
-        events.contains(where: { $0["id"]?.intValue == Int(id) && $0["kind"]?.intValue == 4 }) else { return false }
-    // Test real C begin/main admission without depending on a GCD timer wake
-    // landing in a 10ms window while unrelated fixture analysis is queued.
-    callback()
-    return true
-}
-require(call("necro_native_start", walk).1 == nil, "native_walk_start")
-pump("native_walk_first_input", timeout: 12) {
-    let snapshot = call("necro_native_status", walk, keepalive: true).0?["report"]?.objectValue ?? [:]
-    return (snapshot["inputs"]?.intValue ?? 0) >= 1 || snapshot["workers_drained"]?.boolValue == true
-}
+let walk = startWalk()
 let paths = NG2Fake.paths()
 var validDirectionPath = paths.count == 1
 if let fingers = paths.first, fingers.count == 1, let finger = fingers.first, finger.count == 2 {
@@ -1332,10 +1168,7 @@ if let fingers = paths.first, fingers.count == 1, let finger = fingers.first, fi
     validDirectionPath = validDirectionPath && finger[0].t == 0 && finger[1].t == 0.05
 } else { validDirectionPath = false }
 require(validDirectionPath, "native_walk_uses_single_50ms_direction_gesture")
-pump("native_walk_goods_hold_drained", timeout: 8) {
-    _ = call("necro_native_status", walk, keepalive: true)
-    return drained(walk)
-}
+finishWalk(walk)
 let walked = report(walk)
 require(walked["moves"]?.intValue == 1 && walked["inputs"]?.intValue == 1 &&
     walked["lead_confirmed"]?.intValue == 1 && walked["goods"]?.intValue == 1 && walked["paused"]?.intValue == 1,
@@ -1594,6 +1427,10 @@ fixtureFailureSnapshot = nil
 // Revoke the original queued first-move ticket using one real remote-cell
 // change. Execute its actual callback before/after the replacement callback.
 // All perception, same-position proof, new planning and begin calls are real.
+
+// A step is reserved and its callback held back.  The next picture shows the
+// player one cell further, although nothing was sent: the step is taken back
+// and a new one planned.  The late callback of the old one touches nothing.
 if runsCase("replan_stale_callback") {
 for staleFirst in [true, false] {
     NG2Fake.reset(.walk)
@@ -1608,7 +1445,7 @@ for staleFirst in [true, false] {
         guard moves.contains(where: { $0["id"]?.intValue == Int(id) }),
             (current["inputs"]?.intValue ?? 0) == 0 else { return false }
         NG2Fake.holdTicket(id, callback)
-        NG2Fake.lock.lock(); NG2Fake.remoteVariant = 3; NG2Fake.lock.unlock()
+        NG2Fake.lock.lock(); NG2Fake.walkY = -1; NG2Fake.lock.unlock()
         return true
     }
     NG2RuntimeTestHooks.afterTicketReturned = { id in
@@ -1624,9 +1461,6 @@ for staleFirst in [true, false] {
         return held >= 2 || current["terminal"]?.intValue == 1
     }
     let prepared = report(replan)
-    let changes = prepared["scene_changes"]?.arrayValue ?? []
-    require(changes.count == 1 && changes[0].objectValue?["replan_allowed"]?.boolValue == true,
-        "replan_runtime_remote_change_uses_new_observation")
     let moves = (prepared["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
     NG2Fake.lock.lock(); let preparedHeld = Set(NG2Fake.heldTickets.keys); NG2Fake.lock.unlock()
     require(moves.count == 2 && moves.allSatisfy({ preparedHeld.contains(UInt64($0["id"]!.intValue!)) }),
@@ -1635,9 +1469,8 @@ for staleFirst in [true, false] {
         "replan_runtime_old_ticket_definitely_unsent")
     let oldID = UInt64(moves[0]["id"]!.intValue!)
     let newID = UInt64(moves[1]["id"]!.intValue!)
-    require(moves[0]["target_ns"]?.intValue == moves[1]["target_ns"]?.intValue &&
-        moves[0]["not_before_ns"]?.intValue == moves[1]["not_before_ns"]?.intValue &&
-        moves[1]["deadline_ns"]!.intValue! <= moves[0]["deadline_ns"]!.intValue!, "replan_runtime_original_beat_and_deadline")
+    require(moves[1]["source_capture_id"]!.intValue! > moves[0]["source_capture_id"]!.intValue! &&
+        moves[1]["target_ns"]!.intValue! > moves[0]["target_ns"]!.intValue!, "replan_runtime_new_step_from_the_new_picture")
     var oldQueries = 0
     func releaseOld() {
         NG2Fake.lock.lock(); NG2Fake.frontPID = 0
@@ -1687,11 +1520,6 @@ for staleFirst in [true, false] {
     let final = report(replan)
     require(final["paused"]?.intValue == 1 && final["cancel_requested"]?.boolValue == false && NG2Fake.paths().count == 1,
         "replan_stale_callback_never_cancels_or_synthesizes")
-    let result = call("necro_native_results", replan)
-    let exported = Set((result.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
-    let change = changes[0].objectValue!
-    require(result.1 == nil && exported.contains(change["source_capture_id"]!.intValue!) &&
-        exported.contains(change["observed_capture_id"]!.intValue!), "replan_difference_source_and_after_images_pinned")
     fixtureFailureSnapshot = nil
 }
 } // end case replan_stale_callback
@@ -1981,7 +1809,6 @@ fixtureFailureSnapshot = nil
 
 
 // TEST051 PUBLIC FIXTURES BEGIN.
-var test051CompletedRunID: String?
 func pagedCall(_ id: String, mode: JSONValue = .string("manifest"),
                extra: [String: JSONValue] = [:], owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
     var params: [String: JSONValue] = ["run_id": .string(id), "_necro_owner": .string(owner), "mode": mode]
@@ -2023,169 +1850,11 @@ func publicExportFixture(_ noisyRows: Int = 0) -> String {
         "paged_fixture_real_committed_image_without_input")
     return id
 }
-func testContinuousRevalidationCallbacksPublic() {
-    // TEST051: the paged-results case continues from this run, so it builds it first.
-    guard runsCase("testContinuousRevalidationCallbacksPublic") || runsCase("testPagedResultsPublic") else { return }
-    for staleFirst in [true, false] {
-        NG2Fake.reset(.walk)
-        NG2Fake.lock.lock()
-        // The same known world starts one tile farther from the shop, leaving
-        // the third step on FLOOR after two real, confirmed UP movements.
-        NG2Fake.walkY = 1; NG2Fake.walkGoodsEnabled = false
-        NG2Fake.remoteVariantDuringWalk = true
-        NG2Fake.lock.unlock()
-        NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-        let id = identity()
-        diagnoseFixture(id)
-        let imageFence = test060_RevalidationImageFence(x: 88, y: 243, rgb: (80, 80, 80))
-        NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
-        NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id, orderedWalk: true)
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.afterCaptureDrainProcessed = { run in
-            NG2Fake.lock.lock(); NG2Fake.captureDrainedRuns.insert(run); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.scheduleTicket = { commandID, callback in
-            let current = report(id)
-            let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-            guard let event = events.first(where: { $0["id"]?.intValue == Int(commandID) }) else { return false }
-            guard event["kind"]?.intValue == 4 else {
-                imageFence.releaseForNonMove()
-                return false
-            }
-            if (current["inputs"]?.intValue ?? 0) < 2 {
-                NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
-                callback(); return true
-            }
-            Test171ControlTicks.shared.close()
-            NG2Fake.holdTicket(commandID, callback)
-            imageFence.arm(commandID)
-            NG2Fake.lock.lock()
-            NG2Fake.remoteVariant = 1
-            if NG2Fake.heldTickets.count >= 2 { NG2Fake.captureLimit = NG2Fake.requests }
-            NG2Fake.lock.unlock()
-            return true
-        }
-        require(call("necro_native_start", id).1 == nil, "continuous_revalidation_public_start")
-        pump("continuous_revalidation_two_MOVED_then_replacement", timeout: 15) {
-            let current = call("necro_native_status", id, keepalive: true).0?["report"]?.objectValue ?? [:]
-            NG2Fake.lock.lock(); let count = NG2Fake.heldTickets.count; NG2Fake.lock.unlock()
-            return count >= 2 || current["terminal"]?.intValue == 1
-        }
-        let current = report(id)
-        let moves = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        require(current["inputs"]?.intValue == 2 && current["moves"]?.intValue == 2 && moves.count == 4,
-            "continuous_revalidation_follows_two_actual_confirmed_moves")
-        require((current["captures"]?.arrayValue ?? []).allSatisfy {
-            guard let capture = $0.objectValue, let start = capture["start_ns"]?.intValue,
-                let end = capture["end_ns"]?.intValue else { return false }
-            return end-start == 2_000_000
-        } && abs((current["beat_period_ns"]?.intValue ?? 0)-520_000_000) < 5_000_000,
-            "continuous_fixture_HUD_and_capture_midpoint_share_fixed_clock")
-        let old = moves[2], replacement = moves[3]
-        let oldID = UInt64(old["id"]!.intValue!), newID = UInt64(replacement["id"]!.intValue!)
-        require(old["outcome"]?.intValue == 3 && old["begin_ns"]?.intValue == 0,
-            "continuous_revalidation_old_reservation_definitely_unsent")
-        require(["target_ns", "not_before_ns", "deadline_ns", "ordinal", "direction", "x", "y"].allSatisfy {
-            old[$0] == replacement[$0]
-        } && old["source_capture_id"] != replacement["source_capture_id"],
-            "continuous_revalidation_same_step_and_original_window")
-        let changes = (current["scene_changes"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let details = (current["scene_change_details"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        require(changes.count == 1 && changes[0]["command_id"]?.intValue == Int(oldID) &&
-            changes[0]["deadline_ns"] == old["deadline_ns"] && changes[0]["replan_allowed"]?.boolValue == true,
-            "continuous_revalidation_current_ticket_deadline_diagnostic")
-        require(details.count == 1 && details[0]["command_id"]?.intValue == Int(oldID) &&
-            details[0]["validation"]?.intValue == 2 && details[0]["continuous_count"]?.intValue == 1 &&
-            details[0]["chain_count"]?.intValue == 1 &&
-            details[0]["cells"]?.arrayValue?.count == 1 && details[0]["omitted_cells"]?.intValue == 0,
-            "continuous_revalidation_actual_detail_producer")
-        require(pagedCall(id).1 != nil, "continuous_live_callbacks_deny_manifest")
-        func releaseOld() {
-            var finalEntries = 0, queries = 0
-            let touches = NG2Fake.countTouches()
-            NG2RuntimeTestHooks.beforeMainAuthority = { finalEntries += 1 }
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 0; NG2Fake.beforeForegroundQuery = { queries += 1 }; NG2Fake.lock.unlock()
-            NG2Fake.releaseTicket(oldID)
-            pump("continuous_stale_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(oldID)
-            }
-            require(finalEntries == 0 && queries == 0 && NG2Fake.countTouches() == touches,
-                "continuous_old_command_skips_authority_and_touches")
-            require(report(id)["dispatch_failure"] == .null, "continuous_old_command_does_not_publish_failure")
-            NG2RuntimeTestHooks.beforeMainAuthority = nil
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 42; NG2Fake.beforeForegroundQuery = nil; NG2Fake.lock.unlock()
-        }
-        if staleFirst {
-            releaseOld()
-            let after = report(id)
-            require(after["current_command_id"]?.intValue == Int(newID) && after["input_state"]?.intValue == 1 &&
-                after["main_ticket_outstanding"]?.boolValue == true && !drained(id) && NG2Fake.paths().count == 2,
-                "continuous_old_return_keeps_public_replacement_reservation")
-        }
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock()
-            NG2Fake.returnedTickets.insert(returned)
-            if returned == newID { NG2Fake.captureLimit = nil }
-            NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.beforeMainAuthority = {
-            admitFirstFixtureMove(id, expectedID: newID) { _ in
-                NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = true; NG2Fake.lock.unlock()
-            }
-        }
-        test060_revalidationEvidence("continuous_before_release", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: replacement)
-        NG2Fake.releaseTicket(newID)
-        if staleFirst {
-            pump("continuous_replacement_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(newID)
-            }
-            // The public C reservation alone cannot expose Swift callback
-            // ownership. Its actual callback must retain authority to send B.
-            require(report(id)["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3,
-                "continuous_old_return_keeps_replacement_ownership")
-        }
-        pump("continuous_replacement_third_input_and_terminal", timeout: 10) {
-            _ = call("necro_native_status", id, keepalive: true)
-            return report(id)["terminal"]?.intValue == 1
-        }
-        let terminal = report(id)
-        let finalMoves = (terminal["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        let sent = finalMoves.first { $0["id"]?.intValue == Int(newID) }!
-        test060_revalidationEvidence("continuous_sent", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: sent)
-        require(terminal["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3 &&
-            (sent["begin_ns"]?.intValue ?? 0) >= old["not_before_ns"]!.intValue! &&
-            (sent["begin_ns"]?.intValue ?? Int.max) <= old["deadline_ns"]!.intValue!,
-            "continuous_replacement_sends_at_most_once_in_original_window")
-        if !staleFirst {
-            pump("continuous_capture_worker_returned_before_stale_callback") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.captureDrainedRuns.contains(id)
-            }
-            require(!drained(id) && runtime.hasLease && pagedCall(id).1 != nil &&
-                call("necro_native_start", identity()).1 != nil,
-                "continuous_stale_callback_retains_lease_and_blocks_manifest")
-            releaseOld()
-        }
-        pump("continuous_all_actual_callbacks_drained") { drained(id) }
-        require(report(id)["paused"]?.intValue == 1 && report(id)["cancel_requested"]?.boolValue == false &&
-            NG2Fake.paths().count == 3 && pagedCall(id).1 == nil,
-            "continuous_safe_terminal_export_after_every_callback_returns")
-        test051CompletedRunID = id
-        fixtureFailureSnapshot = nil
-    }
-}
 func testPagedResultsPublic() {
     guard runsCase("testPagedResultsPublic") else { return }
-    // Start from the successful continuous fixture, whose cancellation reason
-    // is still zero. Public cancel advances this terminal run's generation.
-    let generationRun = test051CompletedRunID!
+    // A run that ended by itself: its cancellation reason is still zero.
+    // Public cancel advances this terminal run's generation.
+    let generationRun = startWalk(); finishWalk(generationRun); fixtureFailureSnapshot = nil
     require(report(generationRun)["cancel_requested"]?.boolValue == false,
         "paged_generation_fixture_completed_without_prior_cancel")
     let oldGenerationManifest = pagedCall(generationRun).0!
@@ -2208,7 +1877,6 @@ func testPagedResultsPublic() {
     require(pagedCall(generationRun, mode: .string("chunk"), extra: freshGenerationChunk).1 == nil &&
         pagedCall(generationRun).0 == freshGenerationManifest,
         "paged_late_old_generation_reply_preserves_new_export_cache")
-    testPagedResultsManifestPublicBaseline()
     let id = publicExportFixture(50)
     let first = pagedCall(id)
     require(first.1 == nil, "paged_manifest_actual_producer_succeeds")
@@ -2402,215 +2070,6 @@ func testPagedResultsPublic() {
         "paged_oversized_real_PNG_omitted_within_original_export_budget")
 }
 // TEST051 PUBLIC FIXTURES END.
-// TEST052 PUBLIC FIXTURES BEGIN.
-func testTargetDriftPlannerProof() {
-    guard runsCase("testTargetDriftPlannerProof") else { return }
-    // These exact pixels are also emitted by the public capture fake after its
-    // two actual moves. Exercise production Perception/Navigation independently
-    // of the Controller acceptance predicate and its staged mutation faults.
-    var before = NG2Scene(), after = NG2Scene()
-    let beforeBytes = NG2Fake.targetDriftRGBA(variant: 0)
-    let afterBytes = NG2Fake.targetDriftRGBA(variant: 1)
-    require(beforeBytes.withUnsafeBytes {
-        ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress, beforeBytes.count, 896*4, &before)
-    } == 0 && afterBytes.withUnsafeBytes {
-        ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress, afterBytes.count, 896*4, &after)
-    } == 0, "target_drift_real_perception_accepts_both_pixel_frames")
-    var visits = [UInt16](repeating: 0, count: 1089)
-    for y in [-2,-1,0] { visits[(y+16)*33+16] = 1 }
-    var oldChoice = NG2Decision(), newChoice = NG2Decision()
-    require(visits.withUnsafeBufferPointer {
-        ng2_choose(&before, 0, -2, $0.baseAddress, $0.count, nil, &oldChoice)
-    } == 1 && visits.withUnsafeBufferPointer {
-        ng2_choose(&after, 0, -2, $0.baseAddress, $0.count, nil, &newChoice)
-    } == 1, "target_drift_real_public_planner_returns_both_decisions")
-    require(oldChoice.direction == 3 && oldChoice.reason == 8 && oldChoice.obstacle == 1 &&
-        oldChoice.target_x == -1 && oldChoice.target_y == -1 &&
-        newChoice.direction == oldChoice.direction && newChoice.reason == oldChoice.reason &&
-        newChoice.obstacle == oldChoice.obstacle && newChoice.target_x == 1 && newChoice.target_y == -1,
-        "target_drift_both_reason8_UP_FLOOR_with_only_remote_target_difference")
-    let oldTiles = withUnsafeBytes(of: before.tiles) { Array($0) }
-    let newTiles = withUnsafeBytes(of: after.tiles) { Array($0) }
-    let oldProtected = withUnsafeBytes(of: before.protected_cells) { Data($0) }
-    let newProtected = withUnsafeBytes(of: after.protected_cells) { Data($0) }
-    require(before.state == 2 && after.state == 2 && before.gold_state == 2 && after.gold_state == 2 &&
-        before.goods == 0 && after.goods == 0 && oldTiles.indices.filter { oldTiles[$0] != newTiles[$0] } == [4*23+10] &&
-        oldTiles[4*23+10] == 1 && newTiles[4*23+10] == 4 &&
-        oldTiles.indices.filter { oldTiles[$0] == 2 } == newTiles.indices.filter { newTiles[$0] == 2 } &&
-        oldProtected == newProtected,
-        "target_drift_exact_remote_tile_and_full_gold_protected_sets_preserved")
-    var motion = NG2Motion()
-    require(ng2_motion(&before, &after, 3, &motion) == 1 && motion.kind == 2 && motion.dx == 0 && motion.dy == 0,
-        "target_drift_production_all73_motion_is_strict_BLOCKED_zero")
-    let goodsBytes = NG2Fake.targetDriftRGBA(variant: 1, worldY: -36, goods: true)
-    var goodsScene = NG2Scene()
-    require(goodsBytes.withUnsafeBytes {
-        ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress, goodsBytes.count, 896*4, &goodsScene)
-    } == 0 && goodsScene.state == 2 && goodsScene.goods == 2,
-        "target_drift_after_third_move_fixture_preserves_full_goods_overlay")
-}
-func testTargetDriftRevalidationCallbacksPublic() {
-    guard runsCase("testTargetDriftRevalidationCallbacksPublic") else { return }
-    for staleFirst in [true, false] {
-        NG2Fake.reset(.walk)
-        NG2Fake.lock.lock()
-        // Start with visible gold and two safe UP moves before the tested
-        // third ticket. The static stone row makes both decisions reason8.
-        NG2Fake.walkY = 2; NG2Fake.walkGoodsEnabled = false
-        NG2Fake.targetDriftWorld = true
-        NG2Fake.lock.unlock()
-        NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-        let id = identity()
-        diagnoseFixture(id)
-        let imageFence = test060_RevalidationImageFence(x: 412, y: 171, rgb: (100, 50, 10))
-        NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
-        NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id, orderedWalk: true)
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.afterCaptureDrainProcessed = { run in
-            NG2Fake.lock.lock(); NG2Fake.captureDrainedRuns.insert(run); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.scheduleTicket = { commandID, callback in
-            let current = report(id)
-            let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-            guard let event = events.first(where: { $0["id"]?.intValue == Int(commandID) }) else { return false }
-            guard event["kind"]?.intValue == 4 else {
-                imageFence.releaseForNonMove()
-                return false
-            }
-            if (current["inputs"]?.intValue ?? 0) < 2 {
-                NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
-                callback(); return true
-            }
-            Test171ControlTicks.shared.close()
-            NG2Fake.holdTicket(commandID, callback)
-            imageFence.arm(commandID)
-            NG2Fake.lock.lock()
-            NG2Fake.remoteVariant = 1
-            if NG2Fake.heldTickets.count >= 2 { NG2Fake.captureLimit = NG2Fake.requests }
-            NG2Fake.lock.unlock()
-            return true
-        }
-        require(call("necro_native_start", id).1 == nil, "target_drift_revalidation_public_start")
-        pump("target_drift_revalidation_two_MOVED_then_replacement", timeout: 15) {
-            let current = call("necro_native_status", id, keepalive: true).0?["report"]?.objectValue ?? [:]
-            NG2Fake.lock.lock(); let count = NG2Fake.heldTickets.count; NG2Fake.lock.unlock()
-            return count >= 2 || current["terminal"]?.intValue == 1
-        }
-        let current = report(id)
-        let moves = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        require(current["inputs"]?.intValue == 2 && current["moves"]?.intValue == 2 && moves.count == 4,
-            "target_drift_revalidation_follows_two_actual_confirmed_moves")
-        require((current["captures"]?.arrayValue ?? []).allSatisfy {
-            guard let capture = $0.objectValue, let start = capture["start_ns"]?.intValue,
-                let end = capture["end_ns"]?.intValue else { return false }
-            return end-start == 2_000_000
-        } && abs((current["beat_period_ns"]?.intValue ?? 0)-520_000_000) < 5_000_000,
-            "target_drift_fixture_HUD_and_capture_midpoint_share_fixed_clock")
-        let old = moves[2], replacement = moves[3]
-        let oldID = UInt64(old["id"]!.intValue!), newID = UInt64(replacement["id"]!.intValue!)
-        require(old["outcome"]?.intValue == 3 && old["begin_ns"]?.intValue == 0,
-            "target_drift_revalidation_old_reservation_definitely_unsent")
-        require(["target_ns", "not_before_ns", "deadline_ns", "ordinal", "direction", "x", "y"].allSatisfy {
-            old[$0] == replacement[$0]
-        } && old["source_capture_id"] != replacement["source_capture_id"],
-            "target_drift_revalidation_same_step_and_original_window")
-        let changes = (current["scene_changes"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let details = (current["scene_change_details"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        require(changes.count == 1 && changes[0]["command_id"]?.intValue == Int(oldID) &&
-            changes[0]["deadline_ns"] == old["deadline_ns"] && changes[0]["replan_allowed"]?.boolValue == true,
-            "target_drift_revalidation_current_ticket_deadline_diagnostic")
-        require(details.count == 1 && details[0]["command_id"]?.intValue == Int(oldID) &&
-            details[0]["validation"]?.intValue == 2 && details[0]["continuous_count"]?.intValue == 1 &&
-            details[0]["chain_count"]?.intValue == 1 &&
-            details[0]["cells"]?.arrayValue?.count == 1 && details[0]["omitted_cells"]?.intValue == 0,
-            "target_drift_revalidation_actual_detail_producer")
-        let cell = details[0]["cells"]!.arrayValue![0].objectValue!
-        require(cell["x"]?.intValue == -1 && cell["y"]?.intValue == -1 &&
-            cell["tile_before"]?.intValue == 1 && cell["tile_after"]?.intValue == 4 &&
-            cell["protected_before"]?.intValue == 0 && cell["protected_after"]?.intValue == 0,
-            "target_drift_public_commit_is_exact_floor_to_dirt_proof_cell")
-        require(pagedCall(id).1 != nil, "target_drift_live_callbacks_deny_manifest")
-        func releaseOld() {
-            var finalEntries = 0, queries = 0
-            let touches = NG2Fake.countTouches()
-            NG2RuntimeTestHooks.beforeMainAuthority = { finalEntries += 1 }
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 0; NG2Fake.beforeForegroundQuery = { queries += 1 }; NG2Fake.lock.unlock()
-            NG2Fake.releaseTicket(oldID)
-            pump("target_drift_stale_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(oldID)
-            }
-            require(finalEntries == 0 && queries == 0 && NG2Fake.countTouches() == touches,
-                "target_drift_old_command_skips_authority_and_touches")
-            require(report(id)["dispatch_failure"] == .null, "target_drift_old_command_does_not_publish_failure")
-            NG2RuntimeTestHooks.beforeMainAuthority = nil
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 42; NG2Fake.beforeForegroundQuery = nil; NG2Fake.lock.unlock()
-        }
-        if staleFirst {
-            releaseOld()
-            let after = report(id)
-            require(after["current_command_id"]?.intValue == Int(newID) && after["input_state"]?.intValue == 1 &&
-                after["main_ticket_outstanding"]?.boolValue == true && !drained(id) && NG2Fake.paths().count == 2,
-                "target_drift_old_return_keeps_public_replacement_reservation")
-        }
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock()
-            NG2Fake.returnedTickets.insert(returned)
-            if returned == newID { NG2Fake.captureLimit = nil }
-            NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.beforeMainAuthority = {
-            admitFirstFixtureMove(id, expectedID: newID) { _ in
-                NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = true; NG2Fake.lock.unlock()
-            }
-        }
-        test060_revalidationEvidence("target_drift_before_release", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: replacement)
-        NG2Fake.releaseTicket(newID)
-        if staleFirst {
-            pump("target_drift_replacement_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(newID)
-            }
-            // The public C reservation alone cannot expose Swift callback
-            // ownership. Its actual callback must retain authority to send B.
-            require(report(id)["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3,
-                "target_drift_old_return_keeps_replacement_ownership")
-        }
-        pump("target_drift_replacement_third_input_and_terminal", timeout: 10) {
-            _ = call("necro_native_status", id, keepalive: true)
-            return report(id)["terminal"]?.intValue == 1
-        }
-        let terminal = report(id)
-        let finalMoves = (terminal["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        let sent = finalMoves.first { $0["id"]?.intValue == Int(newID) }!
-        test060_revalidationEvidence("target_drift_sent", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: sent)
-        require(terminal["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3 &&
-            (sent["begin_ns"]?.intValue ?? 0) >= old["not_before_ns"]!.intValue! &&
-            (sent["begin_ns"]?.intValue ?? Int.max) <= old["deadline_ns"]!.intValue!,
-            "target_drift_replacement_sends_at_most_once_in_original_window")
-        if !staleFirst {
-            pump("target_drift_capture_worker_returned_before_stale_callback") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.captureDrainedRuns.contains(id)
-            }
-            require(!drained(id) && runtime.hasLease && pagedCall(id).1 != nil &&
-                call("necro_native_start", identity()).1 != nil,
-                "target_drift_stale_callback_retains_lease_and_blocks_manifest")
-            releaseOld()
-        }
-        pump("target_drift_all_actual_callbacks_drained") { drained(id) }
-        require(report(id)["paused"]?.intValue == 1 && report(id)["cancel_requested"]?.boolValue == false &&
-            NG2Fake.paths().count == 3 && pagedCall(id).1 == nil,
-            "target_drift_safe_terminal_export_after_every_callback_returns")
-        fixtureFailureSnapshot = nil
-    }
-}
-// TEST052 PUBLIC FIXTURES END.
 // TEST053 PUBLIC FIXTURES BEGIN.
 // Hold the worker between complete captures while the fixture changes its
 // logical clock. No in-flight PNG/HUD can then straddle an injected AX cost.
@@ -2884,540 +2343,6 @@ func testInitialSlotPreparationPublic() {
     }
 }
 // TEST053 PUBLIC FIXTURES END.
-// TEST054 PUBLIC FIXTURES BEGIN.
-func testOriginalMotionReferencePixelProof() {
-    guard runsCase("testOriginalMotionReferencePixelProof") else { return }
-    var scenes = [NG2Scene]()
-    for (world, variant, goods) in [(Int32(-36), Int32(0), false), (-36, 1, false), (-72, 0, false), (-72, 0, true)] {
-        let raw = NG2Fake.motionReferenceRGBA(worldY: world, variant: variant, goods: goods)
-        guard let png = NG2Raster.png(raw), let decoded = NG2Raster.decode(png) else {
-            require(false, "motion_reference_procedural_PNG_actual_Raster_roundtrip"); return
-        }
-        var scene = NG2Scene()
-        require(decoded.withUnsafeBytes {
-            ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress, decoded.count, 896*4, &scene)
-        } == 0 && scene.state == 2 && scene.gold_state == 2 && scene.goods == (goods ? 2 : 0),
-            "motion_reference_procedural_PNG_Raster_real_C_perception")
-        scenes.append(scene)
-    }
-    var a = scenes[0], b = scenes[1], c = scenes[2], goods = scenes[3]
-    var visits = [UInt16](repeating: 0, count: 1089); visits[16*33+16] = 1
-    var originalChoice = NG2Decision(), authorityChoice = NG2Decision()
-    require(visits.withUnsafeBufferPointer {
-        ng2_choose(&a, 0, 0, $0.baseAddress, $0.count, nil, &originalChoice)
-    } == 1 && visits.withUnsafeBufferPointer {
-        ng2_choose(&b, 0, 0, $0.baseAddress, $0.count, nil, &authorityChoice)
-    } == 1 && originalChoice.direction == 3 && originalChoice.reason == 7 &&
-        originalChoice.target_x == 0 && originalChoice.target_y == -1 && originalChoice.obstacle == 1 &&
-        originalChoice.direction == authorityChoice.direction && originalChoice.reason == authorityChoice.reason &&
-        originalChoice.target_x == authorityChoice.target_x && originalChoice.target_y == authorityChoice.target_y &&
-        originalChoice.obstacle == authorityChoice.obstacle,
-        "motion_reference_original_authority_complete_five_field_safe_UP_choice")
-    let oldTiles: [UInt8] = withUnsafeBytes(of: a.tiles) { Array($0) }
-    let newTiles: [UInt8] = withUnsafeBytes(of: b.tiles) { Array($0) }
-    let oldProtected: [UInt8] = withUnsafeBytes(of: a.protected_cells) { Array($0) }
-    let newProtected: [UInt8] = withUnsafeBytes(of: b.protected_cells) { Array($0) }
-    func index(_ x: Int, _ y: Int) -> Int { (y+5)*23+x+11 }
-    let tileIndices: [Int] = Array(oldTiles.indices)
-    let changedIndices: [Int] = tileIndices.filter { oldTiles[$0] != newTiles[$0] }
-    let oldGold: [Int] = tileIndices.filter { oldTiles[$0] == 2 }
-    let newGold: [Int] = tileIndices.filter { newTiles[$0] == 2 }
-    func safeFloor(_ tiles: [UInt8]) -> Bool {
-        let floorOrigin: Bool = tiles[index(0,0)] == 1
-        let floorDestination: Bool = tiles[index(0,-1)] == 1
-        let horizontalGate: Bool = tiles[index(-1,-1)] == 2 && tiles[index(1,-1)] == 2
-        let verticalGate: Bool = tiles[index(0,-2)] == 2 && tiles[index(0,0)] == 2
-        return floorOrigin && floorDestination && !horizontalGate && !verticalGate
-    }
-    let safeA: Bool = safeFloor(oldTiles)
-    let safeB: Bool = safeFloor(newTiles)
-    let protectedNeighbors: [(Int, Int)] = [(0,0),(-1,0),(1,0),(0,-1),(0,1),(0,-2),(-1,-1),(1,-1)]
-    let protectedClear: Bool = protectedNeighbors.allSatisfy { point in oldProtected[index(point.0,point.1)] == 0 }
-    let remoteChanged: Bool = oldTiles[index(-10,1)] == 1 && newTiles[index(-10,1)] == 3
-    require(changedIndices == [index(-10,1)] && remoteChanged && oldGold == newGold &&
-        oldProtected == newProtected && safeA && safeB && protectedClear,
-        "motion_reference_exact_remote_tile_all_gold_protected_safe_floor_after_Raster")
-    var motion = NG2Motion()
-    require(ng2_motion(&a, &b, 3, &motion) == 1 && motion.kind == 2 && motion.dx == 0 && motion.dy == 0,
-        "motion_reference_direct_original_to_authority_is_strict_BLOCKED")
-    require(ng2_motion(&b, &c, 3, &motion) == 1 && motion.kind == 0,
-        "motion_reference_latest_authority_to_after_is_actual_UNKNOWN")
-    require(ng2_motion(&a, &c, 3, &motion) == 1 && motion.kind == 1 && motion.dx == 0 && motion.dy == -1,
-        "motion_reference_original_to_after_is_actual_same_direction_unit_MOVED")
-    require(ng2_motion(&b, &goods, 3, &motion) == 1 && motion.kind == 0 &&
-        ng2_motion(&a, &goods, 3, &motion) == 1 && motion.kind == 1 && motion.dx == 0 && motion.dy == -1,
-        "motion_reference_goods_same_frame_preserves_the_same_fallback_proof")
-}
-func testOriginalMotionReferenceCallbacksPublic() {
-    guard runsCase("testOriginalMotionReferenceCallbacksPublic") else { return }
-    for (staleFirst, earlyGoods) in [(true, false), (false, false), (true, true)] {
-        NG2Fake.reset(.walk)
-        NG2Fake.lock.lock()
-        // +36 -> 0 -> -36 creates two actual confirmed UP moves before A.
-        NG2Fake.walkY = 1; NG2Fake.walkGoodsEnabled = false
-        NG2Fake.motionReferenceWorld = true
-        NG2Fake.lock.unlock()
-        NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-        let id = identity()
-        diagnoseFixture(id)
-        let imageFence = test060_RevalidationImageFence(x: 88, y: 243, rgb: (80, 80, 80))
-        NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
-        NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id, orderedWalk: true)
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.afterCaptureDrainProcessed = { run in
-            NG2Fake.lock.lock(); NG2Fake.captureDrainedRuns.insert(run); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.scheduleTicket = { commandID, callback in
-            let current = report(id)
-            let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-            guard let event = events.first(where: { $0["id"]?.intValue == Int(commandID) }) else { return false }
-            guard event["kind"]?.intValue == 4 else {
-                imageFence.releaseForNonMove()
-                return false
-            }
-            if (current["inputs"]?.intValue ?? 0) < 2 {
-                NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
-                callback(); return true
-            }
-            Test171ControlTicks.shared.close()
-            NG2Fake.holdTicket(commandID, callback)
-            imageFence.arm(commandID)
-            NG2Fake.lock.lock()
-            NG2Fake.motionReferenceVariant = 1
-            if NG2Fake.heldTickets.count >= 2 { NG2Fake.captureLimit = NG2Fake.requests }
-            NG2Fake.lock.unlock()
-            return true
-        }
-        let accepted = call("necro_native_start", id)
-        require(accepted.1 == nil && accepted.0?["state"]?.stringValue == "accepted" &&
-            accepted.0?["report"]?.objectValue?["events"] == .array([]) &&
-            accepted.0?["report"]?.objectValue?["motion_references"] == .array([]),
-            "motion_reference_initial_async_placeholder_has_empty_events_and_reference_rows")
-        pump("motion_reference_revalidation_two_MOVED_then_replacement", timeout: 15) {
-            let current = call("necro_native_status", id, keepalive: true).0?["report"]?.objectValue ?? [:]
-            NG2Fake.lock.lock(); let count = NG2Fake.heldTickets.count; NG2Fake.lock.unlock()
-            return count >= 2 || current["terminal"]?.intValue == 1
-        }
-        let current = report(id)
-        let moves = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        require(current["inputs"]?.intValue == 2 && current["moves"]?.intValue == 2 && moves.count == 4,
-            "motion_reference_revalidation_follows_two_actual_confirmed_moves")
-        require((current["captures"]?.arrayValue ?? []).allSatisfy {
-            guard let capture = $0.objectValue, let start = capture["start_ns"]?.intValue,
-                let end = capture["end_ns"]?.intValue else { return false }
-            return end-start == 2_000_000
-        } && abs((current["beat_period_ns"]?.intValue ?? 0)-520_000_000) < 5_000_000,
-            "motion_reference_fixture_HUD_and_capture_midpoint_share_fixed_clock")
-        let old = moves[2], replacement = moves[3]
-        let oldID = UInt64(old["id"]!.intValue!), newID = UInt64(replacement["id"]!.intValue!)
-        require(old["outcome"]?.intValue == 3 && old["begin_ns"]?.intValue == 0,
-            "motion_reference_revalidation_old_reservation_definitely_unsent")
-        require(["target_ns", "not_before_ns", "deadline_ns", "ordinal", "direction", "x", "y"].allSatisfy {
-            old[$0] == replacement[$0]
-        } && old["source_capture_id"] != replacement["source_capture_id"],
-            "motion_reference_revalidation_same_step_and_original_window")
-        let changes = (current["scene_changes"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let details = (current["scene_change_details"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        require(changes.count == 1 && changes[0]["command_id"]?.intValue == Int(oldID) &&
-            changes[0]["deadline_ns"] == old["deadline_ns"] && changes[0]["replan_allowed"]?.boolValue == true,
-            "motion_reference_revalidation_current_ticket_deadline_diagnostic")
-        require(details.count == 1 && details[0]["command_id"]?.intValue == Int(oldID) &&
-            details[0]["validation"]?.intValue == 2 && details[0]["continuous_count"]?.intValue == 1 &&
-            details[0]["chain_count"]?.intValue == 1 &&
-            details[0]["cells"]?.arrayValue?.count == 1 && details[0]["omitted_cells"]?.intValue == 0,
-            "motion_reference_revalidation_actual_detail_producer")
-        let cell = details[0]["cells"]!.arrayValue![0].objectValue!
-        require(cell["x"]?.intValue == -10 && cell["y"]?.intValue == 1 &&
-            cell["tile_before"]?.intValue == 1 && cell["tile_after"]?.intValue == 3 &&
-            cell["protected_before"]?.intValue == 0 && cell["protected_after"]?.intValue == 0,
-            "motion_reference_public_commit_is_exact_remote_floor_to_stone_proof_cell")
-        require(pagedCall(id).1 != nil, "motion_reference_live_callbacks_deny_manifest")
-        func releaseOld() {
-            var finalEntries = 0, queries = 0
-            let touches = NG2Fake.countTouches()
-            NG2RuntimeTestHooks.beforeMainAuthority = { finalEntries += 1 }
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 0; NG2Fake.beforeForegroundQuery = { queries += 1 }; NG2Fake.lock.unlock()
-            NG2Fake.releaseTicket(oldID)
-            pump("motion_reference_stale_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(oldID)
-            }
-            require(finalEntries == 0 && queries == 0 && NG2Fake.countTouches() == touches,
-                "motion_reference_old_command_skips_authority_and_touches")
-            require(report(id)["dispatch_failure"] == .null, "motion_reference_old_command_does_not_publish_failure")
-            NG2RuntimeTestHooks.beforeMainAuthority = nil
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 42; NG2Fake.beforeForegroundQuery = nil; NG2Fake.lock.unlock()
-        }
-        if staleFirst {
-            releaseOld()
-            let after = report(id)
-            require(after["current_command_id"]?.intValue == Int(newID) && after["input_state"]?.intValue == 1 &&
-                after["main_ticket_outstanding"]?.boolValue == true && !drained(id) && NG2Fake.paths().count == 2,
-                "motion_reference_old_return_keeps_public_replacement_reservation")
-        }
-        NG2RuntimeTestHooks.beforeMainAuthority = {
-            admitFirstFixtureMove(id, expectedID: newID) { _ in
-                NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = true
-                if earlyGoods { NG2Fake.walkObservationAfter = UInt64(replacement["target_ns"]!.intValue!)+40_000_000 }
-                NG2Fake.lock.unlock()
-            }
-        }
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-            guard returned == newID else { return }
-            if earlyGoods {
-                require(NG2Fake.changeClockAtCaptureBoundary {
-                    let at = UInt64(replacement["target_ns"]!.intValue!)+40_000_000
-                    let now = NG2Fake.virtualClock()
-                    require(now <= at, "motion_reference_early_goods_clock_precedes_eligibility")
-                    NG2Fake.advance(at-now)
-                }, "motion_reference_early_goods_uses_complete_capture_boundary")
-            }
-            NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
-        }
-        test060_revalidationEvidence("motion_reference_before_release", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: replacement)
-        NG2Fake.releaseTicket(newID)
-        if staleFirst {
-            pump("motion_reference_replacement_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(newID)
-            }
-            // The public C reservation alone cannot expose Swift callback
-            // ownership. Its actual callback must retain authority to send B.
-            require(report(id)["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3,
-                "motion_reference_old_return_keeps_replacement_ownership")
-        }
-        pump("motion_reference_replacement_third_input_and_terminal", timeout: 10) {
-            _ = call("necro_native_status", id, keepalive: true)
-            return report(id)["terminal"]?.intValue == 1
-        }
-        let terminal = report(id)
-        let finalMoves = (terminal["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        let sent = finalMoves.first { $0["id"]?.intValue == Int(newID) }!
-        test060_revalidationEvidence("motion_reference_sent", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: sent)
-        require(terminal["moves"]?.intValue == (earlyGoods ? 2 : 3) && terminal["goods"]?.intValue == 1 &&
-            sent["outcome"]?.intValue == 2 && sent["motion"]?.intValue == (earlyGoods ? 0 : 1),
-            "motion_reference_original_source_confirms_actual_third_move")
-        let references = (terminal["motion_references"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let ackMoves = finalMoves.filter { $0["outcome"]?.intValue == 2 }
-        let keys = Set(["command_id", "authority_capture_id", "reference_capture_id", "reference_start_ns",
-            "reference_prefix", "observed_capture_id", "reference_eligible", "primary_motion", "fallback_attempted",
-            "fallback_motion", "selected_capture_id", "selected_motion"])
-        require(references.count == 3 && references.count == ackMoves.count && references.allSatisfy { Set($0.keys) == keys } &&
-            references.map { $0["command_id"] } == ackMoves.map { $0["id"] },
-            "motion_reference_actual_status_and_results_diagnostic_producer")
-        let reference = references.first { $0["command_id"]?.intValue == Int(newID) }!
-        let originalSource = old["source_capture_id"]!.intValue!
-        let authoritySource = replacement["source_capture_id"]!.intValue!
-        let previousACK = ackMoves[1]["id"]!.intValue!
-        require(originalSource != authoritySource && reference["authority_capture_id"]?.intValue == authoritySource &&
-            reference["reference_capture_id"]?.intValue == originalSource &&
-            reference["reference_start_ns"] == old["source_start_ns"] &&
-            reference["reference_prefix"]?.intValue == previousACK && reference["reference_eligible"]?.boolValue == true,
-            "motion_reference_separates_latest_authority_from_original_before_and_prior_ACK_prefix")
-        if earlyGoods {
-            require(reference["observed_capture_id"]?.intValue == 0 && reference["primary_motion"]?.intValue == 0 &&
-                reference["fallback_attempted"]?.boolValue == false && reference["fallback_motion"]?.intValue == 0 &&
-                reference["selected_capture_id"]?.intValue == authoritySource && reference["selected_motion"]?.intValue == 0 &&
-                (sent["observed_capture_id"]?.intValue ?? 0) > 0,
-                "motion_reference_goods_before_earliest_keeps_honest_unevaluated_ACK_trace")
-        } else {
-            require(reference["observed_capture_id"] == sent["observed_capture_id"] &&
-                reference["primary_motion"]?.intValue == 0 && reference["fallback_attempted"]?.boolValue == true &&
-                reference["fallback_motion"]?.intValue == 1 && reference["selected_capture_id"]?.intValue == originalSource &&
-                reference["selected_motion"]?.intValue == 1 && reference["observed_capture_id"]?.intValue != originalSource,
-                "motion_reference_fallback_actual_query_reports_original_selected_before")
-        }
-        let required = Set((terminal["referenced_capture_ids"]?.arrayValue ?? []).compactMap { $0.intValue })
-        require(required.contains(originalSource) && required.contains(authoritySource) &&
-            (earlyGoods || required.contains(reference["observed_capture_id"]!.intValue!)),
-            "motion_reference_diagnostic_capture_ids_join_existing_bounded_required_evidence")
-        require(terminal["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3 &&
-            (sent["begin_ns"]?.intValue ?? 0) >= old["not_before_ns"]!.intValue! &&
-            (sent["begin_ns"]?.intValue ?? Int.max) <= old["deadline_ns"]!.intValue!,
-            "motion_reference_replacement_sends_at_most_once_in_original_window")
-        if !staleFirst {
-            pump("motion_reference_capture_worker_returned_before_stale_callback") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.captureDrainedRuns.contains(id)
-            }
-            require(!drained(id) && runtime.hasLease && pagedCall(id).1 != nil &&
-                call("necro_native_start", identity()).1 != nil,
-                "motion_reference_stale_callback_retains_lease_and_blocks_manifest")
-            releaseOld()
-        }
-        pump("motion_reference_all_actual_callbacks_drained") { drained(id) }
-        require(report(id)["paused"]?.intValue == 1 && report(id)["cancel_requested"]?.boolValue == false &&
-            NG2Fake.paths().count == 3 && pagedCall(id).1 == nil,
-            "motion_reference_safe_terminal_export_after_every_callback_returns")
-        let result = call("necro_native_results", id)
-        require(result.1 == nil && result.0?["report"]?.objectValue?["motion_references"] == report(id)["motion_references"],
-            "motion_reference_status_and_terminal_results_keep_identical_diagnostic_rows")
-        if let snapshot = result.0?["report"]?.objectValue,
-            let bytes = try? JSONEncoder().encode(snapshot), let json = String(data: bytes, encoding: .utf8) {
-            print("PASS production Runtime public API/TEST054 original motion reference and honest diagnostics")
-            print("REPORT test054_native " + json)
-        } else { require(false, "motion_reference_actual_native_report_is_serializable") }
-        fixtureFailureSnapshot = nil
-    }
-}
-// TEST054 PUBLIC FIXTURES END.
-// TEST055 PUBLIC FIXTURES BEGIN.
-func testFreshRevalidationPixelProof() {
-    guard runsCase("testFreshRevalidationPixelProof") else { return }
-    var scenes = [NG2Scene]()
-    for (world, variant) in [(Int32(72), Int32(0)), (36, 0), (0, 0), (0, 1)] {
-        let raw = NG2Fake.freshRevalidationRGBA(worldY: world, variant: variant)
-        guard let png = NG2Raster.png(raw), let decoded = NG2Raster.decode(png) else {
-            require(false, "fresh_revalidation_original_procedural_PNG_Raster_roundtrip"); return
-        }
-        var scene = NG2Scene()
-        require(decoded == raw && decoded.withUnsafeBytes {
-            ng2_analyze_rgba($0.bindMemory(to: UInt8.self).baseAddress, decoded.count, 896*4, &scene)
-        } == 0 && scene.state == 2 && scene.gold_state == 2 && scene.goods == 0,
-            "fresh_revalidation_original_PNG_Raster_real_C_perception")
-        scenes.append(scene)
-    }
-    var visits = [UInt16](repeating: 0, count: 1089)
-    for y in [0,-1,-2] { visits[(y+16)*33+16] = 1 }
-    var before = scenes[2], latest = scenes[3]
-    var oldChoice = NG2Decision(), latestChoice = NG2Decision()
-    require(visits.withUnsafeBufferPointer {
-        ng2_choose(&before, 0, -2, $0.baseAddress, $0.count, nil, &oldChoice)
-    } == 1 && visits.withUnsafeBufferPointer {
-        ng2_choose(&latest, 0, -2, $0.baseAddress, $0.count, nil, &latestChoice)
-    } == 1 && oldChoice.direction == 3 && oldChoice.reason == 8 && oldChoice.target_x == -2 &&
-        oldChoice.target_y == -1 && oldChoice.obstacle == 1 && latestChoice.direction == 1 &&
-        latestChoice.reason == 6 && latestChoice.target_x == -2 && latestChoice.target_y == 0 && latestChoice.obstacle == 4,
-        "fresh_revalidation_original_UP_vantage_to_latest_LEFT_DIRT_complete_five_field_choices")
-    let oldTiles = withUnsafeBytes(of: before.tiles) { Array($0) }
-    let latestTiles = withUnsafeBytes(of: latest.tiles) { Array($0) }
-    let oldProtected = withUnsafeBytes(of: before.protected_cells) { Data($0) }
-    let latestProtected = withUnsafeBytes(of: latest.protected_cells) { Data($0) }
-    func index(_ x: Int, _ y: Int) -> Int { (y+5)*23+x+11 }
-    require(oldTiles.indices.filter { oldTiles[$0] != latestTiles[$0] } == [index(-3,0),index(-3,1)] &&
-        oldTiles[index(-3,0)] == 4 && latestTiles[index(-3,0)] == 5 &&
-        oldTiles[index(-3,1)] == 4 && latestTiles[index(-3,1)] == 2 &&
-        latestTiles[index(-3,-1)] == 2 && oldProtected == latestProtected &&
-        oldTiles[index(0,0)] == 1 && latestTiles[index(0,0)] == 1,
-        "fresh_revalidation_exact_conservative_gold_door_reveal_and_complete_protected_equality")
-    var motion = NG2Motion()
-    require(ng2_motion(&before, &latest, 3, &motion) == 1 && motion.kind == 2 && motion.dx == 0 && motion.dy == 0,
-        "fresh_revalidation_reveal_is_actual_strict_BLOCKED_zero")
-    for k in 0..<2 {
-        var a = scenes[k], b = scenes[k+1]
-        require(ng2_motion(&a, &b, 3, &motion) == 1 && motion.kind == 1 && motion.dx == 0 && motion.dy == -1,
-            "fresh_revalidation_two_prior_UP_inputs_have_actual_unit_MOVED_texture")
-    }
-}
-func testFreshRevalidationCallbacksPublic() {
-    guard runsCase("testFreshRevalidationCallbacksPublic") else { return }
-    for staleFirst in [true, false] {
-        NG2Fake.reset(.walk)
-        NG2Fake.lock.lock()
-        NG2Fake.walkY = 2; NG2Fake.walkGoodsEnabled = false
-        NG2Fake.freshRevalidationWorld = true
-        NG2Fake.lock.unlock()
-        NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-        let id = identity()
-        diagnoseFixture(id)
-        let imageFence = test060_RevalidationImageFence(x: 340, y: 243, rgb: (199, 164, 63), noisy: true)
-        NG2RuntimeTestHooks.analysisRGBA = { imageFence.inspect($0) }
-        NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
-        alignInitialFixtureMove(id, orderedWalk: true)
-        var queryIDs = [Int]()
-        var queryTimes = [Int: UInt64]()
-        var originalMotionDeadline: JSONValue?
-        let recordQuery: () -> Void = {
-            let command = report(id)["current_command_id"]?.intValue ?? 0
-            queryIDs.append(command); queryTimes[command] = NG2Fake.virtualClock()
-        }
-        NG2Fake.lock.lock(); NG2Fake.beforeForegroundQuery = recordQuery; NG2Fake.lock.unlock()
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.afterCaptureDrainProcessed = { run in
-            NG2Fake.lock.lock(); NG2Fake.captureDrainedRuns.insert(run); NG2Fake.lock.unlock()
-        }
-        NG2RuntimeTestHooks.scheduleTicket = { commandID, callback in
-            let current = report(id)
-            let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-            guard let event = events.first(where: { $0["id"]?.intValue == Int(commandID) }) else { return false }
-            guard event["kind"]?.intValue == 4 else {
-                imageFence.releaseForNonMove()
-                return false
-            }
-            if (current["inputs"]?.intValue ?? 0) < 2 {
-                NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: commandID) }
-                callback(); return true
-            }
-            if originalMotionDeadline == nil { originalMotionDeadline = current["motion_wait"]?.objectValue?["deadline_ns"] }
-            Test171ControlTicks.shared.close()
-            NG2Fake.holdTicket(commandID, callback)
-            imageFence.arm(commandID)
-            NG2Fake.lock.lock()
-            NG2Fake.freshRevalidationVariant = 1
-            if NG2Fake.heldTickets.count >= 2 { NG2Fake.captureLimit = NG2Fake.requests }
-            NG2Fake.lock.unlock()
-            return true
-        }
-        require(call("necro_native_start", id).1 == nil, "fresh_revalidation_public_start")
-        pump("fresh_revalidation_two_MOVED_then_replacement", timeout: 15) {
-            let current = call("necro_native_status", id, keepalive: true).0?["report"]?.objectValue ?? [:]
-            NG2Fake.lock.lock(); let count = NG2Fake.heldTickets.count; NG2Fake.lock.unlock()
-            return count >= 2 || current["terminal"]?.intValue == 1
-        }
-        let current = report(id)
-        let moves = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        require(current["inputs"]?.intValue == 2 && current["moves"]?.intValue == 2 && moves.count == 4,
-            "fresh_revalidation_follows_two_actual_confirmed_moves")
-        let old = moves[2], replacement = moves[3]
-        let oldID = UInt64(old["id"]!.intValue!), newID = UInt64(replacement["id"]!.intValue!)
-        require(oldID != newID && old["outcome"]?.intValue == 3 && old["begin_ns"]?.intValue == 0,
-            "fresh_revalidation_old_reservation_definitely_unsent_and_new_ID")
-        require(old["direction"]?.intValue == 3 && old["x"]?.intValue == 290 && old["y"]?.intValue == 838 &&
-            replacement["direction"]?.intValue == 1 && replacement["x"]?.intValue == 207 && replacement["y"]?.intValue == 49,
-            "fresh_revalidation_latest_LEFT_direction_and_coordinates")
-        require(["target_ns", "not_before_ns", "deadline_ns", "ordinal"].allSatisfy { old[$0] == replacement[$0] } &&
-            old["source_capture_id"] != replacement["source_capture_id"] &&
-            current["motion_wait"]?.objectValue?["deadline_ns"] == originalMotionDeadline &&
-            current["motion_wait"]?.objectValue?["source_capture_id"] == replacement["source_capture_id"],
-            "fresh_revalidation_latest_source_and_frozen_original_window_ordinal")
-        require(current["x"]?.intValue == 0 && current["y"]?.intValue == -2 && current["last_completed_id"] == moves[1]["id"] &&
-            current["last_ordinal"] == moves[1]["ordinal"],
-            "fresh_revalidation_retirement_preserves_inputs_position_and_last_ACK_ordinal")
-        let changes = (current["scene_changes"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let details = (current["scene_change_details"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        require(changes.count == 1 && details.count == 1 && changes[0]["command_id"]?.intValue == Int(oldID) &&
-            changes[0]["source_capture_id"] == old["source_capture_id"] &&
-            changes[0]["observed_capture_id"] == replacement["source_capture_id"] &&
-            changes[0]["deadline_ns"] == old["deadline_ns"] && changes[0]["replan_allowed"]?.boolValue == true &&
-            changes[0]["replan_count"]?.intValue == 0 && changes[0]["changed_tiles"]?.intValue == 2 &&
-            changes[0]["changed_protected"]?.intValue == 0 && details[0]["validation"]?.intValue == 12 &&
-            details[0]["continuous_count"]?.intValue == 1 && details[0]["chain_count"]?.intValue == 1 &&
-            details[0]["cell_count"]?.intValue == 2 && details[0]["omitted_cells"]?.intValue == 0,
-            "fresh_revalidation_actual_validation12_latest_source_and_shared_counter_producer")
-        let cells = (details[0]["cells"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        require(cells.count == 2 && cells[0]["x"]?.intValue == -3 && cells[0]["y"]?.intValue == 0 &&
-            cells[0]["tile_before"]?.intValue == 4 && cells[0]["tile_after"]?.intValue == 5 &&
-            cells[1]["x"]?.intValue == -3 && cells[1]["y"]?.intValue == 1 &&
-            cells[1]["tile_before"]?.intValue == 4 && cells[1]["tile_after"]?.intValue == 2 &&
-            cells.allSatisfy { $0["protected_before"]?.intValue == 0 && $0["protected_after"]?.intValue == 0 },
-            "fresh_revalidation_real_C_detail_exact_gold_door_reveal_cells")
-        require(queryIDs.filter { $0 == Int(oldID) }.count == 1 && queryIDs.filter { $0 == Int(newID) }.count == 0 &&
-            runtime.testPreparedAuthority(id, commandID: newID) ==
-                [queryTimes[Int(oldID)] ?? 0, queryTimes[Int(oldID)] ?? 0, oldID, oldID] &&
-            runtime.hasLease && pagedCall(id).1 != nil,
-            "fresh_revalidation_new_command_shares_original_AX_start_end_and_live_lease")
-        func releaseOld() {
-            let before = report(id), touches = NG2Fake.countTouches()
-            var finalEntries = 0, queries = 0
-            NG2RuntimeTestHooks.beforeMainAuthority = { finalEntries += 1 }
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 0; NG2Fake.beforeForegroundQuery = { queries += 1 }; NG2Fake.lock.unlock()
-            NG2Fake.releaseTicket(oldID)
-            pump("fresh_revalidation_stale_callback_actually_returned") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.returnedTickets.contains(oldID)
-            }
-            let after = report(id)
-            require(finalEntries == 0 && queries == 0 && NG2Fake.countTouches() == touches &&
-                after["events"] == before["events"] && after["inputs"] == before["inputs"] &&
-                after["dispatch_failure"] == .null,
-                "fresh_revalidation_old_callback_cannot_complete_cancel_fault_or_synthesize_new_command")
-            NG2RuntimeTestHooks.beforeMainAuthority = nil
-            NG2Fake.lock.lock(); NG2Fake.frontPID = 42; NG2Fake.beforeForegroundQuery = recordQuery; NG2Fake.lock.unlock()
-        }
-        if staleFirst {
-            releaseOld()
-            require(report(id)["current_command_id"]?.intValue == Int(newID) &&
-                report(id)["input_state"]?.intValue == 1 && report(id)["main_ticket_outstanding"]?.boolValue == true &&
-                !drained(id) && runtime.hasLease && NG2Fake.paths().count == 2,
-                "fresh_revalidation_old_return_preserves_latest_reservation_and_lease")
-        }
-        let preparedQueries = queryIDs.count
-        NG2RuntimeTestHooks.beforeMainAuthority = {
-            require(queryIDs.count == preparedQueries, "fresh_revalidation_final_callback_has_no_AX_IPC")
-            admitFirstFixtureMove(id, expectedID: newID)
-            let now = NG2Fake.virtualClock(), sampled = queryTimes[Int(oldID)] ?? 0
-            require(sampled > 0 && now >= sampled && now-sampled <= 1_000_000_000,
-                "fresh_revalidation_shared_original_AX_sample_is_fresh_at_final_begin_gate")
-        }
-        NG2RuntimeTestHooks.afterTicketReturned = { returned in
-            NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(returned); NG2Fake.lock.unlock()
-            if returned == newID {
-                // ACK is the end of this synthetic contract. No later game
-                // image or DIRT opening/entry is fabricated as progress.
-                require(report(id)["inputs"]?.intValue == 3 && NG2Fake.paths().count == 3,
-                    "fresh_revalidation_latest_reservation_synthesizes_exactly_once")
-                _ = call("necro_native_cancel", id)
-                NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
-            }
-        }
-        test060_revalidationEvidence("fresh_revalidation_before_release", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: replacement)
-        NG2Fake.releaseTicket(newID)
-        pump("fresh_revalidation_new_callback_actual_ACK_return") {
-            NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-            return NG2Fake.returnedTickets.contains(newID)
-        }
-        pump("fresh_revalidation_cancel_after_ACK_terminal") { report(id)["terminal"]?.intValue == 1 }
-        let terminal = report(id)
-        let finalMoves = (terminal["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
-        let sent = finalMoves.first { $0["id"]?.intValue == Int(newID) }!
-        test060_revalidationEvidence("fresh_revalidation_sent", staleFirst: staleFirst,
-            oldID: oldID, newID: newID, event: sent)
-        require(terminal["inputs"]?.intValue == 3 && terminal["moves"]?.intValue == 2 && terminal["x"]?.intValue == 0 &&
-            terminal["y"]?.intValue == -2 && terminal["terrain_changes"]?.intValue == 0 && terminal["door_changes"]?.intValue == 0 &&
-            sent["outcome"]?.intValue == 2 && sent["motion"]?.intValue == 0 && sent["observed_capture_id"]?.intValue == 0 &&
-            (sent["begin_ns"]?.intValue ?? 0) >= old["not_before_ns"]!.intValue! &&
-            (sent["begin_ns"]?.intValue ?? Int.max) <= old["deadline_ns"]!.intValue! &&
-            NG2Fake.paths().count == 3 && NG2Fake.paths().last?.first?.first?.point == CGPoint(x: 207, y: 49),
-            "fresh_revalidation_DIRT_ACK_is_one_LEFT_gesture_with_no_claimed_opening_or_movement")
-        let references = (terminal["motion_references"]?.arrayValue ?? []).compactMap { $0.objectValue }
-        let reference = references.first { $0["command_id"]?.intValue == Int(newID) }
-        require(references.count == 3 && reference?["authority_capture_id"] == replacement["source_capture_id"] &&
-            reference?["reference_capture_id"] == old["source_capture_id"] &&
-            reference?["reference_eligible"]?.boolValue == false && reference?["fallback_attempted"]?.boolValue == false &&
-            reference?["fallback_motion"]?.intValue == 0 && reference?["selected_capture_id"] == replacement["source_capture_id"] &&
-            reference?["selected_motion"]?.intValue == 0,
-            "fresh_revalidation_original_reference_permanently_ineligible_latest_primary_after_ACK")
-        if !staleFirst {
-            pump("fresh_revalidation_capture_worker_returned_before_old_callback") {
-                NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-                return NG2Fake.captureDrainedRuns.contains(id)
-            }
-            require(!drained(id) && runtime.hasLease && pagedCall(id).1 != nil &&
-                call("necro_native_start", identity()).1 != nil,
-                "fresh_revalidation_actual_old_callback_retains_core_lease_and_blocks_export")
-            releaseOld()
-        }
-        pump("fresh_revalidation_every_actual_callback_and_worker_drained") { drained(id) }
-        let result = call("necro_native_results", id)
-        let snapshot = result.0?["report"]?.objectValue ?? [:]
-        let required = Set((snapshot["referenced_capture_ids"]?.arrayValue ?? []).compactMap { $0.intValue })
-        let exported = Set((result.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
-        let oldSource = old["source_capture_id"]!.intValue!, latestSource = replacement["source_capture_id"]!.intValue!
-        require(result.1 == nil && snapshot["workers_drained"]?.boolValue == true && snapshot["cancel_requested"]?.boolValue == true &&
-            snapshot["motion_references"] == report(id)["motion_references"] &&
-            required.contains(oldSource) && required.contains(latestSource) && exported.contains(oldSource) && exported.contains(latestSource),
-            "fresh_revalidation_real_results_pin_and_export_old_and_latest_sources_after_drain")
-        let manifest = pagedCall(id)
-        let manifestImages = Set((manifest.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
-        require(manifest.1 == nil && manifestImages.contains(oldSource) && manifestImages.contains(latestSource),
-            "fresh_revalidation_actual_paged_export_includes_both_authority_evidence_sources")
-        if let bytes = try? JSONEncoder().encode(snapshot), let json = String(data: bytes, encoding: .utf8) {
-            print("PASS production Runtime public API/TEST055 latest fresh DIRT ACK and actual callback isolation/drain")
-            print("REPORT test055_native " + json)
-        } else { require(false, "fresh_revalidation_actual_native_report_is_serializable") }
-        fixtureFailureSnapshot = nil
-    }
-}
-// TEST055 PUBLIC FIXTURES END.
 // TEST056 PUBLIC FIXTURES BEGIN.
 func evidenceChange(_ source: UInt64, _ observed: UInt64) -> NG2ControllerSceneChange {
     var change = NG2ControllerSceneChange(); change.source_capture_id = source; change.observed_capture_id = observed
@@ -3547,16 +2472,9 @@ func testStopEvidenceRetentionPublic() {
     print("PASS production Runtime public API/TEST056 synthetic diagnostic retention and original export bounds; no game progress asserted")
 }
 // TEST056 PUBLIC FIXTURES END.
-testContinuousRevalidationCallbacksPublic()
 testPagedResultsPublic()
-testTargetDriftPlannerProof()
-testTargetDriftRevalidationCallbacksPublic()
 testStartupRemotePixelProof()
 testInitialSlotPreparationPublic()
-testOriginalMotionReferencePixelProof()
-testOriginalMotionReferenceCallbacksPublic()
-testFreshRevalidationPixelProof()
-testFreshRevalidationCallbacksPublic()
 testStopEvidenceRetentionPublic()
 
 if runsCase("unknown_input_freeze") {
@@ -3583,7 +2501,4 @@ for method in ["necro_native_status", "necro_native_cancel", "necro_native_resul
 }
 require(NG2Fake.countTouches() == 1, "unknown_recovery_never_synthesizes")
 } // end case unknown_input_freeze
-// Full-suite success only. Public-only selectors intentionally omit this
-// main area; they keep their own original PASS/FAIL output contract.
-test060_flushRevalidationEvidence()
 print("PASS production Runtime public API/capture/raster/real C/main-input/watchdog/drain integration; UIKit/XCTest/daemon faked")

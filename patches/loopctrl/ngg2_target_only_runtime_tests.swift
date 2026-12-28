@@ -40,25 +40,17 @@ func cycle095GenericWire(_ value: [String: JSONValue]) -> Bool {
 func testCycle095Wire() {
     var binary = cycle095Negative(nil, 10, 20)
     do {
-        let value = try NG2CycleWire.assessment(binary, mode: Int32(NG2_RING_MODE_TARGET_ONLY))
+        let value = try NG2CycleWire.assessment(binary)
         require(cycle095GenericWire(value), "cycle095_generic_wire_and_policy2")
-        var legacy = NG2RingResult()
-        ng2_fixture_cycle_result(nil, 10, 20, 3, &legacy)
-        let old0 = try NG2CycleWire.assessment(legacy, mode: 0)
-        let old1 = try NG2CycleWire.assessment(legacy, mode: 1)
-        require(try NG2CycleWire.canonical(old0) == NG2CycleWire.canonical(old1), "cycle095_legacy_mode0_mode1_wire_equal")
-        require(old0["policy_version"]?.stringValue == String(cString: ng2_ring_policy_version()) &&
-            old0["rows"]?.arrayValue?.first?.objectValue?["slots"]?.arrayValue?.first?.objectValue?["kind"]?.stringValue == "known_non_target",
-            "cycle095_legacy_named_wire_and_policy1_preserved")
         var unknown = NG2RingResult()
         unknown.abi = 1; unknown.size = UInt32(MemoryLayout<NG2RingResult>.size)
         unknown.selected_row = -1; unknown.selected_partial = -1
-        let partial = try NG2CycleWire.assessment(unknown, mode: Int32(NG2_RING_MODE_TARGET_ONLY))
+        let partial = try NG2CycleWire.assessment(unknown)
         require(partial["policy_version"]?.stringValue == "exposed_cursering_image_price_v3",
             "cycle095_incomplete_result_retains_worker_policy2")
     } catch { require(false, "cycle095_generic_wire_and_policy2") }
     require(ng2_ring_negative_certificate(&binary) == 1, "cycle095_injected_certificate_independent_C_validator")
-    print("PASS TEST095 policy2 generic wire and unchanged legacy mode0/1 projection")
+    print("PASS TEST095 policy2 generic wire")
 }
 func cycle095ObserveMode(_ gate: NSLock, _ modes: UnsafeMutablePointer<[Int32]>) {
     NG2RuntimeCycleTestHooks.afterClassificationCall = { mode, _, _ in

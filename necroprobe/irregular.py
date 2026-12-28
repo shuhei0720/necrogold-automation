@@ -298,7 +298,6 @@ def validate_controller(value, *, allow_irregular):
     require(type(events) is list and len(events) <= 128)  # NG2Controller.c EVENT_CAP
     acknowledgements = set()
     previous = 0
-    moves = []
     for event in events:
         require(type(event) is dict and type(event.get('kind')) is int
             and event['kind'] in ((1, 2, 3, 4, 5) if allow_irregular else (1, 2, 3, 4)))
@@ -311,12 +310,6 @@ def validate_controller(value, *, allow_irregular):
             require(ns(event.get('id')) and event['id'] > previous
                 and event['id'] not in acknowledgements)
             acknowledgements.add(event['id']); previous = event['id']
-            if event['kind'] == 4:
-                moves.append(event['id'])
-    references = value.get('motion_references')
-    if references is not None:
-        require(type(references) is list and len(references) <= 16
-            and [row.get('command_id') for row in references if type(row) is dict] == moves)
 
 
 def sequence_summary(records, frame_metadata):

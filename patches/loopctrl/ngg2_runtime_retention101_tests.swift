@@ -27,7 +27,7 @@ extension NG2Runtime {
                       _ changes: [NG2ControllerSceneChange] = [],
                       stop: NG2ControllerStopDetail = NG2ControllerStopDetail()) -> NG2ControllerSnapshot {
             NG2ControllerSnapshot(status: status, events: events, changes: changes, details: [],
-                motionWait: NG2ControllerMotionWait(), motionReferences: [],
+                motionWait: NG2ControllerMotionWait(),
                 recovery: NG2ControllerRecoveryStatus(), recoveryRecords: [],
                 stopDetail: stop, handoff: NG2ControllerHandoff())
         }

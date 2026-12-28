@@ -44,7 +44,6 @@ EXPORT_BATCH_BYTES = 256 * 1024
 LEGACY_REVISIONS = frozenset('native-walk-v'+str(version) for version in range(1,16))
 PAGED_REVISIONS = frozenset('native-walk-v'+str(version) for version in range(9,17))
 BATCHED_REVISIONS = frozenset('native-walk-v'+str(version) for version in range(10,17))
-MOTION_REFERENCE_REVISIONS = frozenset('native-walk-v'+str(version) for version in range(12,17))
 RECOVERY_REVISIONS = frozenset('native-walk-v'+str(version) for version in range(14,17))
 _HTTP_TRANSPORT_TYPE = HttpTransport
 MAX_SCHEMA_ATTEMPTS = 4
@@ -405,7 +404,6 @@ def _load(base):
                  and record['stop_reason'] in ERROR_CODES | {None}, 'native_journal_invalid')
         if record['native_report'] is not None:
             record['native_report'] = _report(record['native_report'],
-                require_motion_references=record['revision'] in MOTION_REFERENCE_REVISIONS,
                 require_recovery=record['revision'] in RECOVERY_REVISIONS, api_version=api_version)
         _require(_result_metadata(record['result_metadata'], api_version=api_version)
                  == record['result_metadata'], 'native_journal_invalid')
@@ -553,95 +551,6 @@ def _dispatch_failure(value):
     return {key:value[key] for key in keys}
 
 
-def _motion_references(value):
-    keys = ('command_id', 'authority_capture_id', 'reference_capture_id',
-            'reference_start_ns', 'reference_prefix', 'observed_capture_id',
-            'reference_eligible', 'primary_motion', 'fallback_attempted',
-            'fallback_motion', 'selected_capture_id', 'selected_motion')
-    flags = ('reference_eligible', 'fallback_attempted')
-    motions = ('primary_motion', 'fallback_motion', 'selected_motion')
-    _require(type(value) is list and len(value) <= 16, 'invalid_native_report')
-    rows = []
-    for row in value:
-        _require(type(row) is dict and set(row) == set(keys), 'invalid_native_report')
-        for key in keys:
-            item = row[key]
-            if key in flags:
-                _require(type(item) is bool, 'invalid_native_report')
-            elif key in motions:
-                _require(type(item) is int and 0 <= item <= 7, 'invalid_native_report')
-            else:
-                _require(_ns(item), 'invalid_native_report')
-        _require(row['command_id'] > 0 and row['authority_capture_id'] > 0
-                 and row['selected_capture_id'] > 0, 'invalid_native_report')
-        if row['reference_capture_id'] == 0:
-            _require(row['reference_start_ns'] == row['reference_prefix'] == 0
-                     and not row['reference_eligible'], 'invalid_native_report')
-        if row['reference_eligible']:
-            _require(0 < row['reference_capture_id'] < row['authority_capture_id'],
-                     'invalid_native_report')
-        if row['observed_capture_id'] == 0:
-            _require(not row['fallback_attempted']
-                     and row['primary_motion'] == row['fallback_motion'] == row['selected_motion'] == 0
-                     and row['selected_capture_id'] == row['authority_capture_id'],
-                     'invalid_native_report')
-        else:
-            fallback = row['primary_motion'] == 0 and row['reference_eligible']
-            _require(row['fallback_attempted'] == fallback
-                     and (fallback or row['fallback_motion'] == 0), 'invalid_native_report')
-            selected_fallback = fallback and row['fallback_motion'] == 1
-            _require(row['selected_capture_id'] == row['reference_capture_id' if selected_fallback
-                         else 'authority_capture_id']
-                     and row['selected_motion'] == (1 if selected_fallback else row['primary_motion']),
-                     'invalid_native_report')
-        rows.append({key:row[key] for key in keys})
-    _require(len({row['command_id'] for row in rows}) == len(rows), 'invalid_native_report')
-    return rows
-
-
-def _motion_reference_events(report):
-    events = report.get('events')
-    _require(type(events) is list, 'invalid_native_report')
-    moves, ack_ids, previous_ack = [], set(), 0
-    for event in events:
-        if event.get('outcome') == 2:
-            _require(event.get('kind') in (1, 2, 3, 4) and _ns(event.get('id'))
-                     and event['id'] > previous_ack and event['id'] not in ack_ids,
-                     'invalid_native_report')
-            if event['kind'] == 4:
-                moves.append((event, previous_ack))
-            ack_ids.add(event['id'])
-            previous_ack = event['id']
-    rows = report['motion_references']
-    _require([row['command_id'] for row in rows] == [event['id'] for event, _ in moves],
-             'invalid_native_report')
-    for row, (event, prefix) in zip(rows, moves):
-        _require(row['authority_capture_id'] == event.get('source_capture_id')
-                 and row['selected_motion'] == event.get('motion'), 'invalid_native_report')
-        observed = event.get('observed_capture_id')
-        _require(_ns(observed), 'invalid_native_report')
-        if row['observed_capture_id'] != observed:
-            # Goods names its holding frame in the existing event before the
-            # visual time gate. An early/late goods frame is not a new motion
-            # assessment; retain the last actual UNKNOWN/TWEEN (or none).
-            _require(report.get('goods') == 1 and event is moves[-1][0]
-                     and row['observed_capture_id'] < observed
-                     and row['selected_motion'] in (0, 7), 'invalid_native_report')
-        if row['reference_capture_id']:
-            _require(row['reference_capture_id'] <= row['authority_capture_id']
-                     and row['reference_prefix'] == prefix
-                     and _ns(event.get('source_start_ns'))
-                     and row['reference_start_ns'] <= event['source_start_ns'], 'invalid_native_report')
-        if row['observed_capture_id']:
-            _require(row['observed_capture_id'] > row['authority_capture_id'], 'invalid_native_report')
-        if row['selected_capture_id'] != row['authority_capture_id']:
-            direction = event.get('direction')
-            _require(direction in (1, 2, 3, 4)
-                     and (event.get('dx'), event.get('dy'))
-                         == {1:(-1,0), 2:(1,0), 3:(0,-1), 4:(0,1)}[direction],
-                     'invalid_native_report')
-
-
 def _recovery(value):
     keys = ('initial_reacquisitions', 'post_move_reacquisitions', 'episode_id', 'mode',
         'schedule_deadline_ns', 'visual_deadline_ns', 'ack_ns', 'record_count',
@@ -692,7 +601,7 @@ def _recovery(value):
     return dict(value, records=records)
 
 
-def _report(value, depth=0, *, require_motion_references=False, require_recovery=False,
+def _report(value, depth=0, *, require_recovery=False,
             api_version='1.98.14-ngg2'):
     # Unbound saved diagnostics keep their historical three-assessment schema.
     # Only an authenticated expected API or a pinned journal revision selects eight.
@@ -735,9 +644,6 @@ def _report(value, depth=0, *, require_motion_references=False, require_recovery
             result[key] = _scene_change_details(item)
         elif key == 'motion_wait':
             result[key] = _motion_wait(item, max_attempts=8 if api_version == '1.98.16-ngg2' else 3)
-        elif key == 'motion_references':
-            _require(depth == 0, 'invalid_native_report')
-            result[key] = _motion_references(item)
         elif key == 'recovery':
             _require(depth == 0, 'invalid_native_report')
             result[key] = _recovery(item)
@@ -765,10 +671,7 @@ def _report(value, depth=0, *, require_motion_references=False, require_recovery
     if depth == 0:
         _require(result.get('schema') == 'ngg2-native-v1' and _uuid(result.get('clock_id'))
                  and 'input_state' in result and 'device_now_ns' in result, 'invalid_native_report')
-        _require(not require_motion_references or 'motion_references' in result, 'invalid_native_report')
         _require(not require_recovery or 'recovery' in result, 'invalid_native_report')
-        if 'motion_references' in result:
-            _motion_reference_events(result)
         if 'scene_change_details' in result and 'scene_changes' in result:
             ids = ('command_id','source_capture_id','observed_capture_id')
             _require([[row[key] for key in ids] for row in result['scene_changes']]
@@ -786,7 +689,7 @@ def _report(value, depth=0, *, require_motion_references=False, require_recovery
     return result
 
 
-def _status(value, run_id, *, require_motion_references=False, require_recovery=False,
+def _status(value, run_id, *, require_recovery=False,
             api_version=API_VERSION, profile=PROFILE):
     _require(type(value) is dict and value.get('run_id') == run_id
              and type(profile) is str and profile in (LEGACY_PROFILE, PROFILE)
@@ -796,7 +699,7 @@ def _status(value, run_id, *, require_motion_references=False, require_recovery=
              'invalid_native_status')
     _require('api_version' not in value or value['api_version'] == api_version, 'invalid_native_status')
     return value['state'], _report(value.get('report'),
-        require_motion_references=require_motion_references, require_recovery=require_recovery,
+        require_recovery=require_recovery,
         api_version=api_version)
 
 
@@ -943,9 +846,9 @@ def _export_checkpoint(value, *, profile=LEGACY_PROFILE):
             else value[key] for key in keys}
 
 
-def _manifest(value, run_id, *, require_motion_references=False, require_recovery=False,
+def _manifest(value, run_id, *, require_recovery=False,
               api_version=API_VERSION, profile=PROFILE):
-    state, report = _status(value, run_id, require_motion_references=require_motion_references,
+    state, report = _status(value, run_id,
         require_recovery=require_recovery, api_version=api_version, profile=profile)
     _require(state in TERMINAL and value.get('result_mode') == 'manifest'
              and _uuid(value.get('export_id')) and type(value.get('chunk_bytes')) is int
@@ -1026,7 +929,6 @@ def _collect_paged(request, base, record, clock, deadline, rpc_seconds, client_t
                 pass
             check()
     state, report, metadata, incoming = _manifest(call({'run_id':run_id, 'mode':'manifest'}), run_id,
-        require_motion_references=record['revision'] in MOTION_REFERENCE_REVISIONS,
         require_recovery=record['revision'] in RECOVERY_REVISIONS,
         api_version=_revision_api(record['revision']), profile=_revision_profile(record['revision']))
     if read_only_clock is not None:
@@ -1248,7 +1150,6 @@ def run_session(client, output, *, cancelled=lambda: False, clock=time.monotonic
         def accept(value):
             nonlocal collection_deadline, read_only_clock
             state, report = _status(value, run_id,
-                require_motion_references=record['revision'] in MOTION_REFERENCE_REVISIONS,
                 require_recovery=record['revision'] in RECOVERY_REVISIONS,
                 api_version=_revision_api(record['revision']), profile=_revision_profile(record['revision']))
             record.update(state=state, native_state=state, native_report=report)

@@ -15,7 +15,7 @@ import check_runtime_cycle094 as prior
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CASES = ['wire policy2 and legacy modes', 'binary negative durable restart',
+CASES = ['wire policy2', 'binary negative durable restart',
          'visible candidate hold', 'partial candidate hold']
 PASS = ('PASS TEST095 production Runtime four target-only policy/wire/negative/candidate/partial callbacks; '
         'procedural pixels and injected lifecycle result')
@@ -168,9 +168,9 @@ def main():
             result = execute(runtime.replace(marker, 'options.mode = 0;', 1), wire, 'target-only-mode-red', 'mode')
             if result.returncode != 1 or REDS['target-only-mode-red'] not in result.stdout:
                 raise SystemExit('meaningful TEST095 mode Red missing (returncode='+str(result.returncode)+'):\n'+result.stdout+result.stderr)
-            marker = 'let targetOnly = mode == Int32(NG2_RING_MODE_TARGET_ONLY)'
+            marker = 'value.outcome <= 4, value.kind <= 3,'
             if wire.count(marker) != 1: raise ValueError('policy2 wire mutation boundary')
-            result = execute(runtime, wire.replace(marker, 'let targetOnly = false', 1), 'target-only-wire-red', 'wire')
+            result = execute(runtime, wire.replace(marker, 'value.outcome <= 4, value.kind <= 2,', 1), 'target-only-wire-red', 'wire')
             if result.returncode != 1 or REDS['target-only-wire-red'] not in result.stdout:
                 raise SystemExit('meaningful TEST095 wire Red missing (returncode='+str(result.returncode)+'):\n'+result.stdout+result.stderr)
         green = execute(runtime, wire, 'target-only-production-green')

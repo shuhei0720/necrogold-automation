@@ -131,7 +131,7 @@ def post_begin_evidence(lines, case, output, runtime_red, read_report=None):
             try:
                 value = native_walk.json_object(raw, 2*1024*1024)
                 report = native_walk._report(value, api_version='1.98.16-ngg2',
-                    require_motion_references=True, require_recovery=True)
+                    require_recovery=True)
             except native_walk.ProbeError:
                 return rows, reports, False
             moves = [event for event in report.get('events', []) if event.get('kind') == 4]
