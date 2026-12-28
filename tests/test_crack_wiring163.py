@@ -9,8 +9,8 @@ Python and C tests rely on, so that a change on one side fails here first:
 * a found crack is reported right after the controller was given that frame,
   with that frame's capture and prefix, and the judged image is pinned;
 * the terminal record carries every report that was taken (TEST164,
-  ``ngg2-crack-v2``) with the fields ``necroprobe.field_session.crack_readings``
-  reads, and the wall kinds in the order of the C constants;
+  ``ngg2-crack-v2``) with the fields the readers (tools/device_report.py,
+  tools/crack_corpus.py) use, and the wall kinds in the order of the C constants;
 * the judged images are kept after the stop and goods evidence and before the
   per-restart sources.
 
@@ -21,10 +21,10 @@ import re
 import unittest
 from pathlib import Path
 
-from necroprobe import field_session
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT/'patches'/'loopctrl'/'ngg2'
+MAX_CRACKS = 48  # as many as the restarts of one run
 
 
 def flat(text):
@@ -67,14 +67,14 @@ class CrackWiring163Tests(unittest.TestCase):
     def test_the_terminal_record_matches_the_reader(self):
         self.assertIn('var cracks: [NG2ControllerCrack] = [], crack = NG2ControllerCrack() while cracks.count < %d, '
                       'ng2_controller_crack_record(core, Int32(cracks.count), &crack) == 1 { cracks.append(crack) }'
-                      % field_session.MAX_CRACKS, self.flat)
-        self.assertIn('#define CRACK_CAP %d\n' % field_session.MAX_CRACKS,
+                      % MAX_CRACKS, self.flat)
+        self.assertIn('#define CRACK_CAP %d\n' % MAX_CRACKS,
                       (CORE/'NG2Controller.c').read_text(encoding='utf-8'))
         record = re.search(r'result\["crack"\] = \.object\(\["schema": \.string\("([^"]+)"\), "records": '
                            r'\.array\(snapshot\.cracks\.map \{ \(crack: NG2ControllerCrack\) -> JSONValue in '
                            r'(.*?)\]\) \}\)\]\)', self.flat)
         self.assertIsNotNone(record)
-        self.assertEqual(field_session.CRACK_SCHEMA, record.group(1))
+        self.assertEqual('ngg2-crack-v2', record.group(1))
         fields = dict(re.findall(r'"([a-z_]+)": ([^,\]]+(?:\([^)]*\))?)', record.group(2)))
         self.assertEqual({'x': 'integer(crack.x)', 'y': 'integer(crack.y)', 'score': 'integer(crack.score)',
                           'phase': 'integer(crack.phase)', 'capture_id': 'number(crack.capture_id)',
@@ -90,8 +90,6 @@ class CrackWiring163Tests(unittest.TestCase):
         self.assertEqual({'dirt': 1, 'brick': 2, 'cobble': 3}, constants)
         self.assertEqual(['none', 'dirt', 'brick', 'cobble'], kinds)
         self.assertEqual(constants, {name: index for index, name in enumerate(kinds) if index})
-        self.assertEqual({'dirt', 'brick'}, set(field_session.CRACK_WALLS),
-                         'the reader shows the two kinds a report can name')
         self.assertIn('String(format: "capture-%06llu.png", frame.id)', self.flat)
 
     def test_the_judged_images_are_kept_after_the_evidence_of_the_stop(self):

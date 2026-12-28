@@ -1,11 +1,11 @@
-"""The plain Python reading of cells and goods (necroprobe/shop_navigation.py) on made-up pictures."""
+"""The plain Python reading of cells and goods (tools/reference/shop_navigation.py) on made-up pictures."""
 import random
 import unittest
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from necroprobe import shop_navigation as nav
+from tools.reference import shop_navigation as nav
 
 
 def terrain():

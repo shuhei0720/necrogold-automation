@@ -813,7 +813,7 @@ def reread(scene):
     A Scene recorded by a build that already applies it is unchanged."""
     if not REREAD or scene is None:
         return scene
-    from necroprobe import shop_navigation
+    from tools.reference import shop_navigation
     state, goods = struct.unpack_from('<i', scene, 8)[0], struct.unpack_from('<i', scene, 24)[0]
     if state != 2 or goods not in (1, 2):
         return scene

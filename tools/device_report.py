@@ -13,8 +13,7 @@ time from sending a move to its ACK (the last controller events only), the
 captures and discarded captures, whether the phone's state
 (controller.environment) and the controller trace were recorded, the build of
 the IPA, and the cracked walls a level was left for (wall kind, cell relative
-to the player, capture; necroprobe/field_session.py checks the same record
-strictly).  Warnings name runs whose build, client revision or native profile
+to the player, capture).  Warnings name runs whose build, recorder revision or native profile
 differ from the others, so a mixed return is noticed before it is analysed.
 
 For each returned session of the LoopCtrl app (TEST166): how long after its
@@ -38,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_sources  # noqa: E402
 
-REACHED = ('negative', 'target', 'candidate')  # necroprobe/field_session.py
+REACHED = ('negative', 'target', 'candidate')
 MOVE, RESTART = 4, 3  # NG2_ACTION_* of patches/loopctrl/ngg2/NG2Controller.h
 FIELDS = ('run_id', 'path', 'error', 'outcome', 'reason', 'stage', 'reached', 'restarts', 'moves', 'seconds',
           'to_first_move', 'seconds_per_move', 'move_ack_mean', 'move_ack_max', 'captures', 'discarded',
@@ -255,7 +254,7 @@ def size(count):
 
 def warnings(rows):
     lines = []
-    for key, label in (('build', 'IPAのbuild'), ('revision', 'iSH側の版'), ('profile', 'nativeのprofile')):
+    for key, label in (('build', 'IPAのbuild'), ('revision', '記録した側の版'), ('profile', 'nativeのprofile')):
         values = Counter(row[key] for row in rows if not row.get('error') and row.get(key) is not None)
         if len(values) > 1:
             lines.append('%sが混在: %s' % (label, ', '.join('%s (%d回)' % (value, count)

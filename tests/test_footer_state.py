@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 from PIL import Image,ImageChops
-from necroprobe import gold_scan as gold
+from tools.reference import gold_scan as gold
 from test_gold_scan import floor,fixture,FIXTURES
 
 COLORS=((255,70,70),(60,255,60),(90,90,255))

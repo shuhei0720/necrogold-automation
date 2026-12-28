@@ -14,7 +14,7 @@ hand-kept lists of changed files and no per-release workflow.
 
 ``product`` is a SHA-256 over the Git mode, object id and path of every file
 that is not documentation, a test or a development tool (see ``is_product``):
-the files that decide what runs on the phone and in iSH, and the build recipe.
+the files that decide what runs on the phone, and the build recipe.
 ``prepare`` writes it and lists the product files that differ from the previous
 release; the release workflow computes it again from the commit it builds, so
 a product change made after the declaration stops the release.
@@ -408,10 +408,6 @@ def verify_sources(upstream, stage=None):
             raise Refused('the added source %s is not usable: %s' % (name, error))
         require(sha256(_plain_file(source)) == sources[name], 'the added source differs from the manifest: ' + name)
         additions[name] = source.resolve().relative_to(ROOT).as_posix()
-    ring = json.loads(_plain_file(ROOT / 'necroprobe/ring_native_manifest.json'))
-    require(len(ring['sources']) == identity['ring_sources'], 'the ring engine source list changed')
-    for name, digest in sorted(ring['sources'].items()):
-        require(sha256(_plain_file(ROOT / name)) == digest, 'ring engine source differs: ' + name)
     r12 = json.loads(_plain_file(ROOT / 'docs/r12-source-manifest.json'))['files']
     tracked = {path.decode('utf-8', 'surrogateescape')
                for path in git('ls-files', '-z', 'legacy/r12').split(b'\0') if path}
@@ -428,7 +424,7 @@ def verify_sources(upstream, stage=None):
             require(sha256(destination.read_bytes()) == sources[name], 'the staged copy differs: ' + name)
     return {'schema': 'necrogold-native-sources-v1', 'commit': head_commit(), 'upstream_commit': commit,
             'native_manifest_sha256': sha256(manifest_raw), 'sealed': facts, 'native_sources': sources,
-            'added_from': additions, 'ring_sources': len(ring['sources']), 'r12_files': len(r12)}
+            'added_from': additions, 'r12_files': len(r12)}
 
 
 def mac_cases(checker, output):
@@ -1027,8 +1023,8 @@ def main(argv=None):
             if args.receipt:
                 args.receipt.parent.mkdir(parents=True, exist_ok=True)
                 args.receipt.write_text(json.dumps(receipt, indent=1) + '\n')
-            print('%d native sources, %d ring sources and %d preserved R12 files are the sealed ones'
-                  % (len(receipt['native_sources']), receipt['ring_sources'], receipt['r12_files']))
+            print('%d native sources and %d preserved R12 files are the sealed ones'
+                  % (len(receipt['native_sources']), receipt['r12_files']))
         elif args.command == 'mac-cases':
             print('%s: %d declared case(s) ran' % (args.checker, mac_cases(args.checker, args.output)))
         elif args.command == 'package':

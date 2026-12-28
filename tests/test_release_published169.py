@@ -129,12 +129,12 @@ class Published(Repository):
                 self.refused('SHA256SUMS.txt')
 
     def test_one_source_file_differs(self):
-        self.change_source(lambda files: files.__setitem__(PREFIX + 'run.sh', b'echo ran\n'))
-        self.refused('differs from the commit', 'different: run.sh')
+        self.change_source(lambda files: files.__setitem__(PREFIX + 'setup.sh', b'echo ran\n'))
+        self.refused('differs from the commit', 'different: setup.sh')
 
     def test_one_source_file_is_missing(self):
-        self.change_source(lambda files: files.pop(PREFIX + 'run.sh'))
-        self.refused('missing: run.sh')
+        self.change_source(lambda files: files.pop(PREFIX + 'setup.sh'))
+        self.refused('missing: setup.sh')
 
     def test_one_source_file_is_extra(self):
         for name in (PREFIX + 'extra.py', 'outside.py'):
@@ -189,8 +189,8 @@ class Published(Repository):
 
     def test_every_failed_check_is_reported_and_a_missing_file_is_named(self):
         del self.assets['LoopCtrl.ipa']
-        self.assets['source.zip'] = rezip(self.assets['source.zip'], lambda files: files.pop(PREFIX + 'run.sh'))
-        self.refused('LoopCtrl.ipa could not be read', 'source.zip differs from its SHA-256', 'missing: run.sh')
+        self.assets['source.zip'] = rezip(self.assets['source.zip'], lambda files: files.pop(PREFIX + 'setup.sh'))
+        self.refused('LoopCtrl.ipa could not be read', 'source.zip differs from its SHA-256', 'missing: setup.sh')
 
     def run_fetched(self, fetch):
         out, err = io.StringIO(), io.StringIO()

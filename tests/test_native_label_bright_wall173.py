@@ -26,7 +26,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 from tests import test_native_perception as perception
 from tests.test_footer_state import tinted
 from tests.test_gold_scan import floor

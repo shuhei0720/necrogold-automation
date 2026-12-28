@@ -17,7 +17,7 @@ import unittest
 
 from PIL import Image
 
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 from tests import test_native_perception as perception
 
 LEFT, RIGHT, TOP = (435, 443), (451, 459), (12, 36)

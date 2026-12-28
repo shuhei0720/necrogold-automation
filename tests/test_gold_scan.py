@@ -12,7 +12,7 @@ from unittest.mock import patch
 import zlib
 
 from PIL import Image, ImageDraw
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 
 # 実画像から独立に切り出した参照。production定数はimportしない。
 FIXTURES = {'icon': ((429, 6, 465, 42), 'eNpjYMAHmP8w/sEkmKlMMGKw8AMA5CwvxQ=='),

@@ -7,7 +7,7 @@ from PIL import ImageDraw
 import unittest
 
 from tests import test_native_perception as fixture
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 
 CORE = fixture.CORE
 

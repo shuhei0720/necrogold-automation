@@ -30,7 +30,7 @@ prediction and residual checks pass (fix check of the review, below).
 import ctypes as C
 import unittest
 
-from necroprobe import beat_sync
+from tools.reference import beat_sync
 from tests import test_native_beat as beat
 from tests import native_case as native
 

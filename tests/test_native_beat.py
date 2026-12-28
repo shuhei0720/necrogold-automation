@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from necroprobe import beat_sync
+from tools.reference import beat_sync
 from tests.test_beat_sync import observations, test020_sequences, test022_samples
 
 ROOT = Path(__file__).resolve().parents[1]

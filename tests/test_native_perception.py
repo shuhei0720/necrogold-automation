@@ -11,7 +11,7 @@ import unittest
 
 from PIL import Image
 from tests import shop_drawing
-from necroprobe import beat_sync, gold_scan, shop_navigation
+from tools.reference import beat_sync, gold_scan, shop_navigation
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "patches/loopctrl/ngg2"

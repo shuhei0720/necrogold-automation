@@ -36,7 +36,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Pinned CPython 3.9 and Pillow (tools/dev_setup.sh is the only place the versions are written)
+      - name: Pinned CPython and Pillow (tools/dev_setup.sh is the only place the versions are written)
         run: sh tools/dev_setup.sh
       - name: Run part ${{ matrix.part }} of every test module
         env:

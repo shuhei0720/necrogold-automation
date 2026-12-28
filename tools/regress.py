@@ -9,13 +9,13 @@ that a test that was removed, renamed or never loaded shows up as well:
     INVENTORY  the module's set of tests changed (added, removed or renamed)
     MISSING    a module of the baseline has no file any more
     UNLISTED   a module file has no row in the baseline
-    INTERPRETER  a side ran on another interpreter than the baseline was recorded with
+    INTERPRETER  the run used another interpreter than the baseline was recorded with
 
 Any of these (INTERPRETER only with --strict) makes the exit status 1.  A
 changed set of tests is recorded with --update-baseline in the same commit,
 where the diff of the baseline shows it to the reviewer.
 
-Usage (see tools/dev_setup.sh for the interpreters):
+Usage (see tools/dev_setup.sh for the interpreter):
 
     python3 tools/regress.py                          # everything
     python3 tools/regress.py --since origin/main      # modules related to changed files
@@ -24,20 +24,15 @@ Usage (see tools/dev_setup.sh for the interpreters):
     python3 tools/regress.py --update-baseline        # after a reviewed change
 
 A module is ``tests.<name>`` for tests/test_*.py and the bare ``<name>`` for
-patches/loopctrl/test_*.py.  tests/ runs on the iSH target interpreter (CPython
-3.9, --python); patches/loopctrl/ holds tests of the build tooling and runs on
-the tool interpreter (--tool-python, 3.10 or newer).  tools/dev_setup.sh pins
-both, each with its own Pillow, under .dev/; the baseline names the exact
-interpreters it was recorded with ("CPython 3.9.25, Pillow 11.3.0"), a strict
-run on anything else fails, and the baseline takes another interpreter only
-when every module of that side is recorded again (--accept-interpreter).  Each
-module runs in its own process with the repository root, tests/ and
-patches/loopctrl/ on sys.path, and with its own empty HOME and TMPDIR: some
-modules take the client's lock file, keep a compiled engine under ~/.necroprobe
-or write evidence to a fixed name in the temporary directory, and with shared
-directories two modules (or two users) fail each other.  Fixture overrides
-(NECRO*/NG2_TEST* environment variables) and the caller's PYTHON* variables are
-removed, as in CI.
+patches/loopctrl/test_*.py.  All run on one interpreter (--python, 3.10 or
+newer) with one Pillow; tools/dev_setup.sh pins both under .dev/.  The baseline
+names what it was recorded with ("CPython 3.13.9, Pillow 11.3.0"), a strict run
+on anything else fails, and the baseline takes another interpreter only when
+every module is recorded again (--accept-interpreter).  Each module runs in its
+own process with the repository root, tests/ and patches/loopctrl/ on sys.path,
+and with its own empty HOME and TMPDIR, so that no module sees what another one
+wrote.  Fixture overrides (NECRO*/NG2_TEST* environment variables) and the
+caller's PYTHON* variables are removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
 
 There is no second chance and no list of tests that may fail: a test that
@@ -69,10 +64,10 @@ import unittest
 ROOT = Path(os.environ.get('REGRESS_ROOT') or Path(__file__).resolve().parents[1]).resolve()
 BASELINE = ROOT / 'tests/baseline.json'
 DEV = ROOT / '.dev'
-SCHEMA = 'regress-baseline-v4'
-RESULTS = 'regress-results-v2'
-# directory, module prefix, interpreter role
-GROUPS = (('tests', 'tests.', 'target'), ('patches/loopctrl', '', 'tool'))
+SCHEMA = 'regress-baseline-v5'
+RESULTS = 'regress-results-v3'
+# directory, module prefix
+GROUPS = (('tests', 'tests.'), ('patches/loopctrl', ''))
 OVERRIDE = re.compile(r'^(BASELINE_NAV$|NECRO_TEST|NECRO_NAV|NG2_TEST|NECRO[0-9]+_)')
 RANK = {'ok': 0, 'skip': 1, 'xfail': 1, 'xpass': 2, 'fail': 3, 'error': 4}
 
@@ -169,15 +164,14 @@ def child(module, out):
 
 def all_modules():
     names = []
-    for directory, prefix, _ in GROUPS:
+    for directory, prefix in GROUPS:
         for path in sorted((ROOT / directory).glob('test_*.py')):
             names.append(prefix + path.stem)
     return names
 
 
-def module_group(module):
-    """(path, role) of a module name, or (None, None)."""
-    for directory, prefix, role in GROUPS:
+def module_path(module):
+    for directory, prefix in GROUPS:
         if prefix and module.startswith(prefix):
             path = ROOT / directory / (module[len(prefix):] + '.py')
         elif not prefix and '.' not in module:
@@ -185,12 +179,8 @@ def module_group(module):
         else:
             continue
         if path.exists():
-            return path, role
-    return None, None
-
-
-def module_path(module):
-    return module_group(module)[0]
+            return path
+    return None
 
 
 _LOCAL = None
@@ -201,7 +191,7 @@ def _local_sources():
     global _LOCAL
     if _LOCAL is None:
         _LOCAL = {}
-        for directory in ('tests', 'patches/loopctrl', 'tools', 'necroprobe'):
+        for directory in ('tests', 'patches/loopctrl', 'tools', 'tools/reference'):
             for path in (ROOT / directory).glob('*.py'):
                 _LOCAL.setdefault(path.stem, path)
     return _LOCAL
@@ -278,19 +268,9 @@ IDENTITY = (
 
 
 def interpreter_identity(python, env, directory):
-    """What decides a result besides the sources, e.g. "CPython 3.9.25, Pillow 11.3.0"."""
+    """What decides a result besides the sources, e.g. "CPython 3.13.9, Pillow 11.3.0"."""
     return subprocess.run([python, '-B', '-c', IDENTITY], capture_output=True, text=True, check=True,
                           env=env, cwd=str(directory)).stdout.strip()
-
-
-def other_interpreters(stored, python, selected):
-    """Sides of the selection that ran on another interpreter than the baseline's: [(role, used, recorded)]."""
-    rows = []
-    for role in sorted(python):
-        recorded = stored.get('python', {}).get(role)
-        if recorded and recorded != python[role] and any(module_group(module)[1] == role for module in selected):
-            rows.append((role, python[role], recorded))
-    return rows
 
 
 def run_module(python, module, directory, env, timeout):
@@ -358,17 +338,16 @@ def compare(results, modules):
 
 
 def execute(selected, args):
-    """Run the selected modules; returns ({module: result}, interpreters, directory, holder)."""
-    def pinned(given, name, binary):
-        return given or (str(DEV / name / 'bin' / binary) if (DEV / name / 'bin' / binary).exists()
-                         else sys.executable)
+    """Run the selected modules; returns ({module: result}, interpreter, directory, holder)."""
+    pinned = DEV / 'python/bin/python3.13'
+    python = args.python or (str(pinned) if pinned.exists() else sys.executable)
+    packages = args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None)
 
-    pythons = {'target': pinned(args.python, 'python', 'python3.9'),
-               'tool': pinned(args.tool_python, 'tool-python', 'python3.13')}
-    packages = {'target': args.deps or (str(DEV / 'deps') if (DEV / 'deps').is_dir() else None),
-                'tool': args.tool_deps or (str(DEV / 'tool-deps') if (DEV / 'tool-deps').is_dir() else None)}
-
-    base_env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k)}
+    # The caller's PYTHON* variables (PYTHONWARNINGS, PYTHONOPTIMIZE, ...) change how a test runs and
+    # CI has none: only the PYTHONPATH of the packages is given.
+    env = {k: v for k, v in os.environ.items() if not OVERRIDE.match(k) and not k.startswith('PYTHON')}
+    if packages:
+        env['PYTHONPATH'] = packages
     holder = None
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
@@ -381,31 +360,19 @@ def execute(selected, args):
         shim = Path(tempfile.mkdtemp(prefix='ccache-bin-', dir=str(directory)))
         entry = ccache_path(shim)
         if entry:
-            base_env['PATH'] = entry + os.pathsep + base_env.get('PATH', '')
+            env['PATH'] = entry + os.pathsep + env.get('PATH', '')
             # Named here because every module gets its own HOME.
-            base_env.setdefault('CCACHE_DIR', str(DEV / 'ccache') if DEV.is_dir()
+            env.setdefault('CCACHE_DIR', str(DEV / 'ccache') if DEV.is_dir()
                                 else str(Path.home() / '.cache' / 'ccache'))
             cached = True
-    envs = {}
-    for role in pythons:
-        # Each side sees only its own packages: a binary wheel is built for one interpreter.
-        # The caller's PYTHON* variables (PYTHONWARNINGS, PYTHONOPTIMIZE, ...) change how a test runs and
-        # CI has none: only the PYTHONPATH of the side's own packages is given.
-        envs[role] = {key: value for key, value in base_env.items() if not key.startswith('PYTHON')}
-        if packages[role]:
-            envs[role]['PYTHONPATH'] = packages[role]
-    versions = {role: interpreter_identity(pythons[role], envs[role], directory) for role in pythons}
-    print('tests/ on %s; patches/loopctrl/ on %s; %d module(s), %d job(s)%s'
-          % (versions['target'], versions['tool'], len(selected), args.jobs, ', ccache' if cached else ''),
+    version = interpreter_identity(python, env, directory)
+    print('%s; %d module(s), %d job(s)%s' % (version, len(selected), args.jobs, ', ccache' if cached else ''),
           flush=True)
 
     started = time.monotonic()
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        futures = {}
-        for module in selected:
-            role = module_group(module)[1]
-            futures[pool.submit(run_module, pythons[role], module, directory, envs[role], args.timeout)] = module
+        futures = [pool.submit(run_module, python, module, directory, env, args.timeout) for module in selected]
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
             result = future.result()
             results[result['module']] = result
@@ -414,9 +381,9 @@ def execute(selected, args):
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
                       '%s, %d not passing' % (result['run'], len(bad)) if bad else 'ok'), flush=True)
     (directory / 'results.json').write_text(json.dumps(
-        {'schema': RESULTS, 'python': versions, 'seconds': round(time.monotonic() - started),
+        {'schema': RESULTS, 'python': version, 'seconds': round(time.monotonic() - started),
          'modules': results}, indent=1, sort_keys=True))
-    return results, versions, directory, holder
+    return results, version, directory, holder
 
 
 def show_tracebacks(failed, directories, limit=600):
@@ -450,14 +417,14 @@ def show_tracebacks(failed, directories, limit=600):
 
 def gather(directories):
     """The results of earlier --results-only runs, each module exactly once."""
-    results, python = {}, {}
+    results, python = {}, None
     for directory in directories:
         data = json.loads((Path(directory) / 'results.json').read_text())
         if data.get('schema') != RESULTS:
             raise SystemExit('%s/results.json is not a %s file' % (directory, RESULTS))
-        for role, value in data['python'].items():
-            if python.setdefault(role, value) != value:
-                raise SystemExit('the results were made with different %s interpreters' % role)
+        if python not in (None, data['python']):
+            raise SystemExit('the results were made with different interpreters')
+        python = data['python']
         for module, result in data['modules'].items():
             if module in results:
                 raise SystemExit('module %s is in more than one result set' % module)
@@ -475,12 +442,9 @@ def main():
         return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('modules', nargs='*', help='modules to run (default: all, or the --since/--related set)')
-    parser.add_argument('--python', help='interpreter for tests/ (the iSH target, CPython 3.9); '
-                        'default .dev/python/bin/python3.9 when tools/dev_setup.sh made it')
-    parser.add_argument('--tool-python', help='interpreter for patches/loopctrl/ (3.10 or newer); default '
-                        '.dev/tool-python/bin/python3.13 when tools/dev_setup.sh made it, else this one')
-    parser.add_argument('--deps', help='directory put on PYTHONPATH for tests/ (Pillow); default .dev/deps')
-    parser.add_argument('--tool-deps', help='the same for patches/loopctrl/; default .dev/tool-deps')
+    parser.add_argument('--python', help='interpreter of the tests (3.10 or newer); default '
+                        '.dev/python/bin/python3.13 when tools/dev_setup.sh made it, else this one')
+    parser.add_argument('--deps', help='directory put on PYTHONPATH (Pillow); default .dev/deps')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
     parser.add_argument('--timeout', type=int, default=2400, help='seconds per module')
     parser.add_argument('--since', metavar='REF', help='run modules related to non-doc files changed since REF')
@@ -495,8 +459,8 @@ def main():
     parser.add_argument('--update-baseline', action='store_true',
                         help='record the set of tests of the modules that ran; every one of them must pass')
     parser.add_argument('--accept-interpreter', action='store_true',
-                        help='with --update-baseline: record a side on another interpreter than before; '
-                        'every module of that side must be in the run')
+                        help='with --update-baseline: record another interpreter than before; '
+                        'every module must be in the run')
     parser.add_argument('--strict', action='store_true', help='another interpreter than the recorded one fails (CI)')
     parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
@@ -550,11 +514,10 @@ def main():
         return 0
 
     failed, inventory = compare(results, modules)
-    interpreters = other_interpreters(stored, python, selected)
-    if interpreters:
-        print('\nINTERPRETER (not the one the baseline was recorded with): %d' % len(interpreters))
-        for role, used, recorded in interpreters:
-            print('  %s  %s (baseline: %s)' % (role, used, recorded))
+    recorded = stored.get('python')
+    another = bool(recorded) and recorded != python
+    if another:
+        print('\nINTERPRETER (not the one the baseline was recorded with)\n  %s (baseline: %s)' % (python, recorded))
     missing = sorted(module for module in modules if module not in files)
     unlisted = sorted(module for module in files if module not in modules)
     # A split run that lost a part must not look like a whole run that passed.
@@ -564,13 +527,11 @@ def main():
     if args.update_baseline:
         if args.compare and (not_run or stale):
             parser.error('the result sets do not cover the module files exactly')
-        for role, used, recorded in interpreters:
-            rest = sorted(module for module in files if module_group(module)[1] == role and module not in results)
-            if not args.accept_interpreter or rest:
-                parser.error('the %s side of the baseline was recorded with %s and this run used %s: run '
-                             'sh tools/dev_setup.sh, or record every module of that side again with '
-                             '--accept-interpreter%s'
-                             % (role, recorded, used, (' (not in this run: %d)' % len(rest)) if rest else ''))
+        rest = sorted(files - set(results))
+        if another and (rest or not args.accept_interpreter):
+            parser.error('the baseline was recorded with %s and this run used %s: run sh tools/dev_setup.sh, or '
+                         'record every module again with --accept-interpreter%s'
+                         % (recorded, python, (' (not in this run: %d)' % len(rest)) if rest else ''))
         if failed:
             print('\nnothing recorded: every test has to pass, also beside the others.')
             for module, text in failed:
@@ -581,11 +542,7 @@ def main():
         for module in missing:
             del modules[module]
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), text=True).strip()
-        recorded = dict(stored.get('python', {}))
-        for role, value in python.items():
-            if any(module_group(m)[1] == role for m in selected):
-                recorded[role] = value
-        payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': recorded}
+        payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': python}
         payload['modules'] = {m: modules[m] for m in sorted(modules)}
         args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
         total = sum(row['tests'] for row in modules.values())
@@ -606,10 +563,10 @@ def main():
                 print('  %s  %s' % (module, text))
     show_tracebacks(failed, places)
     wrong = bool(failed or inventory or missing or unlisted or not_run or stale
-                 or (interpreters and args.strict))
+                 or (another and args.strict))
     if not wrong:
         print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
-    elif not (failed or missing or not_run or stale or interpreters):
+    elif not (failed or missing or not_run or stale or another):
         print('\nrecord the reviewed change with --update-baseline')
     del holder
     return 1 if wrong else 0

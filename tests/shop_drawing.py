@@ -15,7 +15,7 @@ DIGITS = {'0': ('111', '101', '101', '101', '101', '101', '111'),
           '1': ('010', '110', '010', '010', '010', '010', '111')}
 PRICE_TOP, CHEST_TOP, ITEM_TOP = 78, 49, 35
 INPUTS = {'goods': 'tests/data/shop_drawing_products.json', 'chest': 'tests/data/shop_drawing_chest.json',
-          'signs': 'necroprobe/goldshop_auth_features094.json', 'ring': 'necroprobe/target_ring_features.json'}
+          'signs': 'tools/ring_native/goldshop_auth_features094.json', 'ring': 'tools/ring_native/target_ring_features.json'}
 
 
 def load(root=ROOT):

@@ -20,14 +20,13 @@ Layout of the store::
 
     runs/test143/test-126-<run id>.zip        a run ZIP, bytes exactly as received
     campaigns/test143/<campaign id>-r<N>.json the campaign-index.json of a campaign ZIP
-    sessions/test143/session-<id>.zip         the session ZIP of a returned folder (sh run.sh), as received
+    sessions/test143/session-<id>.zip         the session ZIP the app returns, as received
     index.json                                what is stored, with SHA-256 and a short summary
     README.md                                 the same as a table (generated)
 
-A returned folder (runtime/return/<session>/ of ``sh run.sh``) is given as the
-folder: its run ZIPs are stored as runs and its session ZIP (the session
-record, the console text, the campaign indexes and the records of the other
-runs) as it is.  A campaign ZIP holds its index and a copy of its last run ZIP.  The copy is
+The returned files may be given as a folder: its run ZIPs are stored as runs
+and its session ZIP (the session record, the campaign indexes and the records
+of the other runs) as it is.  A campaign ZIP holds its index and a copy of its last run ZIP.  The copy is
 stored as a run only when that run was not received on its own; when it was,
 the two must be byte-identical.  ``add`` is idempotent, and refuses a run id
 that is already stored with different bytes.
@@ -222,10 +221,7 @@ def store_session(writes, index, test, name, raw, label, report):
     report.append('stored session %s %s' % (name, relative))
 
 
-RECEIVED_LIST = ROOT / 'necroprobe' / 'received.json'
-
-
-def add(data, test, files, note=None, received=None, build=None, received_list=None):
+def add(data, test, files, note=None, received=None, build=None):
     """Store received files; returns the report lines.
 
     Every file is checked first; nothing is written when one is refused.
@@ -294,15 +290,6 @@ def add(data, test, files, note=None, received=None, build=None, received_list=N
     if build is not None:
         entry['build'] = int(build)
     save_index(data, index)
-    if build is not None and received_list is not None:
-        # The iSH session removes the folders of received builds (user, 2026-12-13):
-        # the shipped list only moves forward, and only from a stored receipt.
-        listed = Path(received_list)
-        current = json.loads(listed.read_text())
-        if int(build) > current['through_build']:
-            current['through_build'] = int(build)
-            listed.write_text(json.dumps(current, indent=1) + '\n')
-            report.append('received list: through build %d (%s); commit it with the next release' % (int(build), listed))
     return report
 
 
@@ -349,8 +336,7 @@ def main(argv=None):
     try:
         data = data_directory(args.data)
         if args.command == 'add':
-            for line in add(data, test_name(args.test), args.files, args.note, args.received, args.build,
-                            received_list=RECEIVED_LIST):
+            for line in add(data, test_name(args.test), args.files, args.note, args.received, args.build):
                 print(line)
             print('index and README updated; commit and push the data repository')
             return 0

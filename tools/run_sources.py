@@ -1,7 +1,7 @@
 """The received runs under given paths, the runs a returned session holds only as records included.
 
-A returned folder of ``sh run.sh`` (necroprobe/field_session.py) holds the
-last run of each campaign whole (``test-126-<id>.zip``) and every other run
+The files the app returns hold the last run of each campaign whole
+(``test-126-<id>.zip``) and every other run
 as ``runs/test-126-<id>.records.zip`` inside ``session-<id>.zip``: the same
 members without the images, except the pictures the cracked-wall judgements
 were made on.  device_report, replay_trace and crack_corpus read both.

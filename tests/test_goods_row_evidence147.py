@@ -27,7 +27,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
-from necroprobe import target_assessment as target  # noqa: E402
 from test_native_perception import NativeScene, synthetic_floor  # noqa: E402
 
 CORE = ROOT / 'patches/loopctrl/ngg2'
@@ -84,10 +83,7 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         raw = image.convert('RGBA').tobytes()
         out = Observation()
         self.assertEqual(self.kernel.ring_observe(raw, C.byref(out)), 0)
-        native = [tuple(out.rows[i]) for i in range(out.count)]
-        _white, python = target._observations(raw, lambda: False)
-        self.assertEqual(native, [tuple(row) for row in python])
-        return native
+        return [tuple(out.rows[i]) for i in range(out.count)]
 
     def test_a_row_in_the_lower_middle_is_visible(self):
         # Capture 239's layout: the scroll's price "3" in the lower middle of the screen.
@@ -192,11 +188,6 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         header = (CORE / 'NG2ShopPriceGeometry.h').read_text()
         self.assertIn('return ng2_overlay_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);', header)
         self.assertNotIn('ng2_overlay_drawn_hit', header)
-        self.assertEqual(target.UNSEEN, target.HUD + (BAND,))
-        for box in target.HUD:
-            with self.subTest(box=box):
-                self.assertFalse(box[0] < 485 and 405 < box[2] and box[1] < 380 and 321 < box[3],
-                                 'no overlay where the heart was drawn (TEST155)')
         # The beat markers' rows in every received capture (354-386), with 2 px.
         self.assertTrue(BAND[1] <= 354 - 2 and BAND[3] == 414)
 

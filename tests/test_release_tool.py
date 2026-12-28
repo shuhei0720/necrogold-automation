@@ -37,10 +37,10 @@ class Repository(unittest.TestCase):
         self.git('init', '-q', '-b', 'main')
         self.git('config', 'user.email', 'test@example.invalid')
         self.git('config', 'user.name', 'test')
-        self.write('necroprobe/client.py', 'VALUE = 1\n')
+        self.write('app/client.py', 'VALUE = 1\n')
         self.write('patches/loopctrl/apply.py', 'pass\n')
         self.write('patches/loopctrl/test_apply.py', 'pass\n')
-        self.write('run.sh', 'echo run\n')
+        self.write('setup.sh', 'echo run\n')
         self.write('docs/note.md', 'note\n')
         self.write('tests/test_client.py', 'pass\n')
         self.write('tools/tool.py', 'pass\n')
@@ -51,7 +51,7 @@ class Repository(unittest.TestCase):
         self.write('docs/status.md', 'test143-build5026\n')
         self.old = self.commit('release 142')
         self.git('tag', OLD)
-        self.write('necroprobe/client.py', 'VALUE = 2\n')
+        self.write('app/client.py', 'VALUE = 2\n')
         self.commit('change the client')
         spec = importlib.util.spec_from_file_location('release_tool_under_test', str(TOOL))
         self.tool = importlib.util.module_from_spec(spec)
@@ -104,7 +104,7 @@ class Declaration(Repository):
                           'publish': False}, request)
         self.assertEqual('false', self.run_tool('field', 'publish').stdout.strip())
         self.assertIn('1 product file(s) differ from ' + OLD, done.stdout)
-        self.assertIn('M necroprobe/client.py', done.stdout)
+        self.assertIn('M app/client.py', done.stdout)
         checked = self.run_tool('check', '--release')
         self.assertEqual(0, checked.returncode, checked.stderr)
         self.assertEqual('test143-build5026', self.run_tool('field', 'tag').stdout.strip())
@@ -139,8 +139,8 @@ class Declaration(Repository):
         self.assertEqual(0, self.run_tool('check', '--release').returncode)
 
     def test_a_product_change_after_the_declaration_stops_the_release_only(self):
-        for name, change in (('necroprobe/client.py', 'VALUE = 3\n'), ('patches/loopctrl/apply.py', 'pass  \n'),
-                             ('run.sh', 'echo ran\n'), ('new_top_level.txt', 'x\n'),
+        for name, change in (('app/client.py', 'VALUE = 3\n'), ('patches/loopctrl/apply.py', 'pass  \n'),
+                             ('setup.sh', 'echo ran\n'), ('new_top_level.txt', 'x\n'),
                              ('.github/workflows/release.yml', 'on: push\n')):
             with self.subTest(name=name):
                 self.declare()
@@ -151,19 +151,19 @@ class Declaration(Repository):
                 self.assertIn('product files differ from the declaration', done.stderr)
                 self.assertEqual(0, self.run_tool('check').returncode)  # development after a release goes on
                 self.git('reset', '-q', '--hard', self.old)
-                self.write('necroprobe/client.py', 'VALUE = 2\n')
+                self.write('app/client.py', 'VALUE = 2\n')
                 self.commit('change the client')
 
     def test_a_file_mode_change_is_a_product_change(self):
         self.declare()
-        (self.root / 'run.sh').chmod(0o755)
+        (self.root / 'setup.sh').chmod(0o755)
         self.commit('make it executable')
         self.assertEqual(1, self.run_tool('check', '--release').returncode)
 
     def test_prepare_refuses_uncommitted_product_files_but_not_documents(self):
         self.write('docs/note.md', 'draft\n')
         self.assertEqual(0, self.run_tool('prepare', '--test', '143', '--previous-tag', OLD).returncode)
-        self.write('necroprobe/extra.py', 'pass\n')
+        self.write('app/extra.py', 'pass\n')
         done = self.run_tool('prepare', '--test', '143', '--previous-tag', OLD)
         self.assertEqual(1, done.returncode)
         self.assertIn('commit the product changes first', done.stderr)
@@ -196,7 +196,7 @@ class Declaration(Repository):
 
     def test_the_declared_release_becomes_the_previous_one_only_once_it_is_tagged(self):
         head, _ = self.declare()
-        self.write('necroprobe/client.py', 'VALUE = 4\n')
+        self.write('app/client.py', 'VALUE = 4\n')
         self.commit('next change')
         self.assertEqual(0, self.run_tool('prepare', '--test', '144').returncode)
         self.assertEqual({'tag': OLD, 'commit': self.old}, self.request()['previous'])  # 5026 was never published
@@ -242,7 +242,7 @@ class Declaration(Repository):
         self.assertEqual(dict(declared, publish=True), self.request())
         # A product change after the declaration cannot be published under it,
         # and the new declaration does not ask for publication.
-        self.write('necroprobe/client.py', 'VALUE = 3\n')
+        self.write('app/client.py', 'VALUE = 3\n')
         self.commit('change the client again')
         (self.root / 'release/request.json').write_text(json.dumps(declared))
         refused = self.run_tool('approve')
@@ -329,11 +329,11 @@ class Declaration(Repository):
         self.write('docs/untracked.md', 'x\n')
         self.assertEqual(1, self.run_tool('verify-checkout').returncode)
         (self.root / 'docs/untracked.md').unlink()
-        self.write('necroprobe/client.py', 'VALUE = 9\n')
+        self.write('app/client.py', 'VALUE = 9\n')
         self.assertEqual(1, self.run_tool('verify-checkout').returncode)
 
     def test_the_source_archive_is_the_commit_byte_for_byte(self):
-        (self.root / 'run.sh').chmod(0o755)
+        (self.root / 'setup.sh').chmod(0o755)
         head = self.commit('executable')
         out = Path(self.holder.name) / 'source.zip'
         receipt = self.tool.source_archive(out)
@@ -344,8 +344,8 @@ class Declaration(Repository):
         with zipfile.ZipFile(str(out)) as archive:
             self.assertEqual({'necrogold-automation/' + name for name in tracked},
                              {item.filename for item in archive.infolist() if not item.is_dir()})
-            self.assertEqual(b'VALUE = 2\n', archive.read('necrogold-automation/necroprobe/client.py'))
-        self.assertEqual('100755', receipt['files']['run.sh']['mode'])
+            self.assertEqual(b'VALUE = 2\n', archive.read('necrogold-automation/app/client.py'))
+        self.assertEqual('100755', receipt['files']['setup.sh']['mode'])
 
 
 class Upstream(Repository):
@@ -410,12 +410,10 @@ def inspect_native_sources(upstream, driver):
 def addition_source(assets_root, name, expected):
     return assets_root / expected['source']
 ''')
-        self.write('ring/a.c', 'ring\n')
-        self.write('necroprobe/ring_native_manifest.json', json.dumps({'sources': {'ring/a.c': digest(b'ring\n')}}))
         self.write('legacy/r12/kept.txt', 'kept\n')
         self.write('docs/r12-source-manifest.json', json.dumps({'files': {'kept.txt': digest(b'kept\n')}}))
         self.identity = {'schema': 'necrogold-product-identity-v1', 'upstream_commit': pinned, 'native_sources': 2,
-                         'ring_sources': 1, 'r12_files': 1, 'macho_files': 2, 'sealed': {'api_version': '1-test'}}
+                         'r12_files': 1, 'macho_files': 2, 'sealed': {'api_version': '1-test'}}
         self.write('release/product-identity.json', json.dumps(self.identity))
         self.commit('sources')
 
@@ -470,10 +468,7 @@ def addition_source(assets_root, name, expected):
         self.write('patches/loopctrl/ngg2/Added.c', 'added!\n')
         self.assertIn('the added source differs from the manifest: Kit/Added.c', self.verify().stderr)
 
-    def test_changed_ring_and_preserved_files_are_refused(self):
-        self.write('ring/a.c', 'ring!\n')
-        self.assertIn('ring engine source differs: ring/a.c', self.verify().stderr)
-        self.write('ring/a.c', 'ring\n')
+    def test_changed_preserved_files_are_refused(self):
         self.write('legacy/r12/kept.txt', 'kept!\n')
         self.assertIn('preserved R12 file differs: kept.txt', self.verify().stderr)
         self.write('legacy/r12/kept.txt', 'kept\n')
@@ -835,13 +830,13 @@ class Publication(Repository):
 
     def test_the_text_lists_the_files_and_the_product_changes(self):
         body = self.tool.release_body('TEST143\n', self.request_value, self.head, self.assets,
-                                      [('M', 'necroprobe/client.py')])
+                                      [('M', 'app/client.py')])
         self.assertTrue(body.startswith('TEST143\n'))
         for name, raw in self.assets.items():
             self.assertIn('| `%s` | %d | `%s` |' % (name, len(raw), digest(raw)), body)
         self.assertIn(self.head, body)
         self.assertIn('build 5026', body)
-        self.assertIn('- `M` necroprobe/client.py', body)
+        self.assertIn('- `M` app/client.py', body)
 
 class Package(Repository):
     """The package of a build: completed by the build job, checked again by the publish job."""
@@ -905,7 +900,7 @@ class Package(Repository):
                 self.assertEqual(1, done.returncode)
                 self.assertIn(message, done.stderr)
                 self.assertFalse((self.package / 'artifact-files.json').exists())
-        self.write('necroprobe/client.py', 'VALUE = 5\n')
+        self.write('app/client.py', 'VALUE = 5\n')
         self.assertIn('working tree differs', self.built().stderr)
 
     def test_the_package_of_this_commit_gives_the_three_release_files(self):
@@ -953,7 +948,7 @@ class Package(Repository):
                              env={'GITHUB_REF': 'refs/heads/claude/try', 'GITHUB_SHA': self.head})
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertIn('TEST143', body.read_text())
-        self.assertIn('`M` necroprobe/client.py', body.read_text())
+        self.assertIn('`M` app/client.py', body.read_text())
 
     def test_publish_on_the_trunk_needs_a_request_that_asks_for_it(self):
         self.complete()

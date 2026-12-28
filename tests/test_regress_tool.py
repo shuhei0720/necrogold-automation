@@ -208,7 +208,7 @@ class RegressTool(unittest.TestCase):
 
     def test_the_python_variables_of_the_caller_do_not_reach_a_module(self):
         # A developer's PYTHONWARNINGS, PYTHONOPTIMIZE or PYTHONSTARTUP changes how a test runs, and CI
-        # has none; only the PYTHONPATH of the side's own packages is given.
+        # has none; only the PYTHONPATH of the packages is given.
         probe = '''
         import os, unittest
         class T(unittest.TestCase):
@@ -296,36 +296,38 @@ class RegressTool(unittest.TestCase):
         done = self.run_tool('--compare', *self.split_run('busy'), '--strict', expect=1)
         self.assertIn('FAILED: 1', done.stdout)
 
-    def test_the_baseline_names_both_interpreters_exactly(self):
+    def test_the_baseline_names_the_interpreter_exactly(self):
         self.record()
-        python = self.baseline()['python']
-        self.assertEqual({'target', 'tool'}, set(python))
-        for value in python.values():
-            self.assertRegex(value, IDENTITY)
+        self.assertRegex(self.baseline()['python'], IDENTITY)
 
-    def set_interpreter(self, role, value):
-        self.rewrite_baseline(lambda data: data['python'].__setitem__(role, value))
+    def set_interpreter(self, value):
+        self.rewrite_baseline(lambda data: data.__setitem__('python', value))
 
-    def test_another_interpreter_is_named_and_fails_a_strict_run_of_that_side_only(self):
+    def test_another_interpreter_is_named_and_fails_a_strict_run(self):
         self.record()
-        self.set_interpreter('tool', 'CPython 3.0.0, no Pillow')
+        self.set_interpreter('CPython 3.0.0, no Pillow')
+        title = 'INTERPRETER (not the one the baseline was recorded with)'
         done = self.run_tool(expect=0)
-        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
-        self.assertRegex(done.stdout, r'(?m)^  tool  CPython [0-9.]+, .* \(baseline: CPython 3\.0\.0, no Pillow\)$')
-        done = self.run_tool('--strict', expect=1)
-        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
-        # Modules of the other side are judged as before.
-        done = self.run_tool('tests.test_alpha', 'tests.test_beta', '--strict', expect=0)
-        self.assertNotIn('INTERPRETER', done.stdout)
-        # A split run carries the interpreters of its parts to the comparison.
+        self.assertIn(title, done.stdout)
+        self.assertRegex(done.stdout, r'(?m)^  CPython [0-9.]+, .* \(baseline: CPython 3\.0\.0, no Pillow\)$')
+        self.assertIn(title, self.run_tool('--strict', expect=1).stdout)
+        # A split run carries the interpreter of its parts to the comparison.
         done = self.run_tool('--compare', *self.split_run('interpreter'), '--strict', expect=1)
-        self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
+        self.assertIn(title, done.stdout)
         self.assertNotIn('FAILED', done.stdout)
 
-    def test_the_baseline_takes_another_interpreter_only_with_the_whole_side_recorded_again(self):
-        self.write('patches/loopctrl/test_delta.py', PASSING)
+    def test_parts_of_a_split_run_made_with_different_interpreters_are_refused(self):
         self.record()
-        self.set_interpreter('tool', 'CPython 3.0.0, no Pillow')
+        parts = self.split_run('mixed')
+        path = Path(parts[1]) / 'results.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), python='CPython 3.0.0, no Pillow')))
+        done = self.run_tool('--compare', *parts)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn('different interpreters', done.stdout + done.stderr)
+
+    def test_the_baseline_takes_another_interpreter_only_with_every_module_recorded_again(self):
+        self.record()
+        self.set_interpreter('CPython 3.0.0, no Pillow')
         before = (self.root / 'tests/baseline.json').read_text()
         for arguments in (['--update-baseline'], ['test_gamma', '--update-baseline'],
                           ['test_gamma', '--update-baseline', '--accept-interpreter']):
@@ -333,38 +335,32 @@ class RegressTool(unittest.TestCase):
             self.assertEqual(2, done.returncode, done.stdout + done.stderr)
             self.assertIn('--accept-interpreter', done.stderr)
             self.assertEqual(before, (self.root / 'tests/baseline.json').read_text())
-        # The other side can be recorded as before; the whole side takes the new interpreter.
-        self.run_tool('tests.test_alpha', '--update-baseline', expect=0)
-        self.assertEqual('CPython 3.0.0, no Pillow', self.baseline()['python']['tool'])
-        self.run_tool('test_gamma', 'test_delta', '--update-baseline', '--accept-interpreter', expect=0)
-        self.assertRegex(self.baseline()['python']['tool'], IDENTITY)
+        self.run_tool('--update-baseline', '--accept-interpreter', expect=0)
+        self.assertRegex(self.baseline()['python'], IDENTITY)
         self.assertIn('no difference from the baseline', self.run_tool('--strict', expect=0).stdout)
 
-    def test_each_side_runs_on_its_pinned_interpreter_with_its_own_packages(self):
-        # .dev/ as tools/dev_setup.sh leaves it; the stand-ins mark the process and pass on to this interpreter.
-        for name, binary, side in (('python', 'python3.9', 'target'), ('tool-python', 'python3.13', 'tool')):
-            path = self.root / '.dev' / name / 'bin' / binary
-            path.parent.mkdir(parents=True)
-            path.write_text('#!/bin/sh\nSIDE=%s exec %s "$@"\n' % (side, shlex.quote(sys.executable)))
-            path.chmod(0o755)
-        for name, side in (('deps', 'target'), ('tool-deps', 'tool')):
-            (self.root / '.dev' / name).mkdir()
-            (self.root / '.dev' / name / 'side_package.py').write_text('NAME = %r\n' % side)
+    def test_every_module_runs_on_the_pinned_interpreter_with_its_packages(self):
+        # .dev/ as tools/dev_setup.sh leaves it; the stand-in marks the process and passes on to this interpreter.
+        path = self.root / '.dev/python/bin/python3.13'
+        path.parent.mkdir(parents=True)
+        path.write_text('#!/bin/sh\nPINNED=yes exec %s "$@"\n' % shlex.quote(sys.executable))
+        path.chmod(0o755)
+        (self.root / '.dev/deps').mkdir()
+        (self.root / '.dev/deps/pinned_package.py').write_text('NAME = "pinned"\n')
         probe = '''
         import os, unittest
-        import side_package
+        import pinned_package
         class T(unittest.TestCase):
-            def test_side(self):
-                self.assertEqual(%r, os.environ.get('SIDE'))
-                self.assertEqual(%r, side_package.NAME)
+            def test_pinned(self):
+                self.assertEqual('yes', os.environ.get('PINNED'))
+                self.assertEqual('pinned', pinned_package.NAME)
         '''
-        self.write('tests/test_alpha.py', probe % ('target', 'target'))
-        self.write('patches/loopctrl/test_gamma.py', probe % ('tool', 'tool'))
-        out = Path(self.holder.name) / 'sides'
+        for name in ('tests/test_alpha.py', 'tests/test_beta.py', 'patches/loopctrl/test_gamma.py'):
+            self.write(name, probe)
+        out = Path(self.holder.name) / 'pinned'
         self.run_tool('--results-only', '--out', str(out), expect=0)
-        results = json.loads((out / 'results.json').read_text())['modules']
-        for module in ('tests.test_alpha', 'test_gamma'):
-            self.assertEqual({'ok'}, {row['outcome'] for row in results[module]['tests'].values()}, module)
+        for module, result in json.loads((out / 'results.json').read_text())['modules'].items():
+            self.assertEqual({'ok'}, {row['outcome'] for row in result['tests'].values()}, module)
 
 
 if __name__ == '__main__':

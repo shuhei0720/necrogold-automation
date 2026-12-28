@@ -8,7 +8,7 @@ import unittest
 
 from PIL import ImageDraw
 
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 from tests import native_case as controller
 from tests import test_native_perception as perception
 

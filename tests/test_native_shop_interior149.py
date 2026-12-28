@@ -6,7 +6,7 @@ with its two side walls (every received view with GOLD in both end columns of
 its GOLD/ITEM cells is exactly that wide). With goods on screen, a DIRT
 reading strictly inside the GOLD/ITEM bounding box of that width is the unlit
 shop floor. One shared function (NG2ShopPriceGeometry.h) in Perception,
-mirrored by necroprobe/shop_navigation.py. The controller takes the readings
+mirrored by tools/reference/shop_navigation.py. The controller takes the readings
 as they come (every production Scene is Perception's).
 
 TEST148 lap 3 (3f681f37) and TEST147 laps 1 and 4 flickered on such cells;
@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import unittest
 
-from necroprobe import shop_navigation
+from tools.reference import shop_navigation
 
 ROOT = Path(__file__).resolve().parents[1]
 NGG2 = ROOT / 'patches/loopctrl/ngg2'
@@ -198,7 +198,7 @@ class TwinWiring149Tests(unittest.TestCase):
         body = body[:body.index('\n}\n')]
         self.assertRegex(body, r'ng2_lower_fringe\(rgba,stride,out\);\s*(?:/\*[^*]*\*/\s*)?'
                                r'ng2_shop_interior_floor\(out->tiles,out->state,out->goods\);')
-        scan = (ROOT / 'necroprobe/shop_navigation.py').read_text()
+        scan = (ROOT / 'tools/reference/shop_navigation.py').read_text()
         scan = scan[scan.index('def scan(image):'):]
         self.assertLess(scan.index('tiles[point] = "item"'),
                         scan.index('_shop_interior_floor(tiles, goods)'))

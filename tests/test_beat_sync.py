@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from necroprobe import beat_sync
+from tools.reference import beat_sync
 
 
 def hud(remaining, right_shift=0):

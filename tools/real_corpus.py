@@ -40,7 +40,7 @@ counted.
 
 ``covers`` lists, for every run, the saved images that are a playing floor in
 every respect except that something lies over the pause button (TEST171: a
-notification banner of the phone; ``necroprobe.gold_scan.covered_floor``).
+notification banner of the phone; ``tools/reference/gold_scan.py, covered_floor``).
 Such a run ended because of something outside the game, not because of the
 reading.  It exits 0 whether or not any is found, 1 when a folder yields no
 image.
@@ -527,7 +527,7 @@ def covers(directories):
     root = str(Path(__file__).resolve().parents[1])
     if root not in sys.path:
         sys.path.append(root)
-    from necroprobe import gold_scan
+    from tools.reference import gold_scan
     seen, images, found, unreadable, empty = {}, 0, 0, 0, []
     for directory in directories:
         read = 0

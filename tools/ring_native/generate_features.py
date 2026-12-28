@@ -9,7 +9,7 @@ EXPECTED = '202322326d86f600b300713ca8572b592f3beb59ceff6e6f6e58ef9cb3b728b4'
 
 def outputs():
     base = Path(__file__).resolve().parents[2]
-    raw = (base/'necroprobe/target_ring_features.json').read_bytes()
+    raw = (base/'tools/ring_native/target_ring_features.json').read_bytes()
     if hashlib.sha256(raw).hexdigest() != EXPECTED:
         raise ValueError('ring_features_changed')
     value = json.loads(raw)

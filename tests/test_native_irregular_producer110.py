@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 from PIL import Image, ImageDraw
-from necroprobe import gold_scan
+from tools.reference import gold_scan
 from tests import test_native_perception as perception
 
 ROOT = Path(__file__).resolve().parents[1]
