@@ -1,7 +1,8 @@
 # 最新状態
 
-2026-12-28（日本時間）: 今はTEST177（`test177-build5062`）。受領は52回中46回で商品を判定、指輪2回、直すのは2回。[台帳](device-tests/README.md)
+2026-12-28（日本時間）: 今はTEST178（`test178-build5063`）、実機待ち。TEST177の受領は52回中46回で商品を判定、指輪2回。[台帳](device-tests/README.md)
 
+- TEST178: 決まりを1つずつにまとめ、例外・古い決まり・古い検査を消した。値段の読み、扉の前の揺れ。[計画](plans/test178-general-rules.md)
 - TEST177: 音量のバーの間のポーズ、入口の揺れ。[計画](plans/test177-volume-bar-first-view-flicker.md)
 - TEST176: 送る直前の計算、遠くの1マスの揺れ。[計画](plans/test176-motion-once-still-view-rest.md)
 - TEST175: 扉のマスで待って時間切れになる件。[計画](plans/test175-edge-item-neighbour.md)
@@ -13,4 +14,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」（予備 `run.sh`）。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: 直し2つ（FR-177）を利用者に確認。
+次: TEST178の実機の記録を受け取る。
