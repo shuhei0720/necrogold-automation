@@ -990,7 +990,10 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
             switch phase {
             case 0: return live
             case 1: return dead
-            case 2: return unknownMenu ? unknown : menu
+            case 2:
+                // Every restart waits UI_SETTLE_NS after the press before it.
+                if !unknownMenu { clock.advance(20_000_000) }
+                return unknownMenu ? unknown : menu
             default:
                 if laterGoods {
                     if postPhase == 0 { return nextEmpty }
@@ -1475,7 +1478,7 @@ func testIrregular110PendingCandidatePublic(_ root: URL, variant: String = "cand
     var deadVisible = false, workerEntered = false, checkpointWrites = 0, classifierCalls = 0, uiPhase = 0
     NG2RuntimeCycleTestHooks.rgba = { _ in
         ir110Locked(gate) {
-            if uiPhase == 1 { return menu }
+            if uiPhase == 1 { clock.advance(20_000_000); return menu } // the time a restart waits
             if uiPhase == 2 { return next }
             return deadVisible ? dead : live
         }

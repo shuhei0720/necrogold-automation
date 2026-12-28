@@ -21,7 +21,7 @@ int ng2_fixture_cycle_search_rgba(uint8_t *out,size_t length,int32_t world_x,int
             shade=80+(int)out[at]-26;out[at]=out[at+1]=out[at+2]=(uint8_t)shade;
         }
     }
-    if(goods==2)for(y=132;y<170;++y)for(x=250;x<286;++x){
+    if(goods==2)for(y=132;y<180;++y)for(x=250;x<286;++x){
         at=((size_t)y*896+(size_t)x)*4;out[at]=26;out[at+1]=16;out[at+2]=16;
     }
     return 1;
