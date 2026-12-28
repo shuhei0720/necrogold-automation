@@ -7,7 +7,7 @@ beat, no item ever bought, and one misread picture never ends a run (the user's
 import unittest
 
 from tests import native_levels as levels
-from tests.native_world import BEAT, DOWN, LEFT, MOVE, MS, NEGATIVE, RIGHT, SECOND, STONE, UP, Game, Level, index
+from tests.native_world import BEAT, DIRT, DOWN, LEFT, MOVE, MS, NEGATIVE, RIGHT, SECOND, STONE, UP, Game, Level, index
 
 
 def play(test, rows, seed=1, **wishes):
@@ -33,6 +33,18 @@ class WalkTests(unittest.TestCase):
             with self.subTest(name):
                 game = play(self, levels.SIGHT[name])
                 self.assertTrue({direction for direction, _ in game.moves} <= wanted, game.moves)
+
+    def test_a_floor_that_reads_as_dirt_now_and_then_is_a_floor_to_the_way(self):
+        """FR-144-ROUTE-OSCILLATION: the way changed with every reading, and the run went to and fro."""
+        corner = (7, 8)
+
+        def see(scene, game):
+            x, y = game.level.player
+            if game.number == 0 and scene.state == 2 and len(game.moves) % 2 == 1 and y > 3 and (x, y) != corner:
+                scene.tiles[index(corner[0] - x, corner[1] - y)] = DIRT
+        game = play(self, levels.BEHIND, see=see)
+        self.assertTrue(game.qualified, game.end)
+        self.assertLessEqual(len(game.moves), 16)
 
     def test_a_run_makes_sixteen_steps_at_most(self):
         game = play(self, levels.WINDING)

@@ -906,8 +906,7 @@ static const NG2Scene *mouth_scene(const NG2Controller *p,const NG2Scene *view,c
     int d,k,beyond;
     if(scene->state!=NG2_FLOOR||!p->s.lead_confirmed||!at_mouth(p,&d))return view;
     k=tile_index(dx[d],dy[d]);beyond=tile_index(2*dx[d],2*dy[d]);
-    if(view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]!=NG2_TILE_FLOOR
-        ||scene->protected_cells[k]||scene->protected_cells[beyond])return view;
+    if(view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]!=NG2_TILE_FLOOR)return view;
     if(view!=out)*out=*view;
     out->tiles[k]=NG2_TILE_FLOOR;return out;
 }

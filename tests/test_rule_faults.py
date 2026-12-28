@@ -110,6 +110,12 @@ FAULTS = {
         CONTROLLER, '||p->cycle_looks>=2||now>', '||now>', 'test_rule_pause'),
     'a death is followed by a restart that is not there': (
         CONTROLLER, 'else if(p->s.restarts>=restart_budget(p)||p->s.inputs>=16||episodes>12||now>=parent)', 'else if(0)', 'test_native_irregular110'),
+    'a closed mouth is pressed whatever it is made of': (
+        CONTROLLER, 'if(view->tiles[k]!=NG2_TILE_DIRT||scene->tiles[beyond]', 'if(view->tiles[k]==NG2_TILE_FLOOR||scene->tiles[beyond]', 'test_rule_first_view'),
+    'a closed mouth is pressed without a floor behind it': (
+        CONTROLLER, '||scene->tiles[beyond]!=NG2_TILE_FLOOR)return view;', '||!scene->tiles[beyond])return view;', 'test_rule_first_view'),
+    'a floor that reads as dirt now and then is not remembered': (
+        CONTROLLER, 'p->ground_confirmed[w]=1;', 'p->ground_confirmed[w]=0;', 'test_rule_walk'),
     'two movements in one picture are one step': (
         WALK, 'votes[best]<2*other || ', '', 'test_rule_motion'),
     'a step into a protected cell is a step': (

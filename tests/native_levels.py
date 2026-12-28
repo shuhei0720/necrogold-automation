@@ -103,6 +103,19 @@ WINDING = [
     '         #.....@#',
     '         ########',
 ]
+# The door is behind the shop: the way round leads right.
+BEHIND = [
+    '#########',
+    '#.......#',
+    '#.GGDGG.#',
+    '#.g,,,g.#',
+    '#.gIIIg.#',
+    '#.g,,,g.#',
+    '#.GGGGG.#',
+    '#.#####.#',
+    '#....@..#',
+    '#########',
+]
 # Nothing of the shop is in sight: only a passage in the room's upper or left wall.
 PASSAGE = {
     'up': [
