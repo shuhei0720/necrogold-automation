@@ -16,7 +16,7 @@ TEST-009の再実行は不要。次は[取得元の画像寸法修正](../plans/
 
 ## 手順
 
-1. [inspect_capture_source.py](../../tools/inspect_capture_source.py) をGitHubの「Download raw file」で保存し、iPhoneの「ファイル」で既存P1.4フォルダ（iSHの`/mnt/necro_p14`に対応するフォルダ）へ置く。フォルダ全体の再展開・再インストールは不要。このファイルにはペアリング情報を記入しない。
+1. [inspect_capture_source.py](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/tools/inspect_capture_source.py) をGitHubの「Download raw file」で保存し、iPhoneの「ファイル」で既存P1.4フォルダ（iSHの`/mnt/necro_p14`に対応するフォルダ）へ置く。フォルダ全体の再展開・再インストールは不要。このファイルにはペアリング情報を記入しない。
 2. LoopCtrlを以前の接続状態にし、iSHを前面のまま次を1回実行する。
 
 ```sh

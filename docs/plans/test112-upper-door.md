@@ -1,6 +1,6 @@
 # TEST112: 上側入口から下の商品までの有限観測
 
-2026-11-17（日本時間）。独立設計レビュー済み、公開Cの新規13試験は合格。実装差分レビュー・選択Runtime結合・実機改善の確認は別に行う。[要件](../requirements/necrogold.md)のSHOP-02/GOODS-01/02、[制御契約](../contracts/native-control.md)、[対象判定](../contracts/target-assessment.md)に従う。FR-097-CLIPPED-PARTIAL、FR-104-PARTIAL-REFRESH、FR-105-PROTECTED-WALL、FR-107、FR-108/109のframing、FR-111を照合する。旧単体合格をこの配置の改善完了と扱わない。
+2026-11-17（日本時間）。独立設計レビュー済み、公開Cの新規13試験は合格。実装差分レビュー・選択Runtime結合・実機改善の確認は別に行う。[要件](../requirements/necrogold.md)のSHOP-02/GOODS-01/02、[制御契約](../contracts/native-control.md)、[対象判定](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)に従う。FR-097-CLIPPED-PARTIAL、FR-104-PARTIAL-REFRESH、FR-105-PROTECTED-WALL、FR-107、FR-108/109のframing、FR-111を照合する。旧単体合格をこの配置の改善完了と扱わない。
 
 ## 1. 事象と原因
 

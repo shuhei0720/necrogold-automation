@@ -65,10 +65,9 @@ class OverlayTable147Tests(unittest.TestCase):
                                  'use ng2_overlay_hit (NG2ShopPriceGeometry.h)')
 
     def test_TEST155_no_table_holds_the_beat_heart(self):
-        # The product core, its ring kernel and the kernel's Python twin. The older Python walk
-        # (necroprobe gold_scan, shop_navigation) is not used by run.sh and keeps its pinned helper.
+        # The product core, its ring kernel and the Python readings the tests compare them with.
         sources = [*NGG2.glob('*.c'), *NGG2.glob('*.h'), ROOT / 'tools/ring_native/observe.c',
-                   ROOT / 'necroprobe/target_assessment.py']
+                   *(ROOT / 'necroprobe' / name for name in ('target_assessment.py', 'gold_scan.py', 'shop_navigation.py'))]
         for path in sources:
             text = path.read_text()
             with self.subTest(path=path.name):

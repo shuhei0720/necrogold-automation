@@ -777,15 +777,6 @@ class IrregularPublication110Tests(unittest.TestCase):
             archive=storage/(RUN+'.zip')
             if archive.exists():archive.unlink()
 
-    def test_test110_entry_selects_new_protocol_and_old_entry_stays_default(self):
-        from necroprobe import test099,test110
-        with patch('sys.stdout',new_callable=io.StringIO) as printed:
-            self.assertEqual(0,test110.main(['--check']))
-        self.assertEqual('native-irregular-trial-v1 / '+cycle.API_VERSION,printed.getvalue().strip())
-        with patch('sys.stdout',new_callable=io.StringIO) as printed:
-            self.assertEqual(0,test099.main(['--check']))
-        self.assertEqual('native-trial-v1 / '+cycle.API_VERSION,printed.getvalue().strip())
-
     def test_new_notice_distinguishes_unknown_negative_target_and_retry_hold(self):
         self.server.case='unknown';result=self.invoke();row=result['ledger']['runs'][0]
         notice=trial.irregular_result_notice(self.base,result['record'],row)

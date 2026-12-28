@@ -1,6 +1,6 @@
 # TEST124: 上端PARTIALの対象候補を保持する
 
-2026-11-27（日本時間）。GOODS-01/02・[対象判定契約](../contracts/target-assessment.md)。実機TEST123のroot3/原196に対象「のろいのゆびわ」があるが、正常job1はUNKNOWN/incomplete/row0/partial0を採用した。完了は元Dより88.413083ms前であり、未実行・期限切れではない。左看板は中央HUD mask、右看板は上端と文字で228画素/29×13・106画素/29×7に分かれ、既最小高16に届かずseedが0になる。元kernelを原spriteへ直接診断すると .8324065441364757、候補閾値.80以上だが、この診断を正常producerの検出成功とはしない。
+2026-11-27（日本時間）。GOODS-01/02・[対象判定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)。実機TEST123のroot3/原196に対象「のろいのゆびわ」があるが、正常job1はUNKNOWN/incomplete/row0/partial0を採用した。完了は元Dより88.413083ms前であり、未実行・期限切れではない。左看板は中央HUD mask、右看板は上端と文字で228画素/29×13・106画素/29×7に分かれ、既最小高16に届かずseedが0になる。元kernelを原spriteへ直接診断すると .8324065441364757、候補閾値.80以上だが、この診断を正常producerの検出成功とはしない。
 
 ## 限定する変更
 

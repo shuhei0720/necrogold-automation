@@ -102,7 +102,7 @@ TEST161の実機（build5046）で止まった4回と、歩いてからリスタ
 
 **残る停止**: 入力なしで絵が動いた／床でない画面／商品の根拠が変わった／同期12秒の間に送れない（`beat`）・歩行45秒（`limit`）・180秒・店の親期限（`late`）／商品の判定がつかない／道がない／BEGIN後の未送信・結果不明／上の「今回入れないもの」。
 
-**層**: `TEST162_RULES`（`NG2_TEST_WITHOUT_UNSENT_REPLAN` で0）。過去の規則の試験で「止まること」を前提にしているものは、この規則なしの写しで動かす（[tests/native_layers.py](../../tests/native_layers.py) の `without_unsent_replan`）。製品は常に1。
+**層**: `TEST162_RULES`（`NG2_TEST_WITHOUT_UNSENT_REPLAN` で0）。過去の規則の試験で「止まること」を前提にしているものは、この規則なしの写しで動かす（[tests/native_layers.py](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/tests/native_layers.py) の `without_unsent_replan`）。製品は常に1。
 
 ### 規則2（`NG2Controller.c`）
 

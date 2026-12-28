@@ -1,6 +1,6 @@
 # TEST089: 実088の判定待機を置き換える
 
-2026-11-12（日本時間）。[8項目計画](../plans/test089-native-ring.md)・[契約](../contracts/target-assessment.md)。基準e3eb9d59b10d2335a47f9c2d01296d908c7e92f2。生資料/実profile/試験logはGit外。
+2026-11-12（日本時間）。[8項目計画](../plans/test089-native-ring.md)・[契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)。基準e3eb9d59b10d2335a47f9c2d01296d908c7e92f2。生資料/実profile/試験logはGit外。
 
 ## 原因と変更
 

@@ -1,6 +1,6 @@
 # TEST104: 実機の上部入口停止・商品判定・通路見逃し
 
-2026-11-15（日本時間）。[要件](../requirements/necrogold.md)・[制御契約](../contracts/native-control.md)・[対象判定](../contracts/target-assessment.md)・[実機結果](../reviews/test104.md)を根拠にする。
+2026-11-15（日本時間）。[要件](../requirements/necrogold.md)・[制御契約](../contracts/native-control.md)・[対象判定](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)・[実機結果](../reviews/test104.md)を根拠にする。
 
 ## 原因と変更範囲
 

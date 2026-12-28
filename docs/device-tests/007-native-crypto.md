@@ -117,7 +117,7 @@ cd /mnt/necro_p14 && (
 
 ## 7. 手順の検証と工程
 
-文書のシェル構文、TEST-006との差分、P1.4のCLIパーサーをホストで確認する。TEST-006で確認した6つの終了経路の構造を変更していない。ネイティブi386のロード、実際の位置情報、LoopCtrl、ゲームをホストで検証したとは扱わない。[確認記録](../validation/test007-procedure-check.json)と[独立レビュー](../reviews/p1-test006-analysis.md)に実施結果を残す。
+文書のシェル構文、TEST-006との差分、P1.4のCLIパーサーをホストで確認する。TEST-006で確認した6つの終了経路の構造を変更していない。ネイティブi386のロード、実際の位置情報、LoopCtrl、ゲームをホストで検証したとは扱わない。[確認記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test007-procedure-check.json)と[独立レビュー](../reviews/p1-test006-analysis.md)に実施結果を残す。
 
 今回の作業は⑦で受けたTEST-006結果の記録と、次の比較条件の①計画・②③独立レビュー。診断コードの④実装・⑤回帰テスト変更はない。既存98ホスト試験を今回再実行したとは扱わない。実装変更が必要になったら別の計画・Red→Green・独立実装レビューを行う。
 

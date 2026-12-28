@@ -18,7 +18,7 @@
 ### 事実（2026-12-24の調査、`4ed78ae`）
 
 - 追跡ファイル1,344（tests 453、docs 450、patches 197、necroprobe 99、legacy 40、tools 32）。
-- 前回の整理（TEST143、[記録](../validation/test143-cleanup.md)）は旧起動スクリプト・旧workflow・旧ランナー263ファイルを消した。そのとき「workflowが実行しない `check_*.py` 40本は今回は触らない」と残した（[計画](test143-foundation.md) 3.1）。
+- 前回の整理（TEST143、[記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-cleanup.md)）は旧起動スクリプト・旧workflow・旧ランナー263ファイルを消した。そのとき「workflowが実行しない `check_*.py` 40本は今回は触らない」と残した（[計画](test143-foundation.md) 3.1）。
 - `necroprobe/test090`〜`093`・`096`〜`098`・`102`〜`109`（15本）は、取り込み・スクリプト・workflow・試験・文書のどこにも名前が無い。入口が読むのは `test069`・`099`・`111`〜`126` の連鎖、試験が読むのは `086`・`088`・`089`・`095`・`100`・`101`・`110`。
 - `patches/loopctrl/` は197ファイルが1つのフォルダに並ぶ。workflowと `mac-cases.json` が実行する検査は7本（＋それらが取り込む組み立ての連鎖）。workflowが実行しない旧い検査とそのSwiftの試験が残っている（8節）。
 - nativeのコアに使われていない関数・マクロは無い（gccの警告と名前の走査。生成物の1行だけ）。重複はある。
@@ -40,7 +40,7 @@
 
 対象は `necroprobe/test090.py`〜`093`・`096`〜`098`・`102`〜`109` の15本。どれも過去の版のiSHの入口（`python3 -m necroprobe.testNNN`）で、起動スクリプトはTEST143の整理で消えている。取り込み・スクリプト・workflow・試験・文書のどこにも名前が無いことを、調査・計画レビュー・閉包の計算の3回、別々に確かめた。入口の連鎖と試験が読む `testNNN.py` 27本、他の全モジュールは残す。
 
-消す一覧と、消す直前のコミット `4ed78ae` から取り出せることを[整理の記録](../validation/test169-cleanup.md)に書く。
+消す一覧と、消す直前のコミット `4ed78ae` から取り出せることを[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test169-cleanup.md)に書く。
 
 変えないもの: `legacy/r12/` 40ファイル、G1（`ngg1.patch`・`source-manifest.json`・その確認の `check_baseline.py`・`check_geometry.py`・`geometry_tests.swift`）、`ngg2.patch`、`patches/loopctrl/` の全ファイル（8節）、ライセンスと表示の文書、直下の入口（`run.sh`・`test_126.sh`・`test_126_retained.sh`・`diagnose_startup125.py`）、`evidence/`・`analysis/`、試験（`tests/`・`patches/loopctrl/test_*.py`・Swiftの試験）は1本も消さない。フォルダの移動と名前の変更はしない（8節）。
 
@@ -88,7 +88,7 @@
 
 ### 3.4 D 文書を今に合わせる
 
-直すのは、今の事実と違う記述だけ。決まり・ユーザーの指示を書いた文は消さず、節の見出しも変えない（AGENTS.md が開発フローの節を名前で指している）。直した文は1つずつ、前と後を[整理の記録](../validation/test169-cleanup.md)に書き、決まりが落ちていないことを確かめられるようにする。
+直すのは、今の事実と違う記述だけ。決まり・ユーザーの指示を書いた文は消さず、節の見出しも変えない（AGENTS.md が開発フローの節を名前で指している）。直した文は1つずつ、前と後を[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test169-cleanup.md)に書き、決まりが落ちていないことを確かめられるようにする。
 
 - 開発フロー: 受領・依頼・入口の記述で、今と違うもの（入口は `sh run.sh`、依頼に毎回iSHのコマンドの全文を書く）をアプリの「開始」と「記録を送る」に合わせる（iSHは予備）。配布前の確認の命令（C）を手順に入れる。2026-11-10の「最新の運用方針」とTEST116の節は、決まりを含むので中身を消さない。
 - README: 無いファイル（`test_126_managed.sh`）を使う手順、「iSHのCLIで実行」など今と違う記述。
@@ -137,7 +137,7 @@ A・B・Dは挙動を変えない整理なので、既存のGreenと不変の検
 
 ## 8. スコープ外
 
-- **workflowが実行しない旧い検査スクリプト**（`patches/loopctrl/check_*.py` のうち、workflow・`mac-cases.json`・試験・道具のどこからも参照されないものと、そこからだけ使われるSwiftの試験・Cの試験台）。当初は消す対象にしたが、計画レビュー（P0-1）のとおり、これらは製品のソース（Runtimeの起動の拒否・保存の許可・対象のみの判定など）を組み立てて確かめる試験で、TEST143の規則「製品も確かめている試験は残す」に当たる。TEST131より前から実行されておらず、今の製品で通るかどうかも分かっていない。消すか・workflowへ戻すかは、macOSで1本ずつ動かして決める別の作業にする。一覧は[整理の記録](../validation/test169-cleanup.md)に残す。
+- **workflowが実行しない旧い検査スクリプト**（`patches/loopctrl/check_*.py` のうち、workflow・`mac-cases.json`・試験・道具のどこからも参照されないものと、そこからだけ使われるSwiftの試験・Cの試験台）。当初は消す対象にしたが、計画レビュー（P0-1）のとおり、これらは製品のソース（Runtimeの起動の拒否・保存の許可・対象のみの判定など）を組み立てて確かめる試験で、TEST143の規則「製品も確かめている試験は残す」に当たる。TEST131より前から実行されておらず、今の製品で通るかどうかも分かっていない。消すか・workflowへ戻すかは、macOSで1本ずつ動かして決める別の作業にする。一覧は[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test169-cleanup.md)に残す。
 - **特例の整理**（TEST149計画5節・TEST162計画8節）。どの証拠で判断するかが変わり、個別の境界を固定した試験を1件ずつ書き換える判断が要る。実機の結果を見ながら別の計画で行う。今回は結果を変えない整理だけ。
 - **`NG2Controller.c`（12,846行）の分割**。ファイルを分けると、コアを自分で組み立てる試験81本・Swiftの検査・Xcodeの構成を同時に変えることになり、結果を変えない確認の範囲が広がる。得るものは読みやすさだけなので見送る。
 - **番号つきの名前の付け替え**（`binary_primary121`・`test_126.sh`・`necroprobe/test126.py` など）。試験が文字で読む箇所と、入口が照合する版の文字列に結びついている。

@@ -1,6 +1,6 @@
 # TEST120: 左上の壁capに沿う通路候補
 
-2026-11-25（日本時間）。基準はTEST119/build266、CODE `617fc248`、保存HEAD `1d9a0a4`。TEST119結果のうち、利用者が最終訂正と赤丸で指定した4周目rootのcapture62左上だけを扱う。[要件SHOP-03](../requirements/necrogold.md)・[通路契約](../contracts/passage-approach.md)を維持する。右下の案は採用しない。
+2026-11-25（日本時間）。基準はTEST119/build266、CODE `617fc248`、保存HEAD `1d9a0a4`。TEST119結果のうち、利用者が最終訂正と赤丸で指定した4周目rootのcapture62左上だけを扱う。[要件SHOP-03](../requirements/necrogold.md)・[通路契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)を維持する。右下の案は採用しない。
 
 ## 原画と原因
 

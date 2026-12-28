@@ -4,7 +4,7 @@
 
 ## 実装前の失敗と修正後の検証
 
-- 元の実寸法式をSwiftで実行し、横長の期待896×414に対して414×896となる失敗を観測。[baseline記録](../validation/ngg1-baseline.json)。最初のCoreGraphics import不足のコンパイル失敗はRedに数えない。
+- 元の実寸法式をSwiftで実行し、横長の期待896×414に対して414×896となる失敗を観測。[baseline記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/ngg1-baseline.json)。最初のCoreGraphics import不足のコンパイル失敗はRedに数えない。
 - パッチ適用器をno-opにした状態で必要な変更が行われず失敗するRedを観測。その後、実ファイルの欠落・不一致・壊れた差分・二重適用・symlink・置換失敗時復元を含む12試験Green。
 - IPA構成検査は実装前5件エラー、実装後5件Green。既存診断コードの115試験もGreen（26.646秒）。
 - CIは固定元のRed、パッチ適用、修正後のSwift契約と寸法式の退行を検出する変異Redを通過し、iOSビルドへ到達。CI最終結果はsuccess（run42022602975）。IPA build、既存LoopCtrlKit tests、構成検査も成功。

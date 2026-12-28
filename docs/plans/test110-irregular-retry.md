@@ -1,6 +1,6 @@
 # TEST110: 敵による進行不能・死亡の明示的な再試行
 
-2026-11-17（日本時間）。[最新要件](../requirements/necrogold.md#2026-11-17-敵による進行不能ゲームオーバー時の再試行)・[通常4停止](test110-device-failures.md)。基準c2f7624。新入力/保存境界を伴うため、本設計の独立重点レビュー後に実装する。入力権限・ABI・数値・保存予約の正本は[明示契約](../contracts/irregular-retry.md)。本文との相違は契約を優先する。
+2026-11-17（日本時間）。[最新要件](../requirements/necrogold.md#2026-11-17-敵による進行不能ゲームオーバー時の再試行)・[通常4停止](test110-device-failures.md)。基準c2f7624。新入力/保存境界を伴うため、本設計の独立重点レビュー後に実装する。入力権限・ABI・数値・保存予約の正本は[明示契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/irregular-retry.md)。本文との相違は契約を優先する。
 
 ## 1. 概要
 

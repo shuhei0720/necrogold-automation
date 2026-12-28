@@ -47,5 +47,5 @@ sh start_probe.sh --python-crypto --samples 12 --seconds 45 --output runtime/tes
 - `device_info`の開始後、`timer_already_in_use`で停止。取得予定12、開始0、完了0、画像0、launch_app未到達。全体8.470秒、device_infoイベント0.192秒。イベント時間は通信往復時間ではない。
 - worker終了0、signalなしは、エラーを捕捉してreportを返した意味。画像取得やゲーム起動の成功ではない。画像試行のエラー0も、全試行が未実施のため。
 - P1.3は`setitimer`旧値を使用中の根拠にしていた。iSH公式コードでは非活動時も旧値を返し、生成直後の値も初期化されないため、この契約を利用できない。端末の実戻り値とiSHビルドは未取得。ユーザーの設定ミスとは判定しない。
-- [受領資料の派生記録・ハッシュ](test-003-results.json)、[原因と検証範囲](../validation/p1-owned-timer-evidence.md)。元資料はチャット添付として保持し、GitHubへは派生テキストのみ保存。
+- [受領資料の派生記録・ハッシュ](test-003-results.json)、[原因と検証範囲](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-owned-timer-evidence.md)。元資料はチャット添付として保持し、GitHubへは派生テキストのみ保存。
 - 次は[P1.4 / TEST-004](004-owned-timer.md)。同じP1.3を繰り返してもらわない。ゲーム操作E2Eは未実行。

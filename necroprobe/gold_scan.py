@@ -51,7 +51,7 @@ _G_UPPER = [(value * 92 + 99) // 100 for value in range(256)]
 _B_LOWER = [value * 7 // 100 for value in range(256)]
 _B_UPPER = [(value * 58 + 99) // 100 for value in range(256)]
 _EXCLUDED = ((0, 0, 143, 54), (663, 0, 896, 80), (717, 315, 896, 414),
-             (405, 321, 485, 414), (0, 380, 896, 414))
+             (0, 380, 896, 414))
 _TERRAIN = tuple((224 + col * 56, 70 + row * 48, 280 + col * 56, 118 + row * 48)
                  if not (2 <= col <= 5 and 2 <= row <= 4) else None
                  for row in range(6) for col in range(8))
@@ -268,9 +268,7 @@ def analyze_image(source, *, scan_gold=True):
                   and not _matches(gray, "death")):
                 answer['state'] = 'floor'
                 if scan_gold:
-                    from .native_scan import scan
-                    result = scan(image.tobytes())
-                    peak, fingerprint = result if result is not None else (_gold_peak(image), _fingerprint(gray))
+                    peak, fingerprint = _gold_peak(image), _fingerprint(gray)
                     answer.update(gold="candidate" if peak >= 135 else "clear" if peak < 100 else "unknown",
                                   gold_peak=peak, fingerprint=fingerprint)
             return answer

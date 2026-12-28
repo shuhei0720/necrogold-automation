@@ -75,7 +75,8 @@ static inline int ng2_goods_price_row(const unsigned char *rgba,size_t stride,in
  * (tools/ring_native/observe.c), the price row and the controller: the
  * buttons and counters at the top, the beat bar at the bottom, the pause
  * button, the right edge. Whether a half-open box [x0,x1)x[y0,y1) touches
- * one of them. The terrain judgement (NG2Navigation.c) keeps its own.
+ * one of them. The gold search keeps its own: it looks for a colour the HUD
+ * itself has, not for something the HUD may hide.
  * TEST155 (FR-155-NO-HEART-NO-NAMES, the user 2026-12-17): the beat heart is
  * not shown in the game as the user sets it, so it has no box; where it was
  * drawn is ordinary view, and the table of drawn extents that differed only

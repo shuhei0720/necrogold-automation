@@ -12,7 +12,7 @@ LoopCtrlの出力用描画が古い入力側寸法414×896を使っていた箇�
 
 今回の `LoopCtrl.ipa` を「ファイル」に保存し、SideStoreの **My Apps → ＋** からそのIPAを選択する。既存LoopCtrlへの更新として取り込む。既存アプリの削除は不要。上流の署名案内は[固定v0.3.4 README](https://github.com/Souitou-iop/LoopCtrl/blob/6e25cf6a9f65bc86c372cdce94bdb151d0cf6767/README.md#install)。`.xctest`の署名に対応したSideStoreが必要で、現在LoopCtrlを導入できた方法を使う。
 
-IPAはユーザー証明書では署名していない配布用（ad-hoc署名）で、SideStoreが再署名する。アプリ表示版は0.3.4のまま、API版は1.98.14-ngg1。build-manifestとIPA SHA-256は[記録](../validation/ngg1-build-manifest.json)を参照。保存済みの設定やペアリングを削除する操作は含めない。
+IPAはユーザー証明書では署名していない配布用（ad-hoc署名）で、SideStoreが再署名する。アプリ表示版は0.3.4のまま、API版は1.98.14-ngg1。build-manifestとIPA SHA-256は[記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/ngg1-build-manifest.json)を参照。保存済みの設定やペアリングを削除する操作は含めない。
 
 更新したLoopCtrlを開き、いつものVPN/ディスクイメージ接続を確認して **Start Server**。再起動した場合は上流手順どおりDisk Imageを再マウントする。承認画面が出た場合は端末上で確認する。
 

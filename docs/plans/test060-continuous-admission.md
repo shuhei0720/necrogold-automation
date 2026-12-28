@@ -39,7 +39,7 @@ productionはNG2Controller.cの連続新ordinal初回reserveの時間/画像条�
 
 既存Controller165の全method/assertを保持し、新policyと矛盾する『ACK後即時に次ticketを得る』setupだけを変更する。対象helperはnext_move、continuous_walk、continuous_vantage_drift、received_test055_replan、fresh_private_case/test055_contextの初回now、unreserved_slot_after_hud_drift/059正例。next_moveは合成world正例だけで明示再描画し、observed_resultのearliest/元Dは維持する。200msではsynthetic69の既存source start/end/seenと固定target/NB/Dは変更不要、publication nowだけを窓内へ進める。原PNG/原時刻、直接tickの境界/異常例、parent/reissue全凍結assertを自動前進で通さない。単にnowを未来へ飛ばして古いsourceで通さない。旧SAME/FRESH/fallbackの試験は必要な予約用Sceneを窓内へ置き、検証対象の再予約field/期限/予算/拒否assertを維持する。
 
-商品到達は既存Swift独立shop world16を無変更で回帰する。追加の[TEST060 world期待表](../tests/test060-world-cases.md)は入口5歩、上下左右×木鉄8地形、6方向入力/5変位/開扉1/商品/PAUSE1を固定する。±2列の金壁を入口からプレイヤー側へ2セル延長し、DOWNの初期可視/移動証明も実Cで確認済み。L60/70/80/85ms・5critical capture位相・P20ms・synthACK280msの160終端実行は、world拍b,b+1,…,b+5の連続性まで検査する。全1ms位相は同じ公開Cの時間契約試験で追加走査し、値だけの理想算術で代用しない。遅過ぎる取得/準備は固定された3歩後停止条件で別検査する。地形/時刻/受付と商品遮蔽はworld自身の状態で定義しreport/Decisionをoracleにしない。原059の未収録未来画像ではなく合成worldであり、実ゲーム到達は主張しない。
+商品到達は既存Swift独立shop world16を無変更で回帰する。追加の[TEST060 world期待表](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/tests/test060-world-cases.md)は入口5歩、上下左右×木鉄8地形、6方向入力/5変位/開扉1/商品/PAUSE1を固定する。±2列の金壁を入口からプレイヤー側へ2セル延長し、DOWNの初期可視/移動証明も実Cで確認済み。L60/70/80/85ms・5critical capture位相・P20ms・synthACK280msの160終端実行は、world拍b,b+1,…,b+5の連続性まで検査する。全1ms位相は同じ公開Cの時間契約試験で追加走査し、値だけの理想算術で代用しない。遅過ぎる取得/準備は固定された3歩後停止条件で別検査する。地形/時刻/受付と商品遮蔽はworld自身の状態で定義しreport/Decisionをoracleにしない。原059の未収録未来画像ではなく合成worldであり、実ゲーム到達は主張しない。
 
 新publicationの早期発行/source freshness欠落と、未予約deadline後HUD復活の3故障を別mutationで検出する。既存Runtime59＋058別2、新059のC別1・Raster3/C parity-field/暗号RPC/実compilerを維持する。
 

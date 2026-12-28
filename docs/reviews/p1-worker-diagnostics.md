@@ -31,12 +31,12 @@
 
 ## 第3周: 最終レビュー
 
-両担当が新規診断13試験を独立実行して通過。契約担当は前回の破損例も再注入し、終了コード23と読込エラーが保存されることを確認。追加の重大指摘なし。独立担当が全67件を実行したとは記録しない。全67件の結果は主担当の[実行ログ](../validation/p1-worker-tests.txt)を根拠とする。
+両担当が新規診断13試験を独立実行して通過。契約担当は前回の破損例も再注入し、終了コード23と読込エラーが保存されることを確認。追加の重大指摘なし。独立担当が全67件を実行したとは記録しない。全67件の結果は主担当の[実行ログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-worker-tests.txt)を根拠とする。
 
 ## Red / Green
 
-- [最初のRed](../validation/p1-worker-red.txt): オプション引数だけの足場を追加した旧動作に対し、exit23・SIGTERM・SIGSEGV・stage・正常exit0の診断不足で5件のassert失敗を観測。起動失敗の1ERRORは振る舞いRedに数えない。
-- [構造破損のRed](../validation/p1-worker-structure-red.txt): 複数の不正構造で最終化不能/予約終了コードを返せないことを確認。未捕捉エラーとassert失敗を区別して保存。
+- [最初のRed](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-worker-red.txt): オプション引数だけの足場を追加した旧動作に対し、exit23・SIGTERM・SIGSEGV・stage・正常exit0の診断不足で5件のassert失敗を観測。起動失敗の1ERRORは振る舞いRedに数えない。
+- [構造破損のRed](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-worker-structure-red.txt): 複数の不正構造で最終化不能/予約終了コードを返せないことを確認。未捕捉エラーとassert失敗を区別して保存。
 - Green: 全67件通過。既存の通信/デコード/保存中の期限・Ctrl+Cの6ケースも、回収後SIGKILLと元の停止理由を併記することを確認。
 - フィクスチャの正しいreport件数3に対しCLI既定12だった箇所は、`--samples 3`で一致させた。出力期待値を緩めていない。
 

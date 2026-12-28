@@ -43,7 +43,7 @@
 | P1-4 | 返却フォルダの最後でない回（`session-*.zip` の中の `runs/test-126-<id>.records.zip`）を、再生のまとめと `device_report` が読まなかった。成功回の再生と到達率から漏れた | 直した（19313d2、`tools/run_sources.py`）。session.jsonの全ての回に行を出す点は次の工程 |
 | P1-5 | `device_data --data .` でこの公開リポジトリへ生のZIPを書けた | 直した（1c09343）。リポジトリの中は断る。`.gitignore` に `runs/`・`sessions/`・`*.zip` |
 | P2 | トレースの頭と長さの不一致で `struct.error` がまとめ全体を止めた | 直した（19313d2） |
-| P2 | 展開の大きさの上限、配置の照合が大きさだけ、`first_bad` の同名メソッド・merge・時間切れ、`recorded_at_commit` が汚れた作業木のHEAD、既に不合格の試験の中の悪化は見えない、基準の `kind`/`note` が空、数の固定の文面 | 次の工程。`kind`/`note` は[基準の監査](../validation/test143-baseline-audit.md)の判断の後に書いた（0126091） |
+| P2 | 展開の大きさの上限、配置の照合が大きさだけ、`first_bad` の同名メソッド・merge・時間切れ、`recorded_at_commit` が汚れた作業木のHEAD、既に不合格の試験の中の悪化は見えない、基準の `kind`/`note` が空、数の固定の文面 | 次の工程。`kind`/`note` は[基準の監査](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-baseline-audit.md)の判断の後に書いた（0126091） |
 
 確かめて正しかったこと: `regress` の厳しい判定（読み込み失敗・setUpClass・時間切れ・subTest・消えた試験・名前の変更・FLAKYは時間の試験1本だけ）、基準を変えるのは `--update-baseline` だけ、`device_data` の照合、整理で消した試験は消したスクリプトだけを読んでいた、3f0f367で製品のassertは弱めていない。
 

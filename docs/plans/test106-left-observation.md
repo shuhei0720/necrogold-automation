@@ -1,6 +1,6 @@
 # TEST106: 左の観測口と暗い横通路の見逃し
 
-2026-11-15（日本時間）。[要件SHOP-03](../requirements/necrogold.md)・[局所通路契約](../contracts/passage-approach.md)・FR-104-OBSERVED-MOUTH/FR-100-LOWER-FRINGEを修正前に照合した。
+2026-11-15（日本時間）。[要件SHOP-03](../requirements/necrogold.md)・[局所通路契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)・FR-104-OBSERVED-MOUTH/FR-100-LOWER-FRINGEを修正前に照合した。
 
 TEST105実2の原62は左口(-3,-2)だけFLOOR、外側と内側はUNKNOWN。両flank/外側屋根と長い左境界が見えているが、104の観測口は上方向だけで、旧genericは内側床経路、旧cornerは外側FLOORを要求するためmask0となった。左の正常候補へbit5を追加する。口のFLOOR・外側/内側UNKNOWNに加え、外側屋根の連続3壁と左のy=-1..2の連続4壁を必要にする。単純な104の転置ではなく追加の正の壁支持を使い、旧転置拒否assertを維持する。
 

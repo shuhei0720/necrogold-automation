@@ -1,6 +1,6 @@
 # TEST106: 実機の停止3件と候補見逃し2件
 
-2026-11-15（日本時間）。[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[対象判定契約](../contracts/target-assessment.md)を適用する。TEST105の単体/校正成功を実機改善完了として扱わず、FR104/105と今回の停止点を照合した。
+2026-11-15（日本時間）。[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[対象判定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)を適用する。TEST105の単体/校正成功を実機改善完了として扱わず、FR104/105と今回の停止点を照合した。
 
 ## 原因と変更
 

@@ -27,7 +27,7 @@ GitHub head `b85e1c47b2e1735ea05630eacec41e9d27b018e3`を確認。AGENTS.md、�
 - 生nsから3条件×11指標のn/中央値/nearest-rank p95を独立再計算し33/33一致。保存時間は各1件、その他は各4件。
 - 同じ形式・同じ画像SHA-256の部分集合について、JPEG scale1は両実行3件、scale2はPython3件/native4件、PNGは両実行4件。復号/取得→検査の計6指標の件数・中央値・時間比・短縮率は再計算と一致。
 - 保存3枚を目視し、全てGAME PAUSE、縦寸法でメニューが縦長に見えることを確認。全12枚の内容の目視、鮮度・入力座標の検証へ拡張しない。
-- 実施済みTEST-007のシェルブロックSHA-256は既存の[手順確認記録](../validation/test007-procedure-check.json)と一致。ホスト6終了経路や98回帰試験を今回再実行したとは扱わない。
+- 実施済みTEST-007のシェルブロックSHA-256は既存の[手順確認記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test007-procedure-check.json)と一致。ホスト6終了経路や98回帰試験を今回再実行したとは扱わない。
 - 入口文書からの相対リンクを確認。Git treeでは今回の文書と派生JSON以外を変更しないことを確認し、P1.4実行ファイルと旧R12の40ファイルを保持する。
 
 ## 工程と残る課題

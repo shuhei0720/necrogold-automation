@@ -48,7 +48,7 @@ AはController/Nav、BはNav純粋関数/Core宣言とController private state�
 
 ## 6. 実装順
 
-正本要件・[限定契約](../contracts/passage-approach.md)更新→重点プランレビュー→Aの機能別semantic Red→最小Green→A凍結→BのNav Red/Controller Red→最小Green→責務整理。所有fileを分け、Controller/Navの引渡しを明示して同時編集しない。計画外の大きい変更は正本へ反映する。
+正本要件・[限定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)更新→重点プランレビュー→Aの機能別semantic Red→最小Green→A凍結→BのNav Red/Controller Red→最小Green→責務整理。所有fileを分け、Controller/Navの引渡しを明示して同時編集しない。計画外の大きい変更は正本へ反映する。
 
 ## 7. コミット前・返却
 

@@ -3,37 +3,19 @@
 The received pictures are measured with ``tools/real_corpus.py`` and ``tools/goods_corpus.py``.
 """
 import ctypes as C
-from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from unittest.mock import patch
 from PIL import Image
 from tests import shop_drawing
-from necroprobe import beat_sync, gold_scan, navigation_stats, native_scan, shop_navigation
+from necroprobe import beat_sync, gold_scan, shop_navigation
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "patches/loopctrl/ngg2"
 KINDS = {"floor": 1, "gold": 2, "stone": 3, "dirt": 4, "door": 5, "item": 6}
-
-
-
-
-HEART = (405, 321, 485, 414)
-
-
-@contextmanager
-def without_heart():
-    """The Python reading without the beat heart, which is never shown (the user's setting)."""
-    excluded = tuple(box for box in gold_scan._EXCLUDED if box != HEART)
-    hud = tuple(box for box in shop_navigation._HUD if box != HEART)
-    if len(excluded) != len(gold_scan._EXCLUDED) - 1 or len(hud) != len(shop_navigation._HUD) - 1:
-        raise AssertionError('each old table has the heart box exactly once')
-    with patch.object(gold_scan, '_EXCLUDED', excluded), patch.object(shop_navigation, '_HUD', hud):
-        yield
 
 
 def synthetic_floor():
@@ -96,37 +78,31 @@ class NativePerceptionTests(unittest.TestCase):
 
     def assert_reference(self, image, padding=0):
         out = self.analyze(image, padding)
-        # Force independent Pillow paths rather than the old native artifacts.
-        # TEST155 premise change (FR-155-NO-HEART-NO-NAMES): the beat heart
-        # is never shown (the user's setting); the old Python reading is
-        # compared with the same tables, the heart box left out.
-        with patch.object(native_scan, "_native", None), patch.object(navigation_stats, "_native", None), \
-                without_heart():
-            basic = gold_scan.analyze_image(image)
-            self.assertEqual(out.state, {"unknown": 0, "pause": 1, "floor": 2}[basic["state"]])
-            self.assertEqual(out.restart_label, basic["restart_label"])
-            self.assertEqual(out.gold_state, {"unknown": 0, "clear": 1, "candidate": 2}[basic["gold"]])
-            self.assertEqual(out.gold_peak, basic["gold_peak"])
-            self.assertEqual(bytes(out.fingerprint), bytes(basic["fingerprint"] or [0]*48))
-            if out.state != 2:
-                self.assertEqual(bytes(out.tiles), bytes(230))
-                self.assertEqual(out.goods, 0)
-                self.assertEqual(out.beat_valid, 0)
-                return out
-            scene = shop_navigation.scan(image)
-            expected_tiles = bytes(KINDS.get(scene.tiles.get((i, j)), 0)
-                                   for j in range(-5, 5) for i in range(-11, 12))
-            self.assertEqual(bytes(out.tiles), expected_tiles)
-            self.assertEqual(bytes(out.protected_cells), bytes((i,j) in scene.protected
-                             for j in range(-5, 5) for i in range(-11, 12)))
-            self.assertEqual(out.goods, {"unknown": 0, "partial": 1, "visible": 2}[scene.goods])
-            self.assertEqual(bytes(out.signature), scene.signature)
-            feature = beat_sync.extract(image)
-            self.assertEqual(out.beat_valid, feature is not None)
-            if feature:
-                for value, key in ((out.beat_remaining, "remaining"), (out.beat_spacing, "spacing_px"),
-                                   (out.beat_center, "center_px")):
-                    self.assertAlmostEqual(value, feature[key], places=13)
+        basic = gold_scan.analyze_image(image)
+        self.assertEqual(out.state, {"unknown": 0, "pause": 1, "floor": 2}[basic["state"]])
+        self.assertEqual(out.restart_label, basic["restart_label"])
+        self.assertEqual(out.gold_state, {"unknown": 0, "clear": 1, "candidate": 2}[basic["gold"]])
+        self.assertEqual(out.gold_peak, basic["gold_peak"])
+        self.assertEqual(bytes(out.fingerprint), bytes(basic["fingerprint"] or [0]*48))
+        if out.state != 2:
+            self.assertEqual(bytes(out.tiles), bytes(230))
+            self.assertEqual(out.goods, 0)
+            self.assertEqual(out.beat_valid, 0)
+            return out
+        scene = shop_navigation.scan(image)
+        expected_tiles = bytes(KINDS.get(scene.tiles.get((i, j)), 0)
+                               for j in range(-5, 5) for i in range(-11, 12))
+        self.assertEqual(bytes(out.tiles), expected_tiles)
+        self.assertEqual(bytes(out.protected_cells), bytes((i,j) in scene.protected
+                         for j in range(-5, 5) for i in range(-11, 12)))
+        self.assertEqual(out.goods, {"unknown": 0, "partial": 1, "visible": 2}[scene.goods])
+        self.assertEqual(bytes(out.signature), scene.signature)
+        feature = beat_sync.extract(image)
+        self.assertEqual(out.beat_valid, feature is not None)
+        if feature:
+            for value, key in ((out.beat_remaining, "remaining"), (out.beat_spacing, "spacing_px"),
+                               (out.beat_center, "center_px")):
+                self.assertAlmostEqual(value, feature[key], places=13)
         return out
 
     def test_floor_quantization_integer_band_boundaries(self):

@@ -526,8 +526,7 @@ class NativeWalkTests(TimerTestCase):
         code = ('import sys; from necroprobe import native_walk as n; '
                 'assert n.main(["--check"]) == 0; '
                 'assert not any(m == "PIL" or m.startswith("PIL.") or '
-                'm in ("necroprobe.shop_walk", "necroprobe.restart_loop", "necroprobe.gold_scan", '
-                '"necroprobe.shop_navigation", "necroprobe.beat_sync", "necroprobe.session") '
+                'm in ("necroprobe.gold_scan", "necroprobe.shop_navigation", "necroprobe.beat_sync") '
                 'for m in sys.modules)')
         result = subprocess.run([sys.executable, '-c', code], capture_output=True, timeout=10)
         self.assertEqual(0, result.returncode, result.stderr.decode())

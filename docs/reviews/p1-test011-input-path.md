@@ -18,13 +18,13 @@ P0なし。独立reviewは端末試験の代わりではない。元のcapture/C
 
 新規モジュール、起動sh、36ホスト試験と専用fixtureを追加。P1.5既存runtime8ファイルはSHA-256一致を確認し変更していない。
 
-- [実装前の挙動Red](../validation/p1-input-path-behavior-red.txt): 正常RPC列/失敗後停止の期待assert計10失敗。import失敗だけをTDDの証拠にしない。
-- [1周目指摘Red](../validation/p1-input-path-review1-red.txt) / [Green](../validation/p1-input-path-review1-green.txt): AX矛盾と暗画像での候補確定を検出。
-- [旧監視への隔離mutation Red](../validation/p1-input-path-spawn-mutation-red.txt): 生成直後SIGINT/SIGTERMの子残存を検出。
-- [2周目指摘Red](../validation/p1-input-path-review2-red.txt) / [Green](../validation/p1-input-path-review2-green.txt): cleanup故障と輝度矛盾を検出。
-- [新規36試験Green](../validation/p1-input-path-new-tests-round2.txt)。既存131件との最終全回帰は後段の最終記録を参照。
+- [実装前の挙動Red](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-behavior-red.txt): 正常RPC列/失敗後停止の期待assert計10失敗。import失敗だけをTDDの証拠にしない。
+- [1周目指摘Red](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-review1-red.txt) / [Green](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-review1-green.txt): AX矛盾と暗画像での候補確定を検出。
+- [旧監視への隔離mutation Red](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-spawn-mutation-red.txt): 生成直後SIGINT/SIGTERMの子残存を検出。
+- [2周目指摘Red](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-review2-red.txt) / [Green](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-review2-green.txt): cleanup故障と輝度矛盾を検出。
+- [新規36試験Green](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-new-tests-round2.txt)。既存131件との最終全回帰は後段の最終記録を参照。
 
-初回全回帰は既存deadline試験1件が復号開始前の期限切れで失敗した。[初回ログ](../validation/p1-input-path-tests.txt)と[単独再実行成功](../validation/p1-input-path-existing-timer-rerun.txt)を残す。既存コード・期待値は変更していない。
+初回全回帰は既存deadline試験1件が復号開始前の期限切れで失敗した。[初回ログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-tests.txt)と[単独再実行成功](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-existing-timer-rerun.txt)を残す。既存コード・期待値は変更していない。
 
 ## ⑥ 実装の独立レビュー
 
@@ -62,11 +62,11 @@ spawn境界の初回Redは独立レビュー3担当が実子の残存を再現�
 
 ## 3周後の主担当による試験fixtureの修正
 
-最終全回帰で既存の200ms試験が再び復号前に期限となった。主担当はruntimeを変えず、この1試験を仮想単調時計と明示的なタイマー通知へ変更した。暗号/HTTP/復号の各80msを進め、総200msで3段階目が中断する期待は維持した。実SIGALRM配送とHTTP中断は既存の実時間試験で検査する。[fixture Green](../validation/p1-input-path-timer-fixture-green.txt)。各段階で200msを再設定する故障を隔離コピーへ入れると期待例外が消え、[mutation Red](../validation/p1-input-path-timer-fixture-mutation-red.txt)で失敗することも確認した。成功するまで単純再実行した結果とは区別する。
+最終全回帰で既存の200ms試験が再び復号前に期限となった。主担当はruntimeを変えず、この1試験を仮想単調時計と明示的なタイマー通知へ変更した。暗号/HTTP/復号の各80msを進め、総200msで3段階目が中断する期待は維持した。実SIGALRM配送とHTTP中断は既存の実時間試験で検査する。[fixture Green](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-timer-fixture-green.txt)。各段階で200msを再設定する故障を隔離コピーへ入れると期待例外が消え、[mutation Red](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-timer-fixture-mutation-red.txt)で失敗することも確認した。成功するまで単純再実行した結果とは区別する。
 
-その後の全回帰では、既存stop fixtureのmarkerが空の瞬間に読まれる競合を観測した。[失敗ログ](../validation/p1-input-path-marker-race-red.txt)。旧/新両fixtureでSIGTERM無視の設定を先に行い、markerの全文を一時ファイルへ書いてからrenameで公開する方式へ修正した。観測する停止の期待値やruntimeには変更なし。第4周の独立レビューは行わず、変更後の全回帰で確認する。
+その後の全回帰では、既存stop fixtureのmarkerが空の瞬間に読まれる競合を観測した。[失敗ログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-marker-race-red.txt)。旧/新両fixtureでSIGTERM無視の設定を先に行い、markerの全文を一時ファイルへ書いてからrenameで公開する方式へ修正した。観測する停止の期待値やruntimeには変更なし。第4周の独立レビューは行わず、変更後の全回帰で確認する。
 
 
 ## 最終全回帰
 
-fixture修正後の`python3 -m unittest discover -s tests -v`は**167/167成功（56.656秒）**。[全ログ](../validation/p1-input-path-all-green.txt) / [最終結果・ソースhash](../validation/p1-input-path-host-tests.json)。新規36件を含む。`sh -n test_011.sh`成功、既存runtime8ファイルとR12 treeは未変更。実機TEST-011は未実施。
+fixture修正後の`python3 -m unittest discover -s tests -v`は**167/167成功（56.656秒）**。[全ログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-all-green.txt) / [最終結果・ソースhash](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-input-path-host-tests.json)。新規36件を含む。`sh -n test_011.sh`成功、既存runtime8ファイルとR12 treeは未変更。実機TEST-011は未実施。

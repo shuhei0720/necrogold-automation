@@ -200,7 +200,6 @@ class TwinWiring149Tests(unittest.TestCase):
                                r'ng2_shop_interior_floor\(out->tiles,out->state,out->goods\);')
         scan = (ROOT / 'necroprobe/shop_navigation.py').read_text()
         scan = scan[scan.index('def scan(image):'):]
-        scan = scan[:scan.index('\ndef ')]
         self.assertLess(scan.index('tiles[point] = "item"'),
                         scan.index('_shop_interior_floor(tiles, goods)'))
 

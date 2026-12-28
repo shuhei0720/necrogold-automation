@@ -24,7 +24,7 @@ GitHubの既存head `334c15caa13b2021421169f8713c144659344074`を確認。AGENTS
 
 - ZIP内report・3画像・終了画面のSHA-256、派生JSONとの件数/時間/画像寸法の一致。
 - 原画像3枚に今回のコマンドと試行表示の進行が写ることを目視。全11枚の目視や定量的鮮度とは区別。
-- [TEST-006のシェル手順](../device-tests/006-game-keepalive.md)の構文とホスト6条件を確認。[検証結果](../validation/test006-procedure-check.json)に手順ハッシュ・fixture差替え・実際の終了コード・reader停止確認を記録。
+- [TEST-006のシェル手順](../device-tests/006-game-keepalive.md)の構文とホスト6条件を確認。[検証結果](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test006-procedure-check.json)に手順ハッシュ・fixture差替え・実際の終了コード・reader停止確認を記録。
 - ホスト条件は正常終了、診断コマンド非0終了、デバイス相当パスなし、reader早期終了、プロセスグループSIGINT、SIGTERM。実際の位置情報デバイス/LoopCtrl/ゲームを使用していない。
 - SIGINT/TERMのホスト確認では外側の非対話シェルがシグナル終了を返す場合と、内側のtrapの128+signalを区別した。初回の外側終了コード期待を修正し、readerが動作し続けないことを別に確認した。アプリ不具合のRed→Greenと呼ばない。
 

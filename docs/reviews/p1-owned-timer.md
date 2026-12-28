@@ -13,7 +13,7 @@
 
 ## 実装前Redと初回Green
 
-実setitimerの動作は残し、戻り値の読み取りだけを禁止する故障注入。旧P1.3で連続取得の1試験が旧値比較により失敗した。[Redログ](../validation/p1-owned-timer-red.txt)。OwnedRpcTimer分離、必須注入、固定エラー・poison、worker診断へ実装した後、初回全93試験通過。
+実setitimerの動作は残し、戻り値の読み取りだけを禁止する故障注入。旧P1.3で連続取得の1試験が旧値比較により失敗した。[Redログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-owned-timer-red.txt)。OwnedRpcTimer分離、必須注入、固定エラー・poison、worker診断へ実装した後、初回全93試験通過。
 
 ## 第2周: 実装レビュー
 
@@ -25,7 +25,7 @@
 | 両担当P2: sys.exc_infoは呼出側の外側exceptを拾い、成功RPCのcleanup失敗を抑制する | deadline自身から伝播する例外をexcept BaseExceptionで明示追跡。外側の処理済み例外に左右されないよう変更 |
 | safety: 初期化途中のKeyboardInterruptでowner/handlerが残る | __enter__で中断時もcloseし、元のKeyboardInterruptを保持 |
 
-追加テストは先に実行し、28件中4失敗を確認（[追加Redログ](../validation/p1-owned-timer-review-red.txt)）。早期通知の再arm失敗時poison、各固定エラーで次のRPCへ進まない試験も追加。全98試験通過。
+追加テストは先に実行し、28件中4失敗を確認（[追加Redログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p1-owned-timer-review-red.txt)）。早期通知の再arm失敗時poison、各固定エラーで次のRPCへ進まない試験も追加。全98試験通過。
 
 ## 第3周: 最終確認
 

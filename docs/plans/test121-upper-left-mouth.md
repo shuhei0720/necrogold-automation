@@ -1,6 +1,6 @@
 # TEST121: 分断屋根の左FLOOR口を内床から再観測する
 
-2026-11-25（日本時間）。基準はTEST120/build268、CODE `723c1c6`。対象は2周目child `a0840959463642ad8f90f7eb8e2d9b4c` のcapture1。[要件SHOP-03](../requirements/necrogold.md)・[通路契約](../contracts/passage-approach.md)と元入力/期限/予算を維持する。通常の局所Nav修正として短い計画と独立レビューを行い、製品・正式testの着手はroot GO後とする。
+2026-11-25（日本時間）。基準はTEST120/build268、CODE `723c1c6`。対象は2周目child `a0840959463642ad8f90f7eb8e2d9b4c` のcapture1。[要件SHOP-03](../requirements/necrogold.md)・[通路契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)と元入力/期限/予算を維持する。通常の局所Nav修正として短い計画と独立レビューを行い、製品・正式testの着手はroot GO後とする。
 
 ## 原画・出荷source・拒否条件
 

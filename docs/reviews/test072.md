@@ -1,6 +1,6 @@
 # TEST072: 既存停止と不可視金壁の通路接近
 
-2026-11-10（日本時間）。[計画](../plans/test072-approach.md)・[限定契約](../contracts/passage-approach.md)。baseline `605f2e5c526cf2da515235550a471133750dd05d`。既存停止Aを先に凍結し、新探索Bへ進める。ユーザー指定は必要なら数時間、品質を維持し金可視回の歩行と並行して新パターンを実機で磨くこと。
+2026-11-10（日本時間）。[計画](../plans/test072-approach.md)・[限定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)。baseline `605f2e5c526cf2da515235550a471133750dd05d`。既存停止Aを先に凍結し、新探索Bへ進める。ユーザー指定は必要なら数時間、品質を維持し金可視回の歩行と並行して新パターンを実機で磨くこと。
 
 ## TEST071受領と原因
 

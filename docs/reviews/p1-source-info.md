@@ -17,7 +17,7 @@
 - 起動/回収境界の不具合と連続signalは、指摘後に実子または故障注入でRedを再現し修正。
 - 最終レビューのプロセスグループINT/TERM分類のP2も、追加試験のRedを確認後に修正した。
 
-[検証結果](../validation/source-info-tests.json)と[全ホストログ](../validation/source-info-tests.txt)を保存。期待値を削除・skipして通す変更はしていない。
+[検証結果](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/source-info-tests.json)と[全ホストログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/source-info-tests.txt)を保存。期待値を削除・skipして通す変更はしていない。
 
 ## ⑥ 独立実装レビュー（fresh context・最大3周）
 

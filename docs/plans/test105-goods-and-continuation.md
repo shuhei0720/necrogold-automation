@@ -1,6 +1,6 @@
 # TEST105: 実画像で拒否された商品被覆と開扉後継続
 
-2026-11-15（日本時間）。[受領結果](../reviews/test105.md)・[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[対象判定契約](../contracts/target-assessment.md)を適用する。FR104の対策は実機未確認のまま今回も同症状が続いており、改善完了として原因候補から外さない。
+2026-11-15（日本時間）。[受領結果](../reviews/test105.md)・[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[対象判定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)を適用する。FR104の対策は実機未確認のまま今回も同症状が続いており、改善完了として原因候補から外さない。
 
 ## 確定した原因と局所設計
 

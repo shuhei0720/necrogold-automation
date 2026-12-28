@@ -30,7 +30,7 @@ NG2Controller.c/.hのprivate epoch/query、NG2Runtime.swiftのlease/入力優先
 
 同epochのSAME/FRESH/方向変更/FRESH→SAME/2回更新、旧→新と新→旧callback順、全key不一致、query1秒の等号/+1ns/逆時刻、取消/owner/gen/PID/lock/ACK/UNKNOWN、期限等号/+1ns、最新C拒否、cache延期中の5枚以上commit/pin20飽和/取消/terminal各出口の原画像保持・flush/回収を検査する。HOT用時計は未採取の処理内訳を捏造せず、独立に付加した遅延と受領値の出典を記録。原057画像は実RIGHTと次UP判断の部分再生までで、分岐後の未来画像を応答に流用しない。
 
-SmallShopWorldはreport/Decision/Controller歩数/期待操作列を読まず、gesture方向と自身の地形だけで衝突/開扉/掘削/進入を更新し、world位置・遮蔽から原寸RGBA/商品を描画する。[16例の地形・入力予算・終端期待](../tests/test058-world-cases.md)をRed前に固定する。world独自の520ms周期/epoch・150ms先行/±10ms受付と同拍重複拒否を持たせ、HUDも同じ独立時計から描く。拍外を拒否する境界例も検査するが、この合成受付幅を実ゲームの窓と称さない。probeは開通だけ、次入力でunit進入、商品後の方向入力0と1PAUSE/実PAUSE画像を独立worldログと照合。隣接PARTIALでは既存安全停止が正解で、無理に商品へ進ませない。UNKNOWNは別processの最後で実行し、UI freezeを解除して次例へ流用しない。これは合成結合で実ゲームE2Eではない。
+SmallShopWorldはreport/Decision/Controller歩数/期待操作列を読まず、gesture方向と自身の地形だけで衝突/開扉/掘削/進入を更新し、world位置・遮蔽から原寸RGBA/商品を描画する。[16例の地形・入力予算・終端期待](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/tests/test058-world-cases.md)をRed前に固定する。world独自の520ms周期/epoch・150ms先行/±10ms受付と同拍重複拒否を持たせ、HUDも同じ独立時計から描く。拍外を拒否する境界例も検査するが、この合成受付幅を実ゲームの窓と称さない。probeは開通だけ、次入力でunit進入、商品後の方向入力0と1PAUSE/実PAUSE画像を独立worldログと照合。隣接PARTIALでは既存安全停止が正解で、無理に商品へ進ませない。UNKNOWNは別processの最後で実行し、UI freezeを解除して次例へ流用しない。これは合成結合で実ゲームE2Eではない。
 
 ## 6. 順序
 

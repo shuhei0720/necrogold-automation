@@ -14,7 +14,7 @@
 - 追加の出力EXIF制約は2/6/8を受理するRed→拒否Green。
 - sourceから40.5になる値を申告側40.499999999に変えた場合、誤った幅40を受理するRed→拒否Green。期待幅は申告値ではなくsource再計算から求める。
 - 画像検査を故意に二重実行した変異で、実decode入口の呼出回数が3→6となる失敗を観測。変異除去後Green。
-- **全131ホスト試験成功、25.025秒**。[全ログ](../validation/p15-client-full-final.txt)。追加16試験と既存115試験。複数の不正metadata・向き・境界をsubTestで確認。
+- **全131ホスト試験成功、25.025秒**。[全ログ](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/p15-client-full-final.txt)。追加16試験と既存115試験。複数の不正metadata・向き・境界をsubTestで確認。
 - ホスト試験は模擬画像/応答を含む。iSHでの実行、UIKitからの画像、速度は未確認。
 
 ## 独立レビュー

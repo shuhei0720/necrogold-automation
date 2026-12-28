@@ -1,6 +1,6 @@
 # TEST120: 未開始の進路観測と近い閉扉へのFRESH
 
-2026-11-25（日本時間）。基準はTEST119/build266、CODE617fc248、HEAD1d9a0a4、Controller `ef0fffaf67c77d42dd4ddf32b614e4fd93b4e2115ae25cb5dd51c35414558448`。[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[通路契約](../contracts/passage-approach.md)・[開発フロー](../development-flow.md)・[全体計画](test120-device-failures.md)に従う。**計画段階。製品・正式試験は未編集で、独立設計レビューとrootのGO前には着手しない。**
+2026-11-25（日本時間）。基準はTEST119/build266、CODE617fc248、HEAD1d9a0a4、Controller `ef0fffaf67c77d42dd4ddf32b614e4fd93b4e2115ae25cb5dd51c35414558448`。[要件](../requirements/necrogold.md)・[native契約](../contracts/native-control.md)・[通路契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)・[開発フロー](../development-flow.md)・[全体計画](test120-device-failures.md)に従う。**計画段階。製品・正式試験は未編集で、独立設計レビューとrootのGO前には着手しない。**
 
 ## 1. 概要
 

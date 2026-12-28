@@ -6,7 +6,6 @@ mask出典はTEST-013未加工896×414 JPEG。deathのみ既存R12資料のcrop�
 """
 import base64
 import io
-import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -154,14 +153,6 @@ class GoldScanTests(unittest.TestCase):
             image=floor()
             ImageDraw.Draw(image).rectangle(box,fill='black')
             self.assertEqual('unknown',gold_scan.analyze_image(image)['state'])
-
-    def test_05_test022_device_gold_behind_pause_icon(self):
-        path=os.environ.get('NECRO_TEST022_SCREEN')
-        if not path:self.skipTest('TEST022 device image is kept outside git')
-        with Image.open(Path(path)) as source:
-            self.assertEqual((896,414),source.size)
-            result=gold_scan.analyze_image(source.convert('RGB'))
-        self.assertEqual(('floor','candidate'),(result['state'],result['gold']))
 
 
 if __name__ == "__main__":

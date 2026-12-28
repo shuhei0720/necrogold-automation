@@ -1,6 +1,7 @@
 /* NG-G2: the planner over observed cells, and the reading of what one input
  * did. No acknowledgement or planned input count is evidence of a step. */
 #include "NG2Core.h"
+#include "NG2ShopPriceGeometry.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -370,16 +371,10 @@ static int block_votes(const unsigned char a[N],const unsigned char b[N],int sx,
     return votes;
 }
 
-/* The fixed parts of the screen that cover cells.  The beat heart is not
- * shown in the game as the user sets it (TEST155). */
+/* A cell whose middle lies under a fixed part of the screen. */
 static int covered_cell(int x,int y) {
-    static const int fixed[][4]={{0,0,143,140},{663,0,896,80},{717,315,896,414},
-        {0,380,896,414},{429,0,465,45},{866,45,896,290}};
-    int cx=448+36*x,cy=207+36*y;size_t i;
-    if(index_of(x,y)<0)return 1;
-    for(i=0;i<sizeof(fixed)/sizeof(fixed[0]);++i)
-        if(cx-12<fixed[i][2]&&cx+13>fixed[i][0]&&cy-12<fixed[i][3]&&cy+13>fixed[i][1])return 1;
-    return 0;
+    int cx=448+36*x,cy=207+36*y;
+    return index_of(x,y)<0||ng2_overlay_hit(cx-12,cy-12,cx+13,cy+13);
 }
 
 static int wall_or_floor(int kind) {

@@ -23,7 +23,7 @@ GitHubのhead `5d9fde29a477e3b757e86c1ca9ccf94c6a806c1b`を確認。AGENTS.md、
 - 原ZIP/report/終了画面/3画像のハッシュと派生JSONを照合。原画像は3枚ともゲームのポーズ画面、最初のJPEG 2枚だけ一時オーバーレイあり。12枚全てのゲーム内容を目視したとは扱わない。
 - 全12行がcomplete/decoded_nonblank。中断・エラー・未実施0、32908.814ms、worker終了0。3条件×11時間指標のn・中央値・nearest-rank p95が原タイムスタンプからの再計算と一致。各条件4試行、保存時間は各1試行。
 - 同一形式内の反復ハッシュ、縦寸法でのメニューの変形、最終チェックポイントのforeground=gameを確認。定量的鮮度・入力座標・前面継続・reader停止完了の証明へ拡張しない。
-- [TEST-007のホスト確認](../validation/test007-procedure-check.json): `sh -n`、P1.4 CLI引数、TEST-006手順との差分を確認。差分は試験名/出力先と`--python-crypto`省略のみ。前回の6終了経路の構造は不変であり、6ケース自体を今回再実行したとは扱わない。
+- [TEST-007のホスト確認](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test007-procedure-check.json): `sh -n`、P1.4 CLI引数、TEST-006手順との差分を確認。差分は試験名/出力先と`--python-crypto`省略のみ。前回の6終了経路の構造は不変であり、6ケース自体を今回再実行したとは扱わない。
 - 今回の更新は文書と派生JSONのみ。Git treeでP1.4実行ファイルと旧R12の40ファイルが元のblobのままであることを確認する。原画像や秘密情報を追加せず、既存ブランチをexpected head付きで更新する。
 
 ## 工程と未完了事項

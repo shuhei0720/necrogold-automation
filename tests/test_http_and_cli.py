@@ -1,17 +1,10 @@
-import contextlib
-import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import signal
-import subprocess
-import sys
-import tempfile
 import threading
 import time
 import unittest
 
-from necroprobe.__main__ import supervise
 from necroprobe.crypto import Crypto
 from necroprobe.protocol import HttpTransport
 from necroprobe.validation import MAX_HTTP, ProbeError
@@ -89,19 +82,3 @@ class HttpTests(TimerTestCase):
         self.assertEqual(before, signal.getsignal(signal.SIGALRM))
         self.assertEqual((0, 0), signal.getitimer(signal.ITIMER_REAL))
 
-    def test_worker_deadline_kills_process_ignoring_term(self):
-        code = "import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(10)"
-        start = time.monotonic()
-        reason = supervise([sys.executable, "-c", code], .15)
-        self.assertEqual("session_deadline", reason)
-        self.assertLess(time.monotonic() - start, 2)
-
-    def test_missing_pairing_returns_report_and_nonzero_without_network(self):
-        with tempfile.TemporaryDirectory() as folder:
-            result = subprocess.run([sys.executable, "-m", "necroprobe", "capture", "--token-store", str(Path(folder) / "absent"),
-                                     "--output", folder, "--samples", "3", "--seconds", "5"], capture_output=True, text=True, timeout=8)
-            self.assertEqual(2, result.returncode)
-            report = json.loads(next(Path(folder).glob("probe-*/report.json")).read_text())
-            self.assertEqual("pairing_missing", report["stop_reason"])
-            self.assertEqual(3, report["summary"]["not_started"])
-            self.assertFalse(report["input_authorized"])

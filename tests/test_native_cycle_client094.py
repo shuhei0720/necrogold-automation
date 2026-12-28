@@ -236,24 +236,6 @@ class CycleClient094Tests(unittest.TestCase):
         self.assertIsNone(archive)
         self.assertEqual(1, sum(method == 'necro_native_start' for method, _ in self.server.calls))
 
-    def test_late_terminal_assessment_is_reported_as_unadopted_not_unexecuted_or_negative(self):
-        from necroprobe import test094 as entry
-        folder = self.base/('cycle-'+RUN)/'records'
-        folder.mkdir(parents=True)
-        terminal = dict(sequence=2, kind='terminal', cycle=1)
-        body = {'payload': {'assessment': {'outcome':'negative', 'status':'ok'},
-                'assessment_adopted':False, 'cycle':{'level_id':1, 'job_id':1, 'capture_id':7}}}
-        (folder/cycle.record_name(terminal)).write_bytes(cycle.canonical(body))
-        record = {'run_id':RUN, 'records':[terminal]}
-        self.assertEqual([(1,'negative','not_adopted')], entry._assessments(self.base, record))
-        checkpoint = dict(sequence=1, kind='checkpoint', cycle=1)
-        body['payload']['assessment_adopted'] = True
-        for item in (checkpoint, terminal):
-            (folder/cycle.record_name(item)).write_bytes(cycle.canonical(body))
-        record['records'] = [checkpoint, terminal]
-        self.assertEqual([(1,'negative','ok')], entry._assessments(self.base, record),
-                         'the same adopted shop must not be counted twice')
-
     def test_started_unknown_frozen_terminal_remains_exportable_without_new_input(self):
         self.server.status_queue = [self.server.status(state='stopped', input_state=4, ui_frozen=True)]
         self.server.manifest.update(input_state=4, ui_frozen=True)

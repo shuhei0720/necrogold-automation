@@ -499,10 +499,6 @@ static void not_sent(NG2Controller *p,uint64_t now,int reason){
 static void end_visual_wait(NG2Controller *p){
     p->motion_wait.active=0;p->s.input_state=0;p->s.current_command_id=0;
 }
-/* The waits and proofs of a step that is given up go with it; their parents
- * bounded the use of the old source, and the sync bound stays. */
-static void drop_step_waits(NG2Controller *p){p->passage_release_proof_id=0;
-}
 static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason);
 static void finish(NG2Controller *p,uint64_t now,int reason){
     if(unsent_withdraw162(p,now,reason))return;
@@ -3297,7 +3293,7 @@ static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason){
         return initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id);
     if(!p->s.lead_confirmed||!level_moves(p)||!p->latest_verified_ns)return 0;
     if(reserved)not_sent(p,now,reason);
-    drop_step_waits(p);
+    p->passage_release_proof_id=0;
     post_move_recover(p,now,NG2_RECOVERY_UNSENT_DEADLINE);
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
     return 1;
@@ -3320,7 +3316,6 @@ static int partial_wait162(NG2Controller *p,const NG2Scene *scene,uint64_t now,i
 }
 static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t target,NG2Command *out){
     NG2ControllerEvent *e;uint64_t deadline,horizon,tail;
-    uint64_t inherited_sync_deadline=0;
     /* TEST162: a step under the partial-goods credit is reserved only on a
      * frame that passes the relation its send re-checks (impl_begin), so the
      * wait of partial_wait162 issues nothing that could not be sent. */
@@ -3332,7 +3327,7 @@ static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t
     p->command.source_capture_id=p->s.last_capture_id;p->command.source_start_ns=p->s.last_capture_start_ns;
     p->command.phase_sample_ns=kind==NG2_ACTION_MOVE?p->model.last_ns:0;
     p->command_sync_deadline=kind==NG2_ACTION_MOVE&&p->recovery.mode==NG2_RECOVERY_POST_MOVE?
-        sync_deadline(p):inherited_sync_deadline;
+        sync_deadline(p):0;
     p->command.target_ns=target;p->command.not_before_ns=kind==NG2_ACTION_MOVE?target-p->s.lead_ns:now;
     if(kind==NG2_ACTION_MOVE&&initial_slot_active(p)){
         p->command.target_ns=p->initial_slot_target;p->command.not_before_ns=p->initial_slot_not_before;
@@ -4253,7 +4248,7 @@ int ng2_controller_continuous_finish(NG2Controller *p,uint64_t capture,uint64_t 
  * The walk bound (45 s) and the session bound go on as over every restart. */
 static void crack_leave(NG2Controller *p,uint64_t now){
     not_sent(p,now,NG2_REASON_CRACK);
-    drop_step_waits(p);clear_slots(p);clear_model(p);
+    p->passage_release_proof_id=0;clear_slots(p);clear_model(p);
     p->proof_deadline=p->proof_capture_id=p->command_sync_deadline=0;
     p->proof_reacquire=p->visual_phase_failed=0;
     p->recovery.mode=NG2_RECOVERY_NORMAL;p->have_anchor=0;p->motion_wait.active=0;

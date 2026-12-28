@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from necroprobe import native_cycle as cycle
-from necroprobe import test099, test110, test111
+from necroprobe import test099, test111
 from necroprobe.deadlines import OwnedRpcTimer
 from necroprobe.protocol import HttpTransport
 from necroprobe.trial_evidence099 import IrregularTrialClient110, SUPPORT, TrialClient099
@@ -65,9 +65,8 @@ class ImagePriceClient111Tests(unittest.TestCase):
                 with self.subTest(client=client_type.__name__), patch.object(cycle, '_call', side_effect=support_reply):
                     self.assertEqual(client.protocol_spec.capability, client.check_schema()['capability'])
 
-    def test_entry_check_identifies_new_client_and_keeps_test110_default(self):
-        for main, expected in ((test111.main, 'native-image-price-trial-v1'),
-                               (test110.main, 'native-irregular-trial-v1')):
+    def test_entry_check_identifies_the_client(self):
+        for main, expected in ((test111.main, 'native-image-price-trial-v1'),):
             output = io.StringIO()
             with self.subTest(entry=main.__module__), redirect_stdout(output):
                 self.assertEqual(0, main(['--check']))

@@ -35,7 +35,7 @@
 
 | 試験 | 前提の変化 | 扱い |
 | --- | --- | --- |
-| `test_native_partial_begin120.py` の2件・`test_native_upper_begin118.py` の2件・`test_native_upper_material122.py` の1件 | 「経路の証明が無い時は比べ直す」回数を数えていた。同じ2枚なら、今は比べ直さない | 使い回しの無い写し（`NG2_TEST_WITHOUT_MOTION_MEMORY`、[試験の層](../../tests/native_layers.py)）で、中身はそのまま走らせる。製品では、番号・時計・画面などの18通りの食い違いで、使い回しの有る制御と無い制御の判断・状態・出来事が全部同じことを新しい試験で確かめる |
+| `test_native_partial_begin120.py` の2件・`test_native_upper_begin118.py` の2件・`test_native_upper_material122.py` の1件 | 「経路の証明が無い時は比べ直す」回数を数えていた。同じ2枚なら、今は比べ直さない | 使い回しの無い写し（`NG2_TEST_WITHOUT_MOTION_MEMORY`、[試験の層](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/tests/native_layers.py)）で、中身はそのまま走らせる。製品では、番号・時計・画面などの18通りの食い違いで、使い回しの有る制御と無い制御の判断・状態・出来事が全部同じことを新しい試験で確かめる |
 | `test_native_passage_press152.py` の1件 | 消した関数の名前 | 同じ質問を `view_motion` に聞く |
 | `test_native_trace_parts146.py` | 保存する状態の写しの大きさ | 837,872 → 766,040 bytes（消した2つの分） |
 | `replay_trace.py --grown` | 「後ろに足しただけの版なら古い写しも読める」 | 今回は途中の物を消したので、766,040 bytesより短い写しは断る（`GROWN_FROM`） |

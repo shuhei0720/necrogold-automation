@@ -1,6 +1,6 @@
 # TEST123: 二看板の同一商品列を正に全被覆する
 
-2026-11-26（日本時間）。基準は出荷TEST122/build272、CODE `f5143e339a1e6efddb3c24a69dbea163fd1007de`。以下は承認計画で、rootの正式GO・独立レビュー後の実施結果を末尾へ追記した。実機改善・速度は未受入。[要件](../requirements/necrogold.md)・[対象契約](../contracts/target-assessment.md)・[native契約](../contracts/native-control.md)・[修正表](../fix-records.md)・[開発フロー](../development-flow.md)を保持する。
+2026-11-26（日本時間）。基準は出荷TEST122/build272、CODE `f5143e339a1e6efddb3c24a69dbea163fd1007de`。以下は承認計画で、rootの正式GO・独立レビュー後の実施結果を末尾へ追記した。実機改善・速度は未受入。[要件](../requirements/necrogold.md)・[対象契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)・[native契約](../contracts/native-control.md)・[修正表](../fix-records.md)・[開発フロー](../development-flow.md)を保持する。
 
 ## 原因と適用範囲
 

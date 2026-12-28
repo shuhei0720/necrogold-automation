@@ -1,6 +1,6 @@
 # TEST105: 観測された商品列と閉じた赤色宝箱
 
-2026-11-15（日本時間）。[要件](../requirements/necrogold.md)のGOODS-01/02・RESET-01、[対象判定契約](../contracts/target-assessment.md)、[修正記録](../fix-records.md)を根拠にする。実機の改善は未確認。
+2026-11-15（日本時間）。[要件](../requirements/necrogold.md)のGOODS-01/02・RESET-01、[対象判定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)、[修正記録](../fix-records.md)を根拠にする。実機の改善は未確認。
 
 TEST104の実1・2は通常workerのUNKNOWN/INCOMPLETEを採用しており、リスタート命令を発行していない。通信や期限切れではない。実1は商品の表示名が右看板を分断し、左看板30×29と右断片29×17の上端は同じ29だが、中心yが43/37に分かれ、旧policy9の同一中心条件を満たさない。実2は3商品・3価格・両raw capが見えるが、閉じた赤色宝箱の下の粗いセルだけUNKNOWN。既登録の灰黒/紫宝箱とは外見が違い、旧形状・色条件も不成立だった。
 

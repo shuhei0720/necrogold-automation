@@ -1,6 +1,6 @@
 # TEST060 レビュー・検証
 
-2026-11-09（日本時間）。[計画](../plans/test060-continuous-admission.md)・[長経路の期待](../tests/test060-world-cases.md)。原059のUP3/商品未達を受け、連続新ordinalの初回authorityを作る時刻と画像を修正する。実機受入ではない。
+2026-11-09（日本時間）。[計画](../plans/test060-continuous-admission.md)・[長経路の期待](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/tests/test060-world-cases.md)。原059のUP3/商品未達を受け、連続新ordinalの初回authorityを作る時刻と画像を修正する。実機受入ではない。
 
 ## 受領と因果
 

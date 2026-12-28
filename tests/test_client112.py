@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from necroprobe import native_cycle as cycle
-from necroprobe import test110, test111
+from necroprobe import test111
 from necroprobe.deadlines import OwnedRpcTimer
 from necroprobe.validation import ProbeError
 from tests.test_client111 import SchemaTransport, support_reply, KEY, TOKEN
@@ -131,11 +131,10 @@ class RestartYieldClient112Tests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ProbeError): reply(value, enabled=True)
         with self.assertRaises(ProbeError): reply(dict(new, profile=cycle.PROFILE), enabled=True, protocol=cycle.STANDARD_PROTOCOL)
 
-    def test_entry_identifies_explicit_client_and_keeps_110_111_labels(self):
+    def test_entry_identifies_explicit_client_and_keeps_the_111_label(self):
         self.assertIsNotNone(test112)
         for main, label in ((test112.main, 'native-restart-yield-trial-v1'),
-                            (test111.main, 'native-image-price-trial-v1'),
-                            (test110.main, 'native-irregular-trial-v1')):
+                            (test111.main, 'native-image-price-trial-v1')):
             output = io.StringIO()
             with self.subTest(label=label), redirect_stdout(output): self.assertEqual(0, main(['--check']))
             self.assertEqual(label + ' / 1.98.16-ngg2\n', output.getvalue())

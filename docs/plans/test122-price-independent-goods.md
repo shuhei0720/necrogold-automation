@@ -1,6 +1,6 @@
 # TEST122: 価格に依存しない全商品帯の対象なし証明
 
-2026-11-26（日本時間）。基準は出荷TEST121/CODE4574786、保存HEADd78159a、Ring6127e5f9/Controller554b6ae4/Perception19ff0492。**本書は短計画のみ。正式assertion Red・製品変更はrootの別GO後に行う。** [要件](../requirements/necrogold.md)・[対象契約](../contracts/target-assessment.md)・[native契約](../contracts/native-control.md)・[修正表](../fix-records.md)を維持する。
+2026-11-26（日本時間）。基準は出荷TEST121/CODE4574786、保存HEADd78159a、Ring6127e5f9/Controller554b6ae4/Perception19ff0492。**本書は短計画のみ。正式assertion Red・製品変更はrootの別GO後に行う。** [要件](../requirements/necrogold.md)・[対象契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)・[native契約](../contracts/native-control.md)・[修正表](../fix-records.md)を維持する。
 
 実施追記: rootの正式GO後、原124の正常producer→新21/4/NEG→Ring証明1/独立C1を期待する旧121のassertion Red、procedural4件のRedを確認し、最小実装と関連検証へ進んだ。製品はRing426c19d2/Header7c067c31とnegative専用C hunkへ固定し、独立combined差分確認を行う。以下は承認時の設計と、実装時に確認した限定補足である。
 

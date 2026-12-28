@@ -46,7 +46,7 @@ job切替時に旧cycle.framesを消し、移送元をincoming/initial/found/rec
 
 ## イレギュラー再試行
 
-設計/網羅/安全の3独立読取で、敵の正の証拠、最初のBLOCKEDの処理順、保存容量予約、pending候補/中断回復・schema交差の不足を検出した。正のhealthbar/body、288Bの新companion、旧profile分離、元8/D、continueとrestart各intent/outcome、有限容量予約の[契約](../contracts/irregular-retry.md)へ閉じる。まだ実装承認/試験成功とはしていない。今回の98原に死亡/被害の証拠はなく、死亡後の実menuも未受領。通常4停止を敵としてリセットしない。
+設計/網羅/安全の3独立読取で、敵の正の証拠、最初のBLOCKEDの処理順、保存容量予約、pending候補/中断回復・schema交差の不足を検出した。正のhealthbar/body、288Bの新companion、旧profile分離、元8/D、continueとrestart各intent/outcome、有限容量予約の[契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/irregular-retry.md)へ閉じる。まだ実装承認/試験成功とはしていない。今回の98原に死亡/被害の証拠はなく、死亡後の実menuも未受領。通常4停止を敵としてリセットしない。
 
 ### イレギュラー設計の限定再読（2026-11-17 日本時間）
 

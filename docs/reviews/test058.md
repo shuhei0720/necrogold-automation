@@ -1,6 +1,6 @@
 # TEST058 レビュー・検証
 
-2026-11-09（日本時間）。[計画](../plans/test058-shop-dispatch.md)と[合成world期待16例](../tests/test058-world-cases.md)。実機の商品到達は未受入。
+2026-11-09（日本時間）。[計画](../plans/test058-shop-dispatch.md)と[合成world期待16例](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/tests/test058-world-cases.md)。実機の商品到達は未受入。
 
 ## 計画レビュー
 

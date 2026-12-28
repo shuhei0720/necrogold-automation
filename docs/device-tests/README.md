@@ -2629,7 +2629,7 @@ cd /mnt/necro_test060 && sh test_060.sh
 
 2回目9d8908…はinputs2/moves1、MOVEMENT10。2入力目UPのACK後28/74/118ms開始の83/84/85が実CでUNKNOWN、ACK+156msで3回消費し停止。visualDは約2.4秒残る。原参照73でもUNKNOWN、最終score.487>.45等により閾値は維持。未収録の次画像がMOVEDになるとは断定しない。
 
-新方針は[開発フロー](../development-flow.md#最新の運用方針2026-11-10-日本時間)。次は[TEST062](../plans/test062-device-cycle.md)の局所修正と必要なIPAを返し、実機商品到達を主指標に反復する。061の追加回収目的の再実行は依頼しない。
+新方針は[開発フロー](../development-flow.md)。次は[TEST062](../plans/test062-device-cycle.md)の局所修正と必要なIPAを返し、実機商品到達を主指標に反復する。061の追加回収目的の再実行は依頼しない。
 
 
 ## TEST062配布（2026-11-10 日本時間）
@@ -2848,7 +2848,7 @@ code `f9bcc3bc7ec97ac4fa692bf388ffd64d79148e03`、[Mac110](https://github.com/sh
 
 ## TEST072配布: 一連のリスタート探索から全商品確認
 
-2026-11-11（日本時間）。[計画](../plans/test072-approach.md)・[検証](../reviews/test072.md)・[限定契約](../contracts/passage-approach.md)。code `8a54beb6e5b046b7ec801afbe4e7339c2eb4e702`/[Mac114](https://github.com/shuhei0720/necrogold-automation/actions/runs/42849699171)成功。新45/関係10/selector3の実host58と限定Runtime Red1/Green6呼出、22seal/実compiler4C・5Swift・6RSP/全9Mach-O123marker非混入/541全source bytes・CRCを照合。Controller/Nav/Core3変更、他19/Runtime/Perception/取得/元閾値/API16cap14v15/ABI/R12原40/G1不変。3観点の最終レビューP0/P1/P2なし。
+2026-11-11（日本時間）。[計画](../plans/test072-approach.md)・[検証](../reviews/test072.md)・[限定契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/passage-approach.md)。code `8a54beb6e5b046b7ec801afbe4e7339c2eb4e702`/[Mac114](https://github.com/shuhei0720/necrogold-automation/actions/runs/42849699171)成功。新45/関係10/selector3の実host58と限定Runtime Red1/Green6呼出、22seal/実compiler4C・5Swift・6RSP/全9Mach-O123marker非混入/541全source bytes・CRCを照合。Controller/Nav/Core3変更、他19/Runtime/Perception/取得/元閾値/API16cap14v15/ABI/R12原40/G1不変。3観点の最終レビューP0/P1/P2なし。
 
 既存停止は保護GOLDと歩行床の区別、経路不変reason8の元ID quiet、資格ある未送信票の独立再観測、狭い開扉のdetail2帯で修正。新上/左通路は観測FLOORだけで固定mouthへ接近し、新金で通常shopへ。外側実到達+独立CLEARだけ局所見送り、未観測/商品/不明金は保持。歩行後restartは終点fingerprintから新levelを証明し、総予算/最初walk期限を保持。初回未開始時計とCLEAR+金tile/GOLD_UNKNOWNの見送りP1も各Red→最小fixで解消した。
 
@@ -3094,7 +3094,7 @@ code `8553efb7a487b71e9be333a054465f76f4017111`、run43184318092/build148。host
 
 ## TEST088証拠受領とTEST089: 指輪判定の画素処理と先行確認
 
-2026-11-12（日本時間）。[計画](../plans/test089-native-ring.md)・[検証](../reviews/test089.md)・[契約](../contracts/target-assessment.md)。73de7920の22member/20PNGを全CRC/SHA/size/strict load/certificateで照合し、authority235一枚の実3.9 profileでicon70%/PNG復元27%を確認。rawはGit外。未知ラベルの235を陰性へ数えない。実機128秒超を小さなPython整理で直ったとは扱わず、同iSH内のstatic i386 helperへ画素ループを移す。
+2026-11-12（日本時間）。[計画](../plans/test089-native-ring.md)・[検証](../reviews/test089.md)・[契約](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/contracts/target-assessment.md)。73de7920の22member/20PNGを全CRC/SHA/size/strict load/certificateで照合し、authority235一枚の実3.9 profileでicon70%/PNG復元27%を確認。rawはGit外。未知ラベルの235を陰性へ数えない。実機128秒超を小さなPython整理で直ったとは扱わず、同iSH内のstatic i386 helperへ画素ループを移す。
 
 商品到達後、authorityを先に取得して暫定判定し、全診断画像の保存・照合後にcacheを再結合して正式sidecar/通常ZIPを確定する。全画像待ちを判定前から外すが、回収自体を不要とはしない。元metadata/cursor/保存順・閉report・既immutableZIPは維持。helper故障/取消/期限は固定reasonとpending保持、対象なしに変換しない。
 
@@ -3922,7 +3922,7 @@ TEST167（build5052）の配布の後、古い店の画像を読み直して、�
 
 build5054、Release `test169-build5054`（id 496197936、CODE `a5aa33d600c2699243de34c182a31d4cb009b715`、実行 `51598347932`、試し運転 `51594023955`、コードの最後のコミットのCI `51594023650`、公開のコミットのmainのCI `51598347855`（合格））。`LoopCtrl.ipa` 19,560,582 bytes・SHA `8b2c1af1b502e27286d562385033b98297fcf056425e0135103a6993289b6afb`（`CFBundleVersion` 5054）、`source.zip` 11,942,268 bytes・SHA `c66cdd6bb17bcb206871e3f3da77558f5c2b09e3ae1388cb8262ab750992c831`、`SHA256SUMS.txt` SHA `b7de040f113244cb36af682a39af898c85ecd08d6ff41c0c8a5ef9dd9dc934a6`。宣言したタグのURLから認証なしで取得し、`python3 tools/release.py published` で照合した（SHA256SUMSの行、IPAのbuild番号2か所、タグのcommitの宣言、完全ソースの1,336ファイルが公開のコミットと同じ中身・同じファイルの種類）。READMEの予備（iSH）の取得手順も、実際のReleaseに対して展開と開始の直前まで通した。
 
-利用者の依頼「一回リポジトリを綺麗にリファクタリングしてその後に実機テスト依頼して」（2026-12-24）による、動きを変えない整理の版（[計画](../plans/test169-repository-cleanup.md)・[レビュー](../reviews/test169-repository-cleanup-review.md)・[確認の記録](../validation/test169-cleanup.md)）。製品の変更は、`NG2Ring.c`・`NG2Navigation.c` で写しになっていた関数を1つにまとめたことと、どこからも呼ばれない `necroprobe/testNNN.py` 15本の削除だけ。**build5052・build5053は実機で使われていない。** この版が、TEST167・TEST168の直しを含む最初の実機の版になる。
+利用者の依頼「一回リポジトリを綺麗にリファクタリングしてその後に実機テスト依頼して」（2026-12-24）による、動きを変えない整理の版（[計画](../plans/test169-repository-cleanup.md)・[レビュー](../reviews/test169-repository-cleanup-review.md)・[確認の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test169-cleanup.md)）。製品の変更は、`NG2Ring.c`・`NG2Navigation.c` で写しになっていた関数を1つにまとめたことと、どこからも呼ばれない `necroprobe/testNNN.py` 15本の削除だけ。**build5052・build5053は実機で使われていない。** この版が、TEST167・TEST168の直しを含む最初の実機の版になる。
 
 - 配布前の確認: 保存した全部の画像（401回・2,618枚）で、商品の判定の結果が配布済みのbuild5053と全バイト同じ（gccとclang、積和の縮約なし・あり）。途中で取り消した時に止まる所も同じ。まとめる前と後の関数を並べて実行した比較は、実画像16,761回・試験の入力14,930回で差0。わざと壊した43通りは、文面の機械的な確認が全部を検出した（試験の入力で検出できたのは30通り。残る13通りは今ある入力では結果が変わらない）。店の写真346枚で変化0、受領377回の再生は同じ結果、全試験449本のCIは基準どおり。
 - レビュー: 計画（P0 1・P1 3・P2 7）と差分（P0 2・P1 2・P2 4）の2回。P0・P1は全部直した。一部採用2（強制的な展開は入れない、観点ごとに別の担当にはしない）、記録のみ2（`scenes` は読めない回があっても失敗にしない、`published` はタグが `main` の上にあるかまでは見ない）。

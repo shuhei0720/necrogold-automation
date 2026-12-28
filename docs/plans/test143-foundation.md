@@ -36,7 +36,7 @@
 ### 3.1 幹とブランチ
 
 - `main` を現在の先頭へfast-forwardし、以後の幹にする。作業は短命のブランチか `main` で行う。保存先の記述（AGENTSの `work/p1-capture-probe`）を `main` に改める。
-- 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付ける。消したファイルはここから取り出せる。（2026-12-13: この作業環境からはタグのpushが拒否されたため、整理の直前のコミット `132889d` で代えた。ブランチの履歴から取り出せる。詳細は[整理の記録](../validation/test143-cleanup.md)）
+- 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付ける。消したファイルはここから取り出せる。（2026-12-13: この作業環境からはタグのpushが拒否されたため、整理の直前のコミット `132889d` で代えた。ブランチの履歴から取り出せる。詳細は[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-cleanup.md)）
 - 先頭に含まれるブランチ11本（`main` と作業中の1本を除く9本）は消す。含まれない47本は、先端のコミットと要旨を 整理の記録（`docs/validation/test143-cleanup.md`、整理のコミットで作成）に書いてから消す。消す前に、47本それぞれの先端へタグ `archive/<ブランチ名>` を付けてpushする（ブランチを消してもコミットを取り出せるようにする。タグを作れない場合は、そのブランチは消さずに報告する）。うち `claude/tender-wozniak-gxl3mj` の試験の修正（`tests/test_native_goods113.py` の5行、assertの変更なし）は取り込む。他は公開済みReleaseを作り終えたworkflowと、結果を文書に記録済みの試験台で、製品へ未取り込みの変更はない。
 - タグと公開済みReleaseには触れない。
 
@@ -104,7 +104,7 @@
 #### 手順と確かめ方
 
 1. 条件: 新しいCIの試し運転（`release.yml`、`publish: false`）で全試験とmacOSのビルドが成功していること。旧workflowが実行していたSwiftのcase 185件は `patches/loopctrl/mac-cases.json` の185件と集合として同じ（照合済み）。
-2. 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付けてpushする。（2026-12-13: この作業環境からはタグのpushが拒否されたため、整理の直前のコミット `132889d` で代えた。ブランチの履歴から取り出せる。詳細は[整理の記録](../validation/test143-cleanup.md)）
+2. 整理の直前のコミットにタグ `archive/before-cleanup-2026-12-12` を付けてpushする。（2026-12-13: この作業環境からはタグのpushが拒否されたため、整理の直前のコミット `132889d` で代えた。ブランチの履歴から取り出せる。詳細は[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-cleanup.md)）
 3. 検査を移す（上の表の3件）。この時点で全て合格のまま（元の試験も移した先も通る）。コミットする。
 4. 一覧のとおりに消す・外す。コミットは種類ごとに分ける（直下のスクリプトとその試験／旧CIのランナー・データ・試験／workflow／入口16本）。
 5. 変えた・足した試験モジュールを `python3 tools/regress.py <モジュール…>` で走らせる。出てよい行は、メソッドを消したモジュールの INVENTORY、消したモジュールの MISSING、新しい3モジュールの UNLISTED だけ。NEW・FIXEDが1行でも出たら、消したものを戻して原因を見る。問題が無ければ `--update-baseline` で記録する。
@@ -273,9 +273,9 @@
 - 2026-12-13（日本時間）更新。`main` と作業ブランチ `claude/magical-mendel-gxjrhk` は同じ内容。公開済みは `test143-build5028`。
 - 下の「残りの作業」の1〜5は終わった。READMEの手順（`sh run.sh`・返却フォルダ）も書いた。
 - 「最上位モデルで行うこと」の1〜4は全部終わった。次の作業は実機の返却フォルダの受領から（[開発フロー](../development-flow.md)の毎回の流れ）。
-  - 基準の監査: 判断5件を確定（[監査](../validation/test143-baseline-audit.md)）。後退0本。製品コアの到達の弱さ1系統を [FR-143-RESIDUAL-REFERENCE](../fix-records.md) に未解決で記録（製品は未変更）。基準の不合格55モジュールに `kind`・`note`。
+  - 基準の監査: 判断5件を確定（[監査](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-baseline-audit.md)）。後退0本。製品コアの到達の弱さ1系統を [FR-143-RESIDUAL-REFERENCE](../fix-records.md) に未解決で記録（製品は未変更）。基準の不合格55モジュールに `kind`・`note`。
   - レビューの採否: 8件を採用し、確認の中で4点を直した（[レビュー](../reviews/test143-foundation.md)の「採否の確認」）。
-  - 対応表: 落ちた指示なし（[整理の記録](../validation/test143-cleanup.md)の最後の節）。
+  - 対応表: 落ちた指示なし（[整理の記録](https://github.com/shuhei0720/necrogold-automation/blob/test177-build5062/docs/validation/test143-cleanup.md)の最後の節）。
 - 4（配布）も終わった（2026-12-13）。SwiftのcaseのP1-2はRed（87965db、そのcaseだけがassertで不合格）→Green（a12bdbe）。build5027は公開の名前が壊れ（道具の欠陥。直してbuild5028で出し直した）、build5028を固定Release `test143-build5028` で公開し、認証なしの取得とSHA-256の照合まで済ませた（[修正記録表](../fix-records.md)の最後、[レビュー](../reviews/test143-foundation.md)）。実機試験は依頼済みで、結果は未受領。
 
 ### 最上位モデルで行うこと（この順番）
