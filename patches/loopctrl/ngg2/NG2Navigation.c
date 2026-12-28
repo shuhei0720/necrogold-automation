@@ -13,41 +13,6 @@
 #define N (W*H)
 #define CELLS NG2_TILE_COUNT
 #define INF_COST 1000000
-/* The TEST142 general rules (block-consensus motion and the passage wall
- * gap) are on in every product build.  Host tests of the earlier rules' own
- * guards compile a copy that defines NG2_TEST_EARLIER_RULES_ONLY, so they
- * keep testing those rules alone (tests/native_layers.py). */
-#ifdef NG2_TEST_EARLIER_RULES_ONLY
-#define TEST142_RULES 0
-#else
-#define TEST142_RULES 1
-#endif
-/* TEST170: sixteen earlier rules (three passage vantage rules and thirteen
- * motion helpers) decided nothing alone, neither in the replay of all 377
- * received runs nor in any drawn test situation on the product build: every
- * time one of them would decide, another rule reaches the same result.  The
- * product build no longer runs them.  They stay for the earlier-rules layer,
- * whose suites test them directly; the measurement is in
- * docs/validation/test170-special-cases.md. */
-#define EARLIER_LAYER_RULE (!TEST142_RULES)
-/* TEST165: one cell's wall reading does not outweigh the camera's own proof
- * of the sent step.  Tests of the earlier rule (a move needs a FLOOR reading
- * of its destination) build with NG2_TEST_WITHOUT_STEP_PROOF
- * (tests/native_layers.py). */
-#ifdef NG2_TEST_WITHOUT_STEP_PROOF
-#define TEST165_RULES 0
-#else
-#define TEST165_RULES 1
-#endif
-/* TEST167: gold in sight that lies in no cell is the outside evidence of a
- * wall gap (FR-167-FAR-GOLD-GAP).  The test of the earlier guard (the gap
- * rule needs a clear gold state) builds with NG2_TEST_WITHOUT_FAR_GOLD_GAP
- * (tests/native_layers.py). */
-#ifdef NG2_TEST_WITHOUT_FAR_GOLD_GAP
-#define TEST167_RULES 0
-#else
-#define TEST167_RULES 1
-#endif
 static const int ddx[5] = {0,-1,1,0,0};
 static const int ddy[5] = {0,0,0,-1,1};
 /* Python min(tuple) compares direction names, not DIRECTIONS insertion order. */
@@ -379,30 +344,6 @@ static uint32_t passage_occluded_corner_vantage(const NG2Scene *s,const Path rou
         &&route[index_of(-4,-1)].cost==INF_COST)result|=UINT32_C(1)<<6;
     return result;
 }
-/* An observed upper-left FLOOR mouth can remain disconnected by a dark
- * inboard and outside. Its two observed flanks and the independent outer,
- * opposite-roof and left boundary walls support only a closer FLOOR view. */
-static int passage_observed_upper_vantage(const NG2Scene *s,const Path route[CELLS]) {
-    static const int inside[][2]={{-2,-2},{-2,-1},{-1,-2}};
-    int i,x,y,roof=0,left=0,vantage=index_of(-1,-2);
-    if(s->gold_state!=NG2_GOLD_CLEAR
-        ||tile(s,-2,-3)!=NG2_TILE_FLOOR||tile(s,-2,-4)!=NG2_TILE_UNKNOWN
-        ||!passage_wall(s,-3,-4)||!passage_wall(s,-3,-3)||!passage_wall(s,-1,-3))return 0;
-    for(i=0;i<CELLS;++i)
-        if(s->protected_cells[i]||s->tiles[i]==NG2_TILE_ITEM)return 0;
-    for(y=-1;y<=0;++y)for(x=-1;x<=0;++x)
-        if(tile(s,x,y)!=NG2_TILE_FLOOR)return 0;
-    for(i=0;i<(int)(sizeof(inside)/sizeof(inside[0]));++i){
-        int kind=tile(s,inside[i][0],inside[i][1]);
-        if(kind!=NG2_TILE_UNKNOWN&&kind!=NG2_TILE_FLOOR)return 0;
-    }
-    for(x=-1;x<=2;++x)roof+=passage_wall(s,x,-3);
-    for(y=-3;y<=3;++y)left+=passage_wall(s,-3,y);
-    return roof>=2&&left>=2&&(passage_wall(s,1,-3)||passage_wall(s,2,-3))
-        &&tile(s,-1,-2)==NG2_TILE_FLOOR&&passage_clear(s,-2,-3)
-        &&passage_clear(s,-2,-4)&&passage_clear(s,-2,-2)
-        &&route[vantage].cost!=INF_COST&&route[vantage].length==3;
-}
 /* A split upper-left roof can show both mouth flanks and a horizontal outer
  * cap while the vertical cap and inboard stay dark. Independent opposite
  * roof/side walls support only the existing three-step inside FLOOR view. */
@@ -437,12 +378,6 @@ static int passage_left_view_support(const NG2Scene *s,const Path route[CELLS],
         if(tile(s,x,y)!=NG2_TILE_FLOOR)return 0;
     return tile(s,-2,0)==NG2_TILE_FLOOR&&tile(s,-2,vy)==NG2_TILE_FLOOR
         &&route[vantage].cost!=INF_COST&&route[vantage].length==3;
-}
-static int passage_observed_left_vantage(const NG2Scene *s,const Path route[CELLS]) {
-    static const int walls[][2]={{-4,-3},{-3,-3},{-2,-3},{-3,-1},{-3,0},{-3,1},{-3,2}};
-    static const int dark[][2]={{-4,-2},{-2,-2}};
-    return tile(s,-3,-2)==NG2_TILE_FLOOR
-        &&passage_left_view_support(s,route,walls,7,dark,2,-1);
 }
 static int passage_split_left_vantage(const NG2Scene *s,const Path route[CELLS]) {
     static const int walls[][2]={{-3,-3},{-3,-2},{-5,1},{-5,2},{-4,2},{-3,2},{-3,3}};
@@ -503,27 +438,6 @@ static int passage_capped_left_vantage(const NG2Scene *s,const Path route[CELLS]
     return route[vantage].cost!=INF_COST&&route[vantage].length==3
         &&route[inboard].cost!=INF_COST&&route[inboard].length==4;
 }
-/* A positively observed left mouth can remain disconnected below a split
- * roof. Independent roof ends/left walls authorize only the three inside
- * FLOOR steps; the dark inboard and outside never become traversable. */
-static int passage_split_roof_left_vantage(const NG2Scene *s,const Path route[CELLS]) {
-    static const int walls[][2]={{-4,-3},{-3,-3},{1,-3},{2,-3},{3,-3},
-        {-3,-1},{-3,0},{-3,1},{-3,2},{-3,3}};
-    static const int floors[][2]={{-2,-1},{-2,0},{-1,-2},{-1,-1},{-1,0},{0,-1},{0,0}};
-    static const int dark[][2]={{-2,-2},{-4,-2},{-4,-1},{-2,-3},{-1,-3},{0,-3}};
-    int i,vantage=index_of(-2,-1),inboard=index_of(-2,-2),mouth=index_of(-3,-2);
-    if(s->gold_state!=NG2_GOLD_CLEAR||tile(s,-3,-2)!=NG2_TILE_FLOOR)return 0;
-    for(i=0;i<CELLS;++i)
-        if(s->protected_cells[i]||s->tiles[i]==NG2_TILE_ITEM)return 0;
-    for(i=0;i<(int)(sizeof(walls)/sizeof(walls[0]));++i)
-        if(!passage_wall(s,walls[i][0],walls[i][1]))return 0;
-    for(i=0;i<(int)(sizeof(floors)/sizeof(floors[0]));++i)
-        if(tile(s,floors[i][0],floors[i][1])!=NG2_TILE_FLOOR)return 0;
-    for(i=0;i<(int)(sizeof(dark)/sizeof(dark[0]));++i)
-        if(tile(s,dark[i][0],dark[i][1])!=NG2_TILE_UNKNOWN)return 0;
-    return route[vantage].cost!=INF_COST&&route[vantage].length==3
-        &&route[inboard].cost==INF_COST&&route[mouth].cost==INF_COST;
-}
 /* TEST142 general rule for a passage mouth in the room's upper (y=-3) or
  * left (x=-3) wall line.  The line is a real wall line (at least three
  * walls), the mouth is not a wall (FLOOR, or UNKNOWN because it is dark) and
@@ -550,7 +464,7 @@ static int passage_wall_gap(const NG2Scene *s,const Path route[CELLS],int side,i
     int mx=side ? -3 : k,my=side ? k : -3,dx=side ? -1 : 0,dy=side ? 0 : -1;
     int ax=dy,ay=-dx,ix=mx-dx,iy=my-dy,j,walls=0,d,i;
     int mouth=tile(s,mx,my),outside=tile(s,mx+dx,my+dy),inboard=tile(s,ix,iy);
-    int far_gold=TEST167_RULES && unlocalized_passage_view(s);
+    int far_gold=unlocalized_passage_view(s);
     if (s->gold_state!=NG2_GOLD_CLEAR && !far_gold) return 0;
     for (i=0;i<CELLS;++i)
         if (s->protected_cells[i] || s->tiles[i]==NG2_TILE_ITEM) return 0;
@@ -576,9 +490,7 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
     path_search(s,0,1,route);
     if(passage_shadow_vantage(s,route)||passage_split_shadow_vantage(s,route))result|=UINT32_C(1);
     result|=passage_occluded_corner_vantage(s,route);
-    if(EARLIER_LAYER_RULE&&passage_observed_upper_vantage(s,route))result|=UINT32_C(1);
     if(passage_split_roof_vantage(s,route))result|=UINT32_C(1);
-    if(EARLIER_LAYER_RULE&&passage_observed_left_vantage(s,route))result|=UINT32_C(1)<<5;
     if(passage_dark_side_mouth_vantage(s,route))result|=UINT32_C(1)<<5;
     if(passage_split_left_vantage(s,route))result|=UINT32_C(1)<<8;
     if(passage_lower_fringe_vantage(s,route))result|=UINT32_C(1)<<9;
@@ -586,7 +498,7 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
         int mx=side ? -3 : k,my=side ? k : -3,dx=side ? -1 : 0,dy=side ? 0 : -1;
         int inboard=index_of(mx-dx,my-dy),mouth=tile(s,mx,my);
         int first=passage_wall(s,mx+dy,my-dx),second=passage_wall(s,mx-dy,my+dx),walls=0,j;
-        if (passage_corner_vantage(s,route,side,k) || (TEST142_RULES && passage_wall_gap(s,route,side,k)))
+        if (passage_corner_vantage(s,route,side,k) || (passage_wall_gap(s,route,side,k)))
             result|=UINT32_C(1)<<(side*5+k+2);
         if (inboard<0 || route[inboard].cost==INF_COST ||
             !passage_clear(s,mx,my) || !passage_clear(s,mx+dx,my+dy)) continue;
@@ -622,7 +534,7 @@ uint32_t ng2_passage_candidates(const NG2Scene *s) {
     }
     if(result)return result;
     if(passage_capped_left_vantage(s,route))return UINT32_C(1)<<5;
-    return EARLIER_LAYER_RULE&&passage_split_roof_left_vantage(s,route)?UINT32_C(1)<<5:0;
+    return 0;
 }
 int ng2_choose_passage(const NG2Scene *s,int32_t x,int32_t y,
                        int32_t mouth_x,int32_t mouth_y,NG2Decision *out) {
@@ -836,29 +748,6 @@ static void evaluate_motion(const NG2Scene *before,const NG2Scene *after,int dir
             if (sx==-amount*ddx[direction] && sy==-amount*ddy[direction]) out->kind=NG2_TWEEN;
     }
 }
-static void gate_detail_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                               View views[2],const Candidate candidates[73],NG2Motion *out) {
-    int i,dx=ddx[direction],dy=ddy[direction];
-    if (out->kind!=NG2_MOTION_UNKNOWN || before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
-        before->goods!=NG2_GOODS_UNKNOWN || after->goods!=NG2_GOODS_UNKNOWN ||
-        before->gold_state!=NG2_GOLD_CANDIDATE || after->gold_state!=NG2_GOLD_CANDIDATE ||
-        tile(before,0,0)!=NG2_TILE_FLOOR || tile(after,0,0)!=NG2_TILE_FLOOR ||
-        tile(before,dx,dy)!=NG2_TILE_FLOOR || tile(after,dx,dy)!=NG2_TILE_FLOOR ||
-        !isfinite(candidates[0].score) || candidates[0].score<=.45 ||
-        candidates[1].score-candidates[0].score<.08 ||
-        candidates[0].sx!=-9*dx || candidates[0].sy!=-9*dy ||
-        !closed_translation(before,after,candidates[0].sx,candidates[0].sy) ||
-        !unique_gate_translation(before,after,candidates[0].sx,candidates[0].sy)) return;
-    for (i=0;i<CELLS;++i) if (before->protected_cells[i] || after->protected_cells[i]) return;
-    /* The original classifier and its three evidence planes are unchanged.
-     * Only an unresolved, exact closed-gate translation may additionally use
-     * stronger terrain detail. Reuse every original support/95%/15pp/region
-     * requirement and all 73 original intensity candidates. */
-    memcpy(views[0].texture,views[0].detail,N);
-    memcpy(views[1].texture,views[1].detail,N);
-    if (!strong_texture(&views[0],&views[1],candidates,0,1)) return;
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 /* A just-opened narrow passage may expose merchandise while leaving too
  * little terrain inside the ordinary mask. This separate zero-motion proof
  * adds the observed lower terrain strip; it never changes the MOVE mask. */
@@ -879,30 +768,6 @@ static void opening_texture(const View *a,const View *b,int sx,int sy,
         ++*support;*bad+=a->positive[old]!=b->positive[other];
         if (regions) ++regions[y<65 ? 0 : 1];
     }
-}
-static void opening_detail_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                  const View views[2],const Candidate candidates[73],NG2Motion *out) {
-    int dx=ddx[direction],dy=ddy[direction],support,bad,regions[2],k;
-    if (out->kind!=NG2_MOTION_UNKNOWN || before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
-        before->goods>NG2_GOODS_PARTIAL || after->goods>NG2_GOODS_PARTIAL ||
-        after->goods<before->goods || before->gold_state!=NG2_GOLD_CANDIDATE ||
-        after->gold_state!=NG2_GOLD_CANDIDATE ||
-        tile(before,0,0)!=NG2_TILE_FLOOR || tile(after,0,0)!=NG2_TILE_FLOOR ||
-        tile(before,dx,dy)!=NG2_TILE_DOOR || tile(after,dx,dy)!=NG2_TILE_FLOOR ||
-        protected_at(before,0,0) || protected_at(after,0,0) ||
-        protected_at(before,dx,dy) || protected_at(after,dx,dy) ||
-        !gate(before,dx,dy) || gate(before,dx,dy)!=gate(after,dx,dy) ||
-        !isfinite(candidates[0].score) || candidates[0].score>.45 ||
-        candidates[1].score-candidates[0].score<.08 ||
-        candidates[0].sx || candidates[0].sy || !unique_gate_translation(before,after,0,0)) return;
-    opening_texture(&views[0],&views[1],0,0,&support,&bad,regions);
-    if (!texture_strength(support,bad,95) || regions[0]<100 || regions[1]<100) return;
-    for (k=1;k<73;++k) {
-        int count,opposite;
-        opening_texture(&views[0],&views[1],candidates[k].sx,candidates[k].sy,&count,&opposite,NULL);
-        if (!texture_lead(support,bad,count,opposite)) return;
-    }
-    out->kind=NG2_DOOR_OPENED;
 }
 /* An observed clear-floor passage has no gold bracket. Two fully preserved
  * stone anchors plus a non-collinear dirt anchor identify one translation;
@@ -931,25 +796,6 @@ static int unique_terrain_translation(const NG2Scene *a,const NG2Scene *b,int sx
         if (observed_terrain_translation(a,b,x,y)) {++matches;tx=x;ty=y;}
     }
     return matches==1 && sx==tx*9 && sy==ty*9;
-}
-static void passage_detail_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                 View views[2],const Candidate candidates[73],NG2Motion *out) {
-    int i,dx=ddx[direction],dy=ddy[direction];
-    if (out->kind!=NG2_MOTION_UNKNOWN || before->goods!=NG2_GOODS_UNKNOWN ||
-        after->goods!=NG2_GOODS_UNKNOWN || before->gold_state!=NG2_GOLD_CLEAR ||
-        after->gold_state!=NG2_GOLD_CLEAR || tile(before,0,0)!=NG2_TILE_FLOOR ||
-        tile(after,0,0)!=NG2_TILE_FLOOR || tile(before,dx,dy)!=NG2_TILE_FLOOR ||
-        !isfinite(candidates[0].score) ||
-        candidates[1].score-candidates[0].score<.08 ||
-        candidates[0].sx!=-9*dx || candidates[0].sy!=-9*dy ||
-        !unique_terrain_translation(before,after,candidates[0].sx,candidates[0].sy)) return;
-    for (i=0;i<CELLS;++i) if (before->protected_cells[i] || after->protected_cells[i] ||
-        before->tiles[i]==NG2_TILE_GOLD || after->tiles[i]==NG2_TILE_GOLD ||
-        before->tiles[i]==NG2_TILE_ITEM || after->tiles[i]==NG2_TILE_ITEM) return;
-    memcpy(views[0].texture,views[0].detail,N);
-    memcpy(views[1].texture,views[1].detail,N);
-    if (!strong_texture(&views[0],&views[1],candidates,1,1)) return;
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
 /* This additional opening-only plane uses a central half-gradient with the
  * original six-gray contrast unit. Both frames must select the same stronger
@@ -1060,46 +906,6 @@ static void static_gradient_texture(const StaticGradientCache *cache,int sx,int 
         ++*support;*bad+=a->sign!=b->sign;
         if (regions) ++regions[y<65 ? 0 : 1];
     }
-}
-/* Additional zero-only evidence for an unchanged observed floor. Keep the
- * original raw phase limits; the existing independent gradient plane may
- * replace insufficient median texture, never displacement or an opening. */
-static void static_floor_gradient_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                         const Candidate candidates[73],NG2Motion *out) {
-    int dx=ddx[direction],dy=ddy[direction],i,x,y,center,support,bad,regions[2],k,gold=0;
-    StaticGradientCache *cache;
-    if (out->kind!=NG2_MOTION_UNKNOWN || before->goods!=NG2_GOODS_UNKNOWN ||
-        after->goods!=NG2_GOODS_UNKNOWN || before->gold_state!=NG2_GOLD_CANDIDATE ||
-        after->gold_state!=NG2_GOLD_CANDIDATE ||
-        tile(before,0,0)!=NG2_TILE_FLOOR || tile(after,0,0)!=NG2_TILE_FLOOR ||
-        tile(before,dx,dy)!=NG2_TILE_FLOOR || tile(after,dx,dy)!=NG2_TILE_FLOOR ||
-        protected_at(before,0,0) || protected_at(after,0,0) ||
-        protected_at(before,dx,dy) || protected_at(after,dx,dy) ||
-        !isfinite(candidates[0].score) || candidates[0].score>.45 ||
-        candidates[1].score-candidates[0].score<.08 ||
-        candidates[0].sx || candidates[0].sy) return;
-    for (i=0;i<CELLS;++i) {
-        if ((before->tiles[i]==NG2_TILE_GOLD)!=(after->tiles[i]==NG2_TILE_GOLD) ||
-            before->protected_cells[i]!=after->protected_cells[i] ||
-            before->tiles[i]==NG2_TILE_ITEM || after->tiles[i]==NG2_TILE_ITEM) return;
-        gold+=before->tiles[i]==NG2_TILE_GOLD;
-    }
-    if (!gold) return;
-    for (center=0;center<2;++center) for (y=-1;y<=1;++y) for (x=-1;x<=1;++x)
-        if (tile(before,x+center*dx,y+center*dy)!=tile(after,x+center*dx,y+center*dy)) return;
-    cache=(StaticGradientCache *)calloc(1,sizeof(*cache));
-    if (!cache) return;
-    static_gradient_features(before,cache->before,cache->indices,&cache->count);
-    static_gradient_features(after,cache->after,NULL,NULL);
-    static_gradient_texture(cache,0,0,&support,&bad,regions);
-    if (!texture_strength(support,bad,95) || regions[0]<100 || regions[1]<100) {free(cache);return;}
-    for (k=1;k<73;++k) {
-        int count,opposite;
-        static_gradient_texture(cache,candidates[k].sx,candidates[k].sy,&count,&opposite,NULL);
-        if (!texture_lead(support,bad,count,opposite)) {free(cache);return;}
-    }
-    free(cache);
-    out->kind=NG2_BLOCKED;
 }
 
 /* A complete old L supplies a two-dimensional observed shape: three floor
@@ -1313,33 +1119,6 @@ static int closed_gate_axis_strong(const ClosedGateAxisCache *cache,const Candid
         if (!texture_lead(support,bad,count,opposite)) return 0;
     }
     return 1;
-}
-static void closed_gate_axis_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                    const Candidate candidates[73],NG2Motion *out) {
-    int dx=ddx[direction],dy=ddy[direction],normal=dx ? NG2_RIGHT : NG2_DOWN,i;
-    ClosedGateAxisCache *cache;
-    if (out->kind!=NG2_MOTION_UNKNOWN || before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
-        before->goods!=NG2_GOODS_UNKNOWN || after->goods!=NG2_GOODS_UNKNOWN ||
-        before->gold_state!=NG2_GOLD_CANDIDATE || after->gold_state!=NG2_GOLD_CANDIDATE ||
-        tile(before,0,0)!=NG2_TILE_FLOOR || tile(before,dx,dy)!=NG2_TILE_FLOOR ||
-        tile(after,0,0)!=NG2_TILE_FLOOR || tile(before,2*dx,2*dy)!=NG2_TILE_DOOR ||
-        tile(after,dx,dy)!=NG2_TILE_DOOR || gate(before,2*dx,2*dy)!=normal || gate(after,dx,dy)!=normal ||
-        !isfinite(candidates[0].score) || candidates[0].score<=.45 ||
-        !(candidates[1].score-candidates[0].score>=.08) ||
-        candidates[0].sx!=-9*dx || candidates[0].sy!=-9*dy ||
-        !closed_translation(before,after,candidates[0].sx,candidates[0].sy) ||
-        !unique_gate_translation(before,after,candidates[0].sx,candidates[0].sy)) return;
-    for (i=0;i<CELLS;++i)
-        if (before->protected_cells[i] || after->protected_cells[i] ||
-            before->tiles[i]==NG2_TILE_ITEM || after->tiles[i]==NG2_TILE_ITEM) return;
-    cache=(ClosedGateAxisCache *)calloc(1,sizeof(*cache));
-    if (!cache) return;
-    closed_gate_axis_features(before,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(after,cache->after,NULL,NULL);
-    if (closed_gate_axis_strong(cache,candidates)) {
-        out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-    }
-    free(cache);
 }
 
 /* An old singleton may become one leaf of a newly visible closed gate.
@@ -1695,48 +1474,6 @@ static void corner_gradient_blur_motion(const NG2Scene *before,const NG2Scene *a
     out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
 
-/* A past observed-floor unit may first reveal one gold cell. The new gold
- * must project to an in-grid UNKNOWN, and contributes no terrain or pixel
- * anchor. Preserve the complete old-terrain and independent blur proofs. */
-static void first_gold_terrain_blur_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                           const View views[2],const Candidate candidates[73],NG2Motion *out) {
-    int dx,dy,i,band,golds=0,gx=0,gy=0,support,bad,regions[2];
-    if (out->kind!=NG2_MOTION_UNKNOWN || direction<1 || direction>4) return;
-    dx=ddx[direction];dy=ddy[direction];
-    if (before->state!=NG2_FLOOR || after->state!=NG2_FLOOR ||
-        before->goods!=NG2_GOODS_UNKNOWN || after->goods!=NG2_GOODS_UNKNOWN ||
-        before->gold_state!=NG2_GOLD_CLEAR || after->gold_state!=NG2_GOLD_CANDIDATE ||
-        tile(before,0,0)!=NG2_TILE_FLOOR || tile(before,dx,dy)!=NG2_TILE_FLOOR ||
-        tile(after,0,0)!=NG2_TILE_FLOOR || !isfinite(candidates[0].score) ||
-        candidates[0].score<=.45 || !isfinite(candidates[1].score) ||
-        !(candidates[1].score-candidates[0].score>=.08) ||
-        candidates[0].sx!=-9*dx || candidates[0].sy!=-9*dy) return;
-    for (i=0;i<CELLS;++i) {
-        if (before->protected_cells[i] || after->protected_cells[i] ||
-            before->tiles[i]==NG2_TILE_GOLD || before->tiles[i]==NG2_TILE_ITEM ||
-            after->tiles[i]==NG2_TILE_ITEM) return;
-        if (after->tiles[i]==NG2_TILE_GOLD) {++golds;gx=px(i);gy=py(i);}
-    }
-    if (golds!=1 || index_of(gx+dx,gy+dy)<0 ||
-        tile(before,gx+dx,gy+dy)!=NG2_TILE_UNKNOWN) return;
-    for (i=0;i<73;++i)
-        if (isnan(candidates[i].score) || candidates[i].score==-INFINITY) return;
-    if (!unique_terrain_translation(before,after,candidates[0].sx,candidates[0].sy)) return;
-    for (band=0;band<2;++band) {
-        double first=phase_band_intensity(&views[0],&views[1],candidates[0].sx,candidates[0].sy,band);
-        double second=phase_band_intensity(&views[0],&views[1],candidates[1].sx,candidates[1].sy,band);
-        if (!isfinite(first) || !isfinite(second) || !(second-first>=.08)) return;
-    }
-    if (!independent_phase(views,candidates)) return;
-    world_blur_texture(before,after,views,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
-    if (!texture_strength(support,bad,95) || regions[0]<100 || regions[1]<100) return;
-    for (i=1;i<73;++i) {
-        int count,opposite;
-        world_blur_texture(before,after,views,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if (!texture_lead(support,bad,count,opposite)) return;
-    }
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 
 /* This additional zero-only proof separates strength from disambiguation.
  * Raw phase and signed-axis competition exclude alternative displacements;
@@ -1779,62 +1516,6 @@ static double stationary_blur_phase(const View *a,const View *b,int sx,int sy,co
     return (double)total/count/contrast;
 }
 
-static void stationary_terrain_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                      const View views[2],const Candidate candidates[73],NG2Motion *out) {
-    unsigned char included[N];
-    ClosedGateAxisCache *cache;
-    int i,x,y,center,stones=0,dirt=0,first=-1,second=-1,noncollinear=0,support,bad,regions[2];
-    int dx,dy;double zero;
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4)return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(before->state!=NG2_FLOOR||after->state!=NG2_FLOOR
-        ||before->goods!=NG2_GOODS_UNKNOWN||after->goods!=NG2_GOODS_UNKNOWN
-        ||before->gold_state!=NG2_GOLD_CLEAR||after->gold_state!=NG2_GOLD_CLEAR
-        ||tile(before,0,0)!=NG2_TILE_FLOOR||tile(after,0,0)!=NG2_TILE_FLOOR
-        ||tile(before,dx,dy)!=NG2_TILE_FLOOR||tile(after,dx,dy)!=NG2_TILE_FLOOR)return;
-    for(i=0;i<CELLS;++i){
-        int a=before->tiles[i],b=after->tiles[i];
-        if(before->protected_cells[i]||after->protected_cells[i]
-            ||a==NG2_TILE_GOLD||b==NG2_TILE_GOLD||a==NG2_TILE_DOOR||b==NG2_TILE_DOOR
-            ||a==NG2_TILE_ITEM||b==NG2_TILE_ITEM)return;
-        if(a==NG2_TILE_STONE){
-            if(b!=NG2_TILE_STONE)return;
-            ++stones;if(first<0)first=i;else if(second<0)second=i;
-        }
-    }
-    if(stones<2)return;
-    for(i=0;i<CELLS;++i)if(before->tiles[i]==NG2_TILE_DIRT&&after->tiles[i]==NG2_TILE_DIRT){
-        ++dirt;
-        if((px(second)-px(first))*(py(i)-py(first))
-            !=(py(second)-py(first))*(px(i)-px(first)))++noncollinear;
-    }
-    if(dirt<9||!noncollinear||!unique_terrain_translation(before,after,0,0))return;
-    for(center=0;center<2;++center)for(y=-1;y<=1;++y)for(x=-1;x<=1;++x)
-        if(tile(before,x+center*dx,y+center*dy)!=tile(after,x+center*dx,y+center*dy))return;
-    for(i=0;i<73;++i)if(!isfinite(candidates[i].score))return;
-    if(candidates[0].sx||candidates[0].sy||!(candidates[0].score>.45)
-        ||!(candidates[1].score-candidates[0].score>=.08))return;
-    stationary_blur_mask(included);
-    zero=stationary_blur_phase(&views[0],&views[1],0,0,included);
-    if(!isfinite(zero)||zero>.45)return;
-    for(i=1;i<73;++i){
-        double score=stationary_blur_phase(&views[0],&views[1],candidates[i].sx,candidates[i].sy,included);
-        if(!isfinite(score)||!(score>zero))return;
-    }
-    world_blur_texture(before,after,views,0,0,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
-    closed_gate_axis_features(before,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(after,cache->after,NULL,NULL);
-    closed_gate_axis_texture(cache,0,0,&support,&bad,regions);
-    if(!texture_strength(support,bad,75)||regions[0]<100||regions[1]<100){free(cache);return;}
-    for(i=1;i<73;++i){
-        int count,opposite;
-        closed_gate_axis_texture(cache,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
-    }
-    free(cache);out->kind=NG2_BLOCKED;
-}
 
 /* An already visible singleton can survive an observed floor unit without a
  * bracket. Its old terrain and all independent image planes must agree; the
@@ -2010,53 +1691,6 @@ static void opening_blur_quality_motion(const NG2Scene *before,const NG2Scene *a
     out->kind=NG2_DOOR_OPENED;out->dx=out->dy=0;
 }
 
-/* A confirmed gold view can change illumination without camera movement.
- * Preserve exact old gold and all visible old terrain, then separate blurred
- * quality from signed-axis competition. A blurred one-pixel alias is never
- * counted as a winning margin. This additional proof is strictly zero-only. */
-static int unique_gold_zero_translation(const NG2Scene *a,const NG2Scene *b) {
-    int amount,d,matches=0,tx=0,ty=0;
-    if(gold_count(a)!=2||gold_count(b)!=2)return 0;
-    for(amount=0;amount<=2;++amount)for(d=1;d<=(amount?4:1);++d){
-        int x=amount*ddx[d],y=amount*ddy[d];
-        if(translated_gold(a,b,x,y,1)){++matches;tx=x;ty=y;}
-    }
-    return matches==1&&!tx&&!ty;
-}
-static void stationary_gold_axis_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                        const View views[2],const Candidate candidates[73],NG2Motion *out) {
-    ClosedGateAxisCache *cache;int dx,dy,i,x,y,center,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4)return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(before->state!=NG2_FLOOR||after->state!=NG2_FLOOR
-        ||before->gold_state!=NG2_GOLD_CANDIDATE||after->gold_state!=NG2_GOLD_CANDIDATE
-        ||before->goods!=NG2_GOODS_UNKNOWN||after->goods!=NG2_GOODS_UNKNOWN
-        ||tile(before,0,0)!=NG2_TILE_FLOOR||tile(after,0,0)!=NG2_TILE_FLOOR
-        ||tile(before,dx,dy)!=NG2_TILE_FLOOR||tile(after,dx,dy)!=NG2_TILE_FLOOR)return;
-    for(i=0;i<CELLS;++i)if(before->protected_cells[i]||after->protected_cells[i]
-        ||before->tiles[i]==NG2_TILE_DOOR||after->tiles[i]==NG2_TILE_DOOR
-        ||before->tiles[i]==NG2_TILE_ITEM||after->tiles[i]==NG2_TILE_ITEM)return;
-    if(!unique_gold_zero_translation(before,after)
-        ||!unique_visible_terrain_translation(before,after,0,0))return;
-    for(center=0;center<2;++center)for(y=-1;y<=1;++y)for(x=-1;x<=1;++x)
-        if(tile(before,x+center*dx,y+center*dy)!=tile(after,x+center*dx,y+center*dy))return;
-    for(i=0;i<73;++i)if(!isfinite(candidates[i].score))return;
-    if(candidates[0].sx||candidates[0].sy||!(candidates[0].score>.45)
-        ||!(candidates[1].score-candidates[0].score>=.08))return;
-    world_blur_texture(before,after,views,0,0,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
-    closed_gate_axis_features(before,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(after,cache->after,NULL,NULL);
-    closed_gate_axis_texture(cache,0,0,&support,&bad,regions);
-    if(!texture_strength(support,bad,75)||regions[0]<100||regions[1]<100){free(cache);return;}
-    for(i=1;i<73;++i){
-        int count,opposite;
-        closed_gate_axis_texture(cache,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
-    }
-    free(cache);out->kind=NG2_BLOCKED;out->dx=out->dy=0;
-}
 /* A caller-owned, definitely-unsent stationary wait may need a zero-only
  * qualification when exactly one old STONE and independent 2D DIRT survive.
  * This private helper never changes the global Motion stages or any Scene. */
@@ -2379,65 +2013,6 @@ static int revealed_singleton_raw_domain(const Candidate c[73],int direction) {
         ||(domain==2&&!isfinite(c[i].score)))return 0;
     return domain;
 }
-static void revealed_singleton_motion(const NG2Scene *a,const NG2Scene *b,int direction,
-                                       const View views[2],const Candidate raw[73],NG2Motion *out) {
-    int i,domain,dx,dy,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4||!valid_scene(a)||!valid_scene(b))return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(a->gold_state!=NG2_GOLD_CANDIDATE||b->gold_state!=NG2_GOLD_CANDIDATE
-       ||a->goods!=NG2_GOODS_UNKNOWN||b->goods!=NG2_GOODS_UNKNOWN
-       ||tile(a,0,0)!=NG2_TILE_FLOOR||tile(a,dx,dy)!=NG2_TILE_FLOOR
-       ||tile(b,0,0)!=NG2_TILE_FLOOR)return;
-    for(i=0;i<CELLS;++i)if(a->protected_cells[i]||b->protected_cells[i]
-        ||a->tiles[i]==NG2_TILE_ITEM||b->tiles[i]==NG2_TILE_ITEM)return;
-    domain=revealed_singleton_raw_domain(raw,direction);
-    if(!domain||!unique_revealed_singleton_translation(a,b,direction,raw[0].sx,raw[0].sy))return;
-    if(domain==1){
-        Candidate phase[73];StaticGradientCache *cache;int n=1,amount,d;
-        phase[0].sx=phase[0].sy=0;
-        phase[0].score=sparse_gate_intensity(a,b,&views[0],&views[1],0,0,NULL,NULL);
-        for(amount=1;amount<=18;++amount)for(d=1;d<=4;++d){
-            phase[n].sx=amount*ddx[d];phase[n].sy=amount*ddy[d];
-            phase[n].score=sparse_gate_intensity(a,b,&views[0],&views[1],phase[n].sx,phase[n].sy,NULL,NULL);++n;
-        }
-        qsort(phase,73,sizeof(*phase),ranked);
-        sparse_gate_intensity(a,b,&views[0],&views[1],phase[0].sx,phase[0].sy,&support,regions);
-        if(revealed_singleton_raw_domain(phase,direction)!=1
-           ||!sparse_gate_phase_valid(phase,direction,support,regions))return;
-        cache=(StaticGradientCache*)calloc(1,sizeof(*cache));if(!cache)return;
-        static_gradient_features(a,cache->before,cache->indices,&cache->count);
-        static_gradient_features(b,cache->after,NULL,NULL);
-        static_gradient_texture(cache,raw[0].sx,raw[0].sy,&support,&bad,regions);
-        if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100){free(cache);return;}
-        for(i=1;i<73;++i){
-            int count,opposite;
-            static_gradient_texture(cache,phase[i].sx,phase[i].sy,&count,&opposite,NULL);
-            if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
-        }
-        free(cache);
-    }else{
-        ClosedGateAxisCache *cache;
-        world_blur_texture(a,b,views,raw[0].sx,raw[0].sy,&support,&bad,regions);
-        if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-        for(i=1;i<73;++i){
-            int count,opposite;
-            world_blur_texture(a,b,views,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-            if(!texture_lead(support,bad,count,opposite))return;
-        }
-        cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
-        closed_gate_axis_features(a,cache->before,cache->indices,&cache->count);
-        closed_gate_axis_features(b,cache->after,NULL,NULL);
-        closed_gate_axis_texture(cache,raw[0].sx,raw[0].sy,&support,&bad,regions);
-        if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100){free(cache);return;}
-        for(i=1;i<73;++i){
-            int count,opposite;
-            closed_gate_axis_texture(cache,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-            if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
-        }
-        free(cache);
-    }
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 
 /* A side reveal can have too little ordinary-mask texture even though its
  * finite raw phase and complete old world agree on one unit. This separate
@@ -2537,112 +2112,7 @@ static void revealed_dependency_unit_motion(const NG2Scene *a,const NG2Scene *b,
     out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
 
-/* A side reveal may have finite raw domain2 competition while the narrower
- * known blur has too few votes. Complete wider signed competition and a
- * separate known axis must both prove the same past unit. Missing wider
- * alternatives never count as a margin; no earlier proof is weakened. */
-static void revealed_domain2_dependency_motion(const NG2Scene *a,const NG2Scene *b,int direction,
-                                                const View views[2],const Candidate raw[73],NG2Motion *out) {
-    unsigned char included[N];
-    ClosedGateAxisCache *cache;
-    int i,dx,dy,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4||!valid_scene(a)||!valid_scene(b))return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(a->gold_state!=NG2_GOLD_CANDIDATE||b->gold_state!=NG2_GOLD_CANDIDATE
-        ||a->goods!=NG2_GOODS_UNKNOWN||b->goods!=NG2_GOODS_UNKNOWN
-        ||tile(a,0,0)!=NG2_TILE_FLOOR||tile(a,dx,dy)!=NG2_TILE_FLOOR
-        ||tile(b,0,0)!=NG2_TILE_FLOOR||revealed_singleton_raw_domain(raw,direction)!=2)return;
-    for(i=0;i<CELLS;++i)if(a->protected_cells[i]||b->protected_cells[i]
-        ||a->tiles[i]==NG2_TILE_ITEM||b->tiles[i]==NG2_TILE_ITEM||a->tiles[i]==NG2_TILE_DOOR)return;
-    if(!unique_revealed_singleton_translation(a,b,direction,raw[0].sx,raw[0].sy)
-        ||!unique_visible_terrain_translation(a,b,raw[0].sx,raw[0].sy))return;
-    revealed_world_mask(included);
-    revealed_dependency_texture(views,included,raw[0].sx,raw[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    for(i=1;i<73;++i){
-        int count,opposite;
-        revealed_dependency_texture(views,included,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-        if(count<300||!texture_lead(support,bad,count,opposite))return;
-    }
-    cache=(ClosedGateAxisCache *)calloc(1,sizeof(*cache));
-    if(!cache)return;
-    closed_gate_axis_features(a,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(b,cache->after,NULL,NULL);
-    closed_gate_axis_texture(cache,raw[0].sx,raw[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100){free(cache);return;}
-    for(i=1;i<73;++i){
-        int count,opposite;
-        closed_gate_axis_texture(cache,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-        /* Missing axis competitors are neutral. Every one already lost to
-         * positive wider observations, independently of this axis plane. */
-        if(count>=300&&!texture_lead(support,bad,count,opposite)){free(cache);return;}
-    }
-    free(cache);
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 
-/* A side reveal may lose remote blocking samples without losing its old
- * placement witnesses. Keep the complete nine-candidate singleton proof;
- * two surviving stones and old noncollinear dirt remain positive anchors.
- * Only far STONE->DIRT/UNKNOWN is unavailable, never a traversable conflict. */
-static int singleton_remote_world122(const NG2Scene *a,const NG2Scene *b,int direction){
-    int i,j,gx=0,gy=0,stones=0,lost=0,noncollinear=0,dx=ddx[direction],dy=ddy[direction];
-    for(i=0;i<CELLS;++i)if(a->tiles[i]==NG2_TILE_GOLD){gx=px(i);gy=py(i);}
-    for(i=0;i<CELLS;++i)if(a->tiles[i]==NG2_TILE_STONE){
-        int x=px(i),y=py(i),qx=x-dx,qy=y-dy,latest=tile(b,qx,qy);
-        if(latest!=NG2_TILE_STONE){
-            if((latest!=NG2_TILE_DIRT&&latest!=NG2_TILE_UNKNOWN)
-                ||revealed_singleton_near(x,y,0,0)||revealed_singleton_near(x,y,dx,dy)
-                ||revealed_singleton_near(qx,qy,0,0))return 0;
-            ++lost;continue;
-        }
-        if(hud_sample_hidden(x,y)||hud_sample_hidden(qx,qy))continue;
-        ++stones;
-        for(j=i+1;j<CELLS;++j)if(a->tiles[j]==NG2_TILE_STONE
-            &&!hud_sample_hidden(px(j),py(j))&&!hud_sample_hidden(px(j)-dx,py(j)-dy)
-            &&tile(b,px(j)-dx,py(j)-dy)==NG2_TILE_STONE
-            &&(x-gx)*(py(j)-gy)!=(y-gy)*(px(j)-gx))noncollinear=1;
-    }
-    return lost&&stones>=2&&noncollinear
-        &&unique_revealed_singleton_translation(a,b,direction,-9*dx,-9*dy);
-}
-/* All wider alternatives need affirmative support and their original lead.
- * The separate known-axis plane supplies absolute 95% quality in two bands;
- * unavailable axis alternatives are neutral, not positive margins. */
-static void singleton_dependency_motion122(const NG2Scene *a,const NG2Scene *b,int direction,
-                                            const View views[2],const Candidate raw[73],NG2Motion *out){
-    unsigned char included[N];ClosedGateAxisCache *cache;
-    int i,dx,dy,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4||!valid_scene(a)||!valid_scene(b))return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(a->state!=NG2_FLOOR||b->state!=NG2_FLOOR
-        ||a->gold_state!=NG2_GOLD_CANDIDATE||b->gold_state!=NG2_GOLD_CANDIDATE
-        ||a->goods!=NG2_GOODS_UNKNOWN||b->goods!=NG2_GOODS_UNKNOWN
-        ||tile(a,0,0)!=NG2_TILE_FLOOR||tile(a,dx,dy)!=NG2_TILE_FLOOR
-        ||tile(b,0,0)!=NG2_TILE_FLOOR||revealed_singleton_raw_domain(raw,direction)!=2)return;
-    for(i=0;i<CELLS;++i)if(a->protected_cells[i]||b->protected_cells[i]
-        ||a->tiles[i]==NG2_TILE_ITEM||b->tiles[i]==NG2_TILE_ITEM||a->tiles[i]==NG2_TILE_DOOR)return;
-    if(!singleton_remote_world122(a,b,direction))return;
-    revealed_world_mask(included);
-    revealed_dependency_texture(views,included,raw[0].sx,raw[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    for(i=1;i<73;++i){
-        int count,opposite;
-        revealed_dependency_texture(views,included,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-        if(count<300||!texture_lead(support,bad,count,opposite))return;
-    }
-    cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
-    closed_gate_axis_features(a,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(b,cache->after,NULL,NULL);
-    closed_gate_axis_texture(cache,raw[0].sx,raw[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100){free(cache);return;}
-    for(i=1;i<73;++i){
-        int count,opposite;
-        closed_gate_axis_texture(cache,raw[i].sx,raw[i].sy,&count,&opposite,NULL);
-        if(count>=300&&!texture_lead(support,bad,count,opposite)){free(cache);return;}
-    }
-    free(cache);out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 
 /* A preserved old singleton may be approached through a sparse corridor.
  * Complete old terrain anchors and two dependency-closed image planes must
@@ -2689,61 +2159,6 @@ static void preserved_singleton_sparse_motion(const NG2Scene *a,const NG2Scene *
     free(cache);
 }
 
-/* The global raw runner may lack 300 samples in one narrower phase band.
- * Full finite raw competition still excludes that displacement; each band
- * supplies a finite winner, zero and finite margins of its own. Unavailable
- * phase scores never supply a positive margin, and signed unit alternatives
- * must each have affirmative support in at least one of the two bands. */
-static void first_gold_supported_phase_motion(const NG2Scene *before,const NG2Scene *after,int direction,
-                                             const View views[2],const Candidate candidates[73],NG2Motion *out) {
-    int dx,dy,i,band,d,golds=0,gx=0,gy=0,units=0,missing_runner=0,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4)return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(before->state!=NG2_FLOOR||after->state!=NG2_FLOOR
-        ||before->goods!=NG2_GOODS_UNKNOWN||after->goods!=NG2_GOODS_UNKNOWN
-        ||before->gold_state!=NG2_GOLD_CLEAR||after->gold_state!=NG2_GOLD_CANDIDATE
-        ||tile(before,0,0)!=NG2_TILE_FLOOR||tile(before,dx,dy)!=NG2_TILE_FLOOR
-        ||tile(after,0,0)!=NG2_TILE_FLOOR||!isfinite(candidates[0].score)
-        ||candidates[0].score<=.45||!isfinite(candidates[1].score)
-        ||!(candidates[1].score-candidates[0].score>=.08)
-        ||candidates[0].sx!=-9*dx||candidates[0].sy!=-9*dy)return;
-    for(i=0;i<CELLS;++i){
-        if(before->protected_cells[i]||after->protected_cells[i]
-            ||before->tiles[i]==NG2_TILE_GOLD||before->tiles[i]==NG2_TILE_ITEM
-            ||after->tiles[i]==NG2_TILE_ITEM)return;
-        if(after->tiles[i]==NG2_TILE_GOLD){++golds;gx=px(i);gy=py(i);}
-    }
-    if(golds!=1||index_of(gx+dx,gy+dy)<0||tile(before,gx+dx,gy+dy)!=NG2_TILE_UNKNOWN
-        ||!unique_terrain_translation(before,after,candidates[0].sx,candidates[0].sy))return;
-    for(i=0;i<73;++i)if(!isfinite(candidates[i].score)||candidates[i].score<0)return;
-    for(band=0;band<2;++band){
-        double best=phase_band_intensity(&views[0],&views[1],candidates[0].sx,candidates[0].sy,band);
-        int zero=0;
-        if(!isfinite(best)||best<0)return;
-        for(i=0;i<73;++i){
-            double score=i?phase_band_intensity(&views[0],&views[1],candidates[i].sx,candidates[i].sy,band):best;
-            if(!isfinite(score)){
-                if(score!=INFINITY)return;
-                if(i==1)missing_runner=1;
-                continue;
-            }
-            if(score<0||(i&&!(score-best>=.08)))return;
-            if(!candidates[i].sx&&!candidates[i].sy)zero=1;
-            for(d=1;d<=4;++d)
-                if(candidates[i].sx==9*ddx[d]&&candidates[i].sy==9*ddy[d])units|=1<<(d-1);
-        }
-        if(!zero)return;
-    }
-    if(!missing_runner||units!=15)return;
-    world_blur_texture(before,after,views,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    for(i=1;i<73;++i){
-        int count,opposite;
-        world_blur_texture(before,after,views,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if(!texture_lead(support,bad,count,opposite))return;
-    }
-    out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
-}
 
 /* TEST140: a clear passage may expose only one STONE anchor while the old
  * start-room text fades and the room light follows the player. The finite
@@ -2770,67 +2185,6 @@ static void material_translation140(const NG2Scene *a,const NG2Scene *b,int tx,i
         else if(second<0)second=i;
         else if((px(second)-px(first))*(y-py(first))!=(py(second)-py(first))*(x-px(first)))*noncollinear=1;
     }
-}
-static int unique_material_translation140(const NG2Scene *a,const NG2Scene *b,int sx,int sy){
-    int amount,d,i,stones=0,known,disagree,dirt,noncollinear;
-    if(sx%9||sy%9||abs(sx)+abs(sy)!=9)return 0;
-    for(i=0;i<CELLS;++i)if(a->tiles[i]==NG2_TILE_STONE&&!hud_sample_hidden(px(i),py(i)))++stones;
-    if(stones>=2)return 0;
-    material_translation140(a,b,sx/9,sy/9,&known,&disagree,&dirt,&noncollinear);
-    if(known<24||20*disagree>known||dirt<9||!noncollinear)return 0;
-    for(amount=0;amount<=2;++amount)for(d=1;d<=(amount?4:1);++d){
-        int x=amount*ddx[d],y=amount*ddy[d];
-        if(9*x==sx&&9*y==sy)continue;
-        material_translation140(a,b,x,y,&known,&disagree,&dirt,&noncollinear);
-        /* A competitor is excluded only by the same minimum overlap. */
-        if(known<24||!(4*disagree>known))return 0;
-    }
-    return 1;
-}
-static void clear_material_unit_motion140(const NG2Scene *before,const NG2Scene *after,int direction,
-                                          const View views[2],const Candidate candidates[73],NG2Motion *out){
-    ClosedGateAxisCache *cache;
-    int dx,dy,i,band,support,bad,regions[2];
-    if(out->kind!=NG2_MOTION_UNKNOWN||direction<1||direction>4)return;
-    dx=ddx[direction];dy=ddy[direction];
-    if(before->state!=NG2_FLOOR||after->state!=NG2_FLOOR
-        ||before->gold_state!=NG2_GOLD_CLEAR||after->gold_state!=NG2_GOLD_CLEAR
-        ||before->goods!=NG2_GOODS_UNKNOWN||after->goods!=NG2_GOODS_UNKNOWN
-        ||tile(before,0,0)!=NG2_TILE_FLOOR||tile(before,dx,dy)!=NG2_TILE_FLOOR
-        ||tile(after,0,0)!=NG2_TILE_FLOOR||!isfinite(candidates[0].score)
-        ||!(candidates[0].score>.45)||!isfinite(candidates[1].score)
-        ||!(candidates[1].score-candidates[0].score>=.08)
-        ||candidates[0].sx!=-9*dx||candidates[0].sy!=-9*dy)return;
-    for(i=0;i<73;++i)if(!isfinite(candidates[i].score))return;
-    for(i=0;i<CELLS;++i)if(before->protected_cells[i]||after->protected_cells[i]
-        ||before->tiles[i]==NG2_TILE_GOLD||after->tiles[i]==NG2_TILE_GOLD
-        ||before->tiles[i]==NG2_TILE_DOOR||after->tiles[i]==NG2_TILE_DOOR
-        ||before->tiles[i]==NG2_TILE_ITEM||after->tiles[i]==NG2_TILE_ITEM)return;
-    if(!unique_material_translation140(before,after,candidates[0].sx,candidates[0].sy))return;
-    for(band=0;band<2;++band){
-        double first=phase_band_intensity(&views[0],&views[1],candidates[0].sx,candidates[0].sy,band);
-        double second=phase_band_intensity(&views[0],&views[1],candidates[1].sx,candidates[1].sy,band);
-        if(!isfinite(first)||!isfinite(second)||!(second-first>=.08))return;
-    }
-    if(!independent_phase(views,candidates))return;
-    world_blur_texture(before,after,views,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,95)||regions[0]<100||regions[1]<100)return;
-    for(i=1;i<73;++i){
-        int count,opposite;
-        world_blur_texture(before,after,views,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if(!texture_lead(support,bad,count,opposite))return;
-    }
-    cache=(ClosedGateAxisCache*)calloc(1,sizeof(*cache));if(!cache)return;
-    closed_gate_axis_features(before,cache->before,cache->indices,&cache->count);
-    closed_gate_axis_features(after,cache->after,NULL,NULL);
-    closed_gate_axis_texture(cache,candidates[0].sx,candidates[0].sy,&support,&bad,regions);
-    if(!texture_strength(support,bad,75)||regions[0]<100||regions[1]<100){free(cache);return;}
-    for(i=1;i<73;++i){
-        int count,opposite;
-        closed_gate_axis_texture(cache,candidates[i].sx,candidates[i].sy,&count,&opposite,NULL);
-        if(!texture_lead(support,bad,count,opposite)){free(cache);return;}
-    }
-    free(cache);out->kind=NG2_MOVED;out->dx=dx;out->dy=dy;
 }
 /* TEST142 general rule: a camera move shifts every part of the picture by
  * the same amount, while a light change, a dark area or a newly revealed
@@ -2929,7 +2283,7 @@ static int tile_map_refutes(const NG2Scene *a,const NG2Scene *b,int tx,int ty){
  * cells are never entered and keep their veto. */
 static int entered_wall_reading(const NG2Scene *before,const NG2Scene *after,int direction) {
     int known,disagree,kind=tile(before,ddx[direction],ddy[direction]);
-    if (!TEST165_RULES || kind==NG2_TILE_GOLD || kind==NG2_TILE_ITEM) return 0;
+    if (kind==NG2_TILE_GOLD || kind==NG2_TILE_ITEM) return 0;
     terrain_registration(before,after,-ddx[direction],-ddy[direction],&known,&disagree);
     return known>=16 && 10*disagree<=known && tile_map_refutes(before,after,0,0);
 }
@@ -3030,32 +2384,19 @@ static int motion_with_unlocalized_zero(const NG2Scene *before,const NG2Scene *a
         candidates[n].score=intensity(&views[0],&views[1],candidates[n].sx,candidates[n].sy);++n;
     }
     evaluate_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)gate_detail_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)opening_detail_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)passage_detail_motion(before,after,direction,views,candidates,out);
     opening_gradient_motion(before,after,direction,candidates,out);
-    if(EARLIER_LAYER_RULE)static_floor_gradient_motion(before,after,direction,candidates,out);
     corner_blur_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)closed_gate_axis_motion(before,after,direction,candidates,out);
     revealed_gate_axis_motion(before,after,direction,candidates,out);
     sparse_gate_motion(before,after,direction,views,candidates,out);
     side_gate_motion(before,after,direction,views,candidates,out);
     terrain_blur_motion(before,after,direction,views,candidates,out);
     corner_gradient_blur_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)first_gold_terrain_blur_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)stationary_terrain_motion(before,after,direction,views,candidates,out);
     singleton_gold_terrain_blur_motion(before,after,direction,views,candidates,out);
     terrain_axis_unit_motion(before,after,direction,views,candidates,out);
     opening_blur_quality_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)stationary_gold_axis_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)revealed_singleton_motion(before,after,direction,views,candidates,out);
     preserved_singleton_sparse_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)first_gold_supported_phase_motion(before,after,direction,views,candidates,out);
     revealed_dependency_unit_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)revealed_domain2_dependency_motion(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)singleton_dependency_motion122(before,after,direction,views,candidates,out);
-    if(EARLIER_LAYER_RULE)clear_material_unit_motion140(before,after,direction,views,candidates,out);
-    if (TEST142_RULES) block_consensus_motion(before,after,direction,views,out,settled);
+    block_consensus_motion(before,after,direction,views,out,settled);
     if(zero&&out->kind==NG2_MOTION_UNKNOWN&&!out->dx&&!out->dy
         &&(gold_dirt?single_gold_dirt_zero_scene(before,after,direction):
             unlocalized_passage_zero_scene(before,after,direction))){

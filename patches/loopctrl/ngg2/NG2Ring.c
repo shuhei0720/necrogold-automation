@@ -5,55 +5,21 @@
 #if __has_include("NG2RingKernel/ring.h")
 #include "NG2RingKernel/ring.h"
 #include "NG2RingKernel/features.h"
-#include "NG2RingKernel/word_features.h"
 #else
 #include "../../../tools/ring_native/ring.h"
 #include "../../../tools/ring_native/features.h"
-#include "../../../tools/ring_native/word_features.h"
 #endif
 #include <string.h>
 #include <math.h>
 #include <fenv.h>
 #include <stdlib.h>
-#if __has_include("NG2RingBank.h")
-#include "NG2RingBank.h"
 #include "NG2RingCoverage.h"
-#define NG2_HAS_RING_BANK 1
-#else
-#define NG2_HAS_RING_BANK 0
-#endif
-
-#if NG2_HAS_RING_BANK
-/* BEGIN native-only closed red container105 generated numeric features */
-#define R105_CLOSED_RED_SHA256 "d3d50c3668af86a057f37a0f32cadf92f0356b7a9d5a555bcb1460fe72915d68"
-static const R94BankBright r105_red_closed_0_bright[] = {{6,3,89,41,24},{7,4,230,105,20},{19,4,112,40,19},{22,4,237,201,74},{5,5,203,107,35},{8,5,201,78,3},{14,5,210,95,28},{17,5,207,94,27},{20,5,232,94,7},{23,5,230,171,48},{26,5,202,83,17},{3,6,119,53,36},{6,6,240,93,7},{9,6,201,109,6},{12,6,244,179,77},{15,6,236,97,0},{18,6,242,94,0},{21,6,216,85,7},{24,6,243,224,108},{27,6,228,90,23},{4,7,241,96,3},{7,7,244,92,3},{10,7,209,138,17},{16,7,233,96,1},{19,7,245,88,6},{22,7,226,78,6},{28,7,207,91,20},{5,8,237,99,3},{8,8,226,94,13},{11,8,242,166,23},{14,8,219,86,0},{17,8,237,93,3},{20,8,236,92,1},{23,8,196,77,0},{29,8,203,96,25},{3,9,156,33,8},{6,9,239,90,3},{9,9,221,82,12},{12,9,242,222,101},{15,9,239,99,10},{18,9,238,93,2},{21,9,238,92,2},{24,9,216,98,4},{27,9,243,175,87},{4,10,169,33,6},{7,10,236,96,0},{10,10,211,84,12},{16,10,241,90,0},{19,10,241,92,0},{22,10,241,94,3},{25,10,204,143,27},{28,10,243,172,82},{5,11,158,23,3},{8,11,240,92,2},{11,11,184,86,0},{17,11,238,91,4},{20,11,238,90,4},{23,11,238,90,6},{26,11,245,241,52},{29,11,236,87,0},{3,12,124,18,14},{6,12,210,76,0},{9,12,251,107,4},{12,12,237,219,33},{15,12,247,118,14},{18,12,246,107,2},{21,12,246,107,2},{24,12,191,75,0},{30,12,242,115,20},{4,13,134,16,27},{7,13,220,84,6},{10,13,234,83,15},{13,13,248,227,113},{16,13,245,110,0},{19,13,245,112,2},{22,13,246,112,2},{25,13,203,135,21},{28,13,245,174,83},{5,14,132,19,12},{8,14,204,64,3},{11,14,147,30,0},{14,14,252,217,65},{17,14,203,60,2},{20,14,203,60,2},{23,14,194,59,6},{26,14,233,171,12},{29,14,195,55,0},{3,15,137,22,12},{6,15,136,13,16},{9,15,197,60,11},{12,15,229,141,0},{15,15,209,67,12},{18,15,204,53,2},{21,15,204,54,3},{24,15,138,18,11},{27,15,252,225,37},{30,15,200,60,19},{1,16,99,36,13},{4,16,135,23,14},{7,16,164,35,8},{10,16,165,42,21},{13,16,246,188,12},{16,16,200,53,2},{19,16,201,54,2},{22,16,210,52,7},{25,16,189,77,9},{28,16,226,149,44},{31,16,100,40,25},{2,17,196,84,16},{5,17,133,8,7},{8,17,207,60,2},{11,17,141,23,7},{14,17,250,221,40},{17,17,209,55,8},{20,17,201,48,0},{23,17,194,56,15},{26,17,252,159,10},{29,17,201,49,0},{3,18,204,66,4},{6,18,138,19,14},{9,18,169,31,6},{12,18,241,132,0},{15,18,213,66,10},{18,18,222,136,35},{21,18,226,154,42},{24,18,136,18,4},{27,18,255,217,49},{30,18,198,62,10},{4,19,198,68,6},{7,19,151,32,17},{10,19,138,41,37},{13,19,247,193,15},{16,19,171,53,20},{19,19,255,230,60},{22,19,228,156,55},{25,19,188,97,22},{28,19,230,153,47},{31,19,115,57,47},{5,20,214,80,8},{8,20,252,212,90},{14,20,251,233,36},{17,20,251,218,58},{20,20,255,234,20},{23,20,248,216,71},{26,20,254,242,112},{29,20,253,217,44},{6,21,218,101,0},{9,21,233,196,77},{12,21,253,214,30},{15,21,244,188,18},{18,21,249,210,21},{21,21,247,213,13},{24,21,242,189,89},{27,21,252,216,16},{30,21,246,189,16},{7,22,203,97,0},{10,22,220,154,7},{13,22,232,154,0},{16,22,224,136,2},{19,22,253,191,9},{22,22,237,168,13},{25,22,217,152,17},{28,22,231,155,13},{31,22,227,132,7},{5,23,98,30,28},{20,23,255,204,20},{18,24,110,78,26},{21,24,121,84,34},{7,25,131,23,16},{16,25,129,23,14},{8,26,145,18,11},{14,26,252,194,61},{17,26,136,22,21},{20,26,106,30,24},{23,26,117,28,33},{26,26,251,177,27},{29,26,136,12,14},{12,27,104,57,12},{27,27,124,79,25}};
-static const R94BankDark r105_red_closed_0_dark[] = {{0,0},{7,0},{14,0},{21,0},{28,0},{35,0},{5,1},{12,1},{19,1},{33,1},{3,2},{10,2},{17,2},{24,2},{31,2},{1,3},{15,3},{13,4},{27,4},{34,4},{2,6},{30,6},{0,7},{35,7},{33,8},{1,10},{34,11},{32,12},{2,13},{0,14},{35,14},{33,15},{34,18},{32,19},{2,20},{33,22},{10,23},{24,23},{31,23},{1,24},{20,25},{34,25},{4,26},{11,26},{32,26},{2,27},{0,28},{7,28},{14,28},{21,28},{28,28},{35,28},{5,29},{12,29},{19,29},{26,29},{33,29},{3,30},{10,30},{17,30},{24,30},{31,30},{1,31},{8,31},{15,31},{22,31},{29,31},{13,32},{20,32},{27,32},{34,32}};
-static const R94BankIcon r105_red_closed_icons[] = {{36,33,179,71,r105_red_closed_0_bright,r105_red_closed_0_dark,INT32_C(10915665),INT32_C(59587),0x1.1a32de1f76b40p+21}};
-static const uint64_t r105_red_closed_gold[][2] = {{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000180),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000600100),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000c01220),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000017803e00),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000001000c00),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000003002800),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001e007800),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000016001000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000006003000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000006001000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000056003000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001c007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001c007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001c007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001c007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001c7c7000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000001e7c7000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000007cfff1c0),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000000ffffff80),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000001ffffff00),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000000007c0000),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000000003c0000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000000e007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000000c007000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000000000000),UINT64_C(0x0000000000000000)}};
-static const uint64_t r105_red_closed_dark[][2] = {{UINT64_C(0x0000000ffc3fffff),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000ff0bfffff),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000effffffff),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000edf07f83f),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000ffe07f817),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000c2000000e),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000fc0000006),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000fc0000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000007c0000006),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000006),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000001),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000001),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000001),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000001),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f00000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x000000060000000f),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000600000006),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000600000007),UINT64_C(0x0000000000000000)},{UINT64_C(0x00000007ff81ffc7),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f81000c07),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f013c080f),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f0100081f),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000f81000c3f),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000fffffffff),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000ffffffffd),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000ffffffffd),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000fffffffff),UINT64_C(0x0000000000000000)},{UINT64_C(0x0000000e3fffff0f),UINT64_C(0x0000000000000000)}};
-static const R94ContainerShape r105_red_closed_shape = {36,33,189,505,r105_red_closed_gold,r105_red_closed_dark};
-static const R94BankEntry r105_red_closed_entry = {11,"閉じた赤色宝箱",r105_red_closed_icons,1,0,0,0,0,R94_BANK_IGNORED_CONTAINER,&r105_red_closed_shape};
-/* END native-only closed red container105 generated numeric features */
-
-#endif
 
 const char *ng2_ring_classifier_version(void) { return "ngg2-ring-assessment-095-v1"; }
 const char *ng2_ring_feature_sha256(void) { return ring_feature_sha256(); }
-const char *ng2_ring_bank_sha256(void) {
-#if NG2_HAS_RING_BANK
-    return R94_BANK_SHA256;
-#else
-    return "";
-#endif
-}
 const char *ng2_ring_coverage_sha256(void) {
-#if NG2_HAS_RING_BANK
     return R94_COVERAGE_SHA256;
-#else
-    return "";
-#endif
 }
-const char *ng2_ring_policy_version(void){return "exposed_cursering_v1";}
 const char *ng2_ring_target_only_policy_version(void){return "exposed_cursering_image_price_v3";}
 const char *ng2_ring_coverage_version(void){return R94_COVERAGE_AUTHORITY_VERSION;}
 /* Python round(x,9) rounds the exact binary64 input to a decimal quantum.
@@ -76,84 +42,49 @@ double ng2_ring_round9(double value) {
     return rounded;
 }
 static int valid_slot(const NG2RingSlot *slot) {
-    return isfinite(slot->icon_score)&&slot->icon_score>=0.0&&slot->icon_score<=1.000001
-        &&(slot->word_present==0||slot->word_present==1)
-        &&(!slot->word_present||(isfinite(slot->word_iou)&&slot->word_iou>=0.0&&slot->word_iou<=1.0
-             &&isfinite(slot->word_coverage)&&slot->word_coverage>=0.0&&slot->word_coverage<=1.0));
-}
-static int target_slot(const NG2RingSlot *slot) {
-    return slot->icon_score>=.88&&slot->word_present&&slot->word_iou>=.82&&slot->word_coverage>=.90;
+    return isfinite(slot->icon_score)&&slot->icon_score>=0.0&&slot->icon_score<=1.000001;
 }
 static void round_slot(NG2RingSlot *slot) {
     slot->icon_score=ng2_ring_round9(slot->icon_score<1.0?slot->icon_score:1.0);
-    if(slot->word_present) {
-        slot->word_iou=ng2_ring_round9(slot->word_iou);
-        slot->word_coverage=ng2_ring_round9(slot->word_coverage);
-    }
     memset((unsigned char *)slot+offsetof(NG2RingSlot,non_target_id),0,
            sizeof(*slot)-offsetof(NG2RingSlot,non_target_id));
-    slot->outcome=target_slot(slot)?NG2_RING_TARGET:
-        slot->icon_score>=.80?NG2_RING_CANDIDATE:NG2_RING_UNKNOWN;
+    slot->outcome=slot->icon_score>=.80?NG2_RING_CANDIDATE:NG2_RING_UNKNOWN;
 }
-static int better_word(const NG2RingSlot *a,const NG2RingSlot *b) {
-    if(target_slot(a)!=target_slot(b))return target_slot(a)>target_slot(b);
-    if(a->word_iou!=b->word_iou)return a->word_iou>b->word_iou;
-    if(a->word_coverage!=b->word_coverage)return a->word_coverage>b->word_coverage;
-    return a->icon_score>b->icon_score;
-}
-int ng2_ring_aggregate(NG2RingResult *result) {
-    if (!result) return NG2_RING_INVALID;
-    result->status=NG2_RING_INVALID;
-    result->outcome=NG2_RING_UNKNOWN;
-    result->coverage=NG2_RING_COVERAGE_UNKNOWN;
-    result->selected_row=-1;
-    result->selected_partial=-1;
-    result->reason=NG2_RING_NO_ROW;
-    result->partial_safe_no_positive=0;
-    memset(&result->certificate,0,sizeof(result->certificate));
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||fegetround()!=FE_TONEAREST
-        ||result->row_count<0||result->row_count>NG2_RING_MAX_ROWS
-        ||result->partial_count<0||result->partial_count>NG2_RING_MAX_PARTIAL)return NG2_RING_INVALID;
+/* The best icon of all searched places decides: from .80 a candidate. */
+static int aggregate(NG2RingResult *result) {
+    double best=-1.0;
+    result->outcome=NG2_RING_UNKNOWN;result->coverage=NG2_RING_COVERAGE_UNKNOWN;
+    result->selected_row=result->selected_partial=-1;result->reason=NG2_RING_NO_ROW;
+    result->partial_safe_no_positive=0;memset(&result->certificate,0,sizeof(result->certificate));
     for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)
         if(!valid_slot(&result->rows[r].slots[s]))return NG2_RING_INVALID;
     for(int s=0;s<result->partial_count;s++)if(!valid_slot(&result->partial[s]))return NG2_RING_INVALID;
-    double best_max=-1.0;
     for(int r=0;r<result->row_count;r++) {
         NG2RingRow *row=&result->rows[r];double maximum=0.0;
         row->word_slot=-1;
         for(int s=0;s<3;s++) {
-            NG2RingSlot *slot=&row->slots[s];round_slot(slot);
-            if(slot->icon_score>maximum)maximum=slot->icon_score;
-            if(slot->icon_score>=.80&&slot->word_present&&(row->word_slot<0
-                ||better_word(slot,&row->slots[row->word_slot])))row->word_slot=s;
+            round_slot(&row->slots[s]);
+            if(row->slots[s].icon_score>maximum)maximum=row->slots[s].icon_score;
         }
-        row->outcome=row->word_slot>=0&&target_slot(&row->slots[row->word_slot])?
-            NG2_RING_TARGET:maximum>=.80?NG2_RING_CANDIDATE:NG2_RING_UNKNOWN;
-        row->reason=row->outcome==NG2_RING_TARGET?NG2_RING_ICON_AND_NAME:
-            row->outcome==NG2_RING_CANDIDATE?NG2_RING_ICON_ONLY:NG2_RING_NO_TARGET_EVIDENCE;
-        if(result->selected_row<0||row->outcome==NG2_RING_TARGET||maximum>best_max) {
-            result->selected_row=r;best_max=maximum;
-            result->outcome=row->outcome;result->reason=row->reason;
+        row->outcome=maximum>=.80?NG2_RING_CANDIDATE:NG2_RING_UNKNOWN;
+        row->reason=maximum>=.80?NG2_RING_ICON_ONLY:NG2_RING_NO_TARGET_EVIDENCE;
+        if(result->selected_row<0||maximum>best) {
+            result->selected_row=r;best=maximum;result->outcome=row->outcome;result->reason=row->reason;
         }
-        if(row->outcome==NG2_RING_TARGET)break;
     }
     for(int s=0;s<result->partial_count;s++) {
         NG2RingSlot *slot=&result->partial[s];round_slot(slot);
-        if(result->outcome==NG2_RING_TARGET)continue;
-        if(slot->outcome==NG2_RING_TARGET||slot->icon_score>best_max) {
-            result->selected_partial=s;result->selected_row=-1;best_max=slot->icon_score;
-            result->outcome=slot->outcome;
-            result->reason=slot->outcome==NG2_RING_TARGET?NG2_RING_ICON_AND_NAME:
-                slot->outcome==NG2_RING_CANDIDATE?NG2_RING_ICON_ONLY:NG2_RING_NO_TARGET_EVIDENCE;
+        if(slot->icon_score>best) {
+            result->selected_partial=s;result->selected_row=-1;best=slot->icon_score;result->outcome=slot->outcome;
+            result->reason=slot->outcome==NG2_RING_CANDIDATE?NG2_RING_ICON_ONLY:NG2_RING_NO_TARGET_EVIDENCE;
         }
     }
-    result->status=NG2_RING_OK;
-    return NG2_RING_OK;
+    result->status=NG2_RING_OK;return NG2_RING_OK;
 }
 static int checkpoint(const NG2RingOptions *options,NG2RingResult *result) {
     result->checks++;
-    if(options&&options->cancelled&&options->cancelled(options->context))return NG2_RING_CANCELLED;
-    if(options&&options->now_ns) {
+    if(options->cancelled&&options->cancelled(options->context))return NG2_RING_CANCELLED;
+    if(options->now_ns) {
         uint64_t now=options->now_ns(options->context);
         if(now<result->started_ns)return NG2_RING_INVALID;
         result->finished_ns=now;
@@ -231,36 +162,20 @@ static int candidate_probe(const unsigned char *rgba,int cx,int sy,const NG2Ring
     }
     return checkpoint(options,result);
 }
-static int score_slot(const unsigned char *rgba,const RingObservation *observation,
-                      int cx,int sy,int index,const NG2RingOptions *options,
+/* The target's icon in one item area: the fast bound first, the exact score
+ * only where the bound allows a candidate. Item names are not shown in the
+ * game as the user sets it (TEST155), so no name is searched. */
+static int score_slot(const unsigned char *rgba,int cx,int sy,int index,const NG2RingOptions *options,
                       NG2RingResult *result,NG2RingSlot *slot) {
-    RingWord word;int box[4]={cx-16,sy+24,33,28};double score=0.0,upper=0.0;int status,potential=1;
+    int box[4]={cx-16,sy+24,33,28},status,potential=1;double score=0.0,upper=0.0;
     if((status=checkpoint(options,result)))return status;
-    if(options&&options->fast) {
-        status=candidate_probe(rgba,cx,sy,options,result,&potential,&upper,box);
-        if(status)return status;
-    }
+    if((status=candidate_probe(rgba,cx,sy,options,result,&potential,&upper,box)))return status;
     if(potential) {
-        status=ring_icon(rgba,RING_RGBA,cx,sy,options&&options->mode==1?1:0,NULL,&score,box);
-        if(status)return NG2_RING_KERNEL;
-        if(!(options&&options->fast))upper=score;
+        if(ring_icon(rgba,RING_RGBA,cx,sy,0,NULL,&score,box))return NG2_RING_KERNEL;
     } else score=upper;
-    if((status=checkpoint(options,result)))return status;
     slot->cx=cx;slot->sy=sy;slot->slot=index;slot->icon_score=score;
     slot->icon_score_exact=(uint32_t)potential;slot->icon_upper_bound=upper;
     for(int k=0;k<4;k++)slot->icon_box[k]=box[k];
-    /* TEST155 (FR-155-NO-HEART-NO-NAMES, the user 2026-12-17): item names
-     * are not shown in the game as the user sets it, so the product mode
-     * (TARGET_ONLY) searches no name; the target is its icon. */
-    if(options&&options->mode==NG2_RING_MODE_TARGET_ONLY)return checkpoint(options,result);
-    /* Raw word work is intentionally unconditional, even below .80 icon.
-     * A geometrically empty name window remains an explicit null. */
-    status=ring_word(observation,cx,sy,index,&word);
-    if(status<0)return NG2_RING_KERNEL;
-    if(!status) {
-        slot->word_present=1;slot->word_iou=word.iou;slot->word_coverage=word.coverage;
-        for(int k=0;k<4;k++)slot->word_box[k]=word.box[k];
-    }
     return checkpoint(options,result);
 }
 typedef struct { int count,cx,sy,x0,y0,x1,y1; } NG2RingSign;
@@ -275,8 +190,7 @@ static int partial_exists(const NG2RingResult *result,int cx,int sy) {
 /* A nonempty icon below an independently observed SHOP sign can
  * locate one item even when adjacent goods are clipped. This adapter grants
  * positive evidence only; its count never proves complete shop coverage. */
-static int partial_slots(const unsigned char *rgba,const RingObservation *observation,
-                         const NG2RingOptions *options,NG2RingResult *result,
+static int partial_slots(const unsigned char *rgba,const NG2RingOptions *options,NG2RingResult *result,
                          NG2RingSign observed_signs[12],int *sign_count) {
     const size_t pixels=(size_t)RING_W*RING_HH;
     unsigned char *signs=calloc(pixels,1);
@@ -333,85 +247,27 @@ static int partial_slots(const unsigned char *rgba,const RingObservation *observ
         if(bright<24)continue;
         if(result->partial_count>=NG2_RING_MAX_PARTIAL) {status=NG2_RING_KERNEL;goto done;}
         NG2RingSlot *slot=&result->partial[result->partial_count++];
-        if((status=score_slot(rgba,observation,cx,sy,0,options,result,slot)))goto done;
+        if((status=score_slot(rgba,cx,sy,0,options,result,slot)))goto done;
     }
 done:
     free(signs);free(queue);return status;
 }
-#if NG2_HAS_RING_BANK
-static double bank_add(double a,double b){volatile double value=a+b;return value;}
-static double bank_sub(double a,double b){volatile double value=a-b;return value;}
-static double bank_mul(double a,double b){volatile double value=a*b;return value;}
-static double bank_div(double a,double b){volatile double value=a/b;return value;}
-static double bank_sqrt(double a){volatile double value=sqrt(a);return value;}
 static int bank_min(int a,int b){return a<b?a:b;}
 static int bank_max(int a,int b){return a>b?a:b;}
-static unsigned bank_pop(uint64_t bits){return (unsigned)__builtin_popcountll(bits);}
-typedef struct {uint64_t gold[RING_HH][RING_WORDS],dark[RING_HH][RING_WORDS];} NG2ContainerMasks;
-static void bank_window(const uint64_t row[RING_WORDS],int x,int width,uint64_t bits[2]) {
-    int word=x/64,shift=x%64;
-    bits[0]=row[word]>>shift;bits[1]=word+1<RING_WORDS?row[word+1]>>shift:0;
-    if(shift) {
-        if(word+1<RING_WORDS)bits[0]|=row[word+1]<<(64-shift);
-        if(word+2<RING_WORDS)bits[1]|=row[word+2]<<(64-shift);
-    }
-    if(width<=64) {if(width<64)bits[0]&=(UINT64_C(1)<<width)-1;bits[1]=0;}
-    else bits[1]&=(UINT64_C(1)<<(width-64))-1;
-}
-static int bank_word(const RingObservation *observation,int cx,int sy,int width,int height,int ink,
-                     const uint64_t (*reference)[2],int full_name,const NG2RingOptions *options,NG2RingResult *result,
-                     double *best_iou,double *best_coverage,int32_t box[4]) {
-    if(width<1||width>96||height<1||height>12||ink<1||!reference)return NG2_RING_KERNEL;
-    int x0=bank_max(0,cx-width/2-18),x1=bank_min(RING_W-width,cx-width/2+18);
-    int y0=bank_max(0,sy-20),y1=bank_min(RING_HH-height,sy+35),found=0,status;
-    *best_iou=0.0;*best_coverage=0.0;
-    for(int y=y0;y<=y1;y++) {
-        if((status=checkpoint(options,result)))return status;
-        for(int x=x0;x<=x1;x++) {
-            if(full_name) {
-                int clean=x>=8&&x+width+8<=RING_W;
-                if(clean&&partial_hud(x-8,y,x+width+8,y+height))clean=0;
-                for(int dy=0;clean&&dy<height;dy++)for(int margin=1;margin<=8;margin++) {
-                    int left=x-margin,right=x+width-1+margin;
-                    if(((observation->white[y+dy][left/64]>>(left%64))&1)
-                       ||((observation->white[y+dy][right/64]>>(right%64))&1)){clean=0;break;}
-                }
-                if(!clean)continue;
-            }
-            unsigned intersection=0,total_union=0;
-            for(int dy=0;dy<height;dy++) {
-                uint64_t observed[2];bank_window(observation->white[y+dy],x,width,observed);
-                for(int k=0;k<2;k++) {
-                    intersection+=bank_pop(reference[dy][k]&observed[k]);
-                    total_union+=bank_pop(reference[dy][k]|observed[k]);
-                }
-            }
-            double iou=bank_div(intersection,total_union?total_union:1),coverage=bank_div(intersection,ink);
-            if(!found||iou>*best_iou||(iou==*best_iou&&coverage>*best_coverage)) {
-                found=1;*best_iou=iou;*best_coverage=coverage;
-                box[0]=x;box[1]=y;box[2]=width;box[3]=height;
-            }
-        }
-    }
-    *best_iou=ng2_ring_round9(*best_iou);*best_coverage=ng2_ring_round9(*best_coverage);
-    return NG2_RING_OK;
-}
-/* Same bounded RGB/shape/outline arithmetic as the original numeric scorer,
- * with a separate finite bank and larger proven int32 moment bounds. */
-static int bank_icon(const unsigned char *rgba,int cx,int sy,const R94BankIcon *sp,
+/* The merchant's own template three pixels around his place above the middle
+ * offer: the shape score and the share of matching pixels. */
+static int merchant_icon(const unsigned char *rgba,int cx,int sy,const R94BankIcon *sp,
                      const NG2RingOptions *options,NG2RingResult *result,
-                     double *best,double *foreground,int32_t box[4],int merchant) {
+                     double *best,double *foreground,int32_t box[4]) {
     _Static_assert(INT64_C(1296)*765*765<=INT32_MAX,"bank moment bounds");
-    int count=sp->count,dark_count=sp->dark_count,status;
-    if(count<1||count>1296||dark_count<1||dark_count>1296||sp->width<1||sp->width>36
-       ||sp->height<1||sp->height>36||sp->energy<=0||!sp->bright||!sp->dark
+    int count=sp->count,status;
+    if(count<1||count>1296||sp->width<1||sp->width>36
+       ||sp->height<1||sp->height>36||sp->energy<=0||!sp->bright
        ||!isfinite(sp->target_var)||sp->target_var<=0.0)return NG2_RING_KERNEL;
-    double dc=count,dd=dark_count;*best=0.0;*foreground=0.0;
-    int y0=merchant==1?sy-39:merchant==2?sy:sy+24;
-    int y1=merchant==1?sy-33:merchant==2?sy:sy+57,radius=merchant==1?3:merchant==2?0:8;
-    for(int y=bank_max(0,y0);y<=bank_min(RING_HH-sp->height,y1);y++) {
+    double dc=count;*best=0.0;*foreground=0.0;
+    for(int y=bank_max(0,sy-39);y<=bank_min(RING_HH-sp->height,sy-33);y++) {
         if((status=checkpoint(options,result)))return status;
-        for(int x=bank_max(0,cx-sp->width/2-radius);x<=bank_min(RING_W-sp->width,cx-sp->width/2+radius);x++) {
+        for(int x=bank_max(0,cx-sp->width/2-3);x<=bank_min(RING_W-sp->width,cx-sp->width/2+3);x++) {
             unsigned char observed[1296][3];int32_t dot=0,total=0,square=0,cross=0;
             for(int k=0;k<count;k++) {
                 const R94BankBright *p=&sp->bright[k];
@@ -421,208 +277,30 @@ static int bank_icon(const unsigned char *rgba,int cx,int sy,const R94BankIcon *
                 observed[k][0]=(unsigned char)a;observed[k][1]=(unsigned char)b;observed[k][2]=(unsigned char)c;
                 dot+=a*p->r+b*p->g+c*p->b;total+=v;square+=v*v;cross+=v*(p->r+p->g+p->b);
             }
-            double product=bank_mul(bank_sub(square,bank_div((double)((int64_t)total*total),dc)),sp->target_var);
-            double norm=bank_sqrt(product>0.0?product:0.0);
-            double shape=bank_div(bank_sub(cross,bank_div((double)((int64_t)total*sp->target_sum),dc)),norm>9.0?norm:9.0);
+            double product=probe_mul(probe_sub(square,probe_div((double)((int64_t)total*total),dc)),sp->target_var);
+            double norm=probe_sqrt(product>0.0?product:0.0);
+            double shape=probe_div(probe_sub(cross,probe_div((double)((int64_t)total*sp->target_sum),dc)),norm>9.0?norm:9.0);
             if(shape<0.0)shape=0.0;
-            double upper=bank_mul(bank_add(bank_div(bank_mul(.55,dc),dc),bank_mul(.45,shape)),
-                                  bank_add(.80,bank_div(bank_mul(.20,dd),dd)));
-            if(merchant!=1&&upper<=*best)continue;
-            double gain=bank_div(dot,sp->energy);if(gain<.37)gain=.37;if(gain>1.3)gain=1.3;
-            double tolerance=bank_mul(3.0,bank_add(13.0,bank_mul(15.0,gain))),scaled[256];
-            for(int k=0;k<256;k++)scaled[k]=bank_mul(gain,k);
-            int matches=0,outline=0;
+            double gain=probe_div(dot,sp->energy);if(gain<.37)gain=.37;if(gain>1.3)gain=1.3;
+            double tolerance=probe_mul(3.0,probe_add(13.0,probe_mul(15.0,gain))),scaled[256];
+            for(int k=0;k<256;k++)scaled[k]=probe_mul(gain,k);
+            int matches=0;
             for(int k=0;k<count;k++) {
                 const R94BankBright *p=&sp->bright[k];
-                double values[3]={fabs(bank_sub(observed[k][0],scaled[p->r])),
-                    fabs(bank_sub(observed[k][1],scaled[p->g])),fabs(bank_sub(observed[k][2],scaled[p->b]))};
-                double error=0.0,correction=0.0;
-                for(int channel=0;channel<3;channel++) {
-                    double v=values[channel],next=bank_add(error,v);
-                    if(options&&options->mode==1)correction=bank_add(correction,fabs(error)>=fabs(v)?
-                        bank_add(bank_sub(error,next),v):bank_add(bank_sub(v,next),error));
-                    error=next;
-                }
-                if(options&&options->mode==1&&correction!=0.0)error=bank_add(error,correction);
-                matches+=error<tolerance;
+                double values[3]={fabs(probe_sub(observed[k][0],scaled[p->r])),
+                    fabs(probe_sub(observed[k][1],scaled[p->g])),fabs(probe_sub(observed[k][2],scaled[p->b]))};
+                matches+=probe_add(probe_add(values[0],values[1]),values[2])<tolerance;
             }
-            for(int k=0;k<dark_count;k++) {
-                const R94BankDark *p=&sp->dark[k];
-                if(p->dx>=sp->width||p->dy>=sp->height)return NG2_RING_KERNEL;
-                size_t at=4*((size_t)(y+p->dy)*RING_W+x+p->dx);
-                outline+=rgba[at]+rgba[at+1]+rgba[at+2]<144;
-            }
-            double score=bank_mul(bank_add(bank_div(bank_mul(.55,matches),dc),bank_mul(.45,shape)),
-                                  bank_add(.80,bank_div(bank_mul(.20,outline),dd)));
-            double fg=bank_div(matches,dc),value=merchant==1?shape:score;
-            int qualifies=fg>=.95&&value>=.94,old_qualifies=*foreground>=.95&&*best>=.94;
-            if((merchant==1&&qualifies!=old_qualifies)?qualifies:value>*best) {
-                *best=value;*foreground=fg;
+            double fg=probe_div(matches,dc);
+            int qualifies=fg>=.95&&shape>=.94,old_qualifies=*foreground>=.95&&*best>=.94;
+            if((qualifies!=old_qualifies)?qualifies:shape>*best) {
+                *best=shape;*foreground=fg;
                 box[0]=x;box[1]=y;box[2]=sp->width;box[3]=sp->height;
             }
         }
     }
     *best=ng2_ring_round9(*best<1.0?*best:1.0);*foreground=ng2_ring_round9(*foreground);
     return checkpoint(options,result);
-}
-static int container_masks(const unsigned char *rgba,const NG2RingOptions *options,
-                           NG2RingResult *result,NG2ContainerMasks *out) {
-    memset(out,0,sizeof(*out));int status;
-    for(int y=0;y<RING_HH;y++) {
-        if((status=checkpoint(options,result)))return status;
-        for(int x=0;x<RING_W;x++) {
-            const unsigned char *p=rgba+4*((size_t)y*RING_W+x);int r=p[0],g=p[1],b=p[2];
-            if(r>85&&g>45&&2*b<g&&100*g>=50*r&&100*g<=110*r)out->gold[y][x/64]|=UINT64_C(1)<<(x%64);
-            if(r<40&&g<40&&b<40)out->dark[y][x/64]|=UINT64_C(1)<<(x%64);
-        }
-    }
-    return NG2_RING_OK;
-}
-static int container_structure(const NG2ContainerMasks *observed,const R94ContainerShape *shape,
-                               int x,int y,double scores[4]) {
-    if(!shape||shape->width<1||shape->width>36||shape->height<1||shape->height>36
-       ||!shape->gold_ink||!shape->dark_ink||!shape->gold_rows||!shape->dark_rows)return 0;
-    unsigned intersection[2]={0},total_union[2]={0};
-    for(int dy=0;dy<shape->height;dy++) {
-        uint64_t gold[2],dark[2];
-        bank_window(observed->gold[y+dy],x,shape->width,gold);
-        bank_window(observed->dark[y+dy],x,shape->width,dark);
-        for(int k=0;k<2;k++) {
-            intersection[0]+=bank_pop(gold[k]&shape->gold_rows[dy][k]);
-            total_union[0]+=bank_pop(gold[k]|shape->gold_rows[dy][k]);
-            intersection[1]+=bank_pop(dark[k]&shape->dark_rows[dy][k]);
-            total_union[1]+=bank_pop(dark[k]|shape->dark_rows[dy][k]);
-        }
-    }
-    scores[0]=ng2_ring_round9(bank_div(intersection[0],total_union[0]?total_union[0]:1));
-    scores[1]=ng2_ring_round9(bank_div(intersection[0],shape->gold_ink));
-    scores[2]=ng2_ring_round9(bank_div(intersection[1],total_union[1]?total_union[1]:1));
-    scores[3]=ng2_ring_round9(bank_div(intersection[1],shape->dark_ink));
-    return scores[0]>=.94&&scores[1]>=.95&&scores[2]>=.94&&scores[3]>=.95;
-}
-static int container_slot(const unsigned char *rgba,const NG2ContainerMasks *observed,
-                          const R94BankEntry *item,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingSlot *slot) {
-    const R94ContainerShape *shape=item->container_shape;int status;
-    if(!shape)return NG2_RING_KERNEL;
-    for(unsigned icon=0;icon<item->icon_count;icon++) {
-        const R94BankIcon *sp=&item->icons[icon];
-        if(sp->width!=shape->width||sp->height!=shape->height)return NG2_RING_KERNEL;
-        for(int y=bank_max(0,slot->sy+24);y<=bank_min(RING_HH-sp->height,slot->sy+57);y++) {
-            if((status=checkpoint(options,result)))return status;
-            for(int x=bank_max(0,slot->cx-sp->width/2-8);x<=bank_min(RING_W-sp->width,slot->cx-sp->width/2+8);x++) {
-                double metrics[4],score,foreground;int32_t box[4]={0};
-                if(!container_structure(observed,shape,x,y,metrics))continue;
-                status=bank_icon(rgba,x+sp->width/2,y,sp,options,result,&score,&foreground,box,2);
-                if(status)return status;
-                if(score<.94)continue;
-                if(slot->non_target_id||(slot->ignored_container_id&&slot->ignored_container_id!=item->id)) {
-                    slot->non_target_conflict=1;slot->non_target_id=0;slot->ignored_container_id=0;
-                    slot->outcome=NG2_RING_UNKNOWN;slot->kind=0;return NG2_RING_OK;
-                }
-                if(slot->ignored_container_id&&score<=slot->ignored_icon_score)continue;
-                slot->ignored_container_id=item->id;slot->ignored_icon_score=score;slot->kind=R94_BANK_IGNORED_CONTAINER;
-                slot->ignored_gold_iou=metrics[0];slot->ignored_gold_coverage=metrics[1];
-                slot->ignored_dark_iou=metrics[2];slot->ignored_dark_coverage=metrics[3];
-                memcpy(slot->ignored_icon_box,box,sizeof(box));slot->outcome=NG2_RING_IGNORED_CONTAINER;
-            }
-        }
-    }
-    return NG2_RING_OK;
-}
-/* Version2 uses the same closed-body data, with a near-exact RGB/outline
- * score. Whole-ROI colour unions include background and threshold flicker;
- * reference coverage remains positive support, never target absence. */
-static int strong_mask_coverage(double value,int ink) {
-    if(!isfinite(value)||value<0.0||value>1.0||ink<1||ink>1188)return 0;
-    double count=round(value*ink);
-    return count>=(95*ink)/100&&fabs(value-count/ink)<=1e-9;
-}
-static const R94BankEntry *registered_closed(unsigned id) {
-    if(id==11)return &r105_red_closed_entry;
-    if(id!=9&&id!=10)return NULL;
-    for(size_t i=0;i<R94_BANK_COUNT;i++)if(r94_bank_entries[i].id==id)return &r94_bank_entries[i];
-    return NULL;
-}
-static int closed_color_slot(const unsigned char *rgba,const NG2ContainerMasks *observed,
-                          const R94BankEntry *entry,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingSlot *slot) {
-    const R94ContainerShape *shape=entry->container_shape;
-    const R94BankIcon *sp=&entry->icons[0];int status;
-    for(int y=bank_max(0,slot->sy+24);y<=bank_min(RING_HH-sp->height,slot->sy+57);y++) {
-        if((status=checkpoint(options,result)))return status;
-        for(int x=bank_max(0,slot->cx-sp->width/2-8);x<=bank_min(RING_W-sp->width,slot->cx-sp->width/2+8);x++) {
-            double metrics[4]={0},score,foreground;int32_t box[4]={0};
-            (void)container_structure(observed,shape,x,y,metrics);
-            if(!strong_mask_coverage(metrics[1],shape->gold_ink)
-                ||!strong_mask_coverage(metrics[3],shape->dark_ink))continue;
-            status=bank_icon(rgba,x+sp->width/2,y,sp,options,result,&score,&foreground,box,2);
-            if(status)return status;
-            if(score<.995||score<=slot->ignored_icon_score)continue;
-            if(slot->non_target_id||(slot->ignored_container_id&&slot->ignored_container_id!=entry->id)) {
-                slot->non_target_conflict=1;return NG2_RING_OK;
-            }
-            slot->ignored_container_id=entry->id;slot->ignored_icon_score=score;
-            slot->ignored_gold_iou=metrics[0];slot->ignored_gold_coverage=metrics[1];
-            slot->ignored_dark_iou=metrics[2];slot->ignored_dark_coverage=metrics[3];
-            memcpy(slot->ignored_icon_box,box,sizeof(box));slot->kind=R94_BANK_IGNORED_CONTAINER;
-            slot->outcome=NG2_RING_IGNORED_CONTAINER;
-        }
-    }
-    return NG2_RING_OK;
-}
-static int closed_color_identity(const unsigned char *rgba,const NG2ContainerMasks *observed,
-                                const NG2RingOptions *options,NG2RingResult *result,NG2RingSlot *slot) {
-    NG2RingSlot found={0};int matches=0,status;
-    for(unsigned id=9;id<=11;id++) {
-        const R94BankEntry *entry=registered_closed(id);NG2RingSlot candidate=*slot;
-        if(!entry)return NG2_RING_KERNEL;
-        status=container_slot(rgba,observed,entry,options,result,&candidate);if(status)return status;
-        if(!candidate.ignored_container_id){status=closed_color_slot(rgba,observed,entry,options,result,&candidate);if(status)return status;}
-        if(candidate.ignored_container_id==id&&!candidate.non_target_conflict){found=candidate;matches++;}
-    }
-    if(matches==1)*slot=found;
-    return NG2_RING_OK;
-}
-static int bank_slot(const unsigned char *rgba,const RingObservation *observation,
-                     const NG2ContainerMasks *containers,const NG2RingOptions *options,
-                     NG2RingResult *result,NG2RingSlot *slot) {
-    _Static_assert(R94_BANK_COUNT>0&&R94_BANK_COUNT<=16,"finite exposed-item bank");
-    if(slot->outcome==NG2_RING_TARGET||slot->outcome==NG2_RING_CANDIDATE)return NG2_RING_OK;
-    for(size_t entry=0;entry<R94_BANK_COUNT;entry++) {
-        const R94BankEntry *item=&r94_bank_entries[entry];
-        if(item->kind==R94_BANK_IGNORED_CONTAINER) {
-            int status=container_slot(rgba,containers,item,options,result,slot);
-            if(status)return status;
-            if(slot->non_target_conflict)return NG2_RING_OK;
-            continue;
-        }
-        if(item->kind!=R94_BANK_NONTARGET)return NG2_RING_KERNEL;
-        double iou=0.0,coverage=0.0;int32_t name_box[4]={0};
-        int status=bank_word(observation,slot->cx,slot->sy,item->word_width,item->word_height,
-            item->word_ink,item->word_rows,1,options,result,&iou,&coverage,name_box);
-        if(status)return status;
-        if(iou<.94||coverage<.95)continue;
-        double best=0.0;int32_t best_box[4]={0};
-        for(unsigned icon=0;icon<item->icon_count;icon++) {
-            double score,foreground;int32_t box[4]={0};
-            status=bank_icon(rgba,slot->cx,slot->sy,&item->icons[icon],options,result,&score,&foreground,box,0);
-            if(status)return status;
-            if(score>best){best=score;memcpy(best_box,box,sizeof(box));}
-        }
-        if(best<.94)continue;
-        if((slot->non_target_id&&slot->non_target_id!=item->id)||slot->ignored_container_id) {
-            slot->non_target_conflict=1;slot->non_target_id=0;slot->ignored_container_id=0;
-            slot->outcome=NG2_RING_UNKNOWN;slot->kind=0;
-            return NG2_RING_OK;
-        }
-        slot->non_target_id=item->id;slot->non_target_icon_score=best;
-        slot->non_target_name_iou=iou;slot->non_target_name_coverage=coverage;
-        memcpy(slot->non_target_icon_box,best_box,sizeof(best_box));
-        memcpy(slot->non_target_name_box,name_box,sizeof(name_box));
-        slot->outcome=NG2_RING_NON_TARGET;slot->kind=R94_BANK_NONTARGET;
-    }
-    return NG2_RING_OK;
 }
 static int box_valid(const int32_t box[4]) {
     return box[0]>=0&&box[1]>=0&&box[2]>0&&box[3]>0
@@ -631,40 +309,6 @@ static int box_valid(const int32_t box[4]) {
 }
 static int box_contains(const int32_t box[4],int x,int y) {
     return box[2]>0&&box[3]>0&&x>=box[0]&&y>=box[1]&&x<box[0]+box[2]&&y<box[1]+box[3];
-}
-static int glyph_auth(const unsigned char *rgba,int cx,int sy,const NG2RingOptions *options,
-                      NG2RingResult *result,double *best_iou,double *best_cov,int32_t box[4]) {
-    *best_iou=0.0;*best_cov=0.0;int status;
-    for(int phase=0;phase<R94_SHOP_GLYPH_COUNT;phase++) {
-        const R94CoverageGlyph *glyph=&r94_shop_glyphs[phase];
-        for(int y=sy-6;y<=sy;y++) {
-            if((status=checkpoint(options,result)))return status;
-            for(int x=cx-15;x<=cx-9;x++) {
-                int32_t candidate[4]={x,y,glyph->width,glyph->height};
-                if(!box_valid(candidate))continue;
-                unsigned intersection=0,total_union=0;
-                for(int dy=0;dy<glyph->height;dy++)for(int dx=0;dx<glyph->width;dx++) {
-                    size_t at=4*((size_t)(y+dy)*RING_W+x+dx);
-                    int observed=rgba[at]<60&&rgba[at+1]<60&&rgba[at+2]<60;
-                    int reference=(int)((glyph->rows[dy][dx/64]>>(dx%64))&1);
-                    intersection+=observed&&reference;total_union+=observed||reference;
-                }
-                double iou=ng2_ring_round9(bank_div(intersection,total_union?total_union:1));
-                double coverage=ng2_ring_round9(bank_div(intersection,glyph->ink));
-                int qualifies=iou>=.94&&coverage>=.95,old=*best_iou>=.94&&*best_cov>=.95;
-                if((qualifies!=old)?qualifies:(iou>*best_iou||(iou==*best_iou&&coverage>*best_cov))) {
-                    *best_iou=iou;*best_cov=coverage;memcpy(box,candidate,sizeof(candidate));
-                }
-            }
-        }
-    }
-    return NG2_RING_OK;
-}
-static int board_pixel(const unsigned char *p) {
-    int r=p[0],g=p[1],b=p[2],high=(r*1050+999)/1000;if(high>255)high=255;
-    int sign=r>57&&g>r*865/1000&&g<high&&b<(g*240+999)/1000;
-    int gold=r>52&&1000*g>685*r&&100*g<92*r&&100*b>7*g&&100*b<58*g;
-    return sign||gold;
 }
 /* A separate authentication over the original connected SIGN support. The
  * old absolute-black glyph and its four immutable masks remain unchanged. */
@@ -757,8 +401,8 @@ static int relative_glyph_auth121(const unsigned char *rgba,const NG2RingSign *f
                         }
                         intersection+=reference&&inked;total_union+=reference||(dark&&!spill);
                     }
-                    double iou=ng2_ring_round9(bank_div(intersection,total_union?total_union:1));
-                    double coverage=ng2_ring_round9(bank_div(intersection,glyph->ink));
+                    double iou=ng2_ring_round9(probe_div(intersection,total_union?total_union:1));
+                    double coverage=ng2_ring_round9(probe_div(intersection,glyph->ink));
                     int qualifies=iou>=.94&&coverage>=.95,old=*best_iou>=.94&&*best_cov>=.95;
                     if((qualifies!=old)?qualifies:(iou>*best_iou||(iou==*best_iou&&coverage>*best_cov))) {
                         *best_iou=iou;*best_cov=coverage;memcpy(box,candidate,sizeof(candidate));
@@ -768,48 +412,6 @@ static int relative_glyph_auth121(const unsigned char *rgba,const NG2RingSign *f
         }
     }
     return NG2_RING_OK;
-}
-/* Fixed before the 326 frame evaluation: the common price-row anchor locates
- * a fully observed 36x40 search ROI, not the truncated yellow seed's center.
- * Only existing GOLD|SIGN predicates reveal the physical exterior. */
-static int board_frame(const unsigned char *rgba,const NG2RingSign *seed,int cx,int sy,
-                       NG2RingSign *physical,int32_t edges[4],int32_t corners[4]) {
-    int32_t roi[4]={cx-18,sy-20,36,40};
-    if(!box_valid(roi)||seed->count<150||seed->x1-seed->x0<18||seed->x1-seed->x0>48
-       ||seed->y1-seed->y0<16||seed->y1-seed->y0>40||abs(seed->cx-cx)>2||abs(seed->sy-sy)>10
-       ||seed->x0<roi[0]||seed->x1>roi[0]+36||seed->y0<roi[1]||seed->y1>roi[1]+40)return 0;
-    unsigned char mask[40][36];int x0=36,y0=40,x1=-1,y1=-1;
-    for(int y=0;y<40;y++)for(int x=0;x<36;x++) {
-        mask[y][x]=(unsigned char)board_pixel(rgba+4*((size_t)(roi[1]+y)*RING_W+roi[0]+x));
-        if(mask[y][x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
-    }
-    int width=x1-x0+1,height=y1-y0+1;
-    if(width<18||width>48||height<16||height>40)return 0;
-    int pcx=(roi[0]+x0+roi[0]+x1+1)/2,pcy=(roi[1]+y0+roi[1]+y1+1)/2;
-    if(abs(pcx-cx)>2||abs(pcy-sy)>2)return 0;
-    memset(edges,0,4*sizeof(*edges));memset(corners,0,4*sizeof(*corners));
-    for(int x=x0;x<=x1;x++){edges[0]+=mask[y0][x];edges[1]+=mask[y1][x];}
-    for(int y=y0;y<=y1;y++){edges[2]+=mask[y][x0];edges[3]+=mask[y][x1];}
-    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++) {
-        corners[0]+=mask[y0+dy][x0+dx];corners[1]+=mask[y0+dy][x1-1+dx];
-        corners[2]+=mask[y1-1+dy][x0+dx];corners[3]+=mask[y1-1+dy][x1-1+dx];
-    }
-    if(4*edges[0]<3*width||4*edges[1]<3*width||4*edges[2]<3*height||4*edges[3]<3*height)return 0;
-    for(int corner=0;corner<4;corner++)if(!corners[corner])return 0;
-    physical->count=seed->count;physical->cx=pcx;physical->sy=pcy;
-    physical->x0=roi[0]+x0;physical->x1=roi[0]+x1+1;physical->y0=roi[1]+y0;physical->y1=roi[1]+y1+1;
-    return 1;
-}
-static int board_exterior(const unsigned char *rgba,const NG2RingSign *board,const int32_t merchant[4]) {
-    int32_t exterior[4]={board->x0-1,board->y0-1,board->x1-board->x0+2,board->y1-board->y0+2};
-    if(!box_valid(exterior))return -1;
-    int count=0;
-    for(int y=board->y0-1;y<=board->y1;y++)for(int x=board->x0-1;x<=board->x1;x++) {
-        if(x!=board->x0-1&&x!=board->x1&&y!=board->y0-1&&y!=board->y1)continue;
-        if(box_contains(merchant,x,y))continue;
-        count+=board_pixel(rgba+4*((size_t)y*RING_W+x));
-    }
-    return count;
 }
 /* These material predicates deliberately retain the exact existing
  * NG2Perception.c ng2_material_sample/floor formulas and 90% visibility bound.
@@ -845,61 +447,38 @@ static int white_count(const RingObservation *observation,int cx,int sy,int offs
         count+=(int)((observation->white[y][x/64]>>(x%64))&1);
     return count;
 }
-static int endcap_witness(const unsigned char *rgba,const RingObservation *observation,
-                          int cx,int sy,NG2RingEndcap *out) {
-    int32_t box[4]={cx-12,sy+36,25,25},price[4]={cx-11,sy+69,23,20};
-    if(!box_valid(box)||!box_valid(price))return 0;
-    *out=material_sample(rgba,box[0],box[1],25,25);
-    out->floor_full=material_floor(*out);
-    out->floor_upper=material_floor(material_sample(rgba,box[0],box[1],25,12));
-    out->floor_lower=material_floor(material_sample(rgba,box[0],box[1]+12,25,13));
-    for(int k=0;k<12;k++){int count=white_count(observation,cx,sy,k);if(count>out->price_ink_count)out->price_ink_count=count;}
-    return out->floor_full&&out->floor_upper&&out->floor_lower
-        &&100*(out->count-out->black_count)>=90*out->count&&out->bright_count<24&&out->price_ink_count<18;
-}
 static int price_white(const RingObservation *observation,const NG2RingCoverage *out,int x,int y) {
     for(int s=0;s<3;s++)if(box_contains(out->item_boxes[s],x,y))return 0;
     return (int)((observation->white[y][x/64]>>(x%64))&1);
 }
-/* TEST143: a price is one white text line drawn under its item. Split one
- * column group into blank-separated rows from sy+69 to sy+91. When exactly
- * one row has >=18 white pixels inside the unchanged measuring window, is
- * the last row, is at most 9 rows high and ends by sy+90 with the blank row
- * sy+91 after it (the last line FR-117 allows a lower price), that row is
- * the price; weaker rows above it are the item's own highlight. The box
- * stays clipped to the window as before. Any other shape keeps the old
- * union box. */
-static int price_line(const RingObservation *observation,const NG2RingCoverage *out,
-                      int start,int last,int sy,int y_end,int *y0,int *y1,int *ink){
-    int runs=0,current=-1,price=-1,strong=0,begin[23],end[23],count[23];
-    if(sy<0||y_end<=sy+69||y_end>sy+91||sy+92>RING_HH)return 0;
-    for(int y=sy+69;y<sy+92;y++) {
-        int n=0;for(int x=start;x<=last;x++)n+=price_white(observation,out,x,y);
-        if(!n){current=-1;continue;}
-        if(current<0){current=runs++;begin[current]=y;count[current]=0;}
-        end[current]=y;if(y<y_end)count[current]+=n;
+/* A price is the last line of white text in its offer column, and one line of
+ * the game's price text is 7 or 8 unbroken rows high (all 519 prices of the
+ * labelled pictures). So the price is read in the last such rows of the column;
+ * whatever is above them is the item, however near it comes. The first row to
+ * read for each offer column. */
+static void price_tops(const RingObservation *observation,const NG2RingCoverage *out,
+                       int left,int sy,int top[3]) {
+    for(int s=0;s<3;s++) {
+        int rows=0,top_row=sy+69,cx=left+36*s;
+        for(int y=sy+91<RING_HH?sy+91:RING_HH-1;y>=sy+69&&rows<8;y--) {
+            int ink=0;for(int x=cx-11;x<cx+12;x++)ink|=price_white(observation,out,x,y);
+            if(ink){rows++;top_row=y;}else if(rows)break;
+        }
+        top[s]=rows>=7?top_row:sy+69;
     }
-    for(int r=0;r<runs;r++)if(count[r]>=18){strong++;price=r;}
-    if(strong!=1||price!=runs-1||end[price]-begin[price]+1>9||end[price]>sy+90)return 0;
-    *y0=begin[price];*y1=end[price]<y_end?end[price]:y_end-1;*ink=count[price];return 1;
 }
 static void price_witness(const RingObservation *observation,const NG2RingRow *row,NG2RingCoverage *out) {
-    int left=row->left,sy=row->sy;
-    int last=-1000,start=-1,x0=left-54,x1=left+126,baseline=0;
-    int y_end=sy+(out->ignored_containers?91:89);
-    for(int k=0;k<12;k++) {
-        int all=1;for(int s=0;s<3;s++)if(row->slots[s].kind!=R94_BANK_IGNORED_CONTAINER)
-            all&=white_count(observation,left+36*s,sy,k)>=18;
-        if(all){baseline=1;break;}
-    }
+    int left=row->left,sy=row->sy,top[3];
+    int last=-1000,start=-1,x0=left-54,x1=left+126;
+    price_tops(observation,out,left,sy,top);
+#define PRICE_TOP(x) ((x)>=left-18&&(x)<left+90?top[((x)-left+18)/36]:sy+69)
     for(int x=x0;x<=x1;x++) {
         int ink=0;
-        if(x<x1)for(int y=sy+69;y<y_end;y++)ink|=price_white(observation,out,x,y);
+        if(x<x1)for(int y=PRICE_TOP(x);y<sy+89;y++)ink|=price_white(observation,out,x,y);
         if(ink) {if(start<0)start=x;last=x;}
         if(start>=0&&((!ink&&x-last>3)||x==x1)) {
             int matched=-1,y0=RING_HH,y1=0,ink_count=0;
-            if(!price_line(observation,out,start,last,sy,y_end,&y0,&y1,&ink_count))
-                for(int y=sy+69;y<y_end;y++)for(int xx=start;xx<=last;xx++)
+            for(int xx=start;xx<=last;xx++)for(int y=PRICE_TOP(xx);y<sy+89;y++)
                     if(price_white(observation,out,xx,y)){if(y<y0)y0=y;if(y>y1)y1=y;ink_count++;}
             /* A real price has at least eighteen white pixels (the TEST143
              * price-row rule). An icon/name fragment with less support is
@@ -916,19 +495,12 @@ static void price_witness(const RingObservation *observation,const NG2RingRow *r
             else {
                 int32_t box[4]={start,y0,last-start+1,y1-y0+1};
                 memcpy(out->price_boxes[matched],box,sizeof(box));
-                if(row->slots[matched].kind==R94_BANK_IGNORED_CONTAINER) {
-                    int count=0,perimeter=0,cx=left+36*matched;
-                    for(int y=sy+82;y<=sy+90;y++)for(int xx=cx-11;xx<cx+12;xx++) {
-                        int value=price_white(observation,out,xx,y);
-                        count+=value;if(y==sy+82||y==sy+90)perimeter+=value;
-                    }
-                    if(y0<sy+83||y1>=sy+90||count<18||perimeter)out->unmatched_prices++;
-                } else if(y0<sy+69||y1>=sy+89)out->unmatched_prices++;
+                if(y0<sy+69)out->unmatched_prices++;
             }
             start=-1;
         }
     }
-    if(!baseline)out->unmatched_prices++;
+#undef PRICE_TOP
 }
 /* A positive-only image/price witness. The fixed target kernel stays intact;
  * a conservative upper bound is never an identified target. Prices support
@@ -968,8 +540,7 @@ static int image_price_witness(const RingObservation *observation,const NG2RingS
     memcpy(box,price,sizeof(price));return 1;
 }
 static int image_price_promotion(const RingObservation *observation,const NG2RingOptions *options,NG2RingResult *result) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->outcome!=NG2_RING_CANDIDATE)
-        return NG2_RING_OK;
+    if(result->outcome!=NG2_RING_CANDIDATE)return NG2_RING_OK;
     for(int pass=0;pass<=result->row_count;pass++) {
         int r=pass<result->row_count?pass:-1;
         int count=r<0?result->partial_count:3;
@@ -1099,15 +670,11 @@ static double bound121(const unsigned char *rgba,const Sprite *sp,size_t sprite,
     if(cache->valid[at])return cache->values[at];
     double value=binary_pose_bound(rgba,sp,x,y);cache->values[at]=value;cache->valid[at]=1;return value;
 }
-/* How a pose finds the probes whose window holds it: by the test over all 30
- * (PROBE_LOOP), or by the same test read from masks made once per sprite
- * (PROBE_MASKS). The members and their ascending order are identical. */
-enum {PROBE_LOOP=0,PROBE_MASKS=1};
 /* The target search of one row: every sprite pose in the strip against the
  * 30 exact probes. A NULL cache evaluates every bound directly. */
 static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions *options,
                                  NG2RingResult *result,NG2RingRow *row,
-                                 NG2BoundCache121 *cache,int probes_by) {
+                                 NG2BoundCache121 *cache) {
     NG2BinaryProbe probes[30];NG2RingSlot cells[5];int count=0,status;
     memset(cells,0,sizeof(cells));
     for(int cell=0;cell<5;cell++) {
@@ -1122,7 +689,7 @@ static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions 
         const Sprite *sp=&sprites[s];
         uint32_t xmasks[180]={0},ymasks[68]={0};
         int mask_x0=row->left-54,mask_y0=row->sy+24;
-        if(probes_by==PROBE_MASKS) {
+        {
             int mask_x1=row->left+126-sp->width,mask_y1=row->sy+91-sp->height;
             if(mask_x1-mask_x0>=180||mask_y1-mask_y0>=68)return NG2_RING_KERNEL;
             /* Exact separable forms of the original inclusive30probe tests.
@@ -1140,17 +707,13 @@ static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions 
                 int cell=(x+sp->width/2-(row->left-54))/36;
                 if(cell<0||cell>=5)return NG2_RING_KERNEL;
                 double bound=bound121(rgba,sp,s,x,y,cache);int cached=-1;
-                if(probes_by==PROBE_MASKS) {
+                {
                     uint32_t members=xmasks[x-mask_x0]&ymasks[y-mask_y0];
                     while(members) {
                         int p=__builtin_ctz(members);members&=members-1;
                         if(cached<0||probes[p].ready)cached=p;
                         if(probes[p].ready)break;
                     }
-                } else for(int p=0;p<30;p++)if(x>=probes[p].cx-sp->width/2-8
-                    &&x<=probes[p].cx-sp->width/2+8&&y>=probes[p].sy+24&&y<=probes[p].sy+57) {
-                    if(cached<0||probes[p].ready)cached=p;
-                    if(probes[p].ready)break;
                 }
                 if(cached<0)return NG2_RING_KERNEL;
                 NG2BinaryProbe *probe=&probes[cached];
@@ -1183,35 +746,6 @@ static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions 
     result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
     return checkpoint(options,result);
 }
-static int binary_primary(const unsigned char *rgba,const NG2RingOptions *options,
-                          NG2RingResult *result,NG2RingRow *row) {
-    return binary_primary_search(rgba,options,result,row,NULL,PROBE_LOOP);
-}
-static int binary_coverage(const unsigned char *rgba,const RingObservation *observation,
-                           const NG2RingOptions *options,NG2RingResult *result,int selected) {
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    out->policy_version=2;
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    /* Raw prices are read before the primary coverage cell boxes are stored:
-     * a detector union is never used as a price/extraneous-object mask. */
-    price_witness(observation,row,out);
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++) {
-        memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-        memset(out->name_boxes[s],0,sizeof(out->name_boxes[s]));
-    }
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3||out->unmatched_items){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    if(out->unmatched_boards){complete=0;out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;}
-    out->non_target_items=3;out->ignored_containers=0;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
-}
 /* Policy3 is a separate finite normal-shop layout proof. Pixel identities of
  * SHOP or the singer are not authority here. All target pixels remain intact;
  * the exact policy2 dense sweep and word veto are used without a text mask. */
@@ -1221,36 +755,6 @@ static int structural_cell(int pixel,int origin,int *cell) {
     if(remainder>18)whole++;else if(remainder<-18)whole--;
     *cell=whole;return 1;
 }
-static int structural_row_cells(int left,int sy,int *ax,int *ay) {
-    return left>=54&&left<=RING_W-126&&sy>=0&&sy<=RING_HH-91
-        &&structural_cell(left,448,ax)&&structural_cell(sy+48,207,ay)
-        &&*ax-2>=-11&&*ax+4<=11&&*ay-1>=-5&&*ay+3<=4;
-}
-static int structural_tile(const NG2Scene *scene,int x,int y) {
-    return x>=-11&&x<=11&&y>=-5&&y<=4?scene->tiles[(y+5)*23+x+11]:NG2_TILE_UNKNOWN;
-}
-static int structural_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!structural_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<12)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int wall=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-1;y<=ay+3;y++)valid&=structural_tile(scene,wall,y)==NG2_TILE_GOLD;
-        for(int x=ax-2+mirror;x<=ax+3+mirror;x++)valid&=structural_tile(scene,x,ay+3)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay+2)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay+1);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
 static int structural_face(const NG2RingSign *face,int cx,int sy) {
     int32_t roi[4]={cx-18,sy-20,36,40};
     int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
@@ -1259,226 +763,6 @@ static int structural_face(const NG2RingSign *face,int cx,int sy) {
         &&box[0]>=roi[0]&&box[1]>=roi[1]&&box[0]+box[2]<=roi[0]+36&&box[1]+box[3]<=roi[1]+40
         &&abs(face->cx-cx)<=2&&abs(face->sy-sy)<=2
         &&abs(box[0]+box[2]/2-cx)<=2&&abs(box[1]+box[3]/2-sy)<=2;
-}
-/* Policy4 observes offers below a side entry. It does not fill in the unseen
- * lower wall or weaken policy3's different, twelve-GOLD layout. */
-static int side_row_cells(int left,int sy,int *ax,int *ay) {
-    return left>=54&&left<=RING_W-126&&sy>=0&&sy<=RING_HH-91
-        &&structural_cell(left,448,ax)&&structural_cell(sy+48,207,ay)
-        &&*ax-2>=-11&&*ax+4<=11&&*ay-3>=-5&&*ay+1<=4;
-}
-static int side_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!side_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<7)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int solid=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-3;y<=ay+1;y++)valid&=structural_tile(scene,solid,y)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay-2)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay-1);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* A price has the existing eighteen-white-pixel positive support. Inspect the
- * whole twenty-pixel band so a fourth price above the common baseline cannot
- * disappear. Smaller sprite-edge fragments remain in the unmodified image;
- * they neither certify a price nor remove any target pixels from the sweep. */
-static void side_price_witness(const RingObservation *observation,const NG2RingRow *row,NG2RingCoverage *out) {
-    int left=row->left,sy=row->sy,baseline=0,start=-1,last=-1000;
-    for(int k=0;k<12;k++) {
-        int all=1;
-        for(int s=0;s<3;s++)all&=white_count(observation,left+36*s,sy,k)>=18;
-        baseline|=all;
-    }
-    for(int x=left-54;x<=left+126;x++) {
-        int ink=0;
-        if(x<left+126)for(int y=sy+69;y<sy+89;y++)ink|=price_white(observation,out,x,y);
-        if(ink){if(start<0)start=x;last=x;}
-        if(start>=0&&((!ink&&x-last>3)||x==left+126)) {
-            int count=0,matched=-1,y0=RING_HH,y1=0;
-            for(int y=sy+69;y<sy+89;y++)for(int xx=start;xx<=last;xx++)
-                if(price_white(observation,out,xx,y)){count++;if(y<y0)y0=y;if(y>y1)y1=y;}
-            if(count>=18) {
-                out->observed_prices++;
-                for(int s=0;s<3;s++)if(start>=left+36*s-11&&last<left+36*s+12)matched=s;
-                if(matched<0||out->price_boxes[matched][2]>0||y1-y0+1>9)out->unmatched_prices++;
-                else {
-                    int32_t box[4]={start,y0,last-start+1,y1-y0+1};
-                    memcpy(out->price_boxes[matched],box,sizeof(box));
-                }
-            }
-            start=-1;
-        }
-    }
-    int top=RING_HH,bottom=0;
-    for(int s=0;s<3;s++) {
-        const int32_t *box=out->price_boxes[s];
-        if(box[2]<=0){out->unmatched_prices++;continue;}
-        if(box[1]<top)top=box[1];
-        if(box[1]+box[3]>bottom)bottom=box[1]+box[3];
-    }
-    if(!baseline||bottom-top>9)out->unmatched_prices++;
-}
-/* Layout3 observes one independently lower price without identifying its
- * product. A vertically distant sub-eighteen-ink sprite edge cannot join a
- * complete price through their x projection. Every supported run, including
- * malformed/extra runs, remains a veto; ignored ink is bounded in total. */
-static int side_separate_price_witness(const RingObservation *observation,
-                                      const NG2RingRow *row,NG2RingCoverage *out) {
-    int left=row->left,sy=row->sy,start=-1,last=-1000,ignored=0;
-    if(left-54<143||left+126>663||sy+24<45||sy+91>315)return 0;
-    NG2RingCoverage prices=*out;prices.observed_prices=prices.unmatched_prices=0;
-    memset(prices.price_boxes,0,sizeof(prices.price_boxes));
-    for(int x=left-54;x<=left+126;++x) {
-        int ink=0;
-        if(x<left+126)for(int y=sy+69;y<sy+91;++y)ink|=price_white(observation,out,x,y);
-        if(ink){if(start<0)start=x;last=x;}
-        if(start>=0&&((!ink&&x-last>3)||x==left+126)) {
-            int first_y=-1,count=0,x0=RING_W,x1=0;
-            for(int y=sy+69;y<=sy+91;++y) {
-                int row_count=0;
-                if(y<sy+91)for(int xx=start;xx<=last;++xx)
-                    if(price_white(observation,out,xx,y)) {
-                        ++row_count;if(xx<x0)x0=xx;if(xx>x1)x1=xx;
-                    }
-                if(row_count){if(first_y<0)first_y=y;count+=row_count;}
-                if(first_y>=0&&!row_count) {
-                    if(count<18)ignored+=count;
-                    else {
-                        int slot=-1;
-                        for(int s=0;s<3;++s)if(x0>=left+36*s-11&&x1<left+36*s+12)slot=s;
-                        if(slot<0||prices.price_boxes[slot][2]||y-first_y<7||y-first_y>9)return 0;
-                        int perimeter=0;
-                        for(int xx=x0;xx<=x1;++xx)
-                            perimeter|=price_white(observation,out,xx,first_y-1)
-                                ||price_white(observation,out,xx,y);
-                        if(perimeter)return 0;
-                        int32_t box[4]={x0,first_y,x1-x0+1,y-first_y};
-                        memcpy(prices.price_boxes[slot],box,sizeof(box));++prices.observed_prices;
-                    }
-                    first_y=-1;count=0;x0=RING_W;x1=0;
-                }
-            }
-            start=-1;
-        }
-    }
-    if(ignored>=18||prices.observed_prices!=3)return 0;
-    int lower_tops=0;
-    for(int s=0;s<3;++s)lower_tops+=prices.price_boxes[s][1]>=sy+82;
-    if(lower_tops!=1)return 0;
-    int choices=0;
-    for(int lower=0;lower<3;++lower) {
-        const int32_t *late=prices.price_boxes[lower];int top=RING_HH,bottom=0,baseline=0;
-        if(late[1]<sy+82||late[1]+late[3]>sy+91)continue;
-        for(int s=0;s<3;++s)if(s!=lower) {
-            const int32_t *box=prices.price_boxes[s];
-            if(box[1]<top)top=box[1];
-            if(box[1]+box[3]>bottom)bottom=box[1]+box[3];
-        }
-        if(top<sy+69||bottom>sy+89||bottom-top>9||late[1]+late[3]<=bottom)continue;
-        for(int k=0;k<12;++k) {
-            int both=1;
-            for(int s=0;s<3;++s)if(s!=lower)both&=white_count(observation,left+36*s,sy,k)>=18;
-            baseline|=both;
-        }
-        if(baseline)++choices;
-    }
-    if(choices!=1)return 0;
-    out->layout_version=3;out->observed_prices=3;out->unmatched_prices=0;
-    memcpy(out->price_boxes,prices.price_boxes,sizeof(out->price_boxes));return 1;
-}
-/* Preserve raw price groups. Only registered neutral trim inside a positively
- * matched gray/purple body is explained; no target-domain mask is used. */
-static int closed_price_white(const RingObservation *observation,
-                              const int32_t pose[4],const uint64_t explained[33],int x,int y) {
-    if(x>=pose[0]&&x<pose[0]+36&&y>=pose[1]&&y<pose[1]+33
-        &&((explained[y-pose[1]]>>(x-pose[0]))&1))return 0;
-    return (int)((observation->white[y][x/64]>>(x%64))&1);
-}
-static int closed_price_observe(const RingObservation *observation,
-                                const NG2RingOptions *options,NG2RingResult *result,NG2RingRow *row,
-                                NG2RingCoverage *out,int side,int closed,const NG2RingSlot *found) {
-    uint64_t explained[33]={0};const int32_t *pose=found->ignored_icon_box;
-    if(found->ignored_container_id==9||found->ignored_container_id==10) {
-        const R94BankEntry *entry=registered_closed(found->ignored_container_id);
-        const R94BankIcon *icon=&entry->icons[0];
-        for(int k=0;k<icon->count;k++) {
-            const R94BankBright *p=&icon->bright[k];int lo=bank_min(p->r,bank_min(p->g,p->b));
-            int hi=bank_max(p->r,bank_max(p->g,p->b));
-            if(lo>140&&hi-lo<40)explained[p->dy]|=UINT64_C(1)<<p->dx;
-        }
-    }
-    NG2RingCoverage prices=*out;prices.observed_prices=prices.unmatched_prices=0;
-    memset(prices.price_boxes,0,sizeof(prices.price_boxes));
-    int start=-1,last=-1000,left=row->left,sy=row->sy;
-    for(int x=left-54;x<=left+126;x++) {
-        int ink=0;
-        if(x<left+126)for(int y=sy+69;y<sy+91;y++)ink|=closed_price_white(observation,pose,explained,x,y);
-        if(ink){if(start<0)start=x;last=x;}
-        if(start>=0&&((!ink&&x-last>3)||x==left+126)) {
-            int count=0,matched=-1,y0=RING_HH,y1=0;
-            for(int y=sy+69;y<sy+91;y++)for(int xx=start;xx<=last;xx++)
-                if(closed_price_white(observation,pose,explained,xx,y)){count++;if(y<y0)y0=y;if(y>y1)y1=y;}
-            if(!side||count>=18) {
-                int perimeter=0;
-                if(y0>0&&y1+1<RING_HH)for(int xx=start;xx<=last;xx++)
-                    perimeter|=closed_price_white(observation,pose,explained,xx,y0-1)
-                        ||closed_price_white(observation,pose,explained,xx,y1+1);
-                prices.observed_prices++;
-                for(int s=0;s<3;s++)if(start>=left+36*s-11&&last<left+36*s+12)matched=s;
-                if(count<18||matched<0||prices.price_boxes[matched][2]>0||y1-y0+1>9||perimeter
-                    ||(matched!=closed&&y1+1>sy+89)
-                    ||(matched==closed&&y0<found->ignored_icon_box[1]+found->ignored_icon_box[3]))prices.unmatched_prices++;
-                else {int32_t box[4]={start,y0,last-start+1,y1-y0+1};memcpy(prices.price_boxes[matched],box,sizeof(box));}
-            }
-            start=-1;
-        }
-    }
-    int top=RING_HH,bottom=0,baseline=0;
-    for(int s=0;s<3;s++) {
-        const int32_t *box=prices.price_boxes[s];if(box[2]<=0){prices.unmatched_prices++;continue;}
-        if(s!=closed){if(box[1]<top)top=box[1];if(box[1]+box[3]>bottom)bottom=box[1]+box[3];}
-    }
-    for(int k=0;k<12;k++) {
-        int all=1;for(int s=0;s<3;s++)if(s!=closed)all&=white_count(observation,left+36*s,sy,k)>=18;
-        baseline|=all;
-    }
-    if(!baseline||bottom-top>9)prices.unmatched_prices++;
-    /* Record the new observation even on failure: legacy 3/extra0 may have
-     * merged the authenticated body trim with a price. It cannot remain a
-     * complete v2 certificate when the real price is incomplete. */
-    out->observed_prices=prices.observed_prices;out->unmatched_prices=prices.unmatched_prices;
-    memcpy(out->price_boxes,prices.price_boxes,sizeof(out->price_boxes));
-    if(prices.observed_prices!=3||prices.unmatched_prices)return checkpoint(options,result);
-    row->slots[closed]=*found;
-    out->layout_version=2;out->ignored_containers=1;out->non_target_items=2;
-    return checkpoint(options,result);
-}
-static int closed_price_recover(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingOptions *options,NG2RingResult *result,NG2RingRow *row,
-                               NG2RingCoverage *out,int side) {
-    if(out->observed_prices==3&&!out->unmatched_prices)return NG2_RING_OK;
-    NG2ContainerMasks masks;NG2RingSlot found={0};int closed=-1,status;
-    status=container_masks(rgba,options,result,&masks);if(status)return status;
-    for(int s=0;s<3;s++) {
-        NG2RingSlot slot=row->slots[s];status=closed_color_identity(rgba,&masks,options,result,&slot);
-        if(status)return status;
-        if(slot.ignored_container_id&&!slot.non_target_conflict) {
-            if(closed>=0)return NG2_RING_OK;
-            closed=s;found=slot;
-        }
-    }
-    if(closed<0)return NG2_RING_OK;
-    return closed_price_observe(observation,options,result,row,out,side,closed,&found);
 }
 /* TEST167 (FR-167-RING-PRICE-ROW): the row search asks the image judgement's
  * question with the image judgement's rule (TEST164). At the place of a
@@ -1533,2070 +817,61 @@ static int price_rule_rows(const unsigned char *rgba,const NG2RingSign signs[12]
 }
 /* A discovered row takes a previously scored identical positive domain where
  * present; a temporary closed-body identity must not overwrite it. */
-static int adopt_row(const unsigned char *rgba,const RingObservation *observation,
-                     const NG2RingOptions *options,NG2RingResult *result,int index,int left,int sy) {
+static int adopt_row(const unsigned char *rgba,const NG2RingOptions *options,NG2RingResult *result,int index,int left,int sy) {
     NG2RingRow row={0};row.left=left;row.sy=sy;
     for(int s=0;s<3;s++) {
         int reused=0;
         for(int p=0;p<result->partial_count;p++)if(result->partial[p].cx==left+36*s
             &&result->partial[p].sy==sy){row.slots[s]=result->partial[p];reused=1;break;}
-        if(!reused){int status=score_slot(rgba,observation,left+36*s,sy,s,options,result,&row.slots[s]);if(status)return status;}
+        if(!reused){int status=score_slot(rgba,left+36*s,sy,s,options,result,&row.slots[s]);if(status)return status;}
         row.slots[s].slot=s;
     }
     result->rows[index]=row;
     return NG2_RING_OK;
 }
-/* Discover rows the kernel's common price window did not: by the one
- * price-row rule at every whole SIGN (TEST167), else, with one SIGN, by the
- * closed-body price witness. Only positive searches are added: no row or
- * partial search is replaced and sy is never shifted. With one SIGN and
- * separate complete price glyphs the row's boxes go to the one-sign proof
- * (separate_price, layout 3). */
-static int closed_price_row(const unsigned char *rgba,const RingObservation *observation,
-                            const NG2RingSign signs[12],int sign_count,
-                            const NG2RingOptions *options,NG2RingResult *result,
-                            NG2ShopPriceGeometry *separate_price) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->row_count)return NG2_RING_OK;
-    int status;
-#ifndef NG2_TEST_WITHOUT_RING_PRICE_ROW
-    int place[NG2_RING_MAX_ROWS][2],found=price_rule_rows(rgba,signs,sign_count,place);
-    if(found) {
-        for(int r=0;r<found;r++)
-            if((status=adopt_row(rgba,observation,options,result,r,place[r][0],place[r][1])))return status;
-        result->row_count=found;
-        if(sign_count==1&&found==1)(void)ng2_spg_price_row(rgba,place[0][0],place[0][1],separate_price);
-        return checkpoint(options,result);
-    }
-#endif
-    if(sign_count!=1||signs[0].y1-signs[0].y0!=29)return NG2_RING_OK;
-    NG2ContainerMasks masks;NG2RingRow selected={0};int accepted=0,have_masks=0;
-#ifdef NG2_TEST_WITHOUT_RING_PRICE_ROW
-    /* The earlier rule alone (FR-117), for the tests of its own guards. */
-    int generic=ng2_shop_lower_price_geometry(rgba,RING_RGBA,RING_W*4,separate_price);
-    if(generic){
-        selected.left=separate_price->left;selected.sy=separate_price->sy;accepted=1;
-    }
-#else
-    const int generic=0;
-#endif
-    for(int side=0;!generic&&side<2;side++) {
-        int left=signs[0].cx-72*side,sy=signs[0].sy,missing_bits=0;
-        int32_t box[4]={left-54,sy+24,180,67};
-        if(!box_valid(box)||partial_hud(left-18,sy+24,left+90,sy+91)
-           ||!structural_face(&signs[0],left+72*side,sy))continue;
-        for(int k=0;k<12;k++) {
-            int absent=-1,n=0;
-            for(int s=0;s<3;s++)if(white_count(observation,left+36*s,sy,k)<18){absent=s;n++;}
-            if(n==1)missing_bits|=1<<absent;
-        }
-        if(!missing_bits)continue;
-        int bright[3]={0};
-        for(int s=0;s<3;s++)for(int y=sy+24;y<sy+66;y++)for(int x=left+36*s-17;x<left+36*s+18;x++) {
-            const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-            bright[s]+=((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55;
-        }
-        if(bright[0]<24||bright[1]<24||bright[2]<24)continue;
-        if(!have_masks){status=container_masks(rgba,options,result,&masks);if(status)return status;have_masks=1;}
-        for(int missing=0;missing<3;missing++)if(missing_bits&(1<<missing)) {
-            NG2RingSlot found={0};found.cx=left+36*missing;found.sy=sy;found.slot=missing;
-            status=closed_color_identity(rgba,&masks,options,result,&found);if(status)return status;
-            if(!found.ignored_container_id||found.non_target_conflict)continue;
-            NG2RingRow proposal={0};NG2RingCoverage prices={0};proposal.left=left;proposal.sy=sy;
-            status=closed_price_observe(observation,options,result,&proposal,&prices,0,missing,&found);
-            if(status)return status;
-            if(prices.observed_prices!=3||prices.unmatched_prices)continue;
-            selected=proposal;accepted++;
-        }
-    }
-    if(accepted!=1)return checkpoint(options,result);
-    if((status=adopt_row(rgba,observation,options,result,0,selected.left,selected.sy)))return status;
-    result->row_count=1;
+/* Rows the kernel's common price window did not find: by the one price-row
+ * rule at every whole SIGN (TEST167). Only positive searches are added: no
+ * row or partial search is replaced and sy is never shifted. */
+static int price_rows(const unsigned char *rgba,const NG2RingSign signs[12],int sign_count,
+                      const NG2RingOptions *options,NG2RingResult *result) {
+    int status,place[NG2_RING_MAX_ROWS][2];
+    if(result->row_count)return NG2_RING_OK;
+    int found=price_rule_rows(rgba,signs,sign_count,place);
+    for(int r=0;r<found;r++)
+        if((status=adopt_row(rgba,options,result,r,place[r][0],place[r][1])))return status;
+    result->row_count=found;
     return checkpoint(options,result);
 }
-/* Policy5 observes a lower side opening two cells below the offer row.
- * Its twelve positive cells do not assert an unseen top/right offer-row wall.
- * Both Scene FLOOR caps and the independent complete raw endcaps are still
- * required; an actually shadowed cap can never certify target absence. */
-static int lower_side_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!structural_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<12)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int solid=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-1;y<=ay+3;y++)valid&=structural_tile(scene,solid,y)==NG2_TILE_GOLD;
-        for(int x=ax-2;x<=ax+4;x++)valid&=structural_tile(scene,x,ay+3)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay+1)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay+2);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* Policy6 keeps policy3's positive side entry and lower rail. A second
- * interior DOOR is observed as a DOOR, with an extra fixed solid-side GOLD
- * restoring twelve distinct positive GOLD positions. */
-static int bottom_door_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!structural_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<12)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int solid=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4;
-        int first=ax-2+mirror,last=ax+3+mirror,doors=0,valid=1;
-        for(int y=ay-1;y<=ay+3;y++)valid&=structural_tile(scene,solid,y)==NG2_TILE_GOLD;
-        for(int x=first;x<=last;x++) {
-            int kind=structural_tile(scene,x,ay+3);
-            if(kind==NG2_TILE_GOLD)continue;
-            if(kind==NG2_TILE_DOOR&&x>first&&x<last)doors++;else valid=0;
-        }
-        if(doors>1||(doors&&structural_tile(scene,solid,ay-2)!=NG2_TILE_GOLD))valid=0;
-        valid&=structural_tile(scene,gate,ay)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay+2)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay+1);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* Positive SIGN components retain the old ROI, size, count and horizontal
- * proof. Their common bottom locates this separate finite drawing form;
- * neither missing top pixels nor a wider center-y tolerance are invented. */
-static int bottom_aligned_face(const NG2RingSign *face,int cx,int sy) {
-    int32_t roi[4]={cx-18,sy-20,36,40};
-    int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-    return box_valid(roi)&&box_valid(box)&&box[2]>=18&&box[2]<=36&&box[3]>=16&&box[3]<=40
-        &&face->count>=150&&face->count<=box[2]*box[3]
-        &&box[0]>=roi[0]&&box[1]>=roi[1]&&box[0]+box[2]<=roi[0]+36&&box[1]+box[3]<=roi[1]+40
-        &&abs(face->cx-cx)<=2&&abs(box[0]+box[2]/2-cx)<=2&&abs(face->y1-sy-15)<=2;
-}
-static int bottom_aligned_pair(const NG2RingSign *a,const NG2RingSign *b,int left,int sy) {
-    if(!bottom_aligned_face(a,left,sy)||!bottom_aligned_face(b,left+72,sy)
-       ||abs(b->cx-a->cx-72)>2||abs(a->y1-b->y1)>2)return 0;
-    const NG2RingSign *pair[2]={a,b};
-    for(int anchor=0;anchor<2;anchor++) {
-        const NG2RingSign *full=pair[anchor],*other=pair[1-anchor];
-        if(structural_face(full,left+72*anchor,sy)
-           &&other->x1-other->x0==full->x1-full->x0
-           &&other->y1-other->y0<=full->y1-full->y0&&other->y0>=full->y0)return 1;
-    }
-    return 0;
-}
-/* Policy7 observes a left solid side and an entrance level with the offers.
- * Its single real full SIGN is independently joined to the existing strong
- * merchant witness; no absent second face or unseen lower rail is filled. */
-static int single_sign_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||left<54||left>RING_W-126||sy<0||sy>RING_HH-91
-       ||!structural_cell(left,448,&ax)||!structural_cell(sy+48,207,&ay)
-       ||ax-2 < -11||ax+4>11||ay-2 < -5||ay+2>4)return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<7)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int y=ay-2;y<=ay+2;y++)if(structural_tile(scene,ax-2,y)!=NG2_TILE_GOLD)return 0;
-    if(structural_tile(scene,ax+4,ay-1)!=NG2_TILE_GOLD||structural_tile(scene,ax+4,ay+1)!=NG2_TILE_GOLD)return 0;
-    int opening=structural_tile(scene,ax+4,ay);
-    return opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-}
-static int offer_footprint_scene_row(const NG2Scene *scene,int left,int sy);
-static int single_sign_coverage(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingSign signs[12],int sign_count,
-                               const NG2RingOptions *options,NG2RingResult *result,int *handled,
-                               const NG2ShopPriceGeometry *separate_price) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||sign_count!=1)return NG2_RING_OK;
-    int selected=-1,accepted=0;double selected_score=0.0,selected_cov=0.0;int32_t selected_box[4]={0};
-    for(int r=0;r<result->row_count;r++) {
+/* The target search of every row of the goods (a row may be read twice, up to
+ * 6 px apart), its five cells each. The pose bounds are kept for this search. */
+static int sweep_rows(const unsigned char *rgba,const NG2RingOptions *options,NG2RingResult *result,
+                      int count,NG2RingSlot beyond[2][2]) {
+    int x0=RING_W,y0=RING_HH,x1=0,y1=0,status=NG2_RING_OK;
+    for(int r=0;r<count;r++) {
         const NG2RingRow *row=&result->rows[r];
-        if(!single_sign_scene_row(options->scene,row->left,row->sy)
-           ||!structural_face(&signs[0],row->left,row->sy))continue;
-        if(separate_price&&(row->left!=separate_price->left||row->sy!=separate_price->sy
-            ||!offer_footprint_scene_row(options->scene,row->left,row->sy)))continue;
-        double merchant=0.0,foreground=0.0;int32_t merchant_box[4]={0};
-        for(int phase=0;phase<R94_MERCHANT_COUNT;phase++) {
-            double score=0.0,fg=0.0;int32_t box[4]={0};
-            int status=bank_icon(rgba,row->left+36,row->sy,&r94_merchants[phase],options,result,&score,&fg,box,1);
-            if(status)return status;
-            int qualifies=score>=.94&&fg>=.95,old=merchant>=.94&&foreground>=.95;
-            if((qualifies!=old)?qualifies:score>merchant){merchant=score;foreground=fg;memcpy(merchant_box,box,sizeof(box));}
-        }
-        if(merchant<.94||foreground<.95||!box_valid(merchant_box)
-           ||merchant_box[2]!=36||merchant_box[3]!=36||abs(merchant_box[0]-row->left-18)>3
-           ||merchant_box[1]<row->sy-39||merchant_box[1]>row->sy-33)continue;
-        accepted++;
-        if(selected<0){selected=r;selected_score=merchant;selected_cov=foreground;memcpy(selected_box,merchant_box,sizeof(selected_box));}
-    }
-    if(!accepted)return NG2_RING_OK;
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=out->board_mode=7;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    out->merchant_score=selected_score;out->merchant_coverage=selected_cov;memcpy(out->merchant_box,selected_box,sizeof(selected_box));
-    const NG2RingSign *face=&signs[0];int32_t board[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-    memcpy(out->board_boxes[0],board,sizeof(board));out->board_counts[0]=face->count;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    side_price_witness(observation,row,out);
-    if(separate_price&&separate_price->left==row->left&&separate_price->sy==row->sy){
-        /* Only a newly discovered ordinary-count0 row can use this raw
-         * glyph geometry. No unrelated product is assigned an identity. */
-        out->layout_version=3;out->observed_prices=3;out->unmatched_prices=0;
-        memcpy(out->price_boxes,separate_price->boxes,sizeof(out->price_boxes));
-    }else{status=closed_price_recover(rgba,observation,options,result,row,out,1);if(status)return status;}
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
-}
-/* Policy8 observes both four-cell sides and the two lower entrance posts.
- * The center FLOOR connection is positive; unseen lower corners stay unknown. */
-static int bottom_entry_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!structural_row_cells(left,sy,&ax,&ay)||ay-2 < -5)return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(gold<10)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int y=ay-2;y<=ay+1;y++)
-        if(structural_tile(scene,ax-2,y)!=NG2_TILE_GOLD||structural_tile(scene,ax+4,y)!=NG2_TILE_GOLD)return 0;
-    if(structural_tile(scene,ax,ay+3)!=NG2_TILE_GOLD||structural_tile(scene,ax+2,ay+3)!=NG2_TILE_GOLD
-       ||structural_tile(scene,ax+1,ay+1)!=NG2_TILE_FLOOR||structural_tile(scene,ax+1,ay+2)!=NG2_TILE_FLOOR)return 0;
-    int opening=structural_tile(scene,ax+1,ay+3);
-    return opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-}
-/* One proof of a full goods row between two SHOP sign faces. The door can be
- * in five places; their proofs differ only in what a rule lists. */
-typedef struct {
-    uint32_t policy;        /* policy_version and board_mode of the certificate */
-    int two_signs_only;     /* applies only when exactly two faces were read */
-    int (*scene_row)(const NG2Scene *scene,int left,int sy);
-    int bottom_aligned;     /* the faces and their pair use the bottom-aligned geometry */
-    int side_prices;        /* the prices are read the side-entry way */
-} PairCoverageRule;
-static const PairCoverageRule PAIR_STRUCTURAL={3,0,structural_scene_row,0,0};
-static const PairCoverageRule PAIR_SIDE={4,0,side_scene_row,0,1};
-static const PairCoverageRule PAIR_LOWER_SIDE={5,0,lower_side_scene_row,0,0};
-static const PairCoverageRule PAIR_BOTTOM_DOOR={6,0,bottom_door_scene_row,1,0};
-/* With exactly two faces, both selected, no face is left unmatched. */
-static const PairCoverageRule PAIR_BOTTOM_ENTRY={8,1,bottom_entry_scene_row,0,0};
-static int pair_coverage(const PairCoverageRule *rule,const unsigned char *rgba,const RingObservation *observation,
-                         const NG2RingSign signs[12],int sign_count,
-                         const NG2RingOptions *options,NG2RingResult *result,int *handled) {
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||(rule->two_signs_only&&sign_count!=2))return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},accepted=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        if(!rule->scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(rule->bottom_aligned?bottom_aligned_face(&signs[i],row->left+72*side,row->sy)
-                                   :structural_face(&signs[i],row->left+72*side,row->sy)){pair[side]=i;hits[side]++;}
-        if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-           ||(rule->bottom_aligned?!bottom_aligned_pair(&signs[pair[0]],&signs[pair[1]],row->left,row->sy)
-              :(abs(signs[pair[1]].cx-signs[pair[0]].cx-72)>2||abs(signs[pair[1]].sy-signs[pair[0]].sy)>2)))continue;
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];}
-    }
-    if(!accepted)return NG2_RING_OK; /* Exact old policy2 fallback remains below. */
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=out->board_mode=rule->policy;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    /* The canonical observation stage already admits 18..48px SIGN faces.
-     * Only the selected pair uses the narrower complete 36px pose ROI. */
-    for(int i=0;i<sign_count;i++)if(i!=selected_pair[0]&&i!=selected_pair[1])out->unmatched_boards++;
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    if(out->unmatched_boards){out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    if(rule->side_prices) {
-        side_price_witness(observation,row,out);
-        if(out->observed_prices!=3||out->unmatched_prices) {
-            NG2RingCoverage original=*out;
-            if(side_separate_price_witness(observation,row,out)) {
-                /* Keep the already authenticated closed-object layout2 path.
-                 * Only the unique lower price needs this compatibility probe;
-                 * unrecognized products retain the generic layout3 evidence. */
-                int lower=-1;
-                for(int s=0;s<3;++s)if(out->price_boxes[s][1]>=row->sy+82)lower=s;
-                if(lower<0)return NG2_RING_KERNEL;
-                NG2ContainerMasks masks;NG2RingSlot found=row->slots[lower];
-                status=container_masks(rgba,options,result,&masks);if(status)return status;
-                status=closed_color_identity(rgba,&masks,options,result,&found);if(status)return status;
-                if(found.ignored_container_id&&!found.non_target_conflict)*out=original;
-            }
-        }
-        if(out->layout_version!=3){status=closed_price_recover(rgba,observation,options,result,row,out,1);if(status)return status;}
-    } else {
-        price_witness(observation,row,out);
-        status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;
-    }
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    /* This raw diagnostic is not an object/word classifier. The finite three
-     * offer premise plus the unmasked all-position target sweep is authority. */
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
-}
-/* Policy9 authenticates the observed offer footprint independently of the
- * outside room walls. Three positive floors below the ITEM row cover the
- * lower product/price region; the whole strip stays in the non-HUD center. */
-static int offer_footprint_row_cells(int left,int sy,int *ax,int *ay) {
-    return left>=197&&left<=537&&sy>=21&&sy<=224
-        &&structural_cell(left,448,ax)&&structural_cell(sy+48,207,ay)
-        &&*ax-2>=-11&&*ax+4<=11&&*ay>=-5&&*ay+1<=4;
-}
-static int offer_footprint_scene_base(const NG2Scene *scene,int left,int sy,int *closed_slot) {
-    int ax,ay,gold=0,unknown=-1;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!offer_footprint_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++)gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    if(!gold)return 0;
-    for(int x=ax;x<=ax+2;x++) {
-        int below=structural_tile(scene,x,ay+1);
-        if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM)return 0;
-        if(below!=NG2_TILE_FLOOR) {
-            if(!closed_slot||below!=NG2_TILE_UNKNOWN||unknown>=0)return 0;
-            unknown=x-ax;
-        }
-    }
-    for(int i=0;i<NG2_TILE_COUNT;i++) {
-        int x=i%23-11,y=i/23-5;
-        int item=y==ay&&x>=ax&&x<=ax+2;
-        int protected=(y==ay&&x>=ax-1&&x<=ax+3)
-            ||((y==ay-1||y==ay+1)&&x>=ax&&x<=ax+2);
-        if((scene->tiles[i]==NG2_TILE_ITEM&&!item)||scene->protected_cells[i]!=protected)return 0;
-    }
-    if(closed_slot)*closed_slot=unknown;
-    return structural_tile(scene,ax-1,ay)==NG2_TILE_FLOOR&&structural_tile(scene,ax+3,ay)==NG2_TILE_FLOOR;
-}
-static int offer_footprint_scene_row(const NG2Scene *scene,int left,int sy) {
-    return offer_footprint_scene_base(scene,left,sy,NULL);
-}
-/* This distinct fourteen-GOLD enclosure observes an entrance two cells above
- * the offers. Its complete raw strip has the ordinary box/HUD checks; it
- * does not widen policy9's central footprint or infer an unseen lower wall. */
-static int upper_side_row_cells(int left,int sy,int *ax,int *ay) {
-    return left>=197&&left<=537&&sy>=21&&sy<=RING_HH-91
-        &&structural_cell(left,448,ax)&&structural_cell(sy+48,207,ay)
-        &&*ax-2>=-11&&*ax+4<=11&&*ay-5>=-5&&*ay+2<=4;
-}
-static int upper_side_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay,gold=0;
-    if(!scene||scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene)
-       ||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||(scene->gold_state!=NG2_GOLD_CANDIDATE&&scene->gold_state!=NG2_GOLD_EDGE_DOWN)
-       ||!upper_side_row_cells(left,sy,&ax,&ay))return 0;
-    for(int i=0;i<NG2_TILE_COUNT;i++) {
-        int x=i%23-11,y=i/23-5;
-        int item=y==ay&&x>=ax&&x<=ax+2;
-        int protected=(y==ay&&x>=ax-1&&x<=ax+3)
-            ||((y==ay-1||y==ay+1)&&x>=ax&&x<=ax+2);
-        if((scene->tiles[i]==NG2_TILE_ITEM&&!item)||scene->protected_cells[i]!=protected)return 0;
-        gold+=scene->tiles[i]==NG2_TILE_GOLD;
-    }
-    if(gold<14)return 0;
-    for(int x=ax;x<=ax+2;x++)if(structural_tile(scene,x,ay)!=NG2_TILE_ITEM
-        ||structural_tile(scene,x,ay+1)!=NG2_TILE_FLOOR)return 0;
-    if(structural_tile(scene,ax-1,ay)!=NG2_TILE_FLOOR||structural_tile(scene,ax+3,ay)!=NG2_TILE_FLOOR)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int solid=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-5;y<=ay+2;y++)valid&=structural_tile(scene,solid,y)==NG2_TILE_GOLD;
-        for(int k=0;k<5;k++)valid&=structural_tile(scene,solid+(mirror?-k:k),ay-5)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay-3)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay-1)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay-2);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* One real face is sufficient only with an independently observed enclosure:
- * the solid side, lower rail and opposite post contain fourteen distinct GOLD
- * cells, and the opening is two rows below the offers. Both orientations use
- * the same relative evidence; no unseen wall or supporting floor is filled. */
-static int single_offer_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay;
-    if(!offer_footprint_scene_row(scene,left,sy)
-       ||!offer_footprint_row_cells(left,sy,&ax,&ay)||ay-3 < -5||ay+3>4)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int wall=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-3;y<=ay+3;y++)valid&=structural_tile(scene,wall,y)==NG2_TILE_GOLD;
-        for(int x=ax-2;x<=ax+4;x++)valid&=structural_tile(scene,x,ay+3)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay+1)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay+2)==NG2_TILE_FLOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* One full face plus an observed lower entry and five-cell solid side.
- * These seven distinct GOLD positions replace no unseen wall or offer. */
-static int single_lower_entry_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay;
-    if(!offer_footprint_scene_row(scene,left,sy)
-       ||!offer_footprint_row_cells(left,sy,&ax,&ay)||ay-2 < -5||ay+3>4)return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int wall=mirror?ax-2:ax+4,rail=1;
-        for(int y=ay-2;y<=ay+2;y++)rail&=structural_tile(scene,wall,y)==NG2_TILE_GOLD;
-        if(!rail)continue;
-        for(int gate=ax;gate<=ax+2;gate++)
-            if(structural_tile(scene,gate-1,ay+3)==NG2_TILE_GOLD
-               &&structural_tile(scene,gate+1,ay+3)==NG2_TILE_GOLD
-               &&structural_tile(scene,gate,ay+1)==NG2_TILE_FLOOR
-               &&structural_tile(scene,gate,ay+2)==NG2_TILE_FLOOR
-               &&structural_tile(scene,gate,ay+3)==NG2_TILE_FLOOR)return 1;
-    }
-    return 0;
-}
-/* A distinct high entrance is observed four cells above the offers. At row1
- * all three lower floors fit; seven roof cells, seven solid-side cells and
- * the opposite lower post supply fourteen distinct GOLD supports. This
- * one-face proof fills neither an unseen lower wall nor a missing offer. */
-static int single_high_upper_row_cells(int left,int sy,int *ax,int *ay) {
-    return offer_footprint_row_cells(left,sy,ax,ay)&&*ay==1;
-}
-static int single_high_upper_scene_row(const NG2Scene *scene,int left,int sy) {
-    int ax,ay;
-    if(!offer_footprint_scene_row(scene,left,sy)
-       ||!single_high_upper_row_cells(left,sy,&ax,&ay))return 0;
-    for(int mirror=0;mirror<2;mirror++) {
-        int solid=mirror?ax+4:ax-2,gate=mirror?ax-2:ax+4,valid=1;
-        for(int y=ay-5;y<=ay+1;y++)valid&=structural_tile(scene,solid,y)==NG2_TILE_GOLD;
-        for(int x=ax-2;x<=ax+4;x++)valid&=structural_tile(scene,x,ay-5)==NG2_TILE_GOLD;
-        valid&=structural_tile(scene,gate,ay-3)==NG2_TILE_GOLD;
-        int opening=structural_tile(scene,gate,ay-4);
-        valid&=opening==NG2_TILE_FLOOR||opening==NG2_TILE_DOOR;
-        if(valid)return 1;
-    }
-    return 0;
-}
-/* A name can split the other real face below its observed top. The full
- * adjacent component anchors the row; a fragment's centroid cannot move it.
- * This is positive paired geometry, not a wider center-y tolerance. */
-static int offer_footprint_pair(const NG2RingSign *a,const NG2RingSign *b,int left,int sy) {
-    const NG2RingSign *pair[2]={a,b};
-    if(abs(b->cx-a->cx-72)>2)return 0;
-    if(structural_face(a,left,sy)&&structural_face(b,left+72,sy)
-       &&abs(b->sy-a->sy)<=2)return 1;
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=pair[side];int cx=left+72*side;
-        int32_t roi[4]={cx-18,sy-20,36,40};
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        if(!box_valid(roi)||!box_valid(box)||box[2]<18||box[2]>36||box[3]<16||box[3]>40
-           ||face->count<150||face->count>box[2]*box[3]
-           ||box[0]<roi[0]||box[1]<roi[1]||box[0]+box[2]>roi[0]+36||box[1]+box[3]>roi[1]+40
-           ||abs(face->cx-cx)>2||abs(box[0]+box[2]/2-cx)>2)return 0;
-    }
-    for(int anchor=0;anchor<2;anchor++) {
-        const NG2RingSign *full=pair[anchor],*fragment=pair[1-anchor];
-        if(structural_face(full,left+72*anchor,sy)&&fragment->y0==full->y0
-           &&fragment->y1<full->y1
-           &&abs((fragment->x1-fragment->x0)-(full->x1-full->x0))<=2)return 1;
-    }
-    return 0;
-}
-/* The observer may seed both measured centers of one physical pair. Keep
- * both hypotheses and their positive searches; only their physical count is
- * shared. Equal indices identify the exact original components, including
- * their pixel count and bounds, not merely two nearby yellow rectangles. */
-static int offer_pair_components(const NG2RingSign signs[12],int sign_count,
-                                 const NG2RingRow *a,const NG2RingRow *b) {
-    int pair[2][2]={{-1,-1},{-1,-1}},hits[2][2]={{0}};
-    const NG2RingRow *rows[2]={a,b};
-    if(sign_count!=2||a->left!=b->left||abs(a->sy-b->sy)>2)return 0;
-    for(int r=0;r<2;r++) {
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(abs(signs[i].cx-rows[r]->left-72*side)<=2){pair[r][side]=i;hits[r][side]++;}
-        if(hits[r][0]!=1||hits[r][1]!=1||pair[r][0]==pair[r][1]
-           ||(rows[r]->sy!=signs[pair[r][0]].sy&&rows[r]->sy!=signs[pair[r][1]].sy)
-           ||!offer_footprint_pair(&signs[pair[r][0]],&signs[pair[r][1]],rows[r]->left,rows[r]->sy))return 0;
-    }
-    return pair[0][0]==pair[1][0]&&pair[0][1]==pair[1][1];
-}
-static int offer_pair_alias(const NG2RingSign signs[12],int sign_count,
-                            const NG2RingRow *a,const NG2RingRow *b) {
-    int ax,ay,bx,by;
-    int32_t strips[2][4]={{a->left-54,a->sy+24,180,67},{b->left-54,b->sy+24,180,67}};
-    return box_valid(strips[0])&&box_valid(strips[1])
-        &&structural_cell(a->left,448,&ax)&&structural_cell(a->sy+48,207,&ay)
-        &&structural_cell(b->left,448,&bx)&&structural_cell(b->sy+48,207,&by)
-        &&ax==bx&&ay==by&&offer_pair_components(signs,sign_count,a,b);
-}
-/* A local lighting witness for an already observed FLOOR endcap. It does not
- * change the material predicate: the independent full 25x25 sample must pass
- * it. A textured, visible half may instead prove the same chromaticity with
- * at most 3% red-normalized channel difference and 4/5..5/4 red gain. This is
- * only used by target-only offer policies9/11, after exact Scene projection;
- * old coverage policies and NG2Perception keep their original predicates. */
-static int offer_half_floor_base(NG2RingEndcap full,NG2RingEndcap half) {
-    if(!material_floor(full)||full.count!=625||half.count<=0||half.spread!=1
-       ||half.r<6||half.r>52||half.g<3||half.b<1
-       ||100*(half.count-half.black_count)<90*half.count
-       ||625*half.bright_count>=24*half.count
-       ||5*half.r<4*full.r||4*half.r>5*full.r)return 0;
-    return 1;
-}
-static int offer_half_floor(NG2RingEndcap full,NG2RingEndcap half) {
-    if(!offer_half_floor_base(full,half))return 0;
-    int reference[2]={full.g*half.r,full.b*half.r};
-    int observed[2]={half.g*full.r,half.b*full.r};
-    for(int c=0;c<2;c++) {
-        int bound=reference[c]>observed[c]?reference[c]:observed[c];
-        if(100*abs(reference[c]-observed[c])>3*bound)return 0;
-    }
-    return 1;
-}
-static int offer_endcap_witness(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2Scene *scene,int cx,int sy,NG2RingEndcap *out) {
-    if(endcap_witness(rgba,observation,cx,sy,out))return 1;
-    int x,y;
-    if(!out->floor_full||!structural_cell(cx,448,&x)||!structural_cell(sy+48,207,&y)
-       ||structural_tile(scene,x,y)!=NG2_TILE_FLOOR
-       ||100*(out->count-out->black_count)<90*out->count
-       ||out->bright_count>=24||out->price_ink_count>=18)return 0;
-    if(!out->floor_upper)out->floor_upper=offer_half_floor(*out,
-        material_sample(rgba,out->box[0],out->box[1],25,12));
-    if(!out->floor_lower)out->floor_lower=offer_half_floor(*out,
-        material_sample(rgba,out->box[0],out->box[1]+12,25,13));
-    return out->floor_upper&&out->floor_lower;
-}
-typedef struct { uint16_t numerator,denominator; } OfferHue;
-typedef struct {
-    uint64_t sum[3];int count,visible;
-    OfferHue hue[2];
-} OfferMoments;
-static int offer_hue_order(const void *aa,const void *bb) {
-    const OfferHue *a=aa,*b=bb;
-    unsigned left=(unsigned)a->numerator*b->denominator;
-    unsigned right=(unsigned)b->numerator*a->denominator;
-    return (left>right)-(left<right);
-}
-static OfferMoments offer_material_moments(const unsigned char *rgba,int left,int top,int width,int height) {
-    OfferMoments out={0};OfferHue ratios[2][625];
-    if(width<=0||height<=0||width>25||height>25||left<0||top<0
-       ||left>RING_W-width||top>RING_HH-height)return out;
-    out.count=width*height;
-    for(int y=top;y<top+height;y++)for(int x=left;x<left+width;x++) {
-        const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-        for(int c=0;c<3;c++)out.sum[c]+=p[c];
-        /* Exactly the existing material_sample nonblack domain. */
-        if(p[0]<6||p[1]<3)continue;
-        ratios[0][out.visible]=(OfferHue){p[1],p[0]};
-        ratios[1][out.visible]=(OfferHue){p[2],p[0]};
-        ++out.visible;
-    }
-    if(out.visible)for(int c=0;c<2;c++) {
-        qsort(ratios[c],(size_t)out.visible,sizeof(ratios[c][0]),offer_hue_order);
-        out.hue[c]=ratios[c][out.visible/2];
-    }
-    return out;
-}
-static int offer_chroma_close(uint64_t a,uint64_t b) {
-    uint64_t bound=a>b?a:b,difference=a>b?a-b:b-a;
-    return bound&&UINT64_C(100)*difference<=UINT64_C(3)*bound;
-}
-/* Independent raw moments keep the old3% bound. A channel sum alone could
- * hide opposite-colored pixels, so the visible per-pixel hue medians must
- * also agree. Median ties select n/2, as material_sample does. At most625
- * 8-bit pixels give sums<=159375 and cross-products*100 below2^42. */
-static int offer_half_moments(NG2RingEndcap full,NG2RingEndcap half,
-                              OfferMoments fm,OfferMoments hm) {
-    if(!offer_half_floor_base(full,half)||fm.count!=625||hm.count!=half.count
-       ||fm.visible!=full.count-full.black_count
-       ||hm.visible!=half.count-half.black_count||!fm.visible||!hm.visible
-       ||!fm.sum[0]||!hm.sum[0]
-       ||UINT64_C(5)*hm.sum[0]*(unsigned)fm.count<UINT64_C(4)*fm.sum[0]*(unsigned)hm.count
-       ||UINT64_C(4)*hm.sum[0]*(unsigned)fm.count>UINT64_C(5)*fm.sum[0]*(unsigned)hm.count)return 0;
-    for(int c=0;c<2;c++) {
-        if(!offer_chroma_close(fm.sum[c+1]*hm.sum[0],hm.sum[c+1]*fm.sum[0])
-           ||!fm.hue[c].numerator||!hm.hue[c].numerator
-           ||!offer_chroma_close((uint64_t)fm.hue[c].numerator*hm.hue[c].denominator,
-                                (uint64_t)hm.hue[c].numerator*fm.hue[c].denominator))return 0;
-    }
-    return 1;
-}
-/* Policy17 alone may use this second floor proof. Existing complete caps
- * short-circuit unchanged. On the new path both halves retain every base
- * guard, including a half whose original material predicate already passed.
- * No Scene cell, positive search region, price rule or ABI is changed. */
-static int offer_moment_endcap_witness(const unsigned char *rgba,const RingObservation *observation,
-                                      const NG2Scene *scene,int cx,int sy,NG2RingEndcap *out) {
-    if(offer_endcap_witness(rgba,observation,scene,cx,sy,out))return 1;
-    int x,y;
-    if(!out->floor_full||!material_floor(*out)||out->count!=625
-       ||!structural_cell(cx,448,&x)||!structural_cell(sy+48,207,&y)
-       ||structural_tile(scene,x,y)!=NG2_TILE_FLOOR
-       ||100*(out->count-out->black_count)<90*out->count
-       ||out->bright_count>=24||out->price_ink_count>=18)return 0;
-    NG2RingEndcap upper=material_sample(rgba,out->box[0],out->box[1],25,12);
-    NG2RingEndcap lower=material_sample(rgba,out->box[0],out->box[1]+12,25,13);
-    if(!offer_half_floor_base(*out,upper)||!offer_half_floor_base(*out,lower))return 0;
-    OfferMoments full=offer_material_moments(rgba,out->box[0],out->box[1],25,25);
-    if(!out->floor_upper)out->floor_upper=offer_half_moments(*out,upper,full,
-        offer_material_moments(rgba,out->box[0],out->box[1],25,12));
-    if(!out->floor_lower)out->floor_lower=offer_half_moments(*out,lower,full,
-        offer_material_moments(rgba,out->box[0],out->box[1]+12,25,13));
-    return out->floor_upper&&out->floor_lower;
-}
-static int binary_cell_certificate(const NG2RingSlot *slot,int cx,int sy,int index,const int32_t strip[4]);
-/* A preceding independent layout may already have swept this exact five-cell
- * strip and its complete name union. Reuse only its complete numeric pixel
- * proof on the same physical row, never a score from an unqualified probe. */
-static int coverage_primary_proven(const NG2RingResult *result,const NG2RingRow *row) {
-    const NG2RingCoverage *w=&result->certificate;
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};
-    if(result->outcome!=NG2_RING_UNKNOWN||result->coverage!=NG2_RING_COVERAGE_INCOMPLETE
-       ||result->partial_count!=2||w->layout_version!=1||w->accepted_rows!=1
-       ||w->row_index<0||w->row_index>=result->row_count||row!=&result->rows[w->row_index]||w->observed_items!=3
-       ||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||memcmp(w->strip_box,strip,sizeof(strip)))return 0;
-    for(int s=0;s<3;s++)if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,strip))return 0;
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,strip)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,strip);
-}
-/* Every numerical alias owns its full five-cell and wider name union. An
- * otherwise complete selected row cannot erase a positive at another alias's
- * exclusive edge. Reuse retains the old exact numeric-row/strip predicate. */
-typedef struct {
-    int valid,row_index;
-    int32_t strip[4];
-    NG2RingRow row;
-    NG2RingSlot partial[2];
-} OfferSweepProof;
-/* The target search of each alias row of one coverage invocation; a search
- * of the same strip that already completed is reused. The cache and the
- * probe form go to the search unchanged. */
-static int alias_sweep_rows(const unsigned char *rgba,
-                            const NG2RingOptions *options,NG2RingResult *result,
-                            const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                            OfferSweepProof proofs[4],NG2BoundCache121 *cache,int probes_by) {
-    NG2RingSlot selected_partial[2];int saved=0;
-    for(int i=0;i<count;i++) {
-        int r=aliases[i],status=NG2_RING_OK;NG2RingResult work=*result;
-        OfferSweepProof *proof=&proofs[r];
-        int32_t strip[4]={work.rows[r].left-54,work.rows[r].sy+24,180,67};
-        if(proof->valid&&proof->row_index==r&&proof->row.left==work.rows[r].left
-            &&proof->row.sy==work.rows[r].sy&&!memcmp(proof->strip,strip,sizeof(strip))) {
-            work.rows[r]=proof->row;work.partial_count=2;
-            work.partial[0]=proof->partial[0];work.partial[1]=proof->partial[1];
-            status=checkpoint(options,&work);
-        } else if(coverage_primary_proven(prior,&prior->rows[r])) {
-            work.rows[r]=prior->rows[r];work.partial_count=2;
-            work.partial[0]=prior->partial[0];work.partial[1]=prior->partial[1];
-            status=checkpoint(options,&work);
-        } else {
-            status=binary_primary_search(rgba,options,&work,&work.rows[r],cache,probes_by);
-        }
-        if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-        /* This cache belongs to this one immutable coverage invocation.
-         * It records completed pixel searches, never a numeric certificate. */
-        proof->valid=1;proof->row_index=r;memcpy(proof->strip,strip,sizeof(strip));
-        proof->row=work.rows[r];proof->partial[0]=work.partial[0];proof->partial[1]=work.partial[1];
-        result->checks=work.checks;result->finished_ns=work.finished_ns;
-        result->rows[r]=work.rows[r];
-        if(r==selected) {
-            selected_partial[0]=work.partial[0];selected_partial[1]=work.partial[1];saved=1;
-        }
-    }
-    if(!saved)return NG2_RING_KERNEL;
-    result->partial_count=2;result->partial[0]=selected_partial[0];result->partial[1]=selected_partial[1];
-    return NG2_RING_OK;
-}
-/* alias_sweep_rows with the pose bounds of the swept strips kept for this
- * one invocation. `limit` is the most rows the caller may sweep and `frame`
- * its test that a strip is a usable area of the picture. */
-static int alias_sweep_cached(const unsigned char *rgba,
-                              const NG2RingOptions *options,NG2RingResult *result,
-                              const NG2RingResult *prior,const int aliases[4],int count,int selected,
-                              OfferSweepProof proofs[4],int limit,int (*frame)(const int32_t box[4]),int probes_by) {
-    if(count<1||count>limit)return NG2_RING_KERNEL;
-    int x0=RING_W,y0=RING_HH,x1=0,y1=0;
-    for(int i=0;i<count;i++) {
-        if(aliases[i]<0||aliases[i]>=result->row_count)return NG2_RING_KERNEL;
-        const NG2RingRow *row=&result->rows[aliases[i]];
-        int32_t strip[4]={row->left-54,row->sy+24,180,67};if(!frame(strip))return NG2_RING_KERNEL;
-        if(strip[0]<x0)x0=strip[0];
-        if(strip[1]<y0)y0=strip[1];
-        if(strip[0]+180>x1)x1=strip[0]+180;
-        if(strip[1]+67>y1)y1=strip[1]+67;
+        if(row->left-54<x0)x0=row->left-54;
+        if(row->sy+24<y0)y0=row->sy+24;
+        if(row->left+126>x1)x1=row->left+126;
+        if(row->sy+91>y1)y1=row->sy+91;
     }
     NG2BoundCache121 cache={.x0=x0,.y0=y0,.width=x1-x0,.height=y1-y0};
-    size_t sprite_count=sizeof(sprites)/sizeof(sprites[0]);
-    if(cache.width<1||cache.width>184||cache.height<1||cache.height>87)return NG2_RING_KERNEL;
+    if(count<1||count>2||cache.width<1||cache.width>184||cache.height<1||cache.height>87)return NG2_RING_KERNEL;
     cache.area=(size_t)cache.width*(size_t)cache.height;
-    if(cache.area>SIZE_MAX/sprite_count||cache.area*sprite_count>SIZE_MAX/sizeof(double))return NG2_RING_ALLOCATION;
-    size_t total=cache.area*sprite_count;
+    size_t total=cache.area*(sizeof(sprites)/sizeof(sprites[0]));
     cache.values=malloc(total*sizeof(*cache.values));cache.valid=calloc(total,1);
     if(!cache.values||!cache.valid){free(cache.values);free(cache.valid);cache.values=NULL;cache.valid=NULL;}
-    int status=alias_sweep_rows(rgba,options,result,prior,aliases,count,selected,proofs,&cache,probes_by);
+    for(int r=0;r<count&&!status&&result->outcome==NG2_RING_UNKNOWN;r++) {
+        status=binary_primary_search(rgba,options,result,&result->rows[r],&cache);
+        beyond[r][0]=result->partial[0];beyond[r][1]=result->partial[1];
+    }
     free(cache.values);free(cache.valid);return status;
 }
-static int offer_footprint_coverage_mode(const unsigned char *rgba,const RingObservation *observation,
-                                const NG2RingSign signs[12],int sign_count,
-                                const NG2RingOptions *options,NG2RingResult *result,int *handled,int kind,
-                                OfferSweepProof proofs[4]) {
-    int closed=kind==1,lower_entry=kind==4,high_upper=kind==5;
-    int single=kind==2||lower_entry||high_upper,upper=kind==3;
-    *handled=0;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||sign_count!=(single?1:2))return NG2_RING_OK;
-    int selected=-1,selected_pair[2]={-1,-1},selected_closed=-1,accepted=0,aliases[4],alias_count=0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1},hits[2]={0,0};
-        int missing=-1;
-        if(high_upper?!single_high_upper_scene_row(options->scene,row->left,row->sy)
-                 :lower_entry?!single_lower_entry_scene_row(options->scene,row->left,row->sy)
-                 :upper?!upper_side_scene_row(options->scene,row->left,row->sy)
-                 :closed?(!offer_footprint_scene_base(options->scene,row->left,row->sy,&missing)||missing<0)
-                 :single?!single_offer_scene_row(options->scene,row->left,row->sy)
-                        :!offer_footprint_scene_row(options->scene,row->left,row->sy))continue;
-        for(int side=0;side<2;side++)for(int i=0;i<sign_count;i++)
-            if(abs(signs[i].cx-row->left-72*side)<=2){pair[side]=i;hits[side]++;}
-        if(single) {
-            int side=hits[0]==1?0:1;
-            /* A single face cannot borrow the paired-fragment proof. Its
-             * canonical 29-row extent must be physically present. */
-            if(hits[0]+hits[1]!=1||pair[side]<0
-               ||!structural_face(&signs[pair[side]],row->left+72*side,row->sy)
-               ||signs[pair[side]].y1-signs[pair[side]].y0!=29)continue;
-        } else if(hits[0]!=1||hits[1]!=1||pair[0]==pair[1]
-                  ||!offer_footprint_pair(&signs[pair[0]],&signs[pair[1]],row->left,row->sy))continue;
-        if(!closed&&!single&&selected>=0
-           &&offer_pair_alias(signs,sign_count,&result->rows[selected],row)) {
-            aliases[alias_count++]=r;continue;
-        }
-        accepted++;
-        if(selected<0){selected=r;selected_pair[0]=pair[0];selected_pair[1]=pair[1];selected_closed=missing;
-            aliases[alias_count++]=r;}
-    }
-    if(!accepted)return NG2_RING_OK;
-    *handled=1;
-    NG2RingCoverage *out=&result->certificate;NG2RingRow *row=&result->rows[selected];
-    int reuse=coverage_primary_proven(result,row);NG2RingResult prior=*result;
-    memset(out,0,sizeof(*out));out->layout_version=1;out->policy_version=out->board_mode=high_upper?18:lower_entry?17:upper?15:single?11:closed?10:9;
-    out->accepted_rows=accepted;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    for(int side=0;side<2;side++) {
-        if(selected_pair[side]<0)continue;
-        const NG2RingSign *face=&signs[selected_pair[side]];
-        int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    if(accepted!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    /* A sibling filtered by this policy's material/row domain still owns
-     * positive pixels. Account for the whole original physical pair before
-     * its selected numeric row may certify absence. */
-    if(!closed&&!single)for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *sibling=&result->rows[r];int found=0;
-        if(!offer_pair_components(signs,sign_count,row,sibling))continue;
-        int32_t sibling_strip[4]={sibling->left-54,sibling->sy+24,180,67};
-        if(!box_valid(sibling_strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-        if(!offer_pair_alias(signs,sign_count,row,sibling)){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-        for(int i=0;i<alias_count;i++)found|=aliases[i]==r;
-        if(!found)aliases[alias_count++]=r;
-    }
-    int status=NG2_RING_OK;
-    if(!closed&&!single&&alias_count>1) {
-        status=alias_sweep_rows(rgba,options,result,&prior,aliases,alias_count,selected,proofs,NULL,PROBE_LOOP);
-        if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-    } else if(!reuse) {
-        status=binary_primary(rgba,options,result,row);if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-        }
-    int complete=(closed||upper)?endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0])
-        :((lower_entry||high_upper)?offer_moment_endcap_witness:offer_endcap_witness)(rgba,observation,
-            options->scene,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=(closed||upper)?endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1])
-        :((lower_entry||high_upper)?offer_moment_endcap_witness:offer_endcap_witness)(rgba,observation,
-            options->scene,row->left+108,row->sy,&out->endcaps[1]);
-    if(!complete)out->failure_flags|=NG2_RING_COV_ENDCAP;
-    price_witness(observation,row,out);
-    if(!upper&&!lower_entry&&!high_upper){status=closed_price_recover(rgba,observation,options,result,row,out,0);if(status)return status;}
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);
-    if(out->observed_items!=3){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    out->non_target_items=3-out->ignored_containers;
-    if(closed) {
-        /* The complete exposed-target sweep and word veto above precede
-         * closed identity. The price observer keeps its ordinary bounds. */
-        NG2ContainerMasks containers;
-        status=container_masks(rgba,options,result,&containers);if(status)return status;
-        status=container_slot(rgba,&containers,&r105_red_closed_entry,options,result,&row->slots[selected_closed]);
-        if(status)return status;
-        if(!row->slots[selected_closed].ignored_container_id) {
-            status=closed_color_identity(rgba,&containers,options,result,&row->slots[selected_closed]);
-            if(status)return status;
-            if(row->slots[selected_closed].ignored_container_id)out->layout_version=2;
-        }
-        if(out->layout_version==2&&row->slots[selected_closed].ignored_container_id
-            &&!row->slots[selected_closed].non_target_conflict) {
-            NG2RingSlot identity=row->slots[selected_closed];
-            status=closed_price_observe(observation,options,result,row,out,0,selected_closed,&identity);
-            if(status)return status;
-            if(out->observed_prices!=3||out->unmatched_prices) {
-                complete=0;out->failure_flags|=NG2_RING_COV_PRICE;
-            }
-        }
-        if(!row->slots[selected_closed].ignored_container_id||row->slots[selected_closed].non_target_conflict) {
-            complete=0;out->failure_flags|=NG2_RING_COV_ITEM;
-        } else {out->non_target_items=2;out->ignored_containers=1;}
-    }
-    if(complete){result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;}
-    return checkpoint(options,result);
-}
-
-/* Exactly three original components must own exactly two closed faces. No
- * original component, numerical row or positive search is discarded. */
-static int grouped_sign_pair121(const NG2RingSign signs[12],int count,int left,int sy,NG2RingSign pair[2]) {
-    if(count!=3)return 0;
-    int partitions=0;
-    for(int anchor=0;anchor<3;anchor++)for(int side=0;side<2;side++) {
-        const NG2RingSign *full=&signs[anchor];int w=full->x1-full->x0,h=full->y1-full->y0;
-        if(w<29||w>30||h<29||h>30||!structural_face(full,left+72*side,sy))continue;
-        int a=(anchor+1)%3,b=(anchor+2)%3;
-        if(signs[a].y0>signs[b].y0){int tmp=a;a=b;b=tmp;}
-        const NG2RingSign *top=&signs[a],*bottom=&signs[b];
-        if(top->count<150||bottom->count<150||top->x0!=bottom->x0||top->x1!=bottom->x1||top->cx!=bottom->cx
-           ||top->x1-top->x0!=w||top->y1-top->y0<16||bottom->y1-bottom->y0<16
-           ||top->y0>=bottom->y0||top->y1>=bottom->y1||top->y1<=bottom->y0
-           ||bottom->y1-top->y0!=h||top->y0!=full->y0||bottom->y1!=full->y1
-           ||top->count>(top->x1-top->x0)*(top->y1-top->y0)
-           ||bottom->count>(bottom->x1-bottom->x0)*(bottom->y1-bottom->y0)
-           ||top->count+bottom->count>w*h)continue;
-        NG2RingSign united={top->count+bottom->count,top->cx,(top->y0+bottom->y1)/2,
-            top->x0,top->y0,top->x1,bottom->y1};
-        NG2RingSign candidate[2];candidate[side]=*full;candidate[1-side]=united;
-        if(!bottom_aligned_pair(&candidate[0],&candidate[1],left,sy))continue;
-        if(++partitions==1)memcpy(pair,candidate,sizeof(candidate));
-    }
-    return partitions==1;
-}
-static int upper_floor_gap121(NG2RingEndcap a) {
-    int gap=55*a.r-100*a.b-155;
-    return a.spread&&a.r>38&&a.r<=52&&100*a.b<=70*a.r
-        &&45*a.r<=100*a.g&&100*a.g<=68*a.r&&abs(a.g-a.b)<=fmax(2,.12*a.r)
-        &&gap>=1&&gap<=77;
-}
-static int visible_floor_patch121(NG2RingEndcap a) {
-    return 100*(a.count-a.black_count)>=90*a.count&&625*a.bright_count<24*a.count;
-}
-static int diagonal_endcap_witness121(const unsigned char *rgba,const RingObservation *observation,
-                                    const NG2Scene *scene,int cx,int sy,NG2RingEndcap *out) {
-    int32_t box[4]={cx-12,sy+36,25,25},price[4]={cx-11,sy+69,23,20};int ax,ay;
-    if(!box_valid(box)||!box_valid(price)||!scene||scene->abi_version!=NG2_ABI_VERSION
-       ||scene->struct_size!=sizeof(*scene)||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE
-       ||!structural_cell(cx,448,&ax)||!structural_cell(sy+48,207,&ay)
-       ||ax< -11||ax>11||ay< -5||ay>4||structural_tile(scene,ax,ay)!=NG2_TILE_FLOOR
-       ||scene->protected_cells[(ay+5)*23+ax+11]!=1)return 0;
-    NG2RingEndcap full=material_sample(rgba,box[0],box[1],25,25);
-    NG2RingEndcap upper=material_sample(rgba,box[0],box[1],25,12);
-    NG2RingEndcap lower=material_sample(rgba,box[0],box[1]+12,25,13);
-    NG2RingEndcap ul=material_sample(rgba,box[0],box[1],12,12);
-    NG2RingEndcap ur=material_sample(rgba,box[0]+12,box[1],13,12);
-    NG2RingEndcap lr=material_sample(rgba,box[0]+12,box[1]+12,13,13);
-    if(!material_floor(full)||!material_floor(lower)||!material_floor(ul)||!material_floor(lr)
-       ||material_floor(upper)||!upper_floor_gap121(upper)||!(material_floor(ur)||upper_floor_gap121(ur))
-       ||!visible_floor_patch121(full)||!visible_floor_patch121(upper)||!visible_floor_patch121(ur)
-       ||!visible_floor_patch121(ul)||!visible_floor_patch121(lr))return 0;
-    full.floor_full=full.floor_lower=1;full.floor_upper=NG2_RING_FLOOR_DIAGONAL_PROOF;
-    for(int k=0;k<12;k++){int ink=white_count(observation,cx,sy,k);if(ink>full.price_ink_count)full.price_ink_count=ink;}
-    if(full.price_ink_count>=18)return 0;
-    *out=full;return 1;
-}
-/* The old complete proof runs first. Only an incomplete UNKNOWN can ask for
- * these additional positive witnesses, sharing the same immutable sweeps. */
-static int coverage121_negative_certificate(const NG2RingResult *result);
-static int coverage121(const unsigned char *rgba,const RingObservation *observation,
-                       const NG2RingSign signs[12],int count,const NG2RingOptions *options,
-                       NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->outcome!=NG2_RING_UNKNOWN
-       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||(count!=1&&count!=3))return NG2_RING_OK;
-    int selected=-1,group=count==3;NG2RingSign physical[2];double iou=0,cov=0;int32_t glyph_box[4]={0};
-    for(int r=0;r<original->row_count;r++) {
-        const NG2RingRow *row=&original->rows[r];NG2RingSign pair[2];
-        if(!offer_footprint_scene_row(options->scene,row->left,row->sy))continue;
-        if(group) {
-            if(!bottom_door_scene_row(options->scene,row->left,row->sy)
-               ||!grouped_sign_pair121(signs,count,row->left,row->sy,pair))continue;
-        } else {
-            if(!single_sign_scene_row(options->scene,row->left,row->sy)
-               ||!structural_face(&signs[0],row->left,row->sy))continue;
-            int status=relative_glyph_auth121(rgba,&signs[0],row->left,row->sy,options,result,&iou,&cov,glyph_box);
-            if(status)return status;
-            if(iou<.94||cov<.95)continue;
-            pair[0]=signs[0];memset(&pair[1],0,sizeof(pair[1]));
-        }
-        if(selected>=0)return NG2_RING_OK;
-        selected=r;memcpy(physical,pair,sizeof(physical));
-    }
-    if(selected<0)return NG2_RING_OK;
-    const NG2RingRow *source=&original->rows[selected];int ax,ay,aliases[4];
-    if(!structural_cell(source->left,448,&ax)||!structural_cell(source->sy+48,207,&ay))return NG2_RING_OK;
-    for(int r=0;r<original->row_count;r++) {
-        int x,y;const NG2RingRow *alias=&original->rows[r];
-        if(abs(alias->left-source->left)>2||abs(alias->sy-source->sy)>(group?10:2)
-           ||!structural_cell(alias->left,448,&x)||!structural_cell(alias->sy+48,207,&y)||x!=ax||y!=ay)return NG2_RING_OK;
-        aliases[r]=r;
-    }
-    /* A partial outside every original five-cell union is never erased. */
-    NG2RingSlot tail[NG2_RING_MAX_PARTIAL];int tail_count=0;
-    for(int s=0;s<original->partial_count;s++) {
-        int owned=0;const NG2RingSlot *slot=&original->partial[s];
-        for(int r=0;r<original->row_count;r++)for(int k=-1;k<=3;k++)
-            owned|=slot->cx==original->rows[r].left+36*k&&slot->sy==original->rows[r].sy;
-        if(!owned) {
-            if(tail_count>=NG2_RING_MAX_PARTIAL-2)return NG2_RING_OK;
-            tail[tail_count++]=*slot;
-        }
-    }
-    NG2RingResult prior=*result,work=*original;
-    work.checks=result->checks;work.finished_ns=result->finished_ns;
-    NG2RingCoverage *out=&work.certificate;memset(out,0,sizeof(*out));
-    NG2RingRow *row=&work.rows[selected];out->layout_version=1;
-    out->policy_version=out->board_mode=group?NG2_RING_GROUPED_SIGN_POLICY:NG2_RING_RELATIVE_SIGN_POLICY;
-    out->accepted_rows=1;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip))return NG2_RING_OK;
-    for(int side=0;side<(group?2:1);side++) {
-        const NG2RingSign *face=&physical[side];int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(out->board_boxes[side],box,sizeof(box));out->board_counts[side]=face->count;
-    }
-    if(!group){out->sign_iou[0]=iou;out->sign_coverage[0]=cov;memcpy(out->sign_boxes[0],glyph_box,sizeof(glyph_box));}
-    int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,original->row_count,selected,proofs,4,box_valid,PROBE_LOOP);
-    if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-    for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
-    int alternates=0,complete=1;
-    for(int side=0;side<2;side++) {
-        int cx=row->left+(side?108:-36);
-        if(endcap_witness(rgba,observation,cx,row->sy,&out->endcaps[side]))continue;
-        if(!group||!diagonal_endcap_witness121(rgba,observation,options->scene,cx,row->sy,&out->endcaps[side]))complete=0;
-        else alternates++;
-    }
-    if(!complete||(group&&alternates!=1)) {
-        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
-    }
-    price_witness(observation,row,out);
-    status=closed_price_recover(rgba,observation,options,&work,row,out,!group);if(status){*result=work;return status;}
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);out->non_target_items=3;
-    if(out->observed_items!=3||out->observed_prices!=3||out->unmatched_prices) {
-        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
-    }
-    work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
-    /* TEST143: like policy 137, the producer checks its own claim against its
-     * certificate (the shared price-row rule included). A rejected claim keeps
-     * the earlier result, so the later producers still run. */
-    if(!coverage121_negative_certificate(&work)) {
-        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
-    }
-    status=checkpoint(options,&work);*result=work;return status;
-}
-
-/* Price-independent complete goods need the existing merchant/one-face
- * enclosure AND exact observed offers. Prices neither discover nor certify
- * this row. Completed alias pixel proofs belong to this same invocation. */
-static int price_independent_coverage122(const unsigned char *rgba,const RingObservation *observation,
-                       const NG2RingSign signs[12],int count,const NG2RingOptions *options,
-                       NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->outcome!=NG2_RING_UNKNOWN
-       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||count!=1)return NG2_RING_OK;
-    NG2RingResult prior=*result,work=*original;
-    work.checks=result->checks;work.finished_ns=result->finished_ns;
-    if(!work.row_count) {
-        /* The only observed full face gives a relative candidate; positive
-         * Scene/auth/body/cap checks below must independently close it. */
-        work.row_count=1;work.rows[0].left=signs[0].cx;work.rows[0].sy=signs[0].sy;
-    }
-    int selected=0,ax,ay,aliases[4];NG2RingRow *row=&work.rows[selected];
-    if(!single_sign_scene_row(options->scene,row->left,row->sy)
-       ||!offer_footprint_scene_row(options->scene,row->left,row->sy)
-       ||!structural_face(&signs[0],row->left,row->sy)
-       ||signs[0].x1-signs[0].x0<29||signs[0].x1-signs[0].x0>30
-       ||signs[0].y1-signs[0].y0<29||signs[0].y1-signs[0].y0>30
-       ||!structural_cell(row->left,448,&ax)||!structural_cell(row->sy+48,207,&ay))return NG2_RING_OK;
-    for(int r=0;r<work.row_count;r++) {
-        const NG2RingRow *alias=&work.rows[r];int x,y;
-        if(alias->left<197||alias->left>537||alias->sy<21||alias->sy>224
-           ||abs(alias->left-row->left)>2||abs(alias->sy-row->sy)>2
-           ||!structural_cell(alias->left,448,&x)||!structural_cell(alias->sy+48,207,&y)
-           ||x!=ax||y!=ay||!offer_footprint_scene_row(options->scene,alias->left,alias->sy))return NG2_RING_OK;
-        aliases[r]=r;
-    }
-    double merchant=0.0,coverage=0.0;int32_t merchant_box[4]={0};
-    for(int phase=0;phase<R94_MERCHANT_COUNT;phase++) {
-        double score=0.0,cov=0.0;int32_t box[4]={0};
-        int status=bank_icon(rgba,row->left+36,row->sy,&r94_merchants[phase],options,&work,&score,&cov,box,1);
-        if(status){*result=work;return status;}
-        int qualifies=score>=.94&&cov>=.95,old=merchant>=.94&&coverage>=.95;
-        if((qualifies!=old)?qualifies:score>merchant){merchant=score;coverage=cov;memcpy(merchant_box,box,sizeof(box));}
-    }
-    result->checks=work.checks;result->finished_ns=work.finished_ns;
-    if(merchant<.94||coverage<.95||!box_valid(merchant_box)||merchant_box[2]!=36||merchant_box[3]!=36
-       ||abs(merchant_box[0]-row->left-18)>3||merchant_box[1]<row->sy-39||merchant_box[1]>row->sy-33)return NG2_RING_OK;
-    NG2RingSlot tail[NG2_RING_MAX_PARTIAL];int tail_count=0;
-    for(int s=0;s<original->partial_count;s++) {
-        int owned=0;const NG2RingSlot *slot=&original->partial[s];
-        for(int r=0;r<work.row_count;r++)for(int k=-1;k<=3;k++)
-            owned|=slot->cx==work.rows[r].left+36*k&&slot->sy==work.rows[r].sy;
-        if(!owned){if(tail_count>=NG2_RING_MAX_PARTIAL-2)return NG2_RING_OK;tail[tail_count++]=*slot;}
-    }
-    NG2RingCoverage *out=&work.certificate;memset(out,0,sizeof(*out));
-    out->layout_version=NG2_RING_PRICE_INDEPENDENT_LAYOUT;
-    out->policy_version=out->board_mode=NG2_RING_PRICE_INDEPENDENT_POLICY;
-    out->accepted_rows=1;out->row_index=selected;out->row[0]=row->left;out->row[1]=row->sy;
-    out->scene_state=options->scene->state;out->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)out->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    int32_t strip[4]={row->left-54,row->sy+24,180,67};memcpy(out->strip_box,strip,sizeof(strip));
-    out->merchant_score=merchant;out->merchant_coverage=coverage;memcpy(out->merchant_box,merchant_box,sizeof(merchant_box));
-    const NG2RingSign *face=&signs[0];int32_t board[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-    memcpy(out->board_boxes[0],board,sizeof(board));out->board_counts[0]=face->count;
-    int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,work.row_count,selected,proofs,4,box_valid,PROBE_LOOP);
-    if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-    for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
-    int complete=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    complete&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    for(int s=0;s<3;s++)memcpy(out->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(out->item_boxes[s]));
-    item_witness(rgba,row,out);out->non_target_items=3;
-    if(!complete||out->observed_items!=3){result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;}
-    work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
-    status=checkpoint(options,&work);*result=work;return status;
-}
-
-/* Version22 derives every physical SIGN seed from observed boxes. These
- * centers are integer bbox centers, never price-filtered rows or centroids. */
-static int two_sign_geometry123(const NG2RingCoverage *w,NG2RingRow rows[2]) {
-    int seed[2][2],full[2];
-    for(int side=0;side<2;side++) {
-        const int32_t *b=w->board_boxes[side];
-        if(!box_valid(b)||b[2]<18||b[2]>36||b[3]<16||b[3]>30
-           ||w->board_counts[side]<150||w->board_counts[side]>b[2]*b[3])return 0;
-        seed[side][0]=b[0]+b[2]/2-72*side;seed[side][1]=b[1]+b[3]/2;
-        full[side]=b[2]>=29&&b[2]<=30&&b[3]>=29&&b[3]<=30;
-    }
-    int master=full[0]?0:full[1]?1:-1;if(master<0)return 0;
-    const int32_t *a=w->board_boxes[master],*b=w->board_boxes[1-master];
-    if(abs(seed[0][0]-seed[1][0])>2)return 0;
-    if(full[1-master]) {if(abs(seed[0][1]-seed[1][1])>2)return 0;}
-    else if(b[1]!=a[1]||b[3]>=a[3]||abs(b[2]-a[2])>2)return 0;
-    for(int side=0;side<2;side++) {
-        const int32_t *box=w->board_boxes[side];
-        int cx=seed[master][0]+72*side,sy=seed[master][1];
-        /* This ROI bounds the real face, but no pixel outside its actual
-         * observed box is read or claimed to be non-HUD. */
-        if(box[0]<cx-18||box[0]+box[2]>cx+18
-           ||box[1]<sy-20||box[1]+box[3]>sy+20)return 0;
-    }
-    memset(rows,0,2*sizeof(*rows));rows[0].word_slot=rows[1].word_slot=-1;
-    rows[0].left=seed[master][0];rows[0].sy=seed[master][1];
-    if(seed[0][0]==seed[1][0]&&seed[0][1]==seed[1][1])return 1;
-    rows[1].left=seed[1-master][0];rows[1].sy=seed[1-master][1];return 2;
-}
-static NG2RingEndcap two_sign_vertical_stat123(const NG2RingCoverage *w,int side,int half) {
-    const int32_t *v=half?w->board_edge_counts[side]:w->sign_boxes[side];
-    NG2RingEndcap a={0};a.r=v[0];a.g=v[1];a.b=v[2];a.black_count=v[3];
-    a.count=half?325:300;a.bright_count=w->board_corner_counts[side][half];
-    a.spread=w->board_corner_counts[side][half+2];return a;
-}
-static int two_sign_vertical_numbers123(const NG2RingCoverage *w,int side) {
-    NG2RingEndcap a=two_sign_vertical_stat123(w,side,0),b=two_sign_vertical_stat123(w,side,1);
-    const NG2RingEndcap *cap=&w->endcaps[side];
-    NG2RingEndcap halves[2]={a,b};
-    for(int h=0;h<2;h++) {
-        NG2RingEndcap q=halves[h];
-        if(q.r<0||q.r>255||q.g<0||q.g>255||q.b<0||q.b>255||q.spread!=1
-           ||q.black_count<0||q.black_count>q.count||q.bright_count<0||q.bright_count>q.count
-           ||!material_floor(q)||!visible_floor_patch121(q))return 0;
-    }
-    return a.count+b.count==cap->count&&a.black_count+b.black_count==cap->black_count
-        &&a.bright_count+b.bright_count==cap->bright_count;
-}
-static int two_sign_endcap123(const unsigned char *rgba,const RingObservation *observation,
-                              const NG2Scene *scene,int cx,int sy,NG2RingCoverage *w,int side) {
-    NG2RingEndcap *cap=&w->endcaps[side];
-    if(endcap_witness(rgba,observation,cx,sy,cap))return 1;
-    int ax,ay;
-    if(cap->floor_full!=1||cap->floor_upper!=0||cap->floor_lower!=1||!material_floor(*cap)
-       ||cap->count!=625||!visible_floor_patch121(*cap)||cap->price_ink_count>=18
-       ||!structural_cell(cx,448,&ax)||!structural_cell(sy+48,207,&ay)
-       ||structural_tile(scene,ax,ay)!=NG2_TILE_FLOOR)return 0;
-    NG2RingEndcap halves[2]={material_sample(rgba,cap->box[0],cap->box[1],12,25),
-        material_sample(rgba,cap->box[0]+12,cap->box[1],13,25)};
-    for(int h=0;h<2;h++) {
-        NG2RingEndcap q=halves[h];int32_t *v=h?w->board_edge_counts[side]:w->sign_boxes[side];
-        v[0]=q.r;v[1]=q.g;v[2]=q.b;v[3]=q.black_count;
-        w->board_corner_counts[side][h]=q.bright_count;w->board_corner_counts[side][h+2]=q.spread;
-    }
-    if(!two_sign_vertical_numbers123(w,side))return 0;
-    cap->floor_upper=NG2_RING_FLOOR_VERTICAL_PROOF;return 1;
-}
-static int two_sign_coverage123(const unsigned char *rgba,const RingObservation *observation,
-                              const NG2RingSign signs[12],int count,const NG2RingOptions *options,
-                              NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->outcome!=NG2_RING_UNKNOWN
-       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||count!=2)return NG2_RING_OK;
-    NG2RingResult work=*original,prior=*result;NG2RingCoverage *w=&work.certificate;memset(w,0,sizeof(*w));
-    const NG2RingSign *ordered[2]={&signs[0],&signs[1]};
-    if(ordered[0]->cx>ordered[1]->cx){const NG2RingSign *a=ordered[0];ordered[0]=ordered[1];ordered[1]=a;}
-    for(int side=0;side<2;side++) {
-        const NG2RingSign *face=ordered[side];int32_t box[4]={face->x0,face->y0,face->x1-face->x0,face->y1-face->y0};
-        memcpy(w->board_boxes[side],box,sizeof(box));w->board_counts[side]=face->count;
-    }
-    NG2RingRow expected[2];int n=two_sign_geometry123(w,expected),ax,ay;
-    if(!n||!structural_cell(expected[0].left,448,&ax)||!structural_cell(expected[0].sy+48,207,&ay))return NG2_RING_OK;
-    for(int r=0;r<original->row_count;r++) {
-        int found=0;for(int k=0;k<n;k++)found|=original->rows[r].left==expected[k].left&&original->rows[r].sy==expected[k].sy;
-        if(!found)return NG2_RING_OK;
-    }
-    for(int r=0;r<n;r++) {
-        int x,y;
-        if(!structural_cell(expected[r].left,448,&x)||!structural_cell(expected[r].sy+48,207,&y)||x!=ax||y!=ay
-           ||!offer_footprint_scene_row(options->scene,expected[r].left,expected[r].sy))return NG2_RING_OK;
-        int32_t strip[4]={expected[r].left-54,expected[r].sy+24,180,67};if(!box_valid(strip))return NG2_RING_OK;
-        if(r>=prior.row_count||prior.rows[r].left!=expected[r].left||prior.rows[r].sy!=expected[r].sy)prior.coverage=NG2_RING_COVERAGE_UNKNOWN;
-        work.rows[r]=expected[r];
-    }
-    NG2RingSlot tail[NG2_RING_MAX_PARTIAL];int tail_count=0;
-    for(int s=0;s<original->partial_count;s++) {
-        const NG2RingSlot *slot=&original->partial[s];int owned=0;
-        for(int r=0;r<n;r++)for(int k=-1;k<=3;k++)owned|=slot->cx==expected[r].left+36*k&&slot->sy==expected[r].sy;
-        if(!owned){if(2*n+tail_count>=NG2_RING_MAX_PARTIAL)return NG2_RING_OK;tail[tail_count++]=*slot;}
-    }
-    work.row_count=n;work.checks=result->checks;work.finished_ns=result->finished_ns;
-    w->layout_version=NG2_RING_TWO_SIGN_LAYOUT;w->policy_version=w->board_mode=NG2_RING_TWO_SIGN_POLICY;
-    w->accepted_rows=1;w->row_index=0;w->row[0]=expected[0].left;w->row[1]=expected[0].sy;
-    w->scene_state=options->scene->state;w->scene_goods=options->scene->goods;
-    for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
-    int32_t strip[4]={expected[0].left-54,expected[0].sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
-    int aliases[4]={0,1,2,3};int status=alias_sweep_cached(rgba,options,&work,&prior,aliases,n,0,proofs,4,box_valid,PROBE_MASKS);
-    if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
-    work.partial_count=0;
-    for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
-    for(int s=0;s<tail_count;s++)work.partial[work.partial_count++]=tail[s];
-    int alternates=0;
-    for(int side=0;side<2;side++) {
-        if(!two_sign_endcap123(rgba,observation,options->scene,expected[0].left+(side?108:-36),expected[0].sy,w,side)) {
-            result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
-        }
-        alternates+=w->endcaps[side].floor_upper==NG2_RING_FLOOR_VERTICAL_PROOF;
-    }
-    if(alternates>1){result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;}
-    for(int s=0;s<3;s++)memcpy(w->item_boxes[s],work.rows[0].slots[s].non_target_icon_box,sizeof(w->item_boxes[s]));
-    item_witness(rgba,&work.rows[0],w);w->non_target_items=3;
-    if(w->observed_items!=3){result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;}
-    work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=0;work.selected_partial=-1;
-    status=checkpoint(options,&work);*result=work;return status;
-}
-
-/* A layout's incomplete proof is diagnostic, not a veto over a different
- * complete witness for the same immutable physical row. Keep the first
- * failure if neither independent footprint succeeds; failed jobs and any
- * positive target evidence always return immediately. */
-static int independent_coverage(const unsigned char *rgba,const RingObservation *observation,
-                               const NG2RingSign signs[12],int sign_count,
-                               const NG2RingOptions *options,NG2RingResult *result,
-                               OfferSweepProof proofs[4]) {
-    const NG2RingCoverage *w=&result->certificate;
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||result->outcome!=NG2_RING_UNKNOWN
-       ||result->coverage!=NG2_RING_COVERAGE_INCOMPLETE||w->accepted_rows!=1
-       ||w->row_index<0||w->row_index>=result->row_count)return NG2_RING_OK;
-    NG2RingResult first=*result;uint64_t checks=result->checks,finished=result->finished_ns;
-    for(int attempt=0;attempt<3;attempt++) {
-        *result=first;result->checks=checks;result->finished_ns=finished;
-        int handled=0,status=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,
-            options,result,&handled,attempt==2?5:attempt?3:0,proofs);
-        if(status||result->outcome!=NG2_RING_UNKNOWN)return status;
-        if(handled&&result->coverage==NG2_RING_COVERAGE_COMPLETE) {
-            if(result->certificate.row[0]==first.certificate.row[0]
-               &&result->certificate.row[1]==first.certificate.row[1])return NG2_RING_OK;
-            if(first.certificate.policy_version==9&&result->certificate.policy_version==15
-               &&result->selected_row>=0&&result->selected_row<result->row_count
-               &&offer_pair_alias(signs,sign_count,&first.rows[first.certificate.row_index],
-                    &result->rows[result->selected_row]))return NG2_RING_OK;
-        }
-        checks=result->checks;finished=result->finished_ns;
-    }
-    *result=first;result->checks=checks;result->finished_ns=finished;
-    return NG2_RING_OK;
-}
-
-/* Coverage and item identity are separate witnesses. Neither a low target
- * score nor the legacy three-price row alone can authorize NEGATIVE. */
-static int coverage_witness(const unsigned char *rgba,const RingObservation *observation,
-                            const NG2RingSign signs[12],int sign_count,
-                            const NG2RingOptions *options,NG2RingResult *result,
-                            const NG2ShopPriceGeometry *separate_price,OfferSweepProof proofs[4]) {
-    if(!options||!options->scene)return NG2_RING_OK;
-    int handled=0,structural=pair_coverage(&PAIR_STRUCTURAL,rgba,observation,signs,sign_count,options,result,&handled);
-    if(structural||handled)return structural?structural:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int side=pair_coverage(&PAIR_SIDE,rgba,observation,signs,sign_count,options,result,&handled);
-    if(side||handled)return side?side:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int lower=pair_coverage(&PAIR_LOWER_SIDE,rgba,observation,signs,sign_count,options,result,&handled);
-    if(lower||handled)return lower?lower:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int bottom=pair_coverage(&PAIR_BOTTOM_DOOR,rgba,observation,signs,sign_count,options,result,&handled);
-    if(bottom||handled)return bottom?bottom:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int single=single_sign_coverage(rgba,observation,signs,sign_count,options,result,&handled,separate_price);
-    if(single||handled)return single?single:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int bottom_entry=pair_coverage(&PAIR_BOTTOM_ENTRY,rgba,observation,signs,sign_count,options,result,&handled);
-    if(bottom_entry||handled)return bottom_entry?bottom_entry:independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-    int footprint=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,0,proofs);
-    if(footprint||handled) {
-        if(!footprint&&result->certificate.policy_version==9
-           &&result->certificate.row_index>=0&&result->certificate.row_index<result->row_count)
-            for(int r=0;r<result->row_count;r++)if(r!=result->certificate.row_index
-                &&offer_pair_alias(signs,sign_count,&result->rows[result->certificate.row_index],&result->rows[r]))
-                return independent_coverage(rgba,observation,signs,sign_count,options,result,proofs);
-        return footprint;
-    }
-    int closed_offer=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,1,proofs);
-    if(closed_offer||handled)return closed_offer;
-    int single_offer=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,2,proofs);
-    if(single_offer||handled)return single_offer;
-    int upper_side=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,3,proofs);
-    if(upper_side||handled)return upper_side;
-    int lower_entry=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,4,proofs);
-    if(lower_entry||handled)return lower_entry;
-    int high_upper=offer_footprint_coverage_mode(rgba,observation,signs,sign_count,options,result,&handled,5,proofs);
-    if(high_upper||handled)return high_upper;
-    const NG2Scene *scene=options->scene;NG2RingCoverage *out=&result->certificate;
-    if(scene->abi_version!=NG2_ABI_VERSION||scene->struct_size!=sizeof(*scene))return NG2_RING_INVALID;
-    out->scene_state=scene->state;out->scene_goods=scene->goods;out->layout_version=1;
-    out->policy_version=options->mode==NG2_RING_MODE_TARGET_ONLY?2:1;out->row_index=-1;
-    for(int k=0;k<NG2_TILE_COUNT;k++)out->actual_gold_cells+=scene->tiles[k]==NG2_TILE_GOLD;
-    if(scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_VISIBLE||!out->actual_gold_cells) {
-        out->failure_flags=NG2_RING_COV_SCENE;return NG2_RING_OK;
-    }
-    result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-    int selected=-1,status;
-    for(int r=0;r<result->row_count;r++) {
-        NG2RingRow *row=&result->rows[r];int pair[2]={-1,-1};NG2RingSign physical[2];
-        int32_t edge_counts[2][4]={{0}},corner_counts[2][4]={{0}};
-        int mode=1;
-        /* The original connected SIGN component witnesses its own visible
-         * yellow face. It does not claim completion of a black/gold exterior.
-         * The independently observed SHOP glyph and merchant authenticate
-         * this finite layout; item coverage is proved separately below. */
-        for(int i=0;i<sign_count;i++)for(int side=0;side<2;side++) {
-            int32_t box[4]={signs[i].x0,signs[i].y0,signs[i].x1-signs[i].x0,signs[i].y1-signs[i].y0};
-            if(pair[side]<0&&abs(signs[i].cx-row->left-72*side)<=2&&abs(signs[i].sy-row->sy)<=2&&box_valid(box)) {
-                pair[side]=i;physical[side]=signs[i];
-            }
-        }
-        if(pair[0]<0||pair[1]<0||pair[0]==pair[1]
-           ||abs(physical[1].cx-physical[0].cx-72)>2||abs(physical[1].sy-physical[0].sy)>2) {
-            mode=2;pair[0]=pair[1]=-1;
-            for(int i=0;i<sign_count;i++)for(int side=0;side<2;side++)
-                if(pair[side]<0&&board_frame(rgba,&signs[i],row->left+72*side,row->sy,&physical[side],edge_counts[side],corner_counts[side]))pair[side]=i;
-        }
-        if(selected<0) {
-            out->board_mode=(uint32_t)mode;
-            out->row_index=r;out->row[0]=row->left;out->row[1]=row->sy;
-            for(int side=0;side<2;side++)if(pair[side]>=0) {
-                const NG2RingSign *sign=&physical[side];
-                out->board_boxes[side][0]=sign->x0;out->board_boxes[side][1]=sign->y0;
-                out->board_boxes[side][2]=sign->x1-sign->x0;out->board_boxes[side][3]=sign->y1-sign->y0;
-                out->board_counts[side]=sign->count;
-            }
-        }
-        if(pair[0]<0||pair[1]<0||pair[0]==pair[1]){out->failure_flags|=NG2_RING_COV_BOARD;continue;}
-        const NG2RingSign *a=&physical[0],*b=&physical[1];
-        if(abs(b->cx-a->cx-72)>2||abs(b->sy-a->sy)>2){out->failure_flags|=NG2_RING_COV_BOARD;continue;}
-        int valid=1;double iou[2],cov[2];int32_t glyph_boxes[2][4]={{0}};
-        for(int side=0;side<2;side++) {
-            const NG2RingSign *sign=&physical[side];
-            int32_t board[4]={sign->x0,sign->y0,sign->x1-sign->x0,sign->y1-sign->y0};
-            valid&=box_valid(board);
-            status=glyph_auth(rgba,row->left+72*side,row->sy,options,result,&iou[side],&cov[side],glyph_boxes[side]);
-            if(status)return status;
-        }
-        if(selected<0) {
-            memcpy(out->sign_boxes,glyph_boxes,sizeof(glyph_boxes));
-            memcpy(out->sign_iou,iou,sizeof(iou));memcpy(out->sign_coverage,cov,sizeof(cov));
-            memcpy(out->board_edge_counts,edge_counts,sizeof(edge_counts));
-            memcpy(out->board_corner_counts,corner_counts,sizeof(corner_counts));
-        }
-        if(!valid){out->failure_flags|=NG2_RING_COV_BOUNDS;continue;}
-        if(!((iou[0]>=.94&&cov[0]>=.95)||(iou[1]>=.94&&cov[1]>=.95))) {
-            out->failure_flags|=NG2_RING_COV_GLYPH;continue;
-        }
-        double merchant=0.0,foreground=0.0;int32_t merchant_box[4]={0};
-        for(int phase=0;phase<R94_MERCHANT_COUNT;phase++) {
-            double score,fg;int32_t box[4]={0};
-            status=bank_icon(rgba,row->left+36,row->sy,&r94_merchants[phase],options,result,&score,&fg,box,1);
-            if(status)return status;
-            int qualifies=score>=.94&&fg>=.95,old=merchant>=.94&&foreground>=.95;
-            if((qualifies!=old)?qualifies:score>merchant) {
-                merchant=score;foreground=fg;memcpy(merchant_box,box,sizeof(box));
-            }
-        }
-        if(selected<0) {
-            out->merchant_score=merchant;out->merchant_coverage=foreground;
-            memcpy(out->merchant_box,merchant_box,sizeof(merchant_box));
-        }
-        if(merchant<.94||foreground<.95||!box_valid(merchant_box)) {
-            out->failure_flags|=NG2_RING_COV_MERCHANT;continue;
-        }
-        int32_t exterior[2]={0,0};
-        if(mode==2) {
-            exterior[0]=board_exterior(rgba,&physical[0],merchant_box);
-            exterior[1]=board_exterior(rgba,&physical[1],merchant_box);
-        }
-        if(selected<0)memcpy(out->board_exterior_count,exterior,sizeof(exterior));
-        if(exterior[0]||exterior[1]){out->failure_flags|=NG2_RING_COV_BOARD;continue;}
-        out->accepted_rows++;
-        if(selected<0) {
-            selected=r;out->row_index=r;out->row[0]=row->left;out->row[1]=row->sy;
-            out->failure_flags=0;
-            out->merchant_score=merchant;out->merchant_coverage=foreground;
-            memcpy(out->merchant_box,merchant_box,sizeof(merchant_box));
-            memcpy(out->sign_boxes,glyph_boxes,sizeof(glyph_boxes));
-            memcpy(out->sign_iou,iou,sizeof(iou));memcpy(out->sign_coverage,cov,sizeof(cov));
-            for(int i=0;i<sign_count;i++)if(i!=pair[0]&&i!=pair[1]) {
-                double extra_iou,extra_cov;int32_t extra_box[4]={0};
-                status=glyph_auth(rgba,signs[i].cx,signs[i].sy,options,result,&extra_iou,&extra_cov,extra_box);
-                if(status)return status;
-                if(extra_iou>=.94&&extra_cov>=.95)out->unmatched_boards++;
-            }
-        }
-    }
-    if(out->accepted_rows!=1){out->failure_flags|=NG2_RING_COV_ROWS;return NG2_RING_OK;}
-    out->failure_flags=0;
-    NG2RingRow *row=&result->rows[selected];
-    if(options->mode==NG2_RING_MODE_TARGET_ONLY)return binary_coverage(rgba,observation,options,result,selected);
-    int has_container=0;for(int s=0;s<3;s++)has_container|=row->slots[s].kind==R94_BANK_IGNORED_CONTAINER;
-    int32_t strip[4]={row->left-54,row->sy+24,180,has_container?67:65};memcpy(out->strip_box,strip,sizeof(strip));
-    if(!box_valid(strip)){out->failure_flags|=NG2_RING_COV_BOUNDS;return NG2_RING_OK;}
-    int complete=1;
-    int endcaps=endcap_witness(rgba,observation,row->left-36,row->sy,&out->endcaps[0]);
-    endcaps&=endcap_witness(rgba,observation,row->left+108,row->sy,&out->endcaps[1]);
-    if(!endcaps){complete=0;out->failure_flags|=NG2_RING_COV_ENDCAP;}
-    for(int s=0;s<3;s++) {
-        NG2RingSlot *slot=&row->slots[s];
-        int known=slot->non_target_id>0&&!slot->non_target_conflict&&slot->outcome==NG2_RING_NON_TARGET
-            &&slot->kind==R94_BANK_NONTARGET;
-        int ignored=slot->ignored_container_id>0&&!slot->non_target_conflict&&slot->outcome==NG2_RING_IGNORED_CONTAINER
-            &&slot->kind==R94_BANK_IGNORED_CONTAINER;
-        if(ignored) {
-            out->ignored_containers++;
-            memcpy(out->item_boxes[s],slot->ignored_icon_box,sizeof(slot->ignored_icon_box));
-        } else if(known) {
-            out->non_target_items++;
-            memcpy(out->item_boxes[s],slot->non_target_icon_box,sizeof(slot->non_target_icon_box));
-            memcpy(out->name_boxes[s],slot->non_target_name_box,sizeof(slot->non_target_name_box));
-        } else {complete=0;out->failure_flags|=NG2_RING_COV_IDENTITY;}
-        if(!box_valid(out->item_boxes[s])||(!ignored&&!box_valid(out->name_boxes[s]))) {
-            complete=0;out->failure_flags|=NG2_RING_COV_BOUNDS;
-        }
-        const int32_t *pose=out->item_boxes[s];int bottom=row->sy+(ignored?90:89);
-        if(pose[2]>36||pose[3]>36||pose[0]<slot->cx-pose[2]/2-8||pose[0]>slot->cx-pose[2]/2+8
-           ||pose[1]<slot->sy+24||pose[1]>slot->sy+57||pose[1]+pose[3]>bottom
-           ||pose[0]<strip[0]||pose[0]+pose[2]>strip[0]+strip[2]) {
-            complete=0;out->failure_flags|=NG2_RING_COV_BOUNDS;
-        }
-        for(int previous=0;previous<s;previous++) {
-            const int32_t *a=out->item_boxes[s],*b=out->item_boxes[previous];
-            if(a[0]<b[0]+b[2]&&b[0]<a[0]+a[2]&&a[1]<b[1]+b[3]&&b[1]<a[1]+a[3]) {
-                complete=0;out->failure_flags|=NG2_RING_COV_IDENTITY;
-            }
-            if(!ignored&&!memcmp(out->name_boxes[s],out->name_boxes[previous],sizeof(out->name_boxes[s]))) {
-                complete=0;out->failure_flags|=NG2_RING_COV_IDENTITY;
-            }
-        }
-    }
-    price_witness(observation,row,out);
-    item_witness(rgba,row,out);
-    if(out->observed_prices!=3||out->unmatched_prices){complete=0;out->failure_flags|=NG2_RING_COV_PRICE;}
-    if(out->observed_items!=3||out->unmatched_items){complete=0;out->failure_flags|=NG2_RING_COV_ITEM;}
-    if(out->unmatched_boards){complete=0;out->failure_flags|=NG2_RING_COV_EXTRA_BOARD;}
-    if(complete) {
-        result->coverage=NG2_RING_COVERAGE_COMPLETE;result->selected_row=selected;result->selected_partial=-1;
-    }
-    return checkpoint(options,result);
-}
 static int proof_score(double value,double lower){return isfinite(value)&&value>=lower&&value<=1.000001;}
-static int proof_no_candidate(const NG2RingSlot *slot) {
-    if(slot->outcome==NG2_RING_TARGET||slot->outcome==NG2_RING_CANDIDATE||slot->outcome>NG2_RING_IGNORED_CONTAINER
-       ||slot->icon_score_exact>1||!proof_score(slot->icon_score,0.0)||!proof_score(slot->icon_upper_bound,0.0)
-       ||slot->word_present<0||slot->word_present>1
-       ||(slot->word_present&&(!proof_score(slot->word_iou,0.0)||!proof_score(slot->word_coverage,0.0))))return 0;
-    if(slot->icon_score_exact)return slot->icon_score<.80;
-    return slot->icon_upper_bound<.80&&slot->icon_score<=slot->icon_upper_bound;
-}
 static int binary_no_candidate(const NG2RingSlot *slot) {
-    return proof_no_candidate(slot)&&!(slot->word_present&&slot->word_iou>=.82&&slot->word_coverage>=.90);
+    return slot->outcome!=NG2_RING_TARGET&&slot->outcome!=NG2_RING_CANDIDATE&&slot->outcome<=NG2_RING_NON_TARGET
+        &&!slot->word_present&&proof_score(slot->icon_score,0.0)&&proof_score(slot->icon_upper_bound,0.0)
+        &&slot->icon_upper_bound<.80&&slot->icon_score<=slot->icon_upper_bound;
 }
-static int binary_cell_certificate(const NG2RingSlot *slot,int cx,int sy,int index,const int32_t strip[4]) {
-    if(slot->cx!=cx||slot->sy!=sy||slot->slot!=index||slot->kind!=NG2_RING_GENERIC_NON_TARGET
-       ||slot->outcome!=NG2_RING_NON_TARGET||slot->icon_score_exact||!binary_no_candidate(slot)
-       ||slot->icon_score!=slot->icon_upper_bound||slot->non_target_id||slot->ignored_container_id
-       ||slot->non_target_conflict||slot->non_target_icon_score||slot->non_target_name_iou
-       ||slot->non_target_name_coverage||slot->ignored_icon_score||slot->ignored_gold_iou
-       ||slot->ignored_gold_coverage||slot->ignored_dark_iou||slot->ignored_dark_coverage)return 0;
-    const int32_t *pose=slot->icon_box,*cell=slot->non_target_icon_box;
-    if(!box_valid(pose)||!((pose[2]==32&&pose[3]==28)||(pose[2]==33&&pose[3]==28)
-       ||(pose[2]==34&&pose[3]==29))||pose[0]<strip[0]||pose[1]<strip[1]
-       ||pose[0]+pose[2]>strip[0]+strip[2]||pose[1]+pose[3]>strip[1]+strip[3]
-       ||pose[0]+pose[2]/2<cx-18||pose[0]+pose[2]/2>=cx+18
-       ||cell[0]!=cx-18||cell[1]!=sy+24||cell[2]!=36||cell[3]!=67)return 0;
-    for(int k=0;k<4;k++)if(slot->non_target_name_box[k]||slot->ignored_icon_box[k])return 0;
-    return 1;
-}
-static int structural_negative_certificate(const NG2RingResult *result,int closed_price) {
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count!=2||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    int side=w->policy_version==4,lower=w->policy_version==5,bottom=w->policy_version==6;
-    if(!(side?side_row_cells(row->left,row->sy,&ax,&ay):structural_row_cells(row->left,row->sy,&ax,&ay))
-       ||w->layout_version!=1||(w->policy_version!=3&&!side&&!lower&&!bottom)
-       ||w->board_mode!=(bottom?6u:(lower?5u:(side?4u:3u)))||w->failure_flags||w->accepted_rows!=1||w->row_index!=result->selected_row
-       ||w->row[0]!=row->left||w->row[1]!=row->sy||w->scene_state!=NG2_FLOOR
-       ||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<(side?7:12)||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->observed_items!=3||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards
-       ||w->unmatched_items<0||w->unmatched_items>(180*67)/24||w->non_target_items!=3||w->ignored_containers
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||w->merchant_score||w->merchant_coverage)return 0;
-    for(int k=0;k<4;k++)if(w->merchant_box[k])return 0;
-    for(int side=0;side<2;side++) {
-        int cx=row->left+72*side;const int32_t *board=w->board_boxes[side];const NG2RingEndcap *end=&w->endcaps[side];
-        int32_t roi[4]={cx-18,row->sy-20,36,40};
-        if(!box_valid(roi)||!box_valid(board)||board[2]<18||board[2]>36||board[3]<16||board[3]>40
-           ||w->board_counts[side]<150||w->board_counts[side]>board[2]*board[3]
-           ||board[0]<roi[0]||board[1]<roi[1]||board[0]+board[2]>roi[0]+36||board[1]+board[3]>roi[1]+40
-           ||abs(board[0]+board[2]/2-cx)>2||(!bottom&&abs(board[1]+board[3]/2-row->sy)>2)
-           ||w->sign_iou[side]||w->sign_coverage[side]||w->board_exterior_count[side]
-           ||!box_valid(end->box)||end->box[0]!=row->left+(side?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_upper!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        for(int k=0;k<4;k++)if(w->sign_boxes[side][k]||w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-    }
-    if(bottom) {
-        NG2RingSign faces[2];
-        for(int i=0;i<2;i++) {
-            const int32_t *box=w->board_boxes[i];
-            faces[i]=(NG2RingSign){w->board_counts[i],box[0]+box[2]/2,box[1]+box[3]/2,
-                box[0],box[1],box[0]+box[2],box[1]+box[3]};
-        }
-        if(!bottom_aligned_pair(&faces[0],&faces[1],row->left,row->sy))return 0;
-    } else if(abs(w->board_boxes[1][0]+w->board_boxes[1][2]/2-w->board_boxes[0][0]-w->board_boxes[0][2]/2-72)>2
-              ||abs(w->board_boxes[1][1]+w->board_boxes[1][3]/2-w->board_boxes[0][1]-w->board_boxes[0][3]/2)>2)return 0;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!binary_no_candidate(&result->rows[r].slots[s]))return 0;
-    for(int s=0;s<3;s++) {
-        if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-           ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-           ||!box_valid(w->price_boxes[s])||w->price_boxes[s][0]<row->left+36*s-11
-           ||w->price_boxes[s][0]+w->price_boxes[s][2]>row->left+36*s+12
-           ||w->price_boxes[s][1]<row->sy+69||w->price_boxes[s][1]+w->price_boxes[s][3]>row->sy+(s==closed_price?91:89))return 0;
-        for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-    }
-    if(side) {
-        int top=RING_HH,bottom=0;
-        for(int s=0;s<3;s++) {
-            if(s==closed_price)continue;
-            const int32_t *price=w->price_boxes[s];
-            if(price[1]<top)top=price[1];
-            if(price[1]+price[3]>bottom)bottom=price[1]+price[3];
-        }
-        if(bottom-top>9)return 0;
-    }
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int single_sign_negative_certificate(const NG2RingResult *result,int closed_price) {
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count!=2||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    if(w->layout_version!=1||w->policy_version!=7||w->board_mode!=7||w->failure_flags||w->accepted_rows!=1
-       ||w->row_index!=result->selected_row||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||row->left<54||row->left>RING_W-126||row->sy<0||row->sy>RING_HH-91
-       ||!structural_cell(row->left,448,&ax)||!structural_cell(row->sy+48,207,&ay)
-       ||ax-2 < -11||ax+4>11||ay-2 < -5||ay+2>4
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE
-       ||w->actual_gold_cells<7||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->observed_items!=3||w->observed_prices!=3||w->non_target_items!=3||w->ignored_containers
-       ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||!box_valid(w->merchant_box)
-       ||!proof_score(w->merchant_score,.94)||!proof_score(w->merchant_coverage,.95)
-       ||w->merchant_box[2]!=36||w->merchant_box[3]!=36||abs(w->merchant_box[0]-row->left-18)>3
-       ||w->merchant_box[1]<row->sy-39||w->merchant_box[1]>row->sy-33)return 0;
-    const int32_t *box=w->board_boxes[0];
-    if(!box_valid(box))return 0;
-    NG2RingSign face={w->board_counts[0],box[0]+box[2]/2,box[1]+box[3]/2,box[0],box[1],box[0]+box[2],box[1]+box[3]};
-    if(!structural_face(&face,row->left,row->sy)||w->board_counts[1])return 0;
-    for(int i=0;i<2;i++) {
-        const NG2RingEndcap *end=&w->endcaps[i];
-        if(w->sign_iou[i]!=0.0||w->sign_coverage[i]!=0.0||w->board_exterior_count[i]
-           ||!box_valid(end->box)||end->box[0]!=row->left+(i?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_upper!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        for(int k=0;k<4;k++)if(w->sign_boxes[i][k]||w->board_edge_counts[i][k]||w->board_corner_counts[i][k]
-           ||w->board_boxes[1][k])return 0;
-    }
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!binary_no_candidate(&result->rows[r].slots[s]))return 0;
-    int top=RING_HH,bottom=0;
-    for(int s=0;s<3;s++) {
-        const int32_t *price=w->price_boxes[s];
-        if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-           ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-           ||!box_valid(price)||price[0]<row->left+36*s-11||price[0]+price[2]>row->left+36*s+12
-           ||price[1]<row->sy+69||price[1]+price[3]>row->sy+(s==closed_price?91:89))return 0;
-        for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        for(int k=0;k<s;k++)if(!memcmp(price,w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-        if(s!=closed_price){if(price[1]<top)top=price[1];
-            if(price[1]+price[3]>bottom)bottom=price[1]+price[3];}
-    }
-    if(bottom-top>9)return 0;
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int bottom_entry_negative_certificate(const NG2RingResult *result,int closed_price) {
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count!=2||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    if(!structural_row_cells(row->left,row->sy,&ax,&ay)||ay-2 < -5
-       ||w->layout_version!=1||w->policy_version!=8||w->board_mode!=8||w->failure_flags
-       ||w->accepted_rows!=1||w->row_index!=result->selected_row||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE
-       ||w->actual_gold_cells<10||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->observed_items!=3||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards
-       ||w->unmatched_items<0||w->unmatched_items>(180*67)/24||w->non_target_items!=3||w->ignored_containers
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||w->merchant_score||w->merchant_coverage)return 0;
-    for(int k=0;k<4;k++)if(w->merchant_box[k])return 0;
-    for(int side=0;side<2;side++) {
-        int cx=row->left+72*side;const int32_t *board=w->board_boxes[side];const NG2RingEndcap *end=&w->endcaps[side];
-        int32_t roi[4]={cx-18,row->sy-20,36,40};
-        if(!box_valid(roi)||!box_valid(board)||board[2]<18||board[2]>36||board[3]<16||board[3]>40
-           ||w->board_counts[side]<150||w->board_counts[side]>board[2]*board[3]
-           ||board[0]<roi[0]||board[1]<roi[1]||board[0]+board[2]>roi[0]+36||board[1]+board[3]>roi[1]+40
-           ||abs(board[0]+board[2]/2-cx)>2||abs(board[1]+board[3]/2-row->sy)>2
-           ||w->sign_iou[side]||w->sign_coverage[side]||w->board_exterior_count[side]
-           ||!box_valid(end->box)||end->box[0]!=row->left+(side?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_upper!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        for(int k=0;k<4;k++)if(w->sign_boxes[side][k]||w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-    }
-    if(abs(w->board_boxes[1][0]+w->board_boxes[1][2]/2-w->board_boxes[0][0]-w->board_boxes[0][2]/2-72)>2
-       ||abs(w->board_boxes[1][1]+w->board_boxes[1][3]/2-w->board_boxes[0][1]-w->board_boxes[0][3]/2)>2)return 0;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!binary_no_candidate(&result->rows[r].slots[s]))return 0;
-    for(int s=0;s<3;s++) {
-        if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-           ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-           ||!box_valid(w->price_boxes[s])||w->price_boxes[s][0]<row->left+36*s-11
-           ||w->price_boxes[s][0]+w->price_boxes[s][2]>row->left+36*s+12
-           ||w->price_boxes[s][1]<row->sy+69||w->price_boxes[s][1]+w->price_boxes[s][3]>row->sy+(s==closed_price?91:89))return 0;
-        for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        for(int k=0;k<s;k++)if(!memcmp(w->price_boxes[s],w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-    }
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int offer_footprint_negative_certificate(const NG2RingResult *result,int closed_price) {
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count!=2||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    int lower_entry=w->policy_version==17,high_upper=w->policy_version==18;
-    int single=w->policy_version==11||lower_entry||high_upper,upper=w->policy_version==15,face_count=0;
-    if(!(high_upper?single_high_upper_row_cells(row->left,row->sy,&ax,&ay)
-                   :upper?upper_side_row_cells(row->left,row->sy,&ax,&ay):offer_footprint_row_cells(row->left,row->sy,&ax,&ay))
-       ||w->layout_version!=1||(w->policy_version!=9&&!single&&!upper)||w->board_mode!=w->policy_version||w->failure_flags
-       ||w->accepted_rows!=1||w->row_index!=result->selected_row||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE
-       ||w->actual_gold_cells<(lower_entry?7:(single||upper)?14:1)||w->actual_gold_cells>NG2_TILE_COUNT
-       ||(single&&!high_upper&&((lower_entry?ay-2:ay-3) < -5||ay+3>4))
-       ||w->observed_items!=3||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards
-       ||w->unmatched_items<0||w->unmatched_items>(180*67)/24||w->non_target_items!=3||w->ignored_containers
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||w->merchant_score||w->merchant_coverage)return 0;
-    for(int k=0;k<4;k++)if(w->merchant_box[k])return 0;
-    for(int side=0;side<2;side++) {
-        int cx=row->left+72*side;const int32_t *board=w->board_boxes[side];const NG2RingEndcap *end=&w->endcaps[side];
-        int32_t roi[4]={cx-18,row->sy-20,36,40};
-        int absent=single&&!w->board_counts[side];
-        if(((!lower_entry||!absent)&&!box_valid(roi))||(!absent&&(!box_valid(board)||board[2]<18||board[2]>36||board[3]<16||board[3]>40
-           ||w->board_counts[side]<150||w->board_counts[side]>board[2]*board[3]
-           ||board[0]<roi[0]||board[1]<roi[1]||board[0]+board[2]>roi[0]+36||board[1]+board[3]>roi[1]+40
-           ||abs(board[0]+board[2]/2-cx)>2||(single&&(board[3]!=29||abs(board[1]+board[3]/2-row->sy)>2))))
-           ||(absent&&(board[0]||board[1]||board[2]||board[3]))
-           ||w->sign_iou[side]||w->sign_coverage[side]||w->board_exterior_count[side]
-           ||!box_valid(end->box)||end->box[0]!=row->left+(side?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_upper!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        for(int k=0;k<4;k++)if(w->sign_boxes[side][k]||w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-        face_count+=!absent;
-    }
-    NG2RingSign faces[2];
-    for(int side=0;side<2;side++) {
-        const int32_t *board=w->board_boxes[side];
-        faces[side]=(NG2RingSign){w->board_counts[side],board[0]+board[2]/2,board[1]+board[3]/2,
-            board[0],board[1],board[0]+board[2],board[1]+board[3]};
-    }
-    if(single?face_count!=1:!offer_footprint_pair(&faces[0],&faces[1],row->left,row->sy))return 0;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!binary_no_candidate(&result->rows[r].slots[s]))return 0;
-    for(int s=0;s<3;s++) {
-        if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-           ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-           ||!box_valid(w->price_boxes[s])||w->price_boxes[s][0]<row->left+36*s-11
-           ||w->price_boxes[s][0]+w->price_boxes[s][2]>row->left+36*s+12
-           ||w->price_boxes[s][1]<row->sy+69||w->price_boxes[s][1]+w->price_boxes[s][3]>row->sy+(s==closed_price?91:89))return 0;
-        for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        for(int k=0;k<s;k++)if(!memcmp(w->price_boxes[s],w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-    }
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int red_closed_slot_proof(const NG2RingSlot *slot,const int32_t strip[4]) {
-    const int32_t *pose=slot->ignored_icon_box;
-    return slot->kind==R94_BANK_IGNORED_CONTAINER&&slot->outcome==NG2_RING_IGNORED_CONTAINER
-        &&slot->ignored_container_id==11&&!slot->non_target_id&&!slot->non_target_conflict
-        &&slot->cx>=0&&slot->cx<RING_W&&slot->sy>=0&&slot->sy<RING_HH
-        &&proof_score(slot->ignored_icon_score,.94)&&proof_score(slot->ignored_gold_iou,.94)
-        &&proof_score(slot->ignored_gold_coverage,.95)&&proof_score(slot->ignored_dark_iou,.94)
-        &&proof_score(slot->ignored_dark_coverage,.95)
-        &&box_valid(pose)&&pose[2]==36&&pose[3]==33
-        &&pose[0]>=slot->cx-26&&pose[0]<=slot->cx-10
-        &&pose[1]>=slot->sy+24&&pose[1]<=slot->sy+57
-        &&pose[0]>=strip[0]&&pose[0]+36<=strip[0]+strip[2]
-        &&pose[1]>=strip[1]&&pose[1]+33<=strip[1]+strip[3];
-}
-static int closed_color_slot_proof(const NG2RingSlot *slot,const int32_t strip[4]) {
-    const int32_t *pose=slot->ignored_icon_box;const R94BankEntry *entry=registered_closed(slot->ignored_container_id);
-    if(!entry||!entry->container_shape)return 0;
-    const R94ContainerShape *shape=entry->container_shape;
-    int strict=proof_score(slot->ignored_icon_score,.94)&&proof_score(slot->ignored_gold_iou,.94)
-        &&proof_score(slot->ignored_gold_coverage,.95)&&proof_score(slot->ignored_dark_iou,.94)
-        &&proof_score(slot->ignored_dark_coverage,.95);
-    int strong=proof_score(slot->ignored_icon_score,.995)
-        &&strong_mask_coverage(slot->ignored_gold_coverage,shape->gold_ink)
-        &&strong_mask_coverage(slot->ignored_dark_coverage,shape->dark_ink);
-    return slot->kind==R94_BANK_IGNORED_CONTAINER&&slot->outcome==NG2_RING_IGNORED_CONTAINER
-        &&!slot->non_target_id&&!slot->non_target_conflict
-        &&slot->cx>=0&&slot->cx<RING_W&&slot->sy>=0&&slot->sy<RING_HH
-        &&(strict||strong)
-        &&slot->ignored_gold_coverage<=1.0&&slot->ignored_dark_coverage<=1.0
-        &&proof_score(slot->ignored_gold_iou,0.0)&&proof_score(slot->ignored_dark_iou,0.0)
-        &&slot->ignored_gold_iou<=1.0&&slot->ignored_dark_iou<=1.0
-        &&slot->ignored_gold_iou<=slot->ignored_gold_coverage+1e-9
-        &&slot->ignored_dark_iou<=slot->ignored_dark_coverage+1e-9
-        &&slot->ignored_gold_iou+1e-9>=slot->ignored_gold_coverage*shape->gold_ink/1188.0
-        &&slot->ignored_dark_iou+1e-9>=slot->ignored_dark_coverage*shape->dark_ink/1188.0
-        &&box_valid(strip)&&box_valid(pose)&&pose[2]==36&&pose[3]==33
-        &&pose[0]>=slot->cx-26&&pose[0]<=slot->cx-10
-        &&pose[1]>=slot->sy+24&&pose[1]<=slot->sy+57
-        &&pose[0]>=strip[0]&&pose[0]+36<=strip[0]+strip[2]
-        &&pose[1]>=strip[1]&&pose[1]+33<=strip[1]+strip[3];
-}
-static void red_closed_normalize(NG2RingSlot *slot) {
-    slot->kind=NG2_RING_GENERIC_NON_TARGET;slot->outcome=NG2_RING_NON_TARGET;
-    slot->ignored_container_id=0;slot->ignored_icon_score=slot->ignored_gold_iou=slot->ignored_gold_coverage=0.0;
-    slot->ignored_dark_iou=slot->ignored_dark_coverage=0.0;
-    memset(slot->ignored_icon_box,0,sizeof(slot->ignored_icon_box));
-}
-static int closed_offer_negative_certificate(const NG2RingResult *result) {
-    const NG2RingCoverage *w=&result->certificate;
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||w->policy_version!=10||w->board_mode!=10||w->non_target_items!=2||w->ignored_containers!=1
-       ||result->selected_row<0||result->selected_row>=result->row_count||!box_valid(w->strip_box))return 0;
-    int ignored=-1;
-    for(int s=0;s<3;s++) {
-        const NG2RingSlot *slot=&result->rows[result->selected_row].slots[s];
-        if(slot->ignored_container_id) {
-            if(ignored>=0||!red_closed_slot_proof(slot,w->strip_box))return 0;
-            ignored=s;
-        }
-    }
-    if(ignored<0)return 0;
-    NG2RingResult normalized=*result;
-    red_closed_normalize(&normalized.rows[normalized.selected_row].slots[ignored]);
-    normalized.certificate.policy_version=normalized.certificate.board_mode=9;
-    normalized.certificate.non_target_items=3;normalized.certificate.ignored_containers=0;
-    return offer_footprint_negative_certificate(&normalized,-1);
-}
-/* The original shape policies remain unchanged for ordinary offers. Version2
- * joins one separately authenticated closed body to its actual lower price. */
-static int closed_color_negative_certificate(const NG2RingResult *result) {
-    const NG2RingCoverage *w=&result->certificate;
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->partial_count<0||result->partial_count>12||w->layout_version!=2
-       ||w->policy_version<3||w->policy_version>11||w->board_mode!=w->policy_version
-       ||w->non_target_items!=2||w->ignored_containers!=1||!box_valid(w->strip_box))return 0;
-    int ignored=-1;
-    const NG2RingRow *row=&result->rows[result->selected_row];
-    if(row->left<54||row->left>770||row->sy<0||row->sy>325)return 0;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++) {
-        const NG2RingSlot *slot=&result->rows[r].slots[s];
-        if(slot->ignored_container_id) {
-            const int32_t *price=w->price_boxes[s];
-            if(r!=result->selected_row||ignored>=0||!closed_color_slot_proof(slot,w->strip_box)
-                ||!box_valid(price)||price[3]>9||price[1]<slot->ignored_icon_box[1]+33)return 0;
-            ignored=s;
-        }
-    }
-    for(int s=0;s<result->partial_count;s++)if(result->partial[s].ignored_container_id)return 0;
-    if(ignored<0)return 0;
-    int top=RING_HH,bottom=0;
-    for(int s=0;s<3;s++) {
-        const int32_t *price=w->price_boxes[s];
-        if(!box_valid(price)||price[3]>9)return 0;
-        if(s!=ignored){if(price[1]<top)top=price[1];if(price[1]+price[3]>bottom)bottom=price[1]+price[3];}
-    }
-    if(bottom-top>9)return 0;
-    NG2RingResult normalized=*result;red_closed_normalize(&normalized.rows[normalized.selected_row].slots[ignored]);
-    normalized.certificate.layout_version=1;normalized.certificate.non_target_items=3;
-    normalized.certificate.ignored_containers=0;
-    if(w->policy_version==10)normalized.certificate.policy_version=normalized.certificate.board_mode=9;
-    if(w->policy_version>=9)return offer_footprint_negative_certificate(&normalized,ignored);
-    if(w->policy_version==8)return bottom_entry_negative_certificate(&normalized,ignored);
-    if(w->policy_version==7)return single_sign_negative_certificate(&normalized,ignored);
-    return structural_negative_certificate(&normalized,ignored);
-}
-/* Layout3 has three generic target-free cells and independently bounded
- * price boxes, not a closed-object exemption. Raw ink/perimeter belongs to
- * the native producer; this consumer checks the representable geometry. */
-static int separate_price_negative_certificate(const NG2RingResult *result){
-    if(result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-        ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-        ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-        ||result->selected_row<0||result->selected_row>=result->row_count
-        ||result->partial_count!=2||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;
-    int side=w->policy_version==4;
-    if(w->layout_version!=3||(!side&&w->policy_version!=7)||w->board_mode!=w->policy_version
-        ||w->non_target_items!=3||w->ignored_containers||result->selected_row<0
-        ||result->selected_row>=result->row_count)return 0;
-    const NG2RingRow *row=&result->rows[result->selected_row];int choices=0,selected=-1;
-    if(row->left<197||row->left>537||row->sy<21||row->sy>224)return 0;
-    for(int s=0;s<3;++s){
-        const int32_t *box=w->price_boxes[s];
-        if(!box_valid(box)||box[3]<7||box[3]>9||box[0]<row->left+36*s-11
-            ||box[0]+box[2]>row->left+36*s+12)return 0;
-    }
-    if(side) {
-        int lower_tops=0;
-        for(int s=0;s<3;++s)lower_tops+=w->price_boxes[s][1]>=row->sy+82;
-        if(lower_tops!=1)return 0;
-    }
-    for(int lower=0;lower<3;++lower){
-        const int32_t *late=w->price_boxes[lower];int top=414,bottom=0;
-        if(late[1]<row->sy+82||late[1]+late[3]>row->sy+91)continue;
-        for(int s=0;s<3;++s)if(s!=lower){const int32_t *box=w->price_boxes[s];
-            if(box[1]<top)top=box[1];
-            if(box[1]+box[3]>bottom)bottom=box[1]+box[3];}
-        if(top>=row->sy+69&&bottom<=row->sy+89&&bottom-top<=9&&late[1]+late[3]>bottom){selected=lower;++choices;}
-    }
-    if(choices!=1)return 0;
-    NG2RingResult normalized=*result;normalized.certificate.layout_version=1;
-    return side?structural_negative_certificate(&normalized,selected)
-        :single_sign_negative_certificate(&normalized,selected);
-}
-static int partial_tail121(const NG2RingSlot *slot,const NG2RingRow *row,int group) {
-    /* Check untrusted int32 coordinates before any addition or abs. */
-    if(slot->cx<18||slot->cx>=878||slot->sy<0||slot->sy>347)return 0;
-    int outside=abs(slot->cx-row->left+72)<=2||(group&&abs(slot->cx-row->left-144)<=2);
-    if(!outside||abs(slot->sy-row->sy)>(group?10:2)||slot->slot||slot->kind||slot->outcome!=NG2_RING_UNKNOWN
-       ||!binary_no_candidate(slot)||!proof_score(slot->word_iou,0.0)||!proof_score(slot->word_coverage,0.0)
-       ||slot->non_target_id||slot->ignored_container_id||slot->non_target_conflict
-       ||slot->non_target_icon_score!=0.0||slot->non_target_name_iou!=0.0||slot->non_target_name_coverage!=0.0
-       ||slot->ignored_icon_score!=0.0||slot->ignored_gold_iou!=0.0||slot->ignored_gold_coverage!=0.0
-       ||slot->ignored_dark_iou!=0.0||slot->ignored_dark_coverage!=0.0||!box_valid(slot->icon_box))return 0;
-    for(int k=0;k<4;k++)if(slot->non_target_icon_box[k]||slot->non_target_name_box[k]||slot->ignored_icon_box[k])return 0;
-    if(slot->word_present)return box_valid(slot->word_box);
-    if(slot->word_iou!=0.0||slot->word_coverage!=0.0)return 0;
-    for(int k=0;k<4;k++)if(slot->word_box[k])return 0;
-    return 1;
-}
-static int word_metadata121(const NG2RingSlot *slot) {
-    if(!proof_score(slot->word_iou,0.0)||!proof_score(slot->word_coverage,0.0)
-       ||slot->word_present<0||slot->word_present>1)return 0;
-    if(slot->word_present)return box_valid(slot->word_box);
-    if(slot->word_iou!=0.0||slot->word_coverage!=0.0)return 0;
-    for(int k=0;k<4;k++)if(slot->word_box[k])return 0;
-    return 1;
-}
-static int coverage121_negative_certificate(const NG2RingResult *result) {
-    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count<2||result->partial_count>NG2_RING_MAX_PARTIAL||result->selected_row<0||result->selected_row>=result->row_count
-       ||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    int group=w->policy_version==NG2_RING_GROUPED_SIGN_POLICY;
-    if((!group&&w->policy_version!=NG2_RING_RELATIVE_SIGN_POLICY)||w->layout_version!=1
-       ||w->board_mode!=w->policy_version||w->failure_flags||w->accepted_rows!=1
-       ||w->row_index!=result->selected_row||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||!structural_row_cells(row->left,row->sy,&ax,&ay)||(!group&&ay-2 < -5)
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE
-       ||w->actual_gold_cells<(group?12:7)||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->observed_items!=3||w->observed_prices!=3||w->non_target_items!=3||w->ignored_containers
-       ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||w->merchant_score!=0.0||w->merchant_coverage!=0.0)return 0;
-    for(int k=0;k<4;k++)if(w->merchant_box[k])return 0;
-    NG2RingSign faces[2];int alternate=0;
-    for(int side=0;side<2;side++) {
-        const int32_t *board=w->board_boxes[side];const NG2RingEndcap *end=&w->endcaps[side];
-        if(group||side==0) {
-            if(!box_valid(board)||board[2]<29||board[2]>30||board[3]<29||board[3]>30)return 0;
-            faces[side]=(NG2RingSign){w->board_counts[side],board[0]+board[2]/2,board[1]+board[3]/2,
-                board[0],board[1],board[0]+board[2],board[1]+board[3]};
-            if(!structural_face(&faces[side],row->left+72*side,row->sy))return 0;
-        } else {
-            if(w->board_counts[side])return 0;
-            for(int k=0;k<4;k++)if(board[k])return 0;
-        }
-        if(w->board_exterior_count[side])return 0;
-        for(int k=0;k<4;k++)if(w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-        if(!group&&side==0) {
-            const int32_t *glyph=w->sign_boxes[0];int dimensions=0;
-            for(int p=0;p<R94_SHOP_GLYPH_COUNT;p++)dimensions|=glyph[2]==r94_shop_glyphs[p].width&&glyph[3]==r94_shop_glyphs[p].height;
-            if(!dimensions||!box_valid(glyph)||glyph[0]<row->left-15||glyph[0]>row->left-9
-               ||glyph[1]<row->sy-6||glyph[1]>row->sy||glyph[0]<board[0]||glyph[1]<board[1]
-               ||glyph[0]+glyph[2]>board[0]+board[2]||glyph[1]+glyph[3]>board[1]+board[3]
-               ||!proof_score(w->sign_iou[0],.94)||!proof_score(w->sign_coverage[0],.95)
-               ||w->sign_iou[0]>1.0||w->sign_coverage[0]>1.0)return 0;
-        } else {
-            if(w->sign_iou[side]!=0.0||w->sign_coverage[side]!=0.0)return 0;
-            for(int k=0;k<4;k++)if(w->sign_boxes[side][k])return 0;
-        }
-        if(!box_valid(end->box)||end->box[0]!=row->left+(side?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        if(group&&end->floor_upper==NG2_RING_FLOOR_DIAGONAL_PROOF)alternate++;
-        else if(end->floor_upper!=1)return 0;
-    }
-    if(group&&(!bottom_aligned_pair(&faces[0],&faces[1],row->left,row->sy)||alternate!=1
-       ||w->board_boxes[0][2]!=w->board_boxes[1][2]||w->board_boxes[0][3]!=w->board_boxes[1][3]
-       ||w->board_boxes[0][1]!=w->board_boxes[1][1]||(w->board_counts[0]<300&&w->board_counts[1]<300)))return 0;
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *alias=&result->rows[r];int x,y;
-        if(alias->left<54||alias->left>770||alias->sy<0||alias->sy>323
-           ||abs(alias->left-row->left)>2||abs(alias->sy-row->sy)>(group?10:2)
-           ||!structural_row_cells(alias->left,alias->sy,&x,&y)||x!=ax||y!=ay)return 0;
-        int32_t strip[4]={alias->left-54,alias->sy+24,180,67};if(!box_valid(strip))return 0;
-        for(int s=0;s<3;s++) {
-            const NG2RingSlot *slot=&alias->slots[s];
-            if(!binary_cell_certificate(slot,alias->left+36*s,alias->sy,s,strip)||!word_metadata121(slot))return 0;
-        }
-    }
-    for(int s=0;s<result->partial_count;s++)
-        if(!binary_no_candidate(&result->partial[s])||!word_metadata121(&result->partial[s]))return 0;
-    for(int s=2;s<result->partial_count;s++) {
-        if(!partial_tail121(&result->partial[s],row,group))return 0;
-        for(int j=0;j<s;j++)if(result->partial[s].cx==result->partial[j].cx&&result->partial[s].sy==result->partial[j].sy)return 0;
-    }
-    int lower=-1;
-    for(int s=0;s<3;s++) {
-        const int32_t *price=w->price_boxes[s];
-        if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-           ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-           ||!box_valid(price)||price[0]<row->left+36*s-11||price[0]+price[2]>row->left+36*s+12
-           ||price[1]<row->sy+69||price[1]+price[3]>row->sy+89)return 0;
-        for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        for(int k=0;k<s;k++)if(!memcmp(price,w->price_boxes[k],sizeof(w->price_boxes[s])))return 0;
-    }
-    /* TEST143: the producer's shared row rule (one baseline, at most one
-     * lower price). The grouped policy keeps its per-price range only. */
-    if(!group&&!ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,row->sy,&lower))return 0;
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int price_independent_negative_certificate122(const NG2RingResult *result) {
-    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->selected_row<0||result->selected_row>=result->row_count||result->selected_partial!=-1
-       ||result->partial_safe_no_positive||result->partial_count<2||result->partial_count>NG2_RING_MAX_PARTIAL)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];int ax,ay;
-    if(w->policy_version!=NG2_RING_PRICE_INDEPENDENT_POLICY||w->board_mode!=NG2_RING_PRICE_INDEPENDENT_POLICY
-       ||w->layout_version!=NG2_RING_PRICE_INDEPENDENT_LAYOUT||w->failure_flags||w->accepted_rows!=1
-       ||w->row_index!=result->selected_row||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers
-       ||w->observed_prices||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<7||w->actual_gold_cells>NG2_TILE_COUNT
-       ||row->left<197||row->left>537||row->sy<21||row->sy>224||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||!structural_row_cells(row->left,row->sy,&ax,&ay)||ay-2 < -5||ay+2>4
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67||!box_valid(w->merchant_box)
-       ||w->merchant_box[2]!=36||w->merchant_box[3]!=36||abs(w->merchant_box[0]-row->left-18)>3
-       ||w->merchant_box[1]<row->sy-39||w->merchant_box[1]>row->sy-33
-       ||!proof_score(w->merchant_score,.94)||!proof_score(w->merchant_coverage,.95)
-       ||w->merchant_score>1.0||w->merchant_coverage>1.0)return 0;
-    const int32_t *board=w->board_boxes[0];if(!box_valid(board))return 0;
-    NG2RingSign face={w->board_counts[0],board[0]+board[2]/2,board[1]+board[3]/2,
-        board[0],board[1],board[0]+board[2],board[1]+board[3]};
-    if(!structural_face(&face,row->left,row->sy)||board[2]<29||board[2]>30||board[3]<29||board[3]>30
-       ||w->board_counts[1])return 0;
-    for(int side=0;side<2;side++) {
-        const NG2RingEndcap *cap=&w->endcaps[side];
-        if(w->sign_iou[side]!=0.0||w->sign_coverage[side]!=0.0||w->board_exterior_count[side]
-           ||!box_valid(cap->box)||cap->box[0]!=row->left+(side?96:-48)||cap->box[1]!=row->sy+36
-           ||cap->box[2]!=25||cap->box[3]!=25||cap->count!=625||cap->black_count<0||cap->black_count>62
-           ||cap->bright_count<0||cap->bright_count>=24||cap->price_ink_count<0||cap->price_ink_count>=18
-           ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255||cap->spread!=1
-           ||cap->floor_full!=1||cap->floor_upper!=1||cap->floor_lower!=1||!material_floor(*cap))return 0;
-        for(int k=0;k<4;k++)if(w->sign_boxes[side][k]||w->board_edge_counts[side][k]
-            ||w->board_corner_counts[side][k]||w->board_boxes[1][k])return 0;
-    }
-    for(int r=0;r<result->row_count;r++) {
-        const NG2RingRow *alias=&result->rows[r];int x,y;
-        if(alias->left<197||alias->left>537||alias->sy<21||alias->sy>224
-           ||abs(alias->left-row->left)>2||abs(alias->sy-row->sy)>2
-           ||!structural_row_cells(alias->left,alias->sy,&x,&y)||x!=ax||y!=ay)return 0;
-        int32_t strip[4]={alias->left-54,alias->sy+24,180,67};if(!box_valid(strip))return 0;
-        for(int s=0;s<3;s++)if(!binary_cell_certificate(&alias->slots[s],alias->left+36*s,alias->sy,s,strip)
-            ||!word_metadata121(&alias->slots[s]))return 0;
-    }
-    for(int s=0;s<3;s++)for(int k=0;k<4;k++)if(w->price_boxes[s][k]||w->name_boxes[s][k])return 0;
-    for(int s=0;s<3;s++)if(memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
-    for(int s=0;s<result->partial_count;s++) {
-        if(!binary_no_candidate(&result->partial[s])||!word_metadata121(&result->partial[s]))return 0;
-        if(s>=2) {
-            if(!partial_tail121(&result->partial[s],row,0))return 0;
-            for(int j=0;j<s;j++)if(result->partial[s].cx==result->partial[j].cx&&result->partial[s].sy==result->partial[j].sy)return 0;
-        }
-    }
-    return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-        &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-}
-static int two_sign_negative_certificate123(const NG2RingResult *result) {
-    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->selected_row!=0||result->selected_partial!=-1
-       ||result->partial_safe_no_positive||result->row_count<1||result->row_count>2
-       ||result->partial_count<2*result->row_count||result->partial_count>NG2_RING_MAX_PARTIAL)return 0;
-    const NG2RingCoverage *w=&result->certificate;NG2RingRow expected[2];int n=two_sign_geometry123(w,expected),ax=0,ay=0;
-    if(n!=result->row_count||w->policy_version!=NG2_RING_TWO_SIGN_POLICY||w->board_mode!=NG2_RING_TWO_SIGN_POLICY
-       ||w->layout_version!=NG2_RING_TWO_SIGN_LAYOUT||w->failure_flags||w->accepted_rows!=1||w->row_index!=0
-       ||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers||w->observed_prices||w->unmatched_prices
-       ||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1||w->actual_gold_cells>NG2_TILE_COUNT
-       ||w->merchant_score!=0.0||w->merchant_coverage!=0.0)return 0;
-    for(int k=0;k<4;k++)if(w->merchant_box[k])return 0;
-    const NG2RingRow *row=&result->rows[0];
-    if(row->left!=expected[0].left||row->sy!=expected[0].sy||row->left<197||row->left>537||row->sy<21||row->sy>224
-       ||w->row[0]!=row->left||w->row[1]!=row->sy||!structural_cell(row->left,448,&ax)||!structural_cell(row->sy+48,207,&ay)
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=67)return 0;
-    int alternates=0;
-    for(int side=0;side<2;side++) {
-        const NG2RingEndcap *cap=&w->endcaps[side];
-        if(w->sign_iou[side]!=0.0||w->sign_coverage[side]!=0.0||w->board_exterior_count[side]
-           ||!box_valid(cap->box)||cap->box[0]!=row->left+(side?96:-48)||cap->box[1]!=row->sy+36
-           ||cap->box[2]!=25||cap->box[3]!=25||cap->count!=625||cap->black_count<0||cap->black_count>62
-           ||cap->bright_count<0||cap->bright_count>=24||cap->price_ink_count<0||cap->price_ink_count>=18
-           ||cap->r<0||cap->r>255||cap->g<0||cap->g>255||cap->b<0||cap->b>255||cap->spread!=1
-           ||cap->floor_full!=1||cap->floor_lower!=1||!material_floor(*cap))return 0;
-        if(cap->floor_upper==NG2_RING_FLOOR_VERTICAL_PROOF) {
-            if(!two_sign_vertical_numbers123(w,side))return 0;
-            alternates++;
-        } else {
-            if(cap->floor_upper!=1)return 0;
-            for(int k=0;k<4;k++)if(w->sign_boxes[side][k]||w->board_edge_counts[side][k]||w->board_corner_counts[side][k])return 0;
-        }
-    }
-    if(alternates>1)return 0;
-    for(int r=0;r<n;r++) {
-        const NG2RingRow *alias=&result->rows[r];int x,y;
-        if(alias->word_slot!=-1||alias->left!=expected[r].left||alias->sy!=expected[r].sy||alias->left<197||alias->left>537||alias->sy<21||alias->sy>224
-           ||!structural_cell(alias->left,448,&x)||!structural_cell(alias->sy+48,207,&y)||x!=ax||y!=ay)return 0;
-        int32_t strip[4]={alias->left-54,alias->sy+24,180,67};if(!box_valid(strip))return 0;
-        for(int s=0;s<3;s++)if(!binary_cell_certificate(&alias->slots[s],alias->left+36*s,alias->sy,s,strip)
-            ||!word_metadata121(&alias->slots[s]))return 0;
-        for(int h=0;h<2;h++)if(!binary_cell_certificate(&result->partial[2*r+h],alias->left+(h?108:-36),alias->sy,0,strip))return 0;
-    }
-    for(int s=0;s<result->partial_count;s++) {
-        const NG2RingSlot *slot=&result->partial[s];
-        if(!binary_no_candidate(slot)||!word_metadata121(slot))return 0;
-        for(int j=0;j<s;j++)if(slot->cx==result->partial[j].cx&&slot->sy==result->partial[j].sy)return 0;
-        if(s>=2*n) {
-            int tail=0;
-            for(int r=0;r<n;r++)tail|=slot->sy==expected[r].sy
-                &&(slot->cx==expected[r].left-72||slot->cx==expected[r].left+144)&&partial_tail121(slot,&expected[r],1);
-            if(!tail)return 0;
-        }
-    }
-    for(int s=0;s<3;s++) {
-        for(int k=0;k<4;k++)if(w->price_boxes[s][k]||w->name_boxes[s][k])return 0;
-        if(memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
-    }
-    return 1;
-}
-
 /* TEST147 (policy 24): absence of the target from visible evidence only.
  * It runs once every scene-specific proof has left the result UNKNOWN. The
  * physical row is the kernel's row (and its aliases within 2 px across and
@@ -3847,46 +1122,45 @@ static int visible_cover152(const unsigned char *rgba,const RingObservation *obs
 static int visible_negative147(const NG2RingResult *result);
 static int visible_coverage147(const unsigned char *rgba,const RingObservation *observation,
                                const NG2RingSign signs[12],int sign_count,const NG2RingOptions *options,
-                               NG2RingResult *result,const NG2RingResult *original,OfferSweepProof proofs[4]) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||!options->scene||result->outcome!=NG2_RING_UNKNOWN
-       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||original->row_count<1||original->row_count>2)return NG2_RING_OK;
-    NG2RingResult work=*original,prior=*result;NG2RingCoverage *w=&work.certificate;
+                               NG2RingResult *result) {
+    if(!options||!options->scene||result->outcome!=NG2_RING_UNKNOWN
+       ||result->coverage==NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>2)return NG2_RING_OK;
+    NG2RingResult work=*result;NG2RingCoverage *w=&work.certificate;
     int selected=-1,anchored=0,ax=0,ay=0,status;
-    for(int r=0;r<original->row_count&&selected<0;r++) {
+    for(int r=0;r<result->row_count&&selected<0;r++) {
         memset(w,0,sizeof(*w));
-        status=visible_anchor147(rgba,signs,sign_count,original->rows[r].left,original->rows[r].sy,options,&work,w,&anchored);
+        status=visible_anchor147(rgba,signs,sign_count,result->rows[r].left,result->rows[r].sy,options,&work,w,&anchored);
         if(status){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
         if(anchored&&!w->unmatched_boards)selected=r;
     }
     result->checks=work.checks;result->finished_ns=work.finished_ns;
     /* The merchant above the middle offer is the other anchor (.94/.95). */
-    for(int r=0;r<original->row_count&&selected<0;r++) {
+    for(int r=0;r<result->row_count&&selected<0;r++) {
         memset(w,0,sizeof(*w));
-        status=visible_anchor147(rgba,signs,sign_count,original->rows[r].left,original->rows[r].sy,options,&work,w,&anchored);
+        status=visible_anchor147(rgba,signs,sign_count,result->rows[r].left,result->rows[r].sy,options,&work,w,&anchored);
         if(status||w->unmatched_boards){result->checks=work.checks;result->finished_ns=work.finished_ns;if(status)return status;continue;}
         memset(w,0,sizeof(*w));
         for(int p=0;p<R94_MERCHANT_COUNT;p++) {
             double score,coverage;int32_t pose[4];
-            status=bank_icon(rgba,original->rows[r].left+36,original->rows[r].sy,&r94_merchants[p],options,&work,&score,&coverage,pose,1);
+            status=merchant_icon(rgba,result->rows[r].left+36,result->rows[r].sy,&r94_merchants[p],options,&work,&score,&coverage,pose);
             if(status){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
             if(score>=.94&&coverage>=.95&&score>w->merchant_score) {
                 w->merchant_score=score;w->merchant_coverage=coverage;memcpy(w->merchant_box,pose,sizeof(pose));
             }
         }
         const int32_t *m=w->merchant_box;
-        if(w->merchant_score&&visible_seen147(m)&&m[2]==36&&m[3]==36&&m[0]>=original->rows[r].left+15
-           &&m[0]<=original->rows[r].left+21&&m[1]>=original->rows[r].sy-39&&m[1]<=original->rows[r].sy-33)selected=r;
+        if(w->merchant_score&&visible_seen147(m)&&m[2]==36&&m[3]==36&&m[0]>=result->rows[r].left+15
+           &&m[0]<=result->rows[r].left+21&&m[1]>=result->rows[r].sy-39&&m[1]<=result->rows[r].sy-33)selected=r;
     }
     result->checks=work.checks;result->finished_ns=work.finished_ns;
     if(selected<0)return NG2_RING_OK;
-    const NG2RingRow base=original->rows[selected];
+    const NG2RingRow base=result->rows[selected];
     if(!visible_scene147(options->scene,base.left,base.sy,&ax,&ay))return NG2_RING_OK;
-    int aliases[4]={0,1,2,3},n=original->row_count;
+    int n=result->row_count;NG2RingSlot beyond[2][2];memset(beyond,0,sizeof(beyond));
     for(int r=0;r<n;r++) {
-        const NG2RingRow *row=&original->rows[r];int x,y;
+        const NG2RingRow *row=&result->rows[r];int x,y;
         if(abs(row->left-base.left)>2||abs(row->sy-base.sy)>6||!visible_scene147(options->scene,row->left,row->sy,&x,&y)
            ||x!=ax||y!=ay||!visible_cells_seen147(row->left,row->sy))return NG2_RING_OK;
-        if(r>=prior.row_count||prior.rows[r].left!=row->left||prior.rows[r].sy!=row->sy)prior.coverage=NG2_RING_COVERAGE_UNKNOWN;
         work.rows[r]=*row;work.rows[r].word_slot=-1;
     }
     /* TEST152: item names are not shown (the user's game setting since
@@ -3903,10 +1177,10 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int i=0;i<NG2_TILE_COUNT;i++)w->actual_gold_cells+=options->scene->tiles[i]==NG2_TILE_GOLD;
     int32_t strip[4]={base.left-54,base.sy+24,180,67};memcpy(w->strip_box,strip,sizeof(strip));
     memset(w->name_boxes,0,sizeof(w->name_boxes));
-    status=alias_sweep_cached(rgba,options,&work,&prior,aliases,n,selected,proofs,2,visible_frame147,PROBE_MASKS);
+    status=sweep_rows(rgba,options,&work,n,beyond);
     if(status||work.outcome!=NG2_RING_UNKNOWN){*result=work;return status;}
     work.partial_count=0;
-    for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=proofs[r].partial[h];
+    for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=beyond[r][h];
     /* The anchored row's cells beyond the offers; an alias is the same
      * physical row placed up to 6 px off, whose end boxes would reach above
      * the item area (policy22 also proves its ends on the first row only). */
@@ -3978,10 +1252,8 @@ static int visible_negative147(const NG2RingResult *result) {
         if(alias->word_slot!=-1||abs(alias->left-base->left)>2||abs(alias->sy-base->sy)>6
            ||!visible_cells_seen147(alias->left,alias->sy))return 0;
         for(int j=0;j<r;j++)if(result->rows[j].left==alias->left&&result->rows[j].sy==alias->sy)return 0;
-        for(int s=0;s<3;s++)if(!visible_cell147(&alias->slots[s],alias->left+36*s,alias->sy,s)
-            ||!word_metadata121(&alias->slots[s]))return 0;
-        for(int h=0;h<2;h++)if(!visible_cell147(&result->partial[2*r+h],alias->left+(h?108:-36),alias->sy,0)
-            ||!word_metadata121(&result->partial[2*r+h]))return 0;
+        for(int s=0;s<3;s++)if(!visible_cell147(&alias->slots[s],alias->left+36*s,alias->sy,s))return 0;
+        for(int h=0;h<2;h++)if(!visible_cell147(&result->partial[2*r+h],alias->left+(h?108:-36),alias->sy,0))return 0;
     }
     for(int side=0;side<2;side++) {
         const NG2RingEndcap *cap=&w->endcaps[side];int cx=base->left+(side?108:-36);
@@ -4001,122 +1273,13 @@ static int visible_negative147(const NG2RingResult *result) {
     }
     return ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,base->sy,&lower);
 }
-
-int ng2_ring_negative_certificate(const NG2RingResult *result) {
-    if(result&&result->certificate.policy_version==NG2_RING_VISIBLE_EVIDENCE_POLICY)return visible_negative147(result);
-    if(result&&result->certificate.policy_version==NG2_RING_TWO_SIGN_POLICY)return two_sign_negative_certificate123(result);
-    if(result&&result->certificate.policy_version==NG2_RING_PRICE_INDEPENDENT_POLICY)
-        return price_independent_negative_certificate122(result);
-    if(result&&(result->certificate.policy_version==NG2_RING_RELATIVE_SIGN_POLICY
-        ||result->certificate.policy_version==NG2_RING_GROUPED_SIGN_POLICY))return coverage121_negative_certificate(result);
-    if(result&&result->certificate.layout_version==3)return separate_price_negative_certificate(result);
-    if(result&&result->certificate.layout_version==2)return closed_color_negative_certificate(result);
-    if(result&&result->certificate.policy_version==10)return closed_offer_negative_certificate(result);
-    if(result&&(result->certificate.policy_version==9||result->certificate.policy_version==11||result->certificate.policy_version==17
-        ||result->certificate.policy_version==18
-        ||result->certificate.policy_version==15))return offer_footprint_negative_certificate(result,-1);
-    if(result&&result->certificate.policy_version==8)return bottom_entry_negative_certificate(result,-1);
-    if(result&&result->certificate.policy_version==7)return single_sign_negative_certificate(result,-1);
-    if(result&&(result->certificate.policy_version==3||result->certificate.policy_version==4
-        ||result->certificate.policy_version==5||result->certificate.policy_version==6))return structural_negative_certificate(result,-1);
-    if(!result||result->abi!=NG2_RING_ABI||result->size!=sizeof(*result)||result->status!=NG2_RING_OK
-       ||(result->outcome!=NG2_RING_UNKNOWN&&result->outcome!=NG2_RING_NEGATIVE)
-       ||result->coverage!=NG2_RING_COVERAGE_COMPLETE||result->row_count<1||result->row_count>4
-       ||result->partial_count<0||result->partial_count>12||result->selected_row<0
-       ||result->selected_row>=result->row_count||result->selected_partial!=-1||result->partial_safe_no_positive)return 0;
-    const NG2RingCoverage *w=&result->certificate;const NG2RingRow *row=&result->rows[result->selected_row];
-    int binary=w->policy_version==2;
-    if(row->left<54||row->left>RING_W-126||row->sy<0||row->sy>RING_HH-91
-       ||w->layout_version!=1||(w->policy_version!=1&&!binary)||w->failure_flags||w->accepted_rows!=1
-       ||w->row_index!=result->selected_row||w->row[0]!=row->left||w->row[1]!=row->sy
-       ||w->observed_items!=3||w->observed_prices!=3||w->unmatched_items||w->unmatched_prices||w->unmatched_boards
-       ||w->non_target_items<0||w->non_target_items>3||w->ignored_containers<0||w->ignored_containers>3
-       ||w->non_target_items+w->ignored_containers!=3
-       ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
-       ||w->actual_gold_cells>NG2_TILE_COUNT||(w->board_mode!=1&&w->board_mode!=2)
-       ||!box_valid(w->strip_box)||w->strip_box[0]!=row->left-54||w->strip_box[1]!=row->sy+24
-       ||w->strip_box[2]!=180||w->strip_box[3]!=(binary||w->ignored_containers?67:65)
-       ||!box_valid(w->merchant_box)||!proof_score(w->merchant_score,.94)||!proof_score(w->merchant_coverage,.95))return 0;
-    int shop=0;
-    for(int side=0;side<2;side++) {
-        if(!proof_score(w->sign_iou[side],0.0)||!proof_score(w->sign_coverage[side],0.0))return 0;
-        if(w->sign_iou[side]>=.94&&w->sign_coverage[side]>=.95&&box_valid(w->sign_boxes[side]))shop=1;
-        const int32_t *board=w->board_boxes[side];const NG2RingEndcap *end=&w->endcaps[side];
-        if(!box_valid(board)||w->board_counts[side]<150||w->board_counts[side]>48*40
-           ||w->board_counts[side]>board[2]*board[3]||board[2]<18||board[2]>48||board[3]<16||board[3]>40
-           ||abs(board[0]+board[2]/2-row->left-72*side)>2||abs(board[1]+board[3]/2-row->sy)>2
-           ||!box_valid(end->box)||end->box[0]!=row->left+(side?96:-48)||end->box[1]!=row->sy+36
-           ||end->box[2]!=25||end->box[3]!=25||end->count!=625||end->black_count<0||end->black_count>62
-           ||end->bright_count<0||end->bright_count>=24||end->price_ink_count<0||end->price_ink_count>=18
-           ||end->r<0||end->r>255||end->g<0||end->g>255||end->b<0||end->b>255||end->spread!=1
-           ||end->floor_full!=1||end->floor_upper!=1||end->floor_lower!=1||!material_floor(*end))return 0;
-        if(w->board_mode==2) {
-            if(w->board_exterior_count[side])return 0;
-            for(int edge=0;edge<4;edge++) {
-                int dimension=edge<2?board[2]:board[3],count=w->board_edge_counts[side][edge];
-                if(count<0||count>dimension||4*count<3*dimension
-                   ||w->board_corner_counts[side][edge]<1||w->board_corner_counts[side][edge]>4)return 0;
-            }
-        }
-    }
-    if(!shop||abs(w->board_boxes[1][0]+w->board_boxes[1][2]/2-w->board_boxes[0][0]-w->board_boxes[0][2]/2-72)>2
-       ||abs(w->board_boxes[1][1]+w->board_boxes[1][3]/2-w->board_boxes[0][1]-w->board_boxes[0][3]/2)>2)return 0;
-    for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!proof_no_candidate(&result->rows[r].slots[s]))return 0;
-    for(int s=0;s<result->partial_count;s++)if(!proof_no_candidate(&result->partial[s]))return 0;
-    if(binary) {
-        if(w->non_target_items!=3||w->ignored_containers||result->partial_count!=2)return 0;
-        for(int r=0;r<result->row_count;r++)for(int s=0;s<3;s++)if(!binary_no_candidate(&result->rows[r].slots[s]))return 0;
-        for(int s=0;s<3;s++) {
-            if(!binary_cell_certificate(&row->slots[s],row->left+36*s,row->sy,s,w->strip_box)
-               ||memcmp(w->item_boxes[s],row->slots[s].non_target_icon_box,sizeof(w->item_boxes[s]))
-               ||!box_valid(w->price_boxes[s])||w->price_boxes[s][0]<row->left+36*s-11
-               ||w->price_boxes[s][0]+w->price_boxes[s][2]>row->left+36*s+12
-               ||w->price_boxes[s][1]<row->sy+69||w->price_boxes[s][1]+w->price_boxes[s][3]>row->sy+89)return 0;
-            for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        }
-        return binary_cell_certificate(&result->partial[0],row->left-36,row->sy,0,w->strip_box)
-            &&binary_cell_certificate(&result->partial[1],row->left+108,row->sy,0,w->strip_box);
-    }
-    int named=0,ignored=0;
-    for(int s=0;s<3;s++) {
-        const NG2RingSlot *slot=&row->slots[s];const int32_t *pose;
-        if(slot->cx!=row->left+36*s||slot->sy!=row->sy||slot->slot!=s||slot->non_target_conflict
-           ||!box_valid(w->item_boxes[s])||!box_valid(w->price_boxes[s]))return 0;
-        if(slot->kind==R94_BANK_NONTARGET&&slot->outcome==NG2_RING_NON_TARGET&&slot->non_target_id>0
-           &&slot->non_target_id<=8&&!slot->ignored_container_id&&proof_score(slot->non_target_icon_score,.94)
-           &&proof_score(slot->non_target_name_iou,.94)&&proof_score(slot->non_target_name_coverage,.95)
-           &&box_valid(slot->non_target_name_box)&&!memcmp(w->name_boxes[s],slot->non_target_name_box,sizeof(w->name_boxes[s]))) {
-            named++;pose=slot->non_target_icon_box;
-        } else if(slot->kind==R94_BANK_IGNORED_CONTAINER&&slot->outcome==NG2_RING_IGNORED_CONTAINER&&!slot->non_target_id
-            &&(slot->ignored_container_id==9||slot->ignored_container_id==10)&&proof_score(slot->ignored_icon_score,.94)
-            &&proof_score(slot->ignored_gold_iou,.94)&&proof_score(slot->ignored_gold_coverage,.95)
-            &&proof_score(slot->ignored_dark_iou,.94)&&proof_score(slot->ignored_dark_coverage,.95)) {
-            ignored++;pose=slot->ignored_icon_box;
-            for(int k=0;k<4;k++)if(w->name_boxes[s][k])return 0;
-        } else return 0;
-        int bottom=row->sy+(slot->kind==R94_BANK_IGNORED_CONTAINER?90:89);
-        const int32_t *price=w->price_boxes[s];
-        if(!box_valid(pose)||memcmp(w->item_boxes[s],pose,sizeof(w->item_boxes[s]))||pose[2]>36||pose[3]>36
-           ||pose[0]<slot->cx-pose[2]/2-8||pose[0]>slot->cx-pose[2]/2+8||pose[1]<row->sy+24||pose[1]>row->sy+57
-           ||pose[0]<w->strip_box[0]||pose[0]+pose[2]>w->strip_box[0]+180||pose[1]+pose[3]>bottom
-           ||price[0]<slot->cx-11||price[0]+price[2]>slot->cx+12
-           ||price[1]<row->sy+(slot->kind==R94_BANK_IGNORED_CONTAINER?83:69)||price[1]+price[3]>bottom)return 0;
-        for(int previous=0;previous<s;previous++) {
-            const int32_t *other=w->item_boxes[previous];
-            if(pose[0]<other[0]+other[2]&&other[0]<pose[0]+pose[2]&&pose[1]<other[1]+other[3]&&other[1]<pose[1]+pose[3])return 0;
-            if(!memcmp(price,w->price_boxes[previous],sizeof(w->price_boxes[s])))return 0;
-            if(slot->kind==R94_BANK_NONTARGET&&row->slots[previous].kind==R94_BANK_NONTARGET
-               &&!memcmp(w->name_boxes[s],w->name_boxes[previous],sizeof(w->name_boxes[s])))return 0;
-        }
-    }
-    return named==w->non_target_items&&ignored==w->ignored_containers;
-}
+int ng2_ring_negative_certificate(const NG2RingResult *result){return visible_negative147(result);}
 /* A clipped top shop can have no usable SIGN seed while its ITEM icon is
  * already clear below pause HUD. This finite fallback adds positives only;
  * its shifted kernel probe never supplies a board, price or negative row. */
 static int partial_positive124(const unsigned char *rgba,
                              const NG2RingOptions *options,NG2RingResult *result,int signs) {
-    if(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY||!options->scene
+    if(!options||!options->scene
        ||options->scene->abi_version!=NG2_ABI_VERSION||options->scene->struct_size!=sizeof(NG2Scene)
        ||options->scene->state!=NG2_FLOOR||options->scene->goods!=NG2_GOODS_PARTIAL
        ||(options->scene->gold_state!=NG2_GOLD_CANDIDATE&&options->scene->gold_state!=NG2_GOLD_EDGE_DOWN)
@@ -4150,10 +1313,8 @@ static int partial_positive124(const unsigned char *rgba,
     if(!gold||found!=1)return NG2_RING_OK;
     int potential=1,status,box[4]={0};double upper=0.0,score=0.0;
     if((status=checkpoint(options,result)))return status;
-    if(options->fast) {
-        status=candidate_probe(rgba,cx,probe_sy,options,result,&potential,&upper,box);
-        if(status)return status;
-    }
+    status=candidate_probe(rgba,cx,probe_sy,options,result,&potential,&upper,box);
+    if(status)return status;
     if(!potential)return NG2_RING_OK;
     if((status=checkpoint(options,result)))return status;
     if(ring_icon(rgba,RING_RGBA,cx,probe_sy,0,NULL,&score,box))return NG2_RING_KERNEL;
@@ -4171,10 +1332,6 @@ static int partial_positive124(const unsigned char *rgba,
     /* No name is searched (TEST155): the candidate stays a candidate. */
     return checkpoint(options,result);
 }
-#endif
-#if !NG2_HAS_RING_BANK
-int ng2_ring_negative_certificate(const NG2RingResult *result){(void)result;return 0;}
-#endif
 int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
                          const NG2RingOptions *options,NG2RingResult *result) {
     if (!result) return NG2_RING_INVALID;
@@ -4182,10 +1339,10 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
     result->abi=NG2_RING_ABI;result->size=sizeof(*result);
     result->status=NG2_RING_INVALID;result->selected_row=-1;result->selected_partial=-1;
     if(!rgba||bytes!=RING_RGBA||stride!=RING_W*4||fegetround()!=FE_TONEAREST
-       ||(options&&(options->abi!=NG2_RING_ABI||options->size!=sizeof(*options)
-            ||options->reserved||options->mode<0||options->mode>NG2_RING_MODE_TARGET_ONLY||options->fast>1
-            ||(options->deadline_ns&&!options->now_ns))))return result->status;
-    if(options&&options->now_ns)result->started_ns=options->now_ns(options->context);
+       ||!options||options->abi!=NG2_RING_ABI||options->size!=sizeof(*options)
+       ||options->reserved||options->mode!=NG2_RING_MODE_TARGET_ONLY||options->fast!=1
+       ||(options->deadline_ns&&!options->now_ns))return result->status;
+    if(options->now_ns)result->started_ns=options->now_ns(options->context);
     result->finished_ns=result->started_ns;
     int status=checkpoint(options,result);
     if(status)goto done;
@@ -4204,53 +1361,28 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
         NG2RingRow *row=&result->rows[r];
         row->left=observation.rows[r].left;row->sy=observation.rows[r].sy;
         for(int s=0;s<3;s++) {
-            status=score_slot(rgba,&observation,row->left+36*s,row->sy,s,options,result,&row->slots[s]);
+            status=score_slot(rgba,row->left+36*s,row->sy,s,options,result,&row->slots[s]);
             if(status)goto done;
         }
     }
     NG2RingSign observed_signs[12];int sign_count=0;
-    status=partial_slots(rgba,&observation,options,result,observed_signs,&sign_count);
+    status=partial_slots(rgba,options,result,observed_signs,&sign_count);
     if(status)goto done;
-#if NG2_HAS_RING_BANK
-    NG2ShopPriceGeometry separate_price={.lower_slot=-1};
-    status=closed_price_row(rgba,&observation,observed_signs,sign_count,options,result,&separate_price);
+    status=price_rows(rgba,observed_signs,sign_count,options,result);
     if(status)goto done;
-#endif
-    status=ng2_ring_aggregate(result);
-#if NG2_HAS_RING_BANK
+    status=aggregate(result);
     if(!status)status=image_price_promotion(&observation,options,result);
-    NG2ContainerMasks containers;
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY))status=container_masks(rgba,options,result,&containers);
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&(!options||options->mode!=NG2_RING_MODE_TARGET_ONLY))for(int r=0;r<result->row_count;r++) {
-        for(int s=0;s<3;s++) {
-            status=bank_slot(rgba,&observation,&containers,options,result,&result->rows[r].slots[s]);
-            if(status)goto done;
-        }
-    }
-    NG2RingResult original=*result;OfferSweepProof coverage_proofs[4]={{0}};
-    if(!status&&result->outcome==NG2_RING_UNKNOWN)
-        status=coverage_witness(rgba,&observation,observed_signs,sign_count,options,result,
-            separate_price.lower_slot>=0?&separate_price:NULL,coverage_proofs);
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
-        status=coverage121(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
-        status=price_independent_coverage122(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
-        status=two_sign_coverage123(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
-    if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
-        status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result,&original,coverage_proofs);
-#endif
+        status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result);
     if(!status)status=checkpoint(options,result);
-    if(!status&&options&&options->scene&&options->scene->abi_version==NG2_ABI_VERSION
+    if(!status&&options->scene&&options->scene->abi_version==NG2_ABI_VERSION
        &&options->scene->struct_size==sizeof(NG2Scene)&&options->scene->state==NG2_FLOOR
        &&options->scene->goods==NG2_GOODS_PARTIAL) {
         result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
         result->partial_safe_no_positive=result->outcome==NG2_RING_UNKNOWN
             &&(result->partial_count>0||result->row_count>0);
     }
-#if NG2_HAS_RING_BANK
     if(!status)status=partial_positive124(rgba,options,result,sign_count);
-#endif
     if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE&&!ng2_ring_negative_certificate(result)) {
         /* TEST143: a producer claim that its own policy certificate rejects
          * is an unproved coverage, never a failed job and never absence.

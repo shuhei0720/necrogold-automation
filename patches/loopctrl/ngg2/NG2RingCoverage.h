@@ -1,7 +1,11 @@
 /* Generated limited gold-shop authentication features; no original raster. */
 #ifndef NG2_RING_COVERAGE_H
 #define NG2_RING_COVERAGE_H
-#include "NG2RingBank.h"
+#include <stdint.h>
+typedef struct { uint8_t dx,dy,r,g,b; } R94BankBright;
+typedef struct { uint8_t dx,dy; } R94BankDark;
+typedef struct { uint16_t width,height,count,dark_count; const R94BankBright *bright; const R94BankDark *dark; int32_t energy,target_sum; double target_var; } R94BankIcon;
+_Static_assert(INT64_C(1296)*765*765<INT32_MAX,"icon moment bound");
 typedef struct { uint16_t width,height,ink; const uint64_t (*rows)[2]; } R94CoverageGlyph;
 #define R94_COVERAGE_SHA256 "061a3989de2729ea4f327976b8d265f14f6918aaccb42a9cd932356623a3abb4"
 #define R94_COVERAGE_AUTHORITY_VERSION "gold-strip-composite-v3"

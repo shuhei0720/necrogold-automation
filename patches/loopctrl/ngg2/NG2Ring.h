@@ -48,6 +48,8 @@ typedef struct {
     uint32_t fast;
 } NG2RingOptions;
 
+/* The layouts of a slot, a certificate and a result are those of every
+ * recording kept so far: fields no rule writes any more stay zero. */
 typedef struct {
     int32_t cx, sy, slot, word_present;
     double icon_score, word_iou, word_coverage;
@@ -103,15 +105,11 @@ int ng2_ring_assess_rgba(const unsigned char *rgba, size_t bytes, size_t stride,
                          const NG2RingOptions *options, NG2RingResult *result);
 const char *ng2_ring_classifier_version(void);
 const char *ng2_ring_feature_sha256(void);
-const char *ng2_ring_bank_sha256(void);
 const char *ng2_ring_coverage_sha256(void);
 const char *ng2_ring_coverage_version(void);
-const char *ng2_ring_policy_version(void);
 const char *ng2_ring_target_only_policy_version(void);
 
-/* Pure bounded raw-row aggregation, also used by the pixel entry point.
- * Input fields must be finite; outputs use Python's binary64 round(...,9). */
-int ng2_ring_aggregate(NG2RingResult *result);
+/* Python's binary64 round(...,9). */
 double ng2_ring_round9(double value);
 /* Validate only this bounded numeric/image certificate. Source identity,
  * prefix, cancellation, generation and all input authority remain external. */
