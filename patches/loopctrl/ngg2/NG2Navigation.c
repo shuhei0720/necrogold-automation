@@ -166,7 +166,7 @@ int ng2_choose(const NG2Scene *source,int32_t x,int32_t y,const uint16_t *visits
         for (i=0;i<CELLS;++i)
             if (copy.tiles[i]!=NG2_TILE_GOLD && px(i)*ddx[d]+py(i)*ddy[d]<0) copy.tiles[i]=NG2_TILE_UNKNOWN;
     }
-    if(entrance&&entrance->valid&&framing_vantage(s,x,y,visits,passed,out))return 1;
+    if(framing_vantage(s,x,y,visits,passed,out))return 1;
     paths(s,1,route);
     /* scan() inserts origin first, then the rest in row-major order. */
     for (i=-1;i<CELLS;++i) {

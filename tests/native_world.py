@@ -152,6 +152,7 @@ class Game:
         self.next_picture, self.taking, self.pictures = self.now, None, {}
         self.command = self.tap = self.worker = None
         self.log, self.judgements, self.taps = [], [], []
+        self.foreground, self.locked, self.owner, self.answer = 1, 0, 1, 1  # what the app tells with every call
 
     @property
     def level(self):
@@ -258,18 +259,18 @@ class Game:
             if self.now >= begun + self.TAP_ANSWER:
                 self.tap = None
                 self.prefix = command.id
-                self.test.assertEqual(1, self.lib.ng2_controller_complete(self.engine, command.id, self.now, 1))
+                self.test.assertEqual(1, self.lib.ng2_controller_complete(self.engine, command.id, self.now, self.answer))
         self.goods()
         if self.command and not self.tap and self.now >= self.command.not_before_ns:
             command, self.command = self.command, None
             if command.kind == RESTART and self.cycle().restart_command_id == command.id:
                 self.lib.ng2_controller_cycle_intent_commit(self.engine, self.cycle().job_id, command.id,
                                                             command.source_capture_id, self.prefix, self.now)
-            if self.lib.ng2_controller_begin(self.engine, command.id, self.now, 1, 0, 1):
+            if self.lib.ng2_controller_begin(self.engine, command.id, self.now, self.foreground, self.locked, self.owner):
                 self.tap = (command, self.now, False)
                 self.taps.append(command)
         out = core.Command()
-        if self.lib.ng2_controller_tick(self.engine, self.now, 1, 0, 1, C.byref(out)) == 1:
+        if self.lib.ng2_controller_tick(self.engine, self.now, self.foreground, self.locked, self.owner, C.byref(out)) == 1:
             self.command = out
 
     def play(self, until=None, seconds=40):
