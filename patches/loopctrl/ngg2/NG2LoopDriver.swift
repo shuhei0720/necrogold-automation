@@ -616,7 +616,7 @@ final class NG2LoopDriver {
         // "not yet" while the receipt is being written.
         let deadline = port.now() + 60
         while try fetch(id, "published", ["export_id": .string(export), "manifest_sha256": .string(digest),
-                                          "archive_sha256": .string(sha)], method: method)["accepted"] != .bool(true) {
+                                          "archive_sha256": .string(sha)])["accepted"] != .bool(true) {
             guard port.now() < deadline else { throw Collect.refused("receipt") }
             port.sleep(0.05)
         }

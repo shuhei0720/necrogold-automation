@@ -28,7 +28,6 @@ enum NG2RuntimeTestHooks {
     static var afterWatchdogCheck: ((String, UInt64) -> Void)?
     static var afterCaptureBackendReply: ((UInt64) -> Void)?
     static var beforeCaptureControlConsume: ((UInt64) -> Void)?
-    static var beforeSnapshotEncode: ((String, UInt64) -> Void)?
     static var beforeDueDispatch: ((UInt64) -> Void)?
     static var beforeEvidenceRetention: ((UInt64) -> Void)?
 }
@@ -315,15 +314,6 @@ private struct NG2PreparationKey: Equatable {
         self.epoch = epoch; ordinal = command.ordinal; target = command.target_ns
         notBefore = command.not_before_ns; deadline = command.deadline_ns
     }
-    #if NG2_RUNTIME_HOST_TEST
-    init(testRun: ObjectIdentifier, clock: String, owner: String, generation: UInt64,
-         expectedPID: pid_t, prefix: UInt64, epoch: UInt64, ordinal: UInt64,
-         target: UInt64, notBefore: UInt64, deadline: UInt64) {
-        run = testRun; self.clock = clock; self.owner = owner; self.generation = generation
-        self.expectedPID = expectedPID; self.prefix = prefix; self.epoch = epoch
-        self.ordinal = ordinal; self.target = target; self.notBefore = notBefore; self.deadline = deadline
-    }
-    #endif
 }
 
 private final class NG2PreparationLease {
@@ -559,9 +549,6 @@ final class NG2Runtime {
     #else
     private static let processRunLimit = 4096
     #endif
-    private static func ownerPresent(_ owner: String) -> Bool {
-        owner == appOwner || AuthManager.shared.clientName(forTokenId: owner) != nil
-    }
     private let lock = NSLock()
     private let controlQueue = DispatchQueue(label: "necro.native.control", qos: .userInteractive)
     private let watchdogQueue = DispatchQueue(label: "necro.native.watchdog", qos: .userInteractive)
@@ -614,7 +601,7 @@ final class NG2Runtime {
         return DispatchTime.now().uptimeNanoseconds
     }
     private func ownerActive(_ run: NG2Run) -> Bool {
-        !RemoteSession.shared.paused && Self.ownerPresent(run.owner)
+        !RemoteSession.shared.paused && run.owner == Self.appOwner
     }
 
     private func beginStorageRequest(allowRecoveryBlocked: Bool = false) -> Bool {
@@ -839,7 +826,7 @@ final class NG2Runtime {
         guard Set(params.keys) == ["run_id", "mode", "action", "keep_run_id", Self.ownerParam],
               let action = params["action"]?.stringValue, ["cleanup", "status", "resolve"].contains(action),
               params["keep_run_id"] == .null || params["keep_run_id"]?.stringValue.map({ lowerHexIdentity($0) }) == true,
-              Self.ownerPresent(owner), !RemoteSession.shared.paused else {
+              owner == Self.appOwner, !RemoteSession.shared.paused else {
             return failure("Invalid or inactive retention request.", -32602)
         }
         let keepRunID = params["keep_run_id"]?.stringValue
@@ -929,7 +916,7 @@ final class NG2Runtime {
             return
         }
         let cancelled: () -> Bool = {
-            Self.now() >= work.deadline || RemoteSession.shared.paused || !Self.ownerPresent(work.owner)
+            Self.now() >= work.deadline || RemoteSession.shared.paused
         }
         let progress: ([String: Any]) -> Void = { raw in
             guard let value = try? self.retentionStatusValue(raw, id: work.id, keepRunID: work.keepRunID),
@@ -1031,7 +1018,7 @@ final class NG2Runtime {
     }
 
     func leaseError(_ method: String) -> JSONRPCError? {
-        guard hasLease, !Self.methods.contains(method),
+        guard hasLease,
               !["logs", "recent_logs", "is_locked", "stream_ack", "control"].contains(method) else { return nil }
         let message = lock.ng2Locked { poisoned ? "Unknown native input freezes UI until the runner process restarts." : "Native run owns the UI until its workers drain." }
         return JSONRPCError(code: -32004, message: message,
@@ -2339,7 +2326,7 @@ final class NG2Runtime {
                 let body: [String: JSONValue] = ["cycle": .object(NG2CycleWire.companion(state)),
                     "generation": NG2CycleWire.number(generation), "floor_capture_id": NG2CycleWire.number(frame.id),
                     "floor_prefix": NG2CycleWire.number(frame.prefix), "floor_raw_sha256": .string(NG2CycleWire.hash(frame.rgba)),
-                    "controller": snapshot.map { .object(self.encodeSnapshot($0, origin: "cycle_restart_outcome")) } ?? .null]
+                    "controller": snapshot.map { .object(self.encodeSnapshot($0)) } ?? .null]
                 #if NG2_RUNTIME_HOST_TEST
                 NG2RuntimeCycleTestHooks.beforeRestartOutcomeWrite?(state.job_id)
                 #endif
@@ -2414,7 +2401,7 @@ final class NG2Runtime {
                     "assessment_adopted": .bool(adopted),
                     "raw_sha256": rawSHA.map { .string($0) } ?? .null,
                     "capture_ids": .array(ids.sorted().map { NG2CycleWire.number($0) })]
-                payload["controller"] = snapshot.map { .object(self.encodeCycleSnapshot($0, origin: "cycle_checkpoint")) } ?? .null
+                payload["controller"] = snapshot.map { .object(self.encodeCycleSnapshot($0)) } ?? .null
                 _ = try spool.commitRecord(kind: "checkpoint", cycle: UInt64(state.completed_shops), payload: NG2CycleWire.object(payload))
                 success = true
             } catch { }
@@ -2514,7 +2501,7 @@ final class NG2Runtime {
                     "assessment": assessment.map { .object($0) } ?? .null, "assessment_adopted": .bool(adopted),
                     "irregular": .object(irregularProjection), "controller": .null]
                 if let snapshot {
-                    var controller = self.encodeCycleSnapshot(snapshot, origin: "cycle_terminal")
+                    var controller = self.encodeCycleSnapshot(snapshot)
                     controller["continuous_campaign"] = .object(self.continuousCompanion(run.campaignContinuation))
                     // What could not be captured or was not sent, when that
                     // happened: the reason alone does not name it.
@@ -3021,7 +3008,7 @@ final class NG2Runtime {
         default: return failure("Unsupported cycle query mode.", -32602)
         }
         guard Set(params.keys).isSubset(of: base.union(extra)),
-              Self.ownerPresent(owner), !RemoteSession.shared.paused else {
+              owner == Self.appOwner, !RemoteSession.shared.paused else {
             return failure("Invalid or inactive cycle request.", -32602)
         }
         if mode == "campaign_status" {
@@ -3279,321 +3266,6 @@ final class NG2Runtime {
         run.lock.ng2Locked { run.bootstrapOutstanding = false }
         return retry
     }
-    #if NG2_RUNTIME_HOST_TEST
-    // Scheduling seam only: drain the real non-main queues while a fixture
-    // deliberately keeps one already-admitted legacy main closure running.
-    func testHandoverDrainNonMain(_ completed: @escaping () -> Void) {
-        controlQueue.async {
-            self.classificationQueue.async {
-                self.persistenceQueue.async { self.persistenceQueue.async { completed() } }
-            }
-        }
-    }
-    // Read-only oracle for heartbeat routing; it grants no clock, source or
-    // input authority and uses the same root -> active-run lock order.
-    func testContinuousHeartbeats(_ rootID: String) -> [UInt64]? {
-        guard let root = lock.ng2Locked({ campaigns[rootID] }) else { return nil }
-        return root.gate.ng2Locked {
-            guard let active = root.active else { return nil }
-            return active.lock.ng2Locked { [root.heartbeat, active.heartbeat, root.deadline] }
-        }
-    }
-    // TEST056 HOST METHOD BEGIN.
-    // Configure retained rasters and a diagnostic snapshot only after actual
-    // workers drain. A temporary core makes the unchanged cache query path
-    // executable; its empty diagnostics are replaced by the fixture snapshot.
-    // No priority IDs, pin replacement, or export selection are injected.
-    func testSeedStopEvidence(_ id: String, pinnedIDs: [UInt64]?, recentIDs: [UInt64],
-                              initialID: UInt64, foundID: UInt64 = 0, terminalID: UInt64,
-                              changes: [NG2ControllerSceneChange], moveSources: [UInt64]) -> Bool {
-        guard recentIDs.count <= 4, changes.count <= 3, moveSources.count <= 64,
-              pinnedIDs == nil || (pinnedIDs!.count <= 20 && Set(pinnedIDs!).count == pinnedIDs!.count) else { return false }
-        return controlQueue.sync {
-            guard let run = lock.ng2Locked({ current }), run.id == id, run.core == nil else { return false }
-            let prepared = lock.ng2Locked {
-                run.lock.ng2Locked { () -> Bool in
-                    guard exportEligibleLocked(run), run.exportBuildID == nil,
-                          let original = selectedExportFrames(run).first else { return false }
-                    func clone(_ id: UInt64) -> NG2Frame {
-                        NG2Frame(id: id, start: original.start, end: original.end, decodeEnd: original.decodeEnd,
-                            generation: original.generation, analysisStart: original.analysisStart, analysisEnd: original.analysisEnd,
-                            analysis: original.analysis, startPrefix: original.startPrefix, prefix: original.prefix,
-                            startInFlight: original.startInFlight, endInFlight: original.endInFlight, stable: original.stable,
-                            rgba: original.rgba, rasterTrace: original.rasterTrace, encodedBytes: original.encodedBytes,
-                            diagnosticOrientation: original.diagnosticOrientation)
-                    }
-                    if let ids = pinnedIDs { run.pinned = Dictionary(uniqueKeysWithValues: ids.map { ($0, clone($0)) }) }
-                    run.images = recentIDs.map(clone)
-                    run.initial = initialID == 0 ? nil : clone(initialID)
-                    run.found = foundID == 0 ? nil : clone(foundID)
-                    let configured = Set(run.pinned.keys).union(recentIDs).union([initialID, foundID].filter { $0 != 0 })
-                    run.references.formUnion(configured); run.analyzedFrames = max(64, UInt64(run.references.count))
-                    run.exportCache = nil
-                    return true
-                }
-            }
-            guard prepared, let core = ng2_controller_create(Self.now()) else { return false }
-            run.core = core
-            defer { NG2RuntimeEvidenceTestHooks.snapshot = nil; ng2_controller_destroy(core); run.core = nil }
-            var status = NG2ControllerStatus(); status.terminal = terminalID == 0 ? 0 : 1; status.last_capture_id = terminalID
-            let events = moveSources.enumerated().map { index, source -> NG2ControllerEvent in
-                var event = NG2ControllerEvent(); event.command.id = UInt64(index+1)
-                event.command.kind = 4; event.command.source_capture_id = source
-                return event
-            }
-            NG2RuntimeEvidenceTestHooks.snapshot = (events, changes)
-            cache(run, status)
-            return true
-        }
-    }
-    // TEST056 HOST METHOD END.
-    static var testFrameStride: Int { MemoryLayout<NG2Frame>.stride }
-    // Public export tests clone an actual retained raster only after drain.
-    // No controller state, input outcome, or production cache is injected.
-    func testSeedExportFrames(_ id: String, count: Int) -> Bool {
-        guard (1...24).contains(count) else { return false }
-        return lock.ng2Locked {
-            guard let run = current, run.id == id else { return false }
-            return run.lock.ng2Locked {
-                guard exportEligibleLocked(run), run.exportBuildID == nil,
-                      let frame = selectedExportFrames(run).first else { return false }
-                let frames = (0..<count).map { index in
-                    NG2Frame(id: UInt64(100 + index), start: frame.start, end: frame.end, decodeEnd: frame.decodeEnd,
-                        generation: frame.generation, analysisStart: frame.analysisStart, analysisEnd: frame.analysisEnd,
-                        analysis: frame.analysis, startPrefix: frame.startPrefix, prefix: frame.prefix,
-                        startInFlight: frame.startInFlight, endInFlight: frame.endInFlight, stable: frame.stable,
-                        rgba: frame.rgba, rasterTrace: frame.rasterTrace, encodedBytes: frame.encodedBytes,
-                        diagnosticOrientation: frame.diagnosticOrientation)
-                }
-                run.images = Array(frames.suffix(4)); run.pinned = Dictionary(uniqueKeysWithValues: frames.prefix(20).map { ($0.id, $0) })
-                run.initial = frames.first; run.found = nil; run.references = Set(frames.map { $0.id })
-                run.analyzedFrames = UInt64(count); run.exportCache = nil
-                return true
-            }
-        }
-    }
-    func testExportStorageObserver(_ id: String) -> (() -> [Int])? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return { [weak run] in
-            guard let run else { return [0, 0, 0, 0, 0, 0] }
-            return run.lock.ng2Locked {
-                [run.exportCache?.images.values.reduce(0, { $0 + $1.bytes.count }) ?? 0,
-                 run.images.count, run.pinned.count, run.initial == nil ? 0 : 1,
-                 run.found == nil ? 0 : 1, run.latest == nil ? 0 : 1]
-            }
-        }
-    }
-    // Test setup may change only the generation or submit competing failures.
-    // Storage still goes through the exact production commit gate, and tests
-    // observe only the public status/results projection.
-    func testFailureGeneration(_ id: String, advance: Bool = false) -> UInt64? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return run.lock.ng2Locked {
-            if advance { run.generation &+= 1 }
-            return run.generation
-        }
-    }
-    func testPreparedAuthority(_ id: String, commandID: UInt64) -> [UInt64]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return run.lock.ng2Locked {
-            guard run.mainCommandID == commandID, let lease = run.preparation else { return nil }
-            return [lease.authority.start, lease.authority.end, lease.preparedCommandID, lease.key.epoch]
-        }
-    }
-    func testPreparationIdentityCoverage() -> [String: Bool] {
-        let first = NG2Run(owner: "fixture-key-owner", id: "fixture-key-run", now: 1_000)
-        let other = NG2Run(owner: "fixture-key-owner", id: "fixture-key-other", now: 1_000)
-        let base = NG2PreparationKey(testRun: ObjectIdentifier(first), clock: "fixture-clock",
-            owner: "fixture-key-owner", generation: 2, expectedPID: 42, prefix: 7,
-            epoch: 10, ordinal: 2, target: 300, notBefore: 150, deadline: 160)
-        let lease = NG2PreparationLease(key: base, commandID: 10,
-            authority: AuthoritySample(start: 100, end: 101, foreground: true))
-        let names = ["run", "clock", "owner", "generation", "pid", "prefix", "epoch",
-                     "ordinal", "target", "not_before", "deadline"]
-        var results: [String: Bool] = [:]
-        results["same_identity_shared_new_id"] = lease.matchesIdentity(
-            key: base, commandID: 11, currentEpoch: 10)
-        for name in names {
-            let changed = NG2PreparationKey(
-                testRun: name == "run" ? ObjectIdentifier(other) : base.run,
-                clock: name == "clock" ? "fixture-other-clock" : base.clock,
-                owner: name == "owner" ? "fixture-other-owner" : base.owner,
-                generation: name == "generation" ? base.generation+1 : base.generation,
-                expectedPID: name == "pid" ? base.expectedPID+1 : base.expectedPID,
-                prefix: name == "prefix" ? base.prefix+1 : base.prefix,
-                epoch: name == "epoch" ? base.epoch+1 : base.epoch,
-                ordinal: name == "ordinal" ? base.ordinal+1 : base.ordinal,
-                target: name == "target" ? base.target+1 : base.target,
-                notBefore: name == "not_before" ? base.notBefore+1 : base.notBefore,
-                deadline: name == "deadline" ? base.deadline+1 : base.deadline)
-            results["reject_"+name] = !lease.matchesIdentity(
-                key: changed, commandID: 11, currentEpoch: 10)
-        }
-        results["reject_ACK_epoch_zero"] = !lease.matchesIdentity(
-            key: base, commandID: 11, currentEpoch: 0)
-        results["reject_changed_C_epoch"] = !lease.matchesIdentity(
-            key: base, commandID: 11, currentEpoch: 12)
-        let zero = NG2PreparationKey(testRun: base.run, clock: base.clock, owner: base.owner,
-            generation: base.generation, expectedPID: base.expectedPID, prefix: base.prefix,
-            epoch: 0, ordinal: base.ordinal, target: base.target,
-            notBefore: base.notBefore, deadline: base.deadline)
-        let single = NG2PreparationLease(key: zero, commandID: 10, authority: lease.authority)
-        results["epoch_zero_fresh_single_id"] = single.matchesIdentity(
-            key: zero, commandID: 10, currentEpoch: 0)
-        results["epoch_zero_reject_other_id"] = !single.matchesIdentity(
-            key: zero, commandID: 11, currentEpoch: 0)
-        return results
-    }
-    @discardableResult
-    func testPreparationContext(_ id: String, expectedPID: pid_t? = nil, prefix: UInt64? = nil) -> [UInt64]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return run.lock.ng2Locked {
-            let previous = [UInt64(max(0, run.expectedPID)), run.prefix]
-            if let expectedPID { run.expectedPID = expectedPID }
-            if let prefix { run.prefix = prefix }
-            return previous
-        }
-    }
-    func testCachedControllerCapture(_ id: String) -> UInt64? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return run.lock.ng2Locked { run.reportSnapshot?.status.last_capture_id }
-    }
-    func testIrregularRetentionIDs(_ id: String) -> [String: [UInt64]]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        return run.lock.ng2Locked {
-            ["pinned": run.pinned.keys.sorted(), "irregular": run.irregular?.frames.keys.sorted() ?? [],
-             "cycle": run.cycle?.frames.keys.sorted() ?? [], "recent": run.images.map { $0.id },
-             "initial_found": [run.initial?.id, run.found?.id].compactMap { $0 },
-             "capture_pipeline": run.capturePipelineIDs.sorted()]
-        }
-    }
-    // Combined callback/resource coverage. These are ordinary diagnostic
-    // aliases of one real raster, never C observations or input permission.
-    func testRestartYieldSaturatePins112(_ id: String) -> Bool {
-        guard let run = lock.ng2Locked({ current }), run.id == id, run.yieldAfterRestart else { return false }
-        return run.lock.ng2Locked {
-            guard !run.terminal, let source = run.images.last else { return false }
-            var capture: UInt64 = 1_000_000
-            while run.pinned.count < evidencePinLimit(run) {
-                if run.pinned[capture] == nil {
-                    run.pinned[capture] = NG2Frame(id: capture, start: source.start, end: source.end,
-                        decodeEnd: source.decodeEnd, generation: source.generation,
-                        analysisStart: source.analysisStart, analysisEnd: source.analysisEnd, analysis: source.analysis,
-                        startPrefix: source.startPrefix, prefix: source.prefix, startInFlight: source.startInFlight,
-                        endInFlight: source.endInFlight, stable: source.stable, rgba: source.rgba,
-                        rasterTrace: source.rasterTrace, encodedBytes: source.encodedBytes,
-                        diagnosticOrientation: source.diagnosticOrientation)
-                }
-                capture += 1
-            }
-            return run.pinned.count == 24
-        }
-    }
-    // Resource allocator coverage only. Synthetic diagnostic IDs share one
-    // real immutable raster; no C scene, source permission or frame is injected.
-    func testRestartYieldPinPressure(_ id: String, protectAll: Bool) -> [String: JSONValue]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id, run.yieldAfterRestart else { return nil }
-        return run.lock.ng2Locked {
-            guard let source = run.images.last else { return nil }
-            let original = run.pinned, evicted = run.evictedFrames
-            defer { run.pinned = original; run.evictedFrames = evicted }
-            run.pinned.removeAll()
-            for index in 0..<evidencePinLimit(run) {
-                let capture = UInt64(1_000_000 + index)
-                run.pinned[capture] = NG2Frame(id: capture, start: source.start, end: source.end,
-                    decodeEnd: source.decodeEnd, generation: source.generation,
-                    analysisStart: source.analysisStart, analysisEnd: source.analysisEnd, analysis: source.analysis,
-                    startPrefix: source.startPrefix, prefix: source.prefix, startInFlight: source.startInFlight,
-                    endInFlight: source.endInFlight, stable: source.stable, rgba: source.rgba,
-                    rasterTrace: source.rasterTrace, encodedBytes: source.encodedBytes,
-                    diagnosticOrientation: source.diagnosticOrientation)
-            }
-            let before = Set(run.pinned.keys)
-            let protected = protectAll ? before.union([source.id]) : Set([source.id])
-            let accepted = reserveRestartYieldPinLocked(run, frame: source, protected: protected)
-            return ["accepted": .bool(accepted), "pin_count": .int(run.pinned.count),
-                    "protected_preserved": .bool(protected.subtracting([source.id]).isSubset(of: Set(run.pinned.keys))),
-                    "incoming_retained": .bool(run.pinned[source.id] != nil),
-                    "evicted": number(run.evictedFrames - evicted)]
-        }
-    }
-    func testRestartYieldState(_ id: String) -> [String: JSONValue]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id, let boundary = run.restartYield else { return nil }
-        return run.lock.ng2Locked {
-            ["basis_pending": .bool(boundary.companion.pending == 1), "C_ready": .bool(boundary.companion.ready == 1),
-             "C_invalid": .bool(boundary.companion.invalid != 0),
-             "first_floor_capture_id": number(boundary.firstFloor?.id ?? 0),
-             "first_goods_capture_id": number(boundary.firstGoods?.id ?? 0),
-             "first_partial_capture_id": number(boundary.firstPartial?.id ?? 0),
-             "first_full_capture_id": number(boundary.firstFull?.id ?? 0),
-             "submitted_goods_ids": .array(boundary.submittedGoodsIDs.sorted().map { number($0) }),
-             "first_goods_raw_sha256": boundary.firstGoods.map { .string(NG2CycleWire.hash($0.rgba)) } ?? .null,
-             "first_goods_submitted": .bool(boundary.firstGoods != nil && boundary.firstGoodsSubmitted),
-             "drain_token_count": .int(run.cycle?.classificationDrainTokens.count ?? 0),
-             "capture_paused": .bool(boundary.capturePaused), "control_ready": .bool(boundary.controlReady),
-             "capture_control_token_count": .int(boundary.captureControlTokens.count),
-             "unique_retained_frame_count": .int(restartYieldRetainedIDsLocked(run).count),
-             "classification_source_ids": .array(boundary.classificationSources.keys.sorted().map { number($0) }),
-             "epoch_restart_id": number(boundary.epoch?.restart ?? 0)]
-        }
-    }
-    func testOriginalFrameEvidence(_ id: String, captureIDs: [UInt64]) -> [UInt64: (Data, [String: JSONValue])]? {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return nil }
-        let frames = run.lock.ng2Locked {
-            captureIDs.compactMap { captureID in run.pinned[captureID] ?? run.images.first(where: { $0.id == captureID })
-                ?? run.restartYield?.classificationSources[captureID]?.frame }
-        }
-        guard frames.count == captureIDs.count else { return nil }
-        var evidence: [UInt64: (Data, [String: JSONValue])] = [:]
-        for frame in frames {
-            guard let png = NG2Raster.png(frame.rgba) else { return nil }
-            let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
-            var metadata = imageMetadata(frame, hash: hash, length: png.count)
-            metadata.removeValue(forKey: "byte_length")
-            evidence[frame.id] = (png, metadata)
-        }
-        return evidence
-    }
-    func testSaturateLiveDiagnosticPins(_ id: String) -> Bool {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return false }
-        return run.lock.ng2Locked {
-            guard !run.terminal, let original = run.images.last else { return false }
-            var captureID: UInt64 = 1_000_000
-            while run.pinned.count < 20 {
-                if run.pinned[captureID] == nil {
-                    run.pinned[captureID] = NG2Frame(id: captureID, start: original.start, end: original.end,
-                        decodeEnd: original.decodeEnd, generation: original.generation,
-                        analysisStart: original.analysisStart, analysisEnd: original.analysisEnd,
-                        analysis: original.analysis, startPrefix: original.startPrefix, prefix: original.prefix,
-                        startInFlight: original.startInFlight, endInFlight: original.endInFlight,
-                        stable: original.stable, rgba: original.rgba, rasterTrace: original.rasterTrace,
-                        encodedBytes: original.encodedBytes, diagnosticOrientation: original.diagnosticOrientation)
-                }
-                captureID += 1
-            }
-            return true
-        }
-    }
-    @discardableResult
-    func testCommitFailure(_ id: String, generation: UInt64, captureID: UInt64,
-                           start: UInt64, end: UInt64, failure: NG2Raster.Failure) -> Bool {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return false }
-        return commitCaptureFailure(run, generation: generation, id: captureID, start: start, end: end, failure: failure)
-    }
-    func testInvalidateControllerTicket(_ id: String) {
-        guard let run = lock.ng2Locked({ current }), run.id == id, let core = run.core else { return }
-        // Called from final main hook while controlQueue waits for that call.
-        ng2_controller_cancel(core, Self.now(), 1)
-    }
-    func testRecordDispatchFailure(_ id: String, generation: UInt64, command: NG2Command,
-                                   start: UInt64, end: UInt64, entry: UInt64, now: UInt64, code: String) {
-        guard let run = lock.ng2Locked({ current }), run.id == id else { return }
-        run.lock.ng2Locked {
-            recordDispatchFailure(run, command, generation: generation,
-                authority: AuthoritySample(start: start, end: end, foreground: true), entry: entry, now: now, code: code)
-        }
-    }
-    #endif
     private static func beginsWithRestart(_ run: NG2Run) -> Bool {
         #if NG2_RUNTIME_HOST_TEST
         if NG2RuntimeContinuousTestHooks.rootPlaysAtOnce { return false }
@@ -4718,8 +4390,8 @@ final class NG2Runtime {
 
     // The controller's state as the durable records hold it. No live C getter
     // is queried by the asynchronous writer.
-    private func encodeCycleSnapshot(_ snapshot: NG2ControllerSnapshot, origin: String) -> [String: JSONValue] {
-        var result = encodeSnapshot(snapshot, origin: origin)
+    private func encodeCycleSnapshot(_ snapshot: NG2ControllerSnapshot) -> [String: JSONValue] {
+        var result = encodeSnapshot(snapshot)
         let stop = snapshot.stopDetail
         let stages = ["none", "generic", "passage_wait", "cycle_observe", "cycle_credit"]
         let stage = Int(stop.stage)
@@ -4749,10 +4421,7 @@ final class NG2Runtime {
         return result
     }
 
-    private func encodeSnapshot(_ snapshot: NG2ControllerSnapshot, origin: String) -> [String: JSONValue] {
-        #if NG2_RUNTIME_HOST_TEST
-        NG2RuntimeTestHooks.beforeSnapshotEncode?(origin, snapshot.status.last_capture_id)
-        #endif
+    private func encodeSnapshot(_ snapshot: NG2ControllerSnapshot) -> [String: JSONValue] {
         let s = snapshot.status
         let events = snapshot.events, changes = snapshot.changes, details = snapshot.details
         let motionWait = snapshot.motionWait

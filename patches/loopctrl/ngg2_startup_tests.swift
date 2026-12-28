@@ -1,5 +1,4 @@
 // What the Runtime keeps of a run's first levels, and how it waits for the first picture.
-import CryptoKit
 func test081Floor() -> Data {
     var rgba = Data(count: 896*414*4), tiles = [UInt8](repeating: 1, count: 33*33)
     tiles[6*33+26] = 4
@@ -11,24 +10,17 @@ func test081Floor() -> Data {
     require(valid == 1, "test081_floor_procedural_pixels")
     return rgba
 }
-func test081ExportFixture(evidence: Bool = true) -> String {
-    NG2Fake.reset(.reply)
-    NG2Fake.lock.lock(); NG2Fake.replyData = NG2Fake.pausePNG; NG2Fake.replyError = nil; NG2Fake.lock.unlock()
+/// A run that keeps pictures (testKeepingRun); the kept ones are copies of this floor.
+func test081Run() -> String {
     let id = identity()
-    NG2RuntimeTestHooks.scheduleTicket = { _, callback in
-        _ = call("necro_native_cancel", id); callback(); return true
-    }
-    let result = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "_necro_owner": .string("fixture-owner"),
-        "profile": .string(evidence ? "normal-1-1-evidence-v2" : "normal-1-1-v1")])
-    require(result.1 == nil, "test081_actual_public_profile_start")
-    pump("test081_actual_public_capture_and_drain") { drained(id) }
-    NG2RuntimeTestHooks.scheduleTicket = nil
-    require(NG2Fake.countTouches() == 0 && (report(id)["retained_image_count"]?.intValue ?? 0) > 0,
-        "test081_actual_committed_image_without_input")
+    require(runtime.testKeepingRun(id, rgba: test081Floor()), "test081_run_that_keeps_pictures")
     return id
 }
-func test081IDs(_ value: JSONValue?) -> Set<Int> { Set((value?.arrayValue ?? []).compactMap { $0.intValue }) }
+func recordedIDs(_ id: String) -> Set<Int> { ids(report(id)["recorded_capture_ids"]) }
+func pinnedCount(_ id: String) -> Int { ids(report(id)["pinned_capture_ids"]).count }
+func captureRow(_ id: String, _ capture: Int) -> [String: JSONValue]? {
+    (report(id)["captures"]?.arrayValue ?? []).compactMap { $0.objectValue }.first { $0["id"]?.intValue == capture }
+}
 func test081Seed(_ id: String, level: Int32 = 0, source: UInt64 = 24, command: UInt64 = 300,
                  variant: String = "valid", deferred: Bool = true) {
     require(runtime.test081SeedDecision(id, level: level, source: source, command: command,
@@ -42,130 +34,50 @@ func test081AllLevels(_ id: String, deferred: Bool = true) {
 func test081Pressure(_ id: String) {
     require(runtime.test081PressureDecisions(id), "test081_actual_cache_eviction_pressure")
 }
-func test081Digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-func test081PaddedPNGs() {
-    NG2RuntimeExportTestHooks.transformExportPNG = { png, _ in
-        require(png.count <= 512*1024, "test081_real_PNG_within_per_image_limit")
-        var padded = png; padded.append(Data(repeating: 0, count: 512*1024-png.count)); return padded
-    }
-}
-func test081ReadAllChunks(_ id: String, _ manifest: [String: JSONValue]) {
-    let exportID = manifest["export_id"]!.stringValue!
-    for row in (manifest["images"]?.arrayValue ?? []).compactMap({ $0.objectValue }) {
-        let capture = row["capture_id"]!.intValue!, length = row["byte_length"]!.intValue!
-        var bytes = Data()
-        while bytes.count < length {
-            let value = pagedCall(id, mode: .string("chunk"), extra: ["export_id": .string(exportID),
-                "capture_id": .int(capture), "offset": .int(bytes.count)])
-            require(value.1 == nil && value.0?["offset"]?.intValue == bytes.count &&
-                value.0?["byte_length"]?.intValue == length && value.0?["sha256"] == row["sha256"],
-                "test081_actual_chunk_identity")
-            let part = Data(base64Encoded: value.0!["data_base64"]!.stringValue!)!
-            require(!part.isEmpty && part.count <= 64*1024 && bytes.count+part.count <= length,
-                "test081_actual_chunk_bound")
-            bytes.append(part)
-        }
-        require(bytes.count == length && test081Digest(bytes) == row["sha256"]!.stringValue!,
-            "test081_every_selected_PNG_complete_length_and_hash")
-    }
-}
+let test091Critical: Set<Int> = [15, 201, 10, 11, 12, 13, 14]
+let test091Decisions = Set(24...35)
 func test081AllRestartDecisionsSurvivePressure() {
-    let id = test081ExportFixture(); test081AllLevels(id); test081Pressure(id)
-    let manifest = pagedCall(id)
-    require(manifest.1 == nil && Set(24...35).isSubset(of: test081IDs(manifest.0?["exported_capture_ids"])),
-        "test081_all_restart_decision_sources_survive_pressure")
-    require(NG2Fake.countTouches() == 0 && report(id)["pinned_image_count"]?.intValue == 20,
-        "test081_diagnostic_pressure_never_sends_input_or_adds_pin_slot")
+    let id = test081Run(); test081AllLevels(id); test081Pressure(id)
+    require(recordedIDs(id).isSuperset(of: test091Decisions.union(test091Critical)),
+        "test081_twelve_restart_decisions_and_seven_critical_pictures_survive_pressure")
+    require(pinnedCount(id) == 24 && recordedIDs(id).count == 24, "test081_no_picture_beyond_the_twenty_four_places")
 }
 func test081LatestDecisionPerLevelAndMetadata() {
-    let id = test081ExportFixture()
+    let id = test081Run()
     for offset in UInt64(0)...UInt64(39) {
         test081Seed(id, source: 24+offset, command: 300+offset)
     }
     test081Seed(id, level: 1, source: 64, command: 340); test081Pressure(id)
-    let manifest = pagedCall(id), ids = test081IDs(manifest.0?["exported_capture_ids"])
-    require(manifest.1 == nil && ids.contains(63) && ids.contains(64) && ids.isDisjoint(with: Set(24...62)),
+    require(recordedIDs(id).isSuperset(of: [63, 64]) && recordedIDs(id).isDisjoint(with: Set(24...62)),
         "test081_latest_reissued_source_per_level_replaces_old_reservation")
-    let row = (manifest.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue }.first { $0["capture_id"]?.intValue == 63 }!
-    let bytes = NG2Raster.png(test081Floor())!
-    require(row["sha256"]?.stringValue == test081Digest(bytes) && row["completed_prefix_start"]?.intValue == 338 &&
-        row["completed_prefix_end"]?.intValue == 338 && row["stable_prefix"]?.boolValue == true &&
-        row["inflight_start"]?.boolValue == false && row["inflight_end"]?.boolValue == false,
-        "test081_original_source_PNG_hash_and_prefix_are_preserved")
-    test081ReadAllChunks(id, manifest.0!)
+    let row = captureRow(id, 63)
+    require(runtime.testKeptPixels(id, captureIDs: [63])?[63] == test081Floor() && row?["completed_prefix_start"]?.intValue == 338 &&
+        row?["completed_prefix_end"]?.intValue == 338 && row?["stable"]?.boolValue == true,
+        "test081_original_source_pixels_and_prefix_are_preserved")
 }
 func test081InvalidDecisionEvidence() {
     for fault in ["state", "gold", "goods", "generation", "start_prefix", "prefix", "inflight", "end_inflight",
                   "unstable", "missing", "reason", "terminal", "input", "current", "kind", "started", "outcome", "owner", "cancelled", "stopped"] {
-        let id = test081ExportFixture(); test081Seed(id, variant: fault); test081Pressure(id)
-        let manifest = pagedCall(id)
-        require(manifest.1 == nil && !test081IDs(manifest.0?["exported_capture_ids"]).contains(24),
-            "test081_invalid_source_not_promoted_"+fault)
-        require(NG2Fake.countTouches() == 0, "test081_invalid_evidence_no_input_"+fault)
+        let id = test081Run(); test081Seed(id, variant: fault); test081Pressure(id)
+        require(!recordedIDs(id).contains(24), "test081_invalid_source_not_promoted_"+fault)
     }
     for level in [Int32(-1), 12] {
-        let id = test081ExportFixture(); test081Seed(id, level: level); test081Pressure(id)
-        let manifest = pagedCall(id)
-        require(manifest.1 == nil && !test081IDs(manifest.0?["exported_capture_ids"]).contains(24),
-            "test081_restart_index_must_be_zero_through_eleven")
+        let id = test081Run(); test081Seed(id, level: level); test081Pressure(id)
+        require(!recordedIDs(id).contains(24), "test081_restart_index_must_be_zero_through_eleven")
     }
 }
 func test081BothDecisionCachePaths() {
     for deferred in [false, true] {
-        let id = test081ExportFixture(); test081AllLevels(id, deferred: deferred); test081Pressure(id)
-        let manifest = pagedCall(id)
-        require(manifest.1 == nil && Set(24...35).isSubset(of: test081IDs(manifest.0?["exported_capture_ids"])),
-            "test081_all_levels_in_both_cache_paths_"+String(deferred))
+        let id = test081Run(); test081AllLevels(id, deferred: deferred); test081Pressure(id)
+        require(recordedIDs(id).isSuperset(of: test091Decisions), "test081_all_levels_in_both_cache_paths_"+String(deferred))
     }
-    let overlap = test081ExportFixture()
+    let overlap = test081Run()
     test081Seed(overlap, source: 12); test081Seed(overlap, level: 1, source: 14, command: 301)
     test081Pressure(overlap)
-    let manifest = pagedCall(overlap)
-    let selected = (manifest.0?["exported_capture_ids"]?.arrayValue ?? []).compactMap { $0.intValue }
-    require(manifest.1 == nil && Set(selected).count == selected.count && Set([12, 14]).isSubset(of: Set(selected)) &&
-        (report(overlap)["pinned_image_count"]?.intValue ?? 21) <= 20,
+    require(recordedIDs(overlap).isSuperset(of: [12, 14]) && pinnedCount(overlap) <= 24 &&
+        report(overlap)["recorded_capture_ids"]?.arrayValue?.count == recordedIDs(overlap).count,
         "test081_map_and_critical_priority_overlap_uses_one_image_slot")
 }
-func test081ProfileBudgetsAndCompletePagedExport() {
-    let id = test081ExportFixture(); test081AllLevels(id); test081Pressure(id); test081PaddedPNGs()
-    defer { NG2RuntimeExportTestHooks.transformExportPNG = nil }
-    let manifest = pagedCall(id)
-    let critical: Set<Int> = [15, 201, 10, 11, 12, 13, 14]
-    require(manifest.1 == nil && critical.union(Set(24...35)).isSubset(of: test081IDs(manifest.0?["exported_capture_ids"])) &&
-        manifest.0?["profile"]?.stringValue == "normal-1-1-evidence-v2" &&
-        manifest.0?["retained_images"]?.intValue == 20 && manifest.0?["exported_images"]?.intValue == 20 &&
-        manifest.0?["total_bytes"]?.intValue == 10*1024*1024 && report(id)["pinned_image_count"]?.intValue == 20,
-        "test081_twelve_decisions_seven_critical_and_full_20_PNG_10MiB_bound")
-    require(call("necro_native_results", id).1 != nil, "test081_evidence_profile_requires_paged_export")
-    test081ReadAllChunks(id, manifest.0!)
-    NG2RuntimeExportTestHooks.transformExportPNG = nil
-    let old = test081ExportFixture(evidence: false); test081AllLevels(old); test081Pressure(old); test081PaddedPNGs()
-    let legacy = call("necro_native_results", old), oldManifest = pagedCall(old)
-    require(legacy.1 == nil && oldManifest.1 == nil && oldManifest.0?["profile"]?.stringValue == "normal-1-1-v1" &&
-        test081IDs(oldManifest.0?["exported_capture_ids"]) == critical.union([1]) &&
-        oldManifest.0?["exported_capture_ids"] == legacy.0?["exported_capture_ids"] &&
-        oldManifest.0?["total_bytes"]?.intValue == 4*1024*1024,
-        "test081_legacy_profile_preserves_original_eight_priorities_and_4MiB")
-}
-func test081DecisionOwnershipAndMissingEvidence() {
-    let id = test081ExportFixture(); test081AllLevels(id); test081Pressure(id)
-    require(pagedCall(id, owner: "other-owner").1 != nil && call("necro_native_results", id, owner: "other-owner").1 != nil,
-        "test081_public_export_owner_fence")
-    let mismatch = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "_necro_owner": .string("fixture-owner"), "profile": .string("normal-1-1-v1")])
-    require(mismatch.1 != nil, "test081_same_run_cannot_change_immutable_profile")
-    let manifest = pagedCall(id)
-    require(manifest.1 == nil && !test081IDs(manifest.0?["exported_capture_ids"]).contains(1) &&
-        test081IDs(manifest.0?["omitted_capture_ids"]).contains(1), "test081_old_bootstrap_image_honestly_omitted")
-    require(NG2Fake.countTouches() == 0 && report(id)["workers_drained"]?.boolValue == true,
-        "test081_preservation_never_claims_or_issues_game_progress")
-    _ = test081ExportFixture()
-    let historicalMismatch = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "_necro_owner": .string("fixture-owner"), "profile": .string("normal-1-1-v1")])
-    require(historicalMismatch.1 != nil, "test081_historical_run_cannot_change_immutable_profile")
-}
-let test091Critical: Set<Int> = [15, 201, 10, 11, 12, 13, 14]
-let test091Decisions = Set(24...35)
 let test091InvalidRejections = ["old_input", "old_current", "old_reason", "old_lead", "old_x",
     "old_kind", "old_started", "old_outcome", "no_transition", "capture_id", "capture_start", "capture_end",
     "last_completed", "input_changed", "moves", "lead", "x", "y", "current", "input", "reason", "terminal",
@@ -182,77 +94,38 @@ func test091Seed(_ id: String, source: UInt64 = 174, rejected: UInt64 = 175, com
         "test091_seed_coherent_initial_rejection_snapshots")
 }
 func test091InitialRejectionSurvivesPressure() {
-    let id = test081ExportFixture(); test081AllLevels(id); test091Seed(id); test081Pressure(id)
-    let manifest = pagedCall(id)
-    require(manifest.1 == nil && test081IDs(manifest.0?["exported_capture_ids"]).contains(175),
-        "test091_initial_rejection_source_survives_pressure")
-    require(test081IDs(manifest.0?["exported_capture_ids"]) == test091Critical.union(test091Decisions).union([175]) &&
-        report(id)["pinned_image_count"]?.intValue == 20 && NG2Fake.countTouches() == 0,
-        "test091_critical_seven_map_twelve_and_one_rejection_share_twenty_slots")
+    let id = test081Run(); test081AllLevels(id); test091Seed(id); test081Pressure(id)
+    require(recordedIDs(id).contains(175), "test091_initial_rejection_source_survives_pressure")
+    require(recordedIDs(id).isSuperset(of: test091Critical.union(test091Decisions)) && pinnedCount(id) == 24,
+        "test091_critical_seven_map_twelve_and_the_rejection_share_the_slots")
 }
 func test091InitialRejectionMetadataAndDeferred() {
     for deferred in [false, true] { for recovering in [false, true] {
-        let id = test081ExportFixture(); test081AllLevels(id)
+        let id = test081Run(); test081AllLevels(id)
         test091Seed(id, variant: "gold_only", deferred: deferred, recovering: recovering)
-        guard let expected = runtime.testOriginalFrameEvidence(id, captureIDs: [175])?[175] else {
+        guard let pixels = runtime.testKeptPixels(id, captureIDs: [175]), let row = captureRow(id, 175) else {
             require(false, "test091_original_retained_rejection_raster"); return
         }
         test081Pressure(id)
-        let manifest = pagedCall(id)
-        let row = (manifest.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue }
-            .first { $0["capture_id"]?.intValue == 175 }
-        require(manifest.1 == nil && row != nil && test081Digest(expected.0) == row?["sha256"]?.stringValue &&
-            expected.1.allSatisfy { key, value in row?[key] == value } &&
-            row?["completed_prefix_start"]?.intValue == 13 && row?["completed_prefix_end"]?.intValue == 13 &&
-            row?["stable_prefix"]?.boolValue == true && row?["inflight_start"]?.boolValue == false &&
-            row?["inflight_end"]?.boolValue == false && NG2Fake.countTouches() == 0,
-            "test091_original_PNG_hash_times_prefix_and_immediate_deferred_recovery_paths")
+        require(recordedIDs(id).contains(175) && runtime.testKeptPixels(id, captureIDs: [175]) == pixels &&
+            captureRow(id, 175) == row && row["completed_prefix_start"]?.intValue == 13 &&
+            row["completed_prefix_end"]?.intValue == 13 && row["stable"]?.boolValue == true,
+            "test091_original_pixels_times_prefix_and_immediate_deferred_recovery_paths")
     } }
 }
 func test091InitialRejectionGuards() {
     for fault in test091InvalidRejections {
-        let id = test081ExportFixture(); test091Seed(id, variant: fault); test081Pressure(id)
-        let manifest = pagedCall(id)
-        require(manifest.1 == nil && !test081IDs(manifest.0?["exported_capture_ids"]).contains(175),
-            "test091_invalid_initial_rejection_not_promoted_"+fault)
-        require(NG2Fake.countTouches() == 0, "test091_invalid_initial_rejection_never_sends_input_"+fault)
+        let id = test081Run(); test091Seed(id, variant: fault); test081Pressure(id)
+        require(!recordedIDs(id).contains(175), "test091_invalid_initial_rejection_not_promoted_"+fault)
     }
 }
 func test091InitialRejectionReplacementAndMissing() {
-    let id = test081ExportFixture(); test081AllLevels(id); test091Seed(id)
+    let id = test081Run(); test081AllLevels(id); test091Seed(id)
     test091Seed(id, source: 180, rejected: 181, command: 15); test081Pressure(id)
-    let manifest = pagedCall(id), ids = test081IDs(manifest.0?["exported_capture_ids"])
-    require(manifest.1 == nil && ids == test091Critical.union(test091Decisions).union([181]) &&
-        !ids.contains(175) && test081IDs(manifest.0?["omitted_capture_ids"]).contains(175),
+    require(recordedIDs(id).isSuperset(of: test091Critical.union(test091Decisions).union([181])) && !recordedIDs(id).contains(175),
         "test091_one_rejection_reservation_replaces_prior_slot_honestly")
-    let missing = test081ExportFixture(); test091Seed(missing, variant: "missing"); test081Pressure(missing)
-    let absent = pagedCall(missing)
-    require(absent.1 == nil && !test081IDs(absent.0?["exported_capture_ids"]).contains(175) &&
-        test081IDs(absent.0?["omitted_capture_ids"]).contains(175) && NG2Fake.countTouches() == 0,
-        "test091_missing_rejection_has_no_substitute_or_synthetic_PNG")
-}
-func test091InitialRejectionBudgetsAndOwner() {
-    let id = test081ExportFixture(); test081AllLevels(id); test091Seed(id); test081Pressure(id)
-    test081PaddedPNGs(); defer { NG2RuntimeExportTestHooks.transformExportPNG = nil }
-    let manifest = pagedCall(id)
-    require(manifest.1 == nil && manifest.0?["retained_images"]?.intValue == 20 &&
-        manifest.0?["exported_images"]?.intValue == 20 && manifest.0?["total_bytes"]?.intValue == 10*1024*1024 &&
-        manifest.0?["profile"]?.stringValue == "normal-1-1-evidence-v2" &&
-        test081IDs(manifest.0?["exported_capture_ids"]) == test091Critical.union(test091Decisions).union([175]),
-        "test091_exact_twenty_PNG_ten_MiB_with_all_existing_protected_evidence")
-    require(pagedCall(id, owner: "other-owner").1 != nil && call("necro_native_results", id).1 != nil &&
-        report(id)["workers_drained"]?.boolValue == true && NG2Fake.countTouches() == 0,
-        "test091_same_owner_paged_only_drained_without_input")
-    test081ReadAllChunks(id, manifest.0!)
-    NG2RuntimeExportTestHooks.transformExportPNG = nil
-    let old = test081ExportFixture(evidence: false); test081AllLevels(old); test091Seed(old); test081Pressure(old)
-    test081PaddedPNGs()
-    let legacy = call("necro_native_results", old), oldManifest = pagedCall(old)
-    require(legacy.1 == nil && oldManifest.1 == nil && oldManifest.0?["profile"]?.stringValue == "normal-1-1-v1" &&
-        test081IDs(oldManifest.0?["exported_capture_ids"]) == test091Critical.union([1]) &&
-        oldManifest.0?["exported_capture_ids"] == legacy.0?["exported_capture_ids"] &&
-        oldManifest.0?["total_bytes"]?.intValue == 4*1024*1024 && NG2Fake.countTouches() == 0,
-        "test091_original_legacy_eight_priorities_and_four_MiB_are_unchanged")
+    let missing = test081Run(); test091Seed(missing, variant: "missing"); test081Pressure(missing)
+    require(!recordedIDs(missing).contains(175), "test091_missing_rejection_has_no_substitute")
 }
 final class Test092Clock {
     private let lock = NSLock()
@@ -295,7 +168,7 @@ func test092Configure(_ bytes: Data?, error: String? = nil) -> Test092Clock {
 func test092Failure(_ id: String) -> [String: JSONValue]? { report(id)["capture_failure"]?.objectValue }
 func test092Start(_ id: String) {
     diagnoseFixture(id)
-    require(call("necro_native_start", id).1 == nil, "test092_public_start")
+    require(start(id).1 == nil, "test092_public_start")
 }
 func test092Clean(_ id: String) {
     cancelDrain(id)
@@ -341,7 +214,7 @@ func test092FirstPortraitWaitsForLandscape() {
         pump("test092_first_portrait_reaches_terminal_or_normal_raster") {
             (report(id)["analyzed_capture_count"]?.intValue ?? 0) > 0 || drained(id)
         }
-        let raster = report(id)["raster_samples"]?.arrayValue?.first?.objectValue
+        let raster = (report(id)["captures"]?.arrayValue ?? []).first?.objectValue
         require(normal.get() && (report(id)["analyzed_capture_count"]?.intValue ?? 0) > 0 &&
             test092Failure(id) == nil && NG2Fake.countRequests() >= 2 && NG2Fake.countActivations() == 1 &&
             raster?["source_width"]?.intValue == 896 && raster?["source_height"]?.intValue == 414 &&
@@ -466,11 +339,11 @@ func test092AuthorityFences() {
         NG2Fake.beforeForegroundQuery = {
             guard NG2Fake.countRequests() > 0, !entered.get() else { return }
             entered.set()
-            if fault == "cancel" { _ = call("necro_native_cancel", id) }
+            if fault == "cancel" { cancel(id) }
             else if fault == "owner" { RemoteSession.shared.paused = true }
             else if fault == "lock" { LockStateMonitor.monitor.isLocked = true }
             else if fault == "foreground" { NG2Fake.lock.lock(); NG2Fake.frontPID = 41; NG2Fake.lock.unlock() }
-            else if fault == "generation" { require(runtime.testFailureGeneration(id, advance: true) != nil, "test092_advance_generation") }
+            else if fault == "generation" { require(runtime.testGeneration(id, advance: true) != nil, "test092_advance_generation") }
             else if fault == "stale" { clock.advance(1_000_000_001) }
             else { clock.advance(3_000_000_000) }
         }
@@ -478,7 +351,7 @@ func test092AuthorityFences() {
         test092Start(id)
         pump("test092_fresh_query_is_reached") { entered.get() || drained(id) }
         require(entered.get(), "test092_portrait_rechecks_actual_foreground")
-        if fault == "generation" { _ = call("necro_native_cancel", id) }
+        if fault == "generation" { cancel(id) }
         pump("test092_lost_authority_query_drains") { drained(id) }
         let reason = report(id)["reason"]?.intValue
         let expected = ["cancel": 2, "owner": 5, "lock": 4, "foreground": 3]
@@ -508,7 +381,7 @@ func test092QueuedQueryCancelRetainsLease() {
         Thread.sleep(forTimeInterval: 0.002)
     }
     require(report(id)["main_ticket_outstanding"]?.boolValue == true, "test092_portrait_query_is_queued_on_main")
-    _ = call("necro_native_cancel", id)
+    cancel(id)
     require(!drained(id) && call("necro_native_start", identity()).1 != nil,
         "test092_queued_query_keeps_lease_until_actual_main_return")
     pump("test092_cancelled_main_query_drains") { drained(id) }
@@ -523,13 +396,13 @@ func test092TimeoutStillDrainsExactCallback() {
         if NG2Fake.countRequests() == 1 { NG2Fake.lock.lock(); NG2Fake.mode = .hold; NG2Fake.lock.unlock() }
     }
     test092Start(id)
-    pump("test092_second_capture_timeout_is_visible", timeout: 4) { report(id)["capture_timed_out"]?.boolValue == true }
+    pump("test092_second_capture_timeout_is_visible", timeout: 4) { test092Failure(id)?["code"]?.stringValue == "timeout" }
     require(!drained(id) && call("necro_native_start", identity()).1 != nil && NG2Fake.countRequests() == 2,
         "test092_timed_out_capture_retains_worker_and_lease")
     NG2Fake.release()
     pump("test092_exact_timed_out_callback_drains") { drained(id) }
     require(report(id)["reason"]?.intValue == 6 && NG2Fake.countTouches() == 0 &&
-        test092Failure(id) == nil, "test092_timeout_is_not_hidden_by_startup_portrait_wait")
+        test092Failure(id)?["capture_id"]?.intValue == 2, "test092_timeout_is_not_hidden_by_startup_portrait_wait")
     test092Clean(id)
 }
 func test092StableInitialGuards() {
@@ -554,13 +427,10 @@ if runsCase("all_restart_decisions_survive_pressure") { test081AllRestartDecisio
 if runsCase("latest_decision_per_level_and_metadata") { test081LatestDecisionPerLevelAndMetadata() }
 if runsCase("invalid_decision_evidence") { test081InvalidDecisionEvidence() }
 if runsCase("both_decision_cache_paths") { test081BothDecisionCachePaths() }
-if runsCase("profile_budgets_and_complete_paged_export") { test081ProfileBudgetsAndCompletePagedExport() }
-if runsCase("decision_ownership_and_missing_evidence") { test081DecisionOwnershipAndMissingEvidence() }
 if runsCase("initial_rejection_survives_pressure") { test091InitialRejectionSurvivesPressure() }
 if runsCase("initial_rejection_metadata_and_deferred") { test091InitialRejectionMetadataAndDeferred() }
 if runsCase("initial_rejection_guards") { test091InitialRejectionGuards() }
 if runsCase("initial_rejection_replacement_and_missing") { test091InitialRejectionReplacementAndMissing() }
-if runsCase("initial_rejection_budgets_and_owner") { test091InitialRejectionBudgetsAndOwner() }
 if runsCase("first_portrait_waits_for_landscape") { test092FirstPortraitWaitsForLandscape() }
 if runsCase("startup_bounds") { test092StartupBounds() }
 if runsCase("late_admitted_normal_keeps_capture_contract") { test092LateAdmittedNormalKeepsCaptureContract() }

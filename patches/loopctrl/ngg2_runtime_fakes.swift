@@ -12,12 +12,6 @@ enum NG2RuntimeObserveTestHooks {
     static var beforeObserve: (() -> Void)?
     static var afterObserve: (() -> Void)?
 }
-enum NG2RuntimeExportTestHooks {
-    static var beforeExportEncode: (() -> Void)?
-    static var afterExportEncode: (() -> Void)?
-    static var beforeExportReply: (() -> Void)?
-    static var transformExportPNG: ((Data, UInt64) -> Data?)?
-}
 // Synthetic diagnostic snapshots only. This does not produce controller
 // decisions or game responses; the Runtime's real retention/export code runs.
 enum NG2RuntimeEvidenceTestHooks {
@@ -198,8 +192,6 @@ enum NG2Fake {
     static var activations = 0
     static var touches = 0
     static var failTouch = false
-    static var authenticatedOwnerActive = true
-    static var authorizedOwners: Set<String> = ["fixture-owner"]
     static var frontPID: pid_t = 42
     static var beforeForegroundQuery: (() -> Void)?
     static var cycleTap: ((Double, Double) -> Void)?
@@ -245,7 +237,7 @@ enum NG2Fake {
     static var observeEntries: [UInt64] = []
     static var observeExits: [UInt64] = []
     static func reset(_ next: Mode) {
-        lock.fixtureLocked { mode = next; requests = 0; activations = 0; touches = 0; failTouch = false; authenticatedOwnerActive = true; authorizedOwners = ["fixture-owner"]; frontPID = 42; callbacks = []; offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance = 80_000_000; pending = 0 }
+        lock.fixtureLocked { mode = next; requests = 0; activations = 0; touches = 0; failTouch = false; frontPID = 42; callbacks = []; offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance = 80_000_000; pending = 0 }
         lock.fixtureLocked {
             replyData = nil; replyError = nil
             captureTimeProvider = nil
@@ -262,6 +254,8 @@ enum NG2Fake {
             phaseBase = DispatchTime.now().uptimeNanoseconds
         }
         RemoteSession.shared.paused = false
+        // The walking fixture begins on its floor, as a run after a restart does.
+        NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = next == .walk || next == .shop
         NG2RuntimeTestHooks.beforeCaptureAdmission = nil
         NG2RuntimeTestHooks.beforeMainAdmission = nil
         NG2RuntimeTestHooks.beforeMainAuthority = nil
@@ -281,10 +275,6 @@ enum NG2Fake {
         NG2RuntimeTestHooks.clock = nil
         NG2RuntimeObserveTestHooks.beforeObserve = nil
         NG2RuntimeObserveTestHooks.afterObserve = nil
-        NG2RuntimeExportTestHooks.beforeExportEncode = nil
-        NG2RuntimeExportTestHooks.afterExportEncode = nil
-        NG2RuntimeExportTestHooks.beforeExportReply = nil
-        NG2RuntimeExportTestHooks.transformExportPNG = nil
     }
     // Separate analysis, gate and actual C-entry/return phases by construction.
     // The expected start comes from the boundary hook, never a reported field.
@@ -432,12 +422,6 @@ final class RemoteSession {
     private let lock = NSLock()
     private var value = false
     var paused: Bool { get { lock.fixtureLocked { value } } set { lock.fixtureLocked { value = newValue } } }
-}
-final class AuthManager {
-    static let shared = AuthManager()
-    func clientName(forTokenId owner: String) -> String? {
-        NG2Fake.lock.fixtureLocked { NG2Fake.authorizedOwners.contains(owner) && NG2Fake.authenticatedOwnerActive ? "Fixture" : nil }
-    }
 }
 final class LockStateMonitor {
     static let monitor = LockStateMonitor()

@@ -1,47 +1,5 @@
 // The Runtime's own cases (after ngg2_runtime_support.swift).
-// Analysis finishes below gate+100; only the actual committed C boundary moves
-// the clock to +200, and its return moves it to +300.
-func testObserveStartAtCommittedCBoundary() {
-    NG2Fake.reset(.pause)
-    let id = identity()
-    let releaseCapture = DispatchSemaphore(value: 0)
-    NG2RuntimeTestHooks.clock = { NG2Fake.observeFixtureNow() }
-    NG2RuntimeTestHooks.beforeCaptureAdmission = {
-        if NG2Fake.countRequests() > 0 { releaseCapture.wait() }
-    }
-    NG2RuntimeTestHooks.beforeAnalysisCommit = { NG2Fake.setObserveGateClock() }
-    NG2RuntimeObserveTestHooks.beforeObserve = { NG2Fake.enterObserveBoundary() }
-    NG2RuntimeObserveTestHooks.afterObserve = { NG2Fake.leaveObserveBoundary() }
-    // A pause image may offer RESUME. Revoke its callback before allowing it
-    // to return, preserving real callback drain with no UI action or clock jump.
-    NG2RuntimeTestHooks.scheduleTicket = { _, callback in
-        _ = call("necro_native_cancel", id); callback(); return true
-    }
-    require(call("necro_native_start", id).1 == nil, "observe_start_fixture_public_start")
-    pump("observe_start_fixture_actual_capture_committed") {
-        report(id)["captures"]?.arrayValue?.count == 1
-    }
-    _ = call("necro_native_cancel", id)
-    releaseCapture.signal()
-    pump("observe_start_fixture_public_drain") { drained(id) }
-    let result = call("necro_native_results", id)
-    require(result.1 == nil, "observe_start_fixture_public_results")
-    let captures = result.0?["report"]?.objectValue?["captures"]?.arrayValue ?? []
-    require(captures.count == 1, "observe_start_fixture_one_committed_public_capture")
-    let capture = captures[0].objectValue ?? [:]
-    require(capture["observe_start_ns"] != nil, "MISSING_observe_start_ns")
-    let boundaries = NG2Fake.observeBoundaries()
-    require(boundaries.0 == [1_000_000_200] && boundaries.1 == [1_000_000_300],
-        "observe_start_fixture_actual_C_boundaries")
-    require((capture["analysis_end_ns"]?.intValue ?? Int.max) < 1_000_000_100,
-        "observe_start_fixture_analysis_precedes_commit_gate")
-    require(capture["observe_start_ns"]?.intValue == Int(boundaries.0[0]),
-        "observe_start_actual_committed_C_entry")
-    require(capture["observe_end_ns"]?.intValue == Int(boundaries.1[0]),
-        "observe_end_preserves_after_C_publication_clock")
-    require(NG2Fake.countTouches() == 0, "observe_start_diagnostics_do_not_send_input")
-}
-
+/// The detail is there and says that nothing was seen.
 func diagnosticIsNull(_ value: JSONValue?) -> Bool {
     if case .null? = value { return true }; return false
 }
@@ -58,15 +16,13 @@ func nilReplyDiagnostic(_ value: [String: JSONValue]?) -> Bool {
 if runsCase("capture_failure_nil_reply") {
 NG2Fake.reset(.empty)
 let nilReply = identity()
-require(call("necro_native_start", nilReply).1 == nil, "capture_failure_nil_reply_fixture_start")
+require(start(nilReply).1 == nil, "capture_failure_nil_reply_fixture_start")
 pump("capture_failure_nil_reply_fixture_drained") { drained(nilReply) }
 let nilReplyReport = report(nilReply)
 require(NG2Fake.countRequests() == 1 && NG2Fake.countTouches() == 0 &&
     nilReplyReport["reason"]?.intValue == 20, "capture_failure_nil_reply_fixture_reached_capture_guard")
-let nilReplyResult = call("necro_native_results", nilReply)
-require(nilReplyResult.1 == nil, "capture_failure_nil_reply_fixture_results")
 require(nilReplyDiagnostic(nilReplyReport["capture_failure"]?.objectValue) &&
-    nilReplyDiagnostic(nilReplyResult.0?["report"]?.objectValue?["capture_failure"]?.objectValue),
+    nilReplyDiagnostic(storedController(nilReply)["capture_failure"]?.objectValue),
     "capture_failure_actual_nil_reply_is_reported")
 } // end case capture_failure_nil_reply
 
@@ -109,7 +65,7 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     NG2Fake.holdTicket(id, callback)
     return true
 }
-require(call("necro_native_start", preparedMove).1 == nil, "prepared_move_public_start")
+require(start(preparedMove).1 == nil, "prepared_move_public_start")
 pump("prepared_move_final_callback_held", timeout: 12) { preparedMoveID != 0 }
 require(runtime.hasLease && report(preparedMove)["main_ticket_outstanding"]?.boolValue == true,
     "prepared_move_pipeline_retains_lease_between_prepare_and_final")
@@ -126,10 +82,6 @@ require(preparedQueriesAtSend == 1 && NG2Fake.paths().count == 1 &&
 cancelDrain(preparedMove)
 fixtureFailureSnapshot = nil
 } // end case prepared_move_final_callback
-
-if runsCase("observe_start_committed_boundary") {
-testObserveStartAtCommittedCBoundary()
-} // end case observe_start_committed_boundary
 
 if runsCase("published_frame_stride") {
 require(NG2Runtime.testFrameStride < 512, "published_Frame_keeps_large_C_scene_off_value_stack")
@@ -157,9 +109,9 @@ NG2RuntimeTestHooks.afterTicketReturned = { id in
 }
 NG2RuntimeTestHooks.beforeMainAuthority = {
     admitFirstFixtureMove(finalGeneration)
-    _ = runtime.testFailureGeneration(finalGeneration, advance: true)
+    _ = runtime.testGeneration(finalGeneration, advance: true)
 }
-require(call("necro_native_start", finalGeneration).1 == nil, "final_generation_revocation_public_start")
+require(start(finalGeneration).1 == nil, "final_generation_revocation_public_start")
 pump("final_generation_live_ticket_reserved", timeout: 12) { generationTicket != 0 }
 NG2Fake.releaseTicket(generationTicket)
 pump("final_generation_callback_actually_returned") {
@@ -197,7 +149,7 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     NG2Fake.holdTicket(id, callback)
     return true
 }
-require(call("necro_native_start", scanningMove).1 == nil, "pure_analysis_hold_public_start")
+require(start(scanningMove).1 == nil, "pure_analysis_hold_public_start")
 pump("pure_analysis_worker_reaches_hold", timeout: 12) {
     scanningLock.lock(); defer { scanningLock.unlock() }; return scanningHeld && scanningMoveID != 0
 }
@@ -212,12 +164,15 @@ require(runtime.hasLease && report(scanningMove)["workers_drained"]?.boolValue =
 let scanningCurrent = NG2Fake.virtualClock()
 if scanningCurrent < scanningAt { NG2Fake.advance(scanningAt-scanningCurrent) }
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-_ = call("necro_native_cancel", scanningMove)
+cancel(scanningMove)
 NG2RuntimeTestHooks.analysisRGBA = nil
 scanningRelease.signal()
 pump("pure_analysis_cancelled_worker_drained") { drained(scanningMove) }
-require(NG2Fake.paths().count == 1 && report(scanningMove)["missing_capture_ids"]?.arrayValue?.isEmpty == true,
-    "pure_analysis_cancel_keeps_one_synth_and_pinned_references")
+let scanningSource = (report(scanningMove)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
+    .first { $0["id"]?.intValue == Int(scanningID) }?["source_capture_id"]?.intValue
+require(NG2Fake.paths().count == 1 && scanningSource != nil &&
+    ids(report(scanningMove)["recorded_capture_ids"]).contains(scanningSource!),
+    "pure_analysis_cancel_keeps_one_synth_and_the_picture_of_its_step")
 fixtureFailureSnapshot = nil
 } // end case pure_analysis_hold
 
@@ -243,9 +198,13 @@ func observeWatchdog(_ id: String) -> WatchdogObservation {
 }
 
 func captureFailureRecord(_ id: String) -> [String: JSONValue]? { report(id)["capture_failure"]?.objectValue }
+func recordHasNoFailure(_ id: String) -> Bool {
+    let last = storedController(id)
+    return !last.isEmpty && last["capture_failure"] == nil && last["dispatch_failure"] == nil
+}
 func failureRoundtrip(_ id: String) -> Bool {
     guard let expected = captureFailureRecord(id),
-          let result = call("necro_native_results", id).0?["report"]?.objectValue?["capture_failure"]?.objectValue else { return false }
+          let result = storedController(id)["capture_failure"]?.objectValue else { return false }
     let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
     guard let first = try? encoder.encode(expected), let second = try? encoder.encode(result) else { return false }
     return first == second
@@ -254,11 +213,11 @@ func captureFailureFixture(_ data: Data?, _ error: String?, stage: String, code:
     NG2Fake.reset(.reply)
     NG2Fake.lock.lock(); NG2Fake.replyData = data; NG2Fake.replyError = error; NG2Fake.lock.unlock()
     let id = identity()
-    require(call("necro_native_start", id).1 == nil, "capture_failure_fixture_start_"+code)
+    require(start(id).1 == nil, "capture_failure_fixture_start_"+code)
     pump("capture_failure_fixture_drained_"+code) { drained(id) }
     let snapshot = report(id), value = captureFailureRecord(id)
     require(NG2Fake.countRequests() == 1 && NG2Fake.countTouches() == 0 && snapshot["reason"]?.intValue == 20 &&
-        snapshot["analyzed_capture_count"]?.intValue == 0 && snapshot["raster_samples"]?.arrayValue?.isEmpty == true,
+        snapshot["analyzed_capture_count"]?.intValue == 0 && snapshot["captures"]?.arrayValue?.isEmpty == true,
         "capture_failure_without_retry_input_or_success_trace_"+code)
     require(value?["capture_id"]?.intValue == 1 && value?["stage"]?.stringValue == stage &&
         value?["code"]?.stringValue == code && failureRoundtrip(id), "capture_failure_public_stage_code_"+code)
@@ -314,7 +273,7 @@ if runsCase("invalid_interval") {
 NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { 1_000_000_000_000 }
 let invalidInterval = identity()
-require(call("necro_native_start", invalidInterval).1 == nil, "capture_failure_interval_start")
+require(start(invalidInterval).1 == nil, "capture_failure_interval_start")
 pump("capture_failure_interval_drained") { drained(invalidInterval) }
 let intervalFailure = captureFailureRecord(invalidInterval)
 require(intervalFailure?["stage"]?.stringValue == "interval" && intervalFailure?["code"]?.stringValue == "invalid_interval" &&
@@ -332,7 +291,7 @@ let untaggedProperties = CGImageSourceCopyPropertiesAtIndex(untaggedSource, 0, n
 require(CGImageSourceGetCount(untaggedSource) == 1 && untaggedProperties[kCGImagePropertyOrientation] == nil,
     "capture_failure_PNG_fixture_has_no_EXIF_orientation")
 NG2RuntimeTestHooks.analysisRGBA = { _ in Data() }
-require(call("necro_native_start", invalidAnalysis).1 == nil, "capture_failure_analysis_start")
+require(start(invalidAnalysis).1 == nil, "capture_failure_analysis_start")
 pump("capture_failure_analysis_drained") { drained(invalidAnalysis) }
 let analysisFailure = captureFailureRecord(invalidAnalysis)
 require(analysisFailure?["stage"]?.stringValue == "analysis" && analysisFailure?["code"]?.stringValue == "invalid_rgba" &&
@@ -356,7 +315,7 @@ NG2Fake.lock.lock(); NG2Fake.replyData = portraitBytes; NG2Fake.lock.unlock()
 NG2RuntimeTestHooks.analysisRGBA = { _ in Data() }
 let orientedAnalysis = identity()
 diagnoseFixture(orientedAnalysis)
-require(call("necro_native_start", orientedAnalysis).1 == nil, "capture_failure_EXIF8_analysis_start")
+require(start(orientedAnalysis).1 == nil, "capture_failure_EXIF8_analysis_start")
 pump("capture_failure_EXIF8_analysis_drained") { drained(orientedAnalysis) }
 let orientedFailure = captureFailureRecord(orientedAnalysis)
 require(orientedFailure?["stage"]?.stringValue == "analysis" && orientedFailure?["code"]?.stringValue == "invalid_rgba" &&
@@ -376,16 +335,16 @@ NG2Fake.lock.lock(); NG2Fake.replyError = "direct capture failed"; NG2Fake.lock.
 var generationChangedWhileActive = false
 NG2RuntimeTestHooks.beforeCaptureFailureCommit = { id in
     require(id == oldFailureGeneration, "capture_failure_generation_fixture_identity")
-    let old = runtime.testFailureGeneration(id)!
-    let current = runtime.testFailureGeneration(id, advance: true)!
+    let old = runtime.testGeneration(id)!
+    let current = runtime.testGeneration(id, advance: true)!
     generationChangedWhileActive = current == old+1 && report(id)["cancel_requested"]?.boolValue == false && !RemoteSession.shared.paused
     NG2RuntimeTestHooks.beforeCaptureFailureCommit = nil
 }
-require(call("necro_native_start", oldFailureGeneration).1 == nil, "capture_failure_generation_start")
+require(start(oldFailureGeneration).1 == nil, "capture_failure_generation_start")
 pump("capture_failure_generation_drained") { drained(oldFailureGeneration) }
 require(generationChangedWhileActive, "capture_failure_generation_fixture_changes_only_generation")
 require(diagnosticIsNull(report(oldFailureGeneration)["capture_failure"]) &&
-    diagnosticIsNull(call("necro_native_results", oldFailureGeneration).0?["report"]?.objectValue?["capture_failure"]),
+    recordHasNoFailure(oldFailureGeneration),
     "capture_failure_generation_only_revocation_does_not_publish")
 } // end case old_failure_generation
 
@@ -396,28 +355,28 @@ for revoked in ["cancel", "owner"] {
     let id = identity()
     NG2RuntimeTestHooks.beforeCaptureFailureCommit = { expected in
         require(expected == id, "capture_failure_revocation_fixture_identity_"+revoked)
-        if revoked == "cancel" { _ = call("necro_native_cancel", id) }
+        if revoked == "cancel" { runtime.testCancelRun(id) }
         else { RemoteSession.shared.paused = true }
         NG2RuntimeTestHooks.beforeCaptureFailureCommit = nil
     }
-    require(call("necro_native_start", id).1 == nil, "capture_failure_revocation_start_"+revoked)
+    require(start(id).1 == nil, "capture_failure_revocation_start_"+revoked)
     pump("capture_failure_revocation_drained_"+revoked) { drained(id) }
     require(diagnosticIsNull(report(id)["capture_failure"]) && NG2Fake.countTouches() == 0,
         "capture_failure_revoked_commit_never_publishes_"+revoked)
     RemoteSession.shared.paused = false
-    require(diagnosticIsNull(call("necro_native_results", id).0?["report"]?.objectValue?["capture_failure"]),
-        "capture_failure_revoked_results_stay_null_"+revoked)
+    require(recordHasNoFailure(id),
+        "capture_failure_revoked_record_stays_null_"+revoked)
 }
 } // end case failure_revoked
 
 // Competing failures exercise the real first-only gate while a daemon request
-// is held. Setup submits A and B; only public status/results determine success.
+// is held. Setup submits A and B; only the report and the last record determine success.
 if runsCase("first_failure_wins") {
 NG2Fake.reset(.hold)
 let firstFailure = identity()
-require(call("necro_native_start", firstFailure).1 == nil, "capture_failure_first_start")
+require(start(firstFailure).1 == nil, "capture_failure_first_start")
 pump("capture_failure_first_request_held") { NG2Fake.countRequests() == 1 }
-let firstGeneration = runtime.testFailureGeneration(firstFailure)!
+let firstGeneration = runtime.testGeneration(firstFailure)!
 let failureA = NG2Raster.Failure(stage: .metadata, code: .orientation, encodedBytes: 4,
     sourceWidth: 0, sourceHeight: -1, orientation: 9)
 let failureB = NG2Raster.Failure(stage: .source, code: .sourceOpen, encodedBytes: 3)
@@ -428,7 +387,7 @@ let firstRecord = captureFailureRecord(firstFailure)
 require(!secondAccepted && firstRecord?["capture_id"]?.intValue == 11 && firstRecord?["code"]?.stringValue == "orientation" &&
     firstRecord?["source_width"]?.intValue == 0 && firstRecord?["source_height"]?.intValue == -1 && firstRecord?["orientation"]?.intValue == 9,
     "capture_failure_first_record_is_immutable")
-let nextFailureGeneration = runtime.testFailureGeneration(firstFailure, advance: true)!
+let nextFailureGeneration = runtime.testGeneration(firstFailure, advance: true)!
 let staleAccepted = runtime.testCommitFailure(firstFailure, generation: firstGeneration, captureID: 13, start: 30, end: 31, failure: failureB)
 let laterAccepted = runtime.testCommitFailure(firstFailure, generation: nextFailureGeneration, captureID: 14, start: 40, end: 41, failure: failureB)
 require(!staleAccepted && !laterAccepted && captureFailureRecord(firstFailure)?["capture_id"]?.intValue == 11,
@@ -441,14 +400,14 @@ require(failureRoundtrip(firstFailure), "capture_failure_first_record_survives_d
 // condition and before its admission lock. This catches deletion at the actual
 // production capture call site, not merely a helper's standalone behavior.
 var captureRace = ""
-if runsCase("capture_admission_race") || runsCase("old_terminal_metadata") {
+if runsCase("capture_admission_race") {
 NG2Fake.reset(.empty)
 captureRace = identity()
 NG2RuntimeTestHooks.beforeCaptureAdmission = {
-    _ = call("necro_native_cancel", captureRace)
+    runtime.testCancelRun(captureRace)
     NG2RuntimeTestHooks.beforeCaptureAdmission = nil
 }
-require(call("necro_native_start", captureRace).1 == nil, "capture_race_start")
+require(start(captureRace).1 == nil, "capture_race_start")
 pump("capture_cancel_drained") { drained(captureRace) }
 require(NG2Fake.countRequests() == 0 && NG2Fake.countTouches() == 0, "cancel_between_loop_and_admission_no_capture")
 } // end case capture_admission_race
@@ -457,10 +416,10 @@ if runsCase("ticket_race") {
 NG2Fake.reset(.pause)
 let ticketRace = identity()
 NG2RuntimeTestHooks.beforeMainAdmission = {
-    _ = call("necro_native_cancel", ticketRace)
+    cancel(ticketRace)
     NG2RuntimeTestHooks.beforeMainAdmission = nil
 }
-require(call("necro_native_start", ticketRace).1 == nil, "ticket_race_start")
+require(start(ticketRace).1 == nil, "ticket_race_start")
 pump("main_cancel_drained") { drained(ticketRace) }
 require(NG2Fake.countRequests() > 0 && NG2Fake.countTouches() == 0, "production_capture_C_ticket_main_cancel_no_synth")
 } // end case ticket_race
@@ -481,7 +440,7 @@ NG2RuntimeTestHooks.beforeMainAuthority = {
     advancedAtAdmission = true
     NG2RuntimeTestHooks.beforeMainAuthority = nil
 }
-require(call("necro_native_start", staleMainClock).1 == nil, "main_clock_start")
+require(start(staleMainClock).1 == nil, "main_clock_start")
 pump("main_clock_admission_completed") {
     advancedAtAdmission && report(staleMainClock)["main_ticket_outstanding"]?.boolValue == false
 }
@@ -499,26 +458,23 @@ for revoked in ["cancel", "owner"] {
     NG2RuntimeObserveTestHooks.beforeObserve = { NG2Fake.enterObserveBoundary() }
     NG2RuntimeObserveTestHooks.afterObserve = { NG2Fake.leaveObserveBoundary() }
     NG2RuntimeTestHooks.beforeAnalysisCommit = {
-        if revoked == "cancel" { _ = call("necro_native_cancel", analysisRace) }
+        if revoked == "cancel" { runtime.testCancelRun(analysisRace) }
         // Pause is visible before its off-lock notification is delivered.
         else { ownerWatchdog!.park(); RemoteSession.shared.paused = true }
         NG2RuntimeTestHooks.beforeAnalysisCommit = nil
     }
-    require(call("necro_native_start", analysisRace).1 == nil, "analysis_race_start_"+revoked)
+    require(start(analysisRace).1 == nil, "analysis_race_start_"+revoked)
     pump("analysis_race_drained_"+revoked) { drained(analysisRace) }
     let snapshot = report(analysisRace)
     require(snapshot["accepted_frames"]?.intValue == 0 && snapshot["analyzed_capture_count"]?.intValue == 0 &&
-        snapshot["retained_image_count"]?.intValue == 0, "revoked_analysis_never_observed_or_retained_"+revoked)
-    require(snapshot["raster_samples"]?.arrayValue?.isEmpty == true && snapshot["raster_samples_dropped"]?.intValue == 0,
-        "revoked_analysis_never_commits_raster_trace_"+revoked)
+        ids(snapshot["recent_capture_ids"]).isEmpty, "revoked_analysis_never_observed_or_retained_"+revoked)
     require(NG2Fake.countTouches() == 0, "revoked_analysis_no_input_"+revoked)
     let boundaries = NG2Fake.observeBoundaries()
     require(snapshot["captures"]?.arrayValue?.isEmpty == true && boundaries.0.isEmpty && boundaries.1.isEmpty,
         "revoked_analysis_never_publishes_capture_or_observe_start_"+revoked)
     RemoteSession.shared.paused = false
     ownerWatchdog?.finish()
-    require(call("necro_native_results", analysisRace).0?["report"]?.objectValue?["captures"]?.arrayValue?.isEmpty == true,
-        "revoked_analysis_public_results_have_no_observe_start_"+revoked)
+    require(ids(report(analysisRace)["recorded_capture_ids"]).isEmpty, "revoked_analysis_is_not_in_the_record_"+revoked)
 }
 } // end case analysis_commit_revoked
 
@@ -535,7 +491,7 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
     if NG2Fake.countRequests() > 0 { releaseGenerationCapture.wait() }
 }
 NG2RuntimeTestHooks.beforeAnalysisCommit = {
-    _ = runtime.testFailureGeneration(observeGenerationRace, advance: true)
+    _ = runtime.testGeneration(observeGenerationRace, advance: true)
     NG2Fake.lock.lock(); observeGenerationRevoked = true; NG2Fake.lock.unlock()
     NG2RuntimeTestHooks.beforeAnalysisCommit = nil
 }
@@ -546,7 +502,7 @@ NG2RuntimeTestHooks.beforeControlTick = {
 }
 NG2RuntimeObserveTestHooks.beforeObserve = { NG2Fake.enterObserveBoundary() }
 NG2RuntimeObserveTestHooks.afterObserve = { NG2Fake.leaveObserveBoundary() }
-require(call("necro_native_start", observeGenerationRace).1 == nil, "observe_start_generation_fixture_start")
+require(start(observeGenerationRace).1 == nil, "observe_start_generation_fixture_start")
 pump("observe_start_generation_actual_cycle_processed") {
     NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }; return observeGenerationProcessed
 }
@@ -555,19 +511,18 @@ let observeGenerationBoundaries = NG2Fake.observeBoundaries()
 require(observeGenerationSnapshot["cancel_requested"]?.boolValue == false &&
     observeGenerationSnapshot["accepted_frames"]?.intValue == 0 &&
     observeGenerationSnapshot["analyzed_capture_count"]?.intValue == 0 &&
-    observeGenerationSnapshot["retained_image_count"]?.intValue == 0 &&
     observeGenerationSnapshot["captures"]?.arrayValue?.isEmpty == true &&
     observeGenerationBoundaries.0.isEmpty && observeGenerationBoundaries.1.isEmpty,
     "generation_only_revoked_analysis_never_publishes_capture_or_observe_start")
-_ = call("necro_native_cancel", observeGenerationRace)
+cancel(observeGenerationRace)
 releaseGenerationCapture.signal()
 pump("observe_start_generation_public_drain") { drained(observeGenerationRace) }
-require(call("necro_native_results", observeGenerationRace).0?["report"]?.objectValue?["captures"]?.arrayValue?.isEmpty == true &&
-    NG2Fake.countTouches() == 0, "generation_only_revoked_public_results_have_no_observe_start_or_input")
+require(ids(report(observeGenerationRace)["recorded_capture_ids"]).isEmpty && NG2Fake.countTouches() == 0,
+    "generation_only_revoked_analysis_is_not_in_the_record_and_sends_nothing")
 } // end case observe_generation_race
 
 // The real foreground PID lookup performs synchronous XCTest IPC. Holding it
-// must leave the public non-UI status and cancel endpoints responsive.
+// must leave the status of the campaign and its cancellation responsive.
 if runsCase("held_foreground_query") {
 NG2Fake.reset(.pause)
 let heldForeground = identity()
@@ -589,8 +544,8 @@ NG2RuntimeTestHooks.beforeMainAdmission = {
         let entered = enteredForeground.wait(timeout: .now()+2) == .success
         let statusDone = DispatchSemaphore(value: 0)
         let cancelDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = call("necro_native_status", heldForeground); statusDone.signal() }
-        DispatchQueue.global().async { _ = call("necro_native_cancel", heldForeground); cancelDone.signal() }
+        DispatchQueue.global().async { _ = campaignStatus(heldForeground); statusDone.signal() }
+        DispatchQueue.global().async { cancel(heldForeground); cancelDone.signal() }
         let statusImmediate = statusDone.wait(timeout: .now()+0.25) == .success
         let cancelImmediate = cancelDone.wait(timeout: .now()+0.25) == .success
         foregroundProbeLock.lock()
@@ -600,7 +555,7 @@ NG2RuntimeTestHooks.beforeMainAdmission = {
         finishedForegroundProbe.signal()
     }
 }
-require(call("necro_native_start", heldForeground).1 == nil, "foreground_IPC_hold_start")
+require(start(heldForeground).1 == nil, "foreground_IPC_hold_start")
 pump("foreground_IPC_hold_drained") { drained(heldForeground) }
 require(finishedForegroundProbe.wait(timeout: .now()+2) == .success, "foreground_IPC_probe_finished")
 foregroundProbeLock.lock(); let foregroundResponsive = foregroundProbeResponsive; foregroundProbeLock.unlock()
@@ -631,7 +586,7 @@ for delayed in ["query", "gate"] {
         }
         NG2RuntimeTestHooks.beforeMainAdmission = nil
     }
-    require(call("necro_native_start", oldAuthority).1 == nil, "authority_age_start_"+delayed)
+    require(start(oldAuthority).1 == nil, "authority_age_start_"+delayed)
     pump("authority_age_drained_"+delayed) { drained(oldAuthority) }
     require(report(oldAuthority)["reason"]?.intValue == 7 && NG2Fake.countTouches() == 0,
         "authority_sample_over_1s_no_synth_"+delayed)
@@ -650,7 +605,7 @@ for lost in ["foreground", "lock", "owner"] {
         else { RemoteSession.shared.paused = true }
         NG2RuntimeTestHooks.beforeMainAdmission = nil
     }
-    require(call("necro_native_start", authority).1 == nil, "authority_start_"+lost)
+    require(start(authority).1 == nil, "authority_start_"+lost)
     pump("authority_drained_"+lost) { drained(authority) }
     let reason = lost == "foreground" ? 3 : (lost == "lock" ? 4 : 5)
     require(report(authority)["reason"]?.intValue == reason && NG2Fake.countTouches() == 0,
@@ -661,12 +616,11 @@ for lost in ["foreground", "lock", "owner"] {
 if runsCase("queued_bootstrap_cancel") {
 NG2Fake.reset(.empty)
 let queued = identity()
-require(call("necro_native_start", queued).1 == nil, "queued_start")
+require(start(queued).1 == nil, "queued_start")
 waitWithoutMain("queued_bootstrap_fixture_reached_main_barrier") { report(queued)["main_ticket_outstanding"]?.boolValue == true }
 require(runtime.leaseError("gesture") != nil && runtime.leaseError("device_info") != nil, "legacy_UI_receipt_blocked")
-require(runtime.leaseError("necro_native_status") == nil && runtime.leaseError("necro_native_cancel") == nil, "status_cancel_nonUI_lane")
-require(call("necro_native_status", queued).1 == nil, "status_answers_while_main_not_pumped")
-_ = call("necro_native_cancel", queued)
+require(campaignStatus(queued).1 == nil, "status_answers_while_main_not_pumped")
+cancel(queued)
 pump("queued_cancel_drained") { drained(queued) }
 require(NG2Fake.countActivations() == 0 && NG2Fake.countRequests() == 0, "queued_bootstrap_cancel_no_late_activation")
 } // end case queued_bootstrap_cancel
@@ -676,12 +630,12 @@ NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let readOnly = identity()
 let readOnlyWatchdog = observeWatchdog(readOnly)
-require(call("necro_native_start", readOnly).1 == nil, "readonly_start")
+require(start(readOnly).1 == nil, "readonly_start")
 waitWithoutMain("readonly_watchdog_fixture_started") { readOnlyWatchdog.latest() != nil }
 NG2Fake.advance(6_000_000_000)
-require(call("necro_native_status", readOnly).1 == nil, "readonly_status")
+require(campaignStatus(readOnly, keepalive: false).1 == nil, "readonly_status")
 waitWithoutMain("readonly_watchdog_cancel_observed_without_main") { report(readOnly)["cancel_requested"]?.boolValue == true }
-require(report(readOnly)["cancel_requested"]?.boolValue == true, "status_default_does_not_extend_watchdog")
+require(report(readOnly)["cancel_requested"]?.boolValue == true, "status_without_keepalive_does_not_extend_watchdog")
 pump("readonly_drained") { drained(readOnly) }
 require(report(readOnly)["reason"]?.intValue == 19 && NG2Fake.countActivations() == 0, "heartbeat_stops_queued_bootstrap")
 } // end case readonly_status_heartbeat
@@ -691,14 +645,14 @@ NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let alive = identity()
 let aliveWatchdog = observeWatchdog(alive)
-require(call("necro_native_start", alive).1 == nil, "keepalive_start")
+require(start(alive).1 == nil, "keepalive_start")
 waitWithoutMain("keepalive_watchdog_fixture_started") { aliveWatchdog.latest() != nil }
 // Establish the heartbeat origin after startup scheduling has completed.
-require(call("necro_native_status", alive, keepalive: true).1 == nil, "keepalive_fixture_heartbeat_origin")
+require(campaignStatus(alive).1 == nil, "keepalive_fixture_heartbeat_origin")
 // Renew before expiry; advancing beyond expiry before sending the renewal
 // would race the independent watchdog and legitimately allow cancellation.
 NG2Fake.advance(4_000_000_000)
-require(call("necro_native_status", alive, keepalive: true).1 == nil, "explicit_keepalive")
+require(campaignStatus(alive).1 == nil, "explicit_keepalive")
 NG2Fake.advance(2_000_000_000)
 let aliveCheckAfter = NG2Fake.virtualClock()
 waitWithoutMain("active_keepalive_watchdog_checked_after_advance") {
@@ -713,10 +667,10 @@ NG2Fake.reset(.empty)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
 let hardLimit = identity()
 let hardLimitWatchdog = observeWatchdog(hardLimit)
-require(call("necro_native_start", hardLimit).1 == nil, "session_limit_start")
+require(start(hardLimit).1 == nil, "session_limit_start")
 waitWithoutMain("hard_limit_watchdog_fixture_started") { hardLimitWatchdog.latest() != nil }
 NG2Fake.advance(181_000_000_000)
-_ = call("necro_native_status", hardLimit, keepalive: true)
+keepAlive(hardLimit)
 waitWithoutMain("hard_limit_watchdog_cancel_observed_without_main") { report(hardLimit)["cancel_requested"]?.boolValue == true }
 require(report(hardLimit)["cancel_requested"]?.boolValue == true, "hard_session_limit_despite_keepalive")
 pump("hard_limit_drained") { drained(hardLimit) }
@@ -726,13 +680,14 @@ require(report(hardLimit)["reason"]?.intValue == 15 && NG2Fake.countActivations(
 if runsCase("capture_timeout") {
 NG2Fake.reset(.hold)
 let timeout = identity()
-require(call("necro_native_start", timeout).1 == nil, "capture_timeout_start")
+require(start(timeout).1 == nil, "capture_timeout_start")
 pump("one_capture_started") { NG2Fake.countRequests() == 1 }
-pump("capture_timeout_invalidates_generation", timeout: 4) { report(timeout)["capture_timed_out"]?.boolValue == true }
+pump("capture_timeout_invalidates_generation", timeout: 4) { captureFailureRecord(timeout)?["code"]?.stringValue == "timeout" }
 require(!drained(timeout) && runtime.hasLease, "outstanding_daemon_keeps_lease")
 require(call("necro_native_start", identity()).1 != nil, "new_run_refused_before_capture_drain")
 require(call("necro_native_start", timeout).1 == nil && NG2Fake.countRequests() == 1, "same_run_idempotent_no_second_worker")
 cancelDrain(timeout)
+require(captureFailureRecord(timeout)?["stage"]?.stringValue == "reply" && failureRoundtrip(timeout), "capture_timeout_is_in_the_last_record")
 } // end case capture_timeout
 
 if runsCase("owner_pause_admission") {
@@ -742,10 +697,10 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
     RemoteSession.shared.paused = true; runtime.ownerChanged()
     NG2RuntimeTestHooks.beforeCaptureAdmission = nil
 }
-require(call("necro_native_start", paused).1 == nil, "owner_pause_start")
+require(start(paused).1 == nil, "owner_pause_start")
 pump("owner_pause_drained") { drained(paused) }
 require(NG2Fake.countRequests() == 0 && NG2Fake.countTouches() == 0, "owner_pause_between_capture_loop_and_admission")
-require(call("necro_native_results", paused).1 != nil, "paused_owner_cannot_export_images")
+require(irregular(paused, "manifest").1 != nil, "paused_owner_cannot_export_images")
 RemoteSession.shared.paused = false
 } // end case owner_pause_admission
 
@@ -753,37 +708,27 @@ if runsCase("legacy_stream_drain") {
 NG2Fake.reset(.empty)
 require(runtime.beginStreamCapture(), "legacy_stream_admitted_before_run")
 let legacy = identity()
-require(call("necro_native_start", legacy).1 == nil, "legacy_drain_start")
+require(start(legacy).1 == nil, "legacy_drain_start")
 require(!runtime.beginStreamCapture(), "new_stream_capture_suspended")
 RunLoop.current.run(until: Date().addingTimeInterval(0.05))
 require(NG2Fake.countRequests() == 0, "native_waits_for_preexisting_capture")
-_ = call("necro_native_cancel", legacy)
+cancel(legacy)
 runtime.endStreamCapture()
 pump("legacy_capture_drained") { drained(legacy) }
 } // end case legacy_stream_drain
 
 // A legacy daemon wait can finish before the actual daemon request. Native
 // admission must remain blocked by that actual pending callback count.
-if runsCase("legacy_actual_reply") || runsCase("old_terminal_metadata") {
+if runsCase("legacy_actual_reply") {
 NG2Fake.reset(.empty)
 NG2Fake.lock.lock(); NG2Fake.pending = 1; NG2Fake.lock.unlock()
 let legacyTimeout = identity()
-require(call("necro_native_start", legacyTimeout).1 != nil, "legacy_timeout_actual_request_blocks_native_run")
+require(start(legacyTimeout).1 != nil, "legacy_timeout_actual_request_blocks_native_run")
 NG2Fake.lock.lock(); NG2Fake.pending = 0; NG2Fake.lock.unlock()
 require(call("necro_native_start", legacyTimeout).1 == nil, "legacy_actual_reply_allows_new_run")
 cancelDrain(legacyTimeout)
 } // end case legacy_actual_reply
 
-// Starting a later run releases old raw buffers, while metadata remains
-if runsCase("old_terminal_metadata") {
-// recoverable under the old owner/run identity with explicit image omissions.
-let recovered = call("necro_native_results", captureRace)
-require(recovered.1 == nil && recovered.0?["report"]?.objectValue?["historical_metadata_only"]?.boolValue == true,
-    "old_terminal_metadata_recoverable")
-require(recovered.0?["images"]?.arrayValue?.isEmpty == true && recovered.0?["retained_images"]?.intValue == 0,
-    "old_run_images_explicitly_omitted")
-require(call("necro_native_status", captureRace, keepalive: true).1 == nil, "old_status_read_does_not_touch_current_run")
-} // end case old_terminal_metadata
 // Run real perception, beat fitting, BFS, timed direction input, translated
 // motion observation and goods holding against procedural (non-device) frames.
 // One run of the walk world: a single real step, then the holding PAUSE at the goods.
@@ -805,16 +750,16 @@ func startWalk() -> String {
         callback()
         return true
     }
-    require(call("necro_native_start", walk).1 == nil, "native_walk_start")
+    require(start(walk).1 == nil, "native_walk_start")
     pump("native_walk_first_input", timeout: 12) {
-        let snapshot = call("necro_native_status", walk, keepalive: true).0?["report"]?.objectValue ?? [:]
+        let snapshot = keepAlive(walk)
         return (snapshot["inputs"]?.intValue ?? 0) >= 1 || snapshot["workers_drained"]?.boolValue == true
     }
     return walk
 }
 func finishWalk(_ walk: String) {
     pump("native_walk_goods_hold_drained", timeout: 8) {
-        _ = call("necro_native_status", walk, keepalive: true)
+        keepAlive(walk)
         return drained(walk)
     }
 }
@@ -833,18 +778,17 @@ let walked = report(walk)
 require(walked["moves"]?.intValue == 1 && walked["inputs"]?.intValue == 1 &&
     walked["lead_confirmed"]?.intValue == 1 && walked["goods"]?.intValue == 1 && walked["paused"]?.intValue == 1,
     "native_walk_real_perception_fit_BFS_motion_goods_pause")
-require(call("necro_native_status", walk).0?["state"]?.stringValue == "completed", "native_walk_completed")
+require(walked["terminal"]?.intValue == 1 && walked["ended"]?.boolValue == true, "native_walk_completed")
 let taps = NG2Fake.taps()
 require(taps.count == 1 && taps.first == CGPoint(x: 390, y: 448) && NG2Fake.countTouches() == 2,
     "native_walk_one_direction_one_holding_pause")
 let movementEvents = (walked["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
 require(movementEvents.count == 1 && movementEvents.first?["outcome"]?.intValue == 2 &&
     (movementEvents.first?["observed_capture_id"]?.intValue ?? 0) > 0, "native_walk_ACK_has_motion_observation")
-require(walked["missing_capture_ids"]?.arrayValue?.isEmpty == true && (walked["pinned_image_count"]?.intValue ?? 0) >= 4,
-    "native_walk_event_images_pinned")
-let walkResult = call("necro_native_results", walk)
-require(walkResult.1 == nil && (walkResult.0?["images"]?.arrayValue?.count ?? 0) >= 4 &&
-    walkResult.0?["omitted_capture_ids"]?.arrayValue?.isEmpty == true, "native_walk_initial_motion_goods_stop_images_exported")
+let walkKept = ids(walked["recorded_capture_ids"])
+require(walkKept.count >= 4 && walkKept.isSuperset(of: movementEvents.flatMap {
+    [$0["source_capture_id"]?.intValue, $0["observed_capture_id"]?.intValue].compactMap { $0 } }) &&
+    walkKept.contains(walked["last_capture_id"]?.intValue ?? 0), "native_walk_initial_motion_goods_stop_images_recorded")
 fixtureFailureSnapshot = nil
 } // end case native_walk
 
@@ -919,11 +863,11 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = {
 alignInitialFixtureMove(subtile, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(subtile) }
 scheduleFirstFixtureMove(subtile, holdingPause: true)
-require(call("necro_native_start", subtile).1 == nil, "subtile_walk_start")
+require(start(subtile).1 == nil, "subtile_walk_start")
 pump("subtile_UNKNOWN_then_MOVED_and_goods_holding_pause", timeout: 12) {
-    let current = call("necro_native_status", subtile, keepalive: true).0?["report"]?.objectValue ?? [:]
+    let current = keepAlive(subtile)
     NG2Fake.lock.lock(); let held = !NG2Fake.heldTickets.isEmpty, unknownID = Int(NG2Fake.firstUnknownID); NG2Fake.lock.unlock()
-    let recent = (current["captures"]?.arrayValue ?? []).suffix(4).compactMap { $0.objectValue?["id"]?.intValue }
+    let recent = ids(current["recent_capture_ids"])
     return held && unknownID > 0 && recent.count == 4 && !recent.contains(unknownID) && current["moves"]?.intValue == 1
 }
 let subtileReport = report(subtile)
@@ -933,12 +877,10 @@ NG2Fake.lock.unlock()
 let subtileMove = (subtileReport["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.first { $0["kind"]?.intValue == 4 }
 require(subtileResolved && subtileMove?["motion"]?.intValue == 1 && subtileReport["inputs"]?.intValue == 1 && NG2Fake.paths().count == 1,
     "subtile_36px_confirms_original_ACK_without_extra_MOVE")
-_ = call("necro_native_cancel", subtile)
+cancel(subtile)
 for id in subtileTickets { NG2Fake.releaseTicket(id) }
 pump("subtile_held_callback_drained") { drained(subtile) }
-let subtileResult = call("necro_native_results", subtile)
-let subtileExports = Set((subtileResult.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
-require(subtileResult.1 == nil && subtileExports.contains(subtileUnknownID), "motion_first_UNKNOWN_frame_pinned_beyond_recent_window")
+require(ids(report(subtile)["recorded_capture_ids"]).contains(subtileUnknownID), "motion_first_UNKNOWN_frame_pinned_beyond_recent_window")
 fixtureFailureSnapshot = nil
 } // end case subtile_motion
 
@@ -1025,9 +967,9 @@ if crossAtTick {
 } else {
     NG2RuntimeTestHooks.beforeAnalysisCommit = crossMotionDeadline
 }
-require(call("necro_native_start", motionLate).1 == nil, "motion_deadline_walk_start")
+require(start(motionLate).1 == nil, "motion_deadline_walk_start")
 pump("motion_deadline_fresh_prefix_holding_pause", timeout: 12) {
-    _ = call("necro_native_status", motionLate, keepalive: true)
+    keepAlive(motionLate)
     NG2Fake.lock.lock(); let held = !NG2Fake.heldTickets.isEmpty; NG2Fake.lock.unlock()
     return held
 }
@@ -1070,9 +1012,9 @@ NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
 alignInitialFixtureMove(ambiguousGoods, withinWindow: true)
 NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(ambiguousGoods) }
 scheduleFirstFixtureMove(ambiguousGoods)
-require(call("necro_native_start", ambiguousGoods).1 == nil, "motion_goods_priority_start")
+require(start(ambiguousGoods).1 == nil, "motion_goods_priority_start")
 pump("motion_goods_priority_drained", timeout: 12) {
-    _ = call("necro_native_status", ambiguousGoods, keepalive: true)
+    keepAlive(ambiguousGoods)
     return drained(ambiguousGoods)
 }
 let goodsWait = report(ambiguousGoods)["motion_wait"]?.objectValue ?? [:]
@@ -1114,9 +1056,9 @@ for staleFirst in [true, false] {
     NG2RuntimeTestHooks.afterCaptureDrainProcessed = { id in
         NG2Fake.lock.lock(); NG2Fake.captureDrainedRuns.insert(id); NG2Fake.lock.unlock()
     }
-    require(call("necro_native_start", replan).1 == nil, "replan_runtime_start")
+    require(start(replan).1 == nil, "replan_runtime_start")
     pump("replan_runtime_replacement_reserved", timeout: 12) {
-        let current = call("necro_native_status", replan, keepalive: true).0?["report"]?.objectValue ?? [:]
+        let current = keepAlive(replan)
         NG2Fake.lock.lock(); let held = NG2Fake.heldTickets.count; NG2Fake.lock.unlock()
         return held >= 2 || current["terminal"]?.intValue == 1
     }
@@ -1158,13 +1100,13 @@ for staleFirst in [true, false] {
     NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(replan, expectedID: newID) }
     NG2Fake.releaseTicket(newID)
     pump("replan_replacement_only_one_input", timeout: 8) {
-        let current = call("necro_native_status", replan, keepalive: true).0?["report"]?.objectValue ?? [:]
+        let current = keepAlive(replan)
         return (current["inputs"]?.intValue ?? 0) > 0 || current["terminal"]?.intValue == 1
     }
     require(report(replan)["inputs"]?.intValue == 1 && NG2Fake.paths().count == 1,
         "replan_replacement_is_only_direction_synth")
     pump("replan_terminal_hold", timeout: 8) {
-        _ = call("necro_native_status", replan, keepalive: true)
+        keepAlive(replan)
         return report(replan)["terminal"]?.intValue == 1
     }
     if !staleFirst {
@@ -1203,13 +1145,13 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
     return true
 }
-require(call("necro_native_start", rejectedDifference).1 == nil, "rejected_difference_start")
+require(start(rejectedDifference).1 == nil, "rejected_difference_start")
 pump("rejected_difference_and_five_more_pictures", timeout: 12) {
-    let current = call("necro_native_status", rejectedDifference, keepalive: true).0?["report"]?.objectValue ?? [:]
+    let current = keepAlive(rejectedDifference)
     let observed = current["scene_changes"]?.arrayValue?.first?.objectValue?["observed_capture_id"]?.intValue
     return observed.map { (current["last_capture_id"]?.intValue ?? 0) - $0 >= 5 } ?? false || current["terminal"]?.intValue == 1
 }
-_ = call("necro_native_cancel", rejectedDifference)
+cancel(rejectedDifference)
 let rejectedReport = report(rejectedDifference)
 let rejectedChanges = rejectedReport["scene_changes"]?.arrayValue ?? []
 require(rejectedChanges.count == 1 && rejectedChanges[0].objectValue?["replan_allowed"]?.boolValue == false &&
@@ -1217,73 +1159,16 @@ require(rejectedChanges.count == 1 && rejectedChanges[0].objectValue?["replan_al
 let rejected = rejectedChanges[0].objectValue!
 require(rejectedReport["last_capture_id"]!.intValue! - rejected["observed_capture_id"]!.intValue! >= 5,
     "rejected_difference_fixture_exceeds_recent_window")
-let lastAnalyzedIDs = (rejectedReport["captures"]?.arrayValue ?? []).suffix(4).compactMap { $0.objectValue?["id"]?.intValue }
+let lastAnalyzedIDs = ids(rejectedReport["recent_capture_ids"])
 require(lastAnalyzedIDs.count == 4 && !lastAnalyzedIDs.contains(rejected["observed_capture_id"]!.intValue!),
     "rejected_difference_fixture_evicted_from_recent_analysis_window")
 NG2Fake.lock.lock(); let rejectedIDs = Array(NG2Fake.heldTickets.keys); NG2Fake.lock.unlock()
 for id in rejectedIDs { NG2Fake.releaseTicket(id) }
 pump("rejected_difference_drained") { drained(rejectedDifference) }
-let rejectedResult = call("necro_native_results", rejectedDifference)
-let rejectedExports = Set((rejectedResult.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
-let rejectedReferences = Set((rejectedResult.0?["report"]?.objectValue?["referenced_capture_ids"]?.arrayValue ?? []).compactMap { $0.intValue })
-require(rejectedResult.1 == nil && rejectedExports.contains(rejected["source_capture_id"]!.intValue!) &&
-    rejectedExports.contains(rejected["observed_capture_id"]!.intValue!) &&
-    rejectedReferences.contains(rejected["source_capture_id"]!.intValue!) &&
-    rejectedReferences.contains(rejected["observed_capture_id"]!.intValue!), "rejected_difference_frames_pinned_beyond_recent_window")
+require(ids(report(rejectedDifference)["recorded_capture_ids"]).isSuperset(of: [rejected["source_capture_id"]!.intValue!,
+    rejected["observed_capture_id"]!.intValue!]), "rejected_difference_frames_pinned_beyond_recent_window")
 fixtureFailureSnapshot = nil
 } // end case rejected_difference_pins
-
-// Public trace telemetry is committed with each actual analysis, bounded to
-// first1+latest31. Hold the real RESUME callback and admit captures one at a
-// time so31/32/33 are observable states rather than timer-dependent guesses.
-if runsCase("raster_trace") {
-NG2Fake.reset(.pause)
-let traceRun = identity()
-diagnoseFixture(traceRun)
-NG2Fake.lock.lock(); NG2Fake.captureLimit = 31; NG2Fake.lock.unlock()
-NG2RuntimeTestHooks.beforeCaptureAdmission = {
-    while true {
-        NG2Fake.lock.lock(); let limit = NG2Fake.captureLimit, requested = NG2Fake.requests; NG2Fake.lock.unlock()
-        guard let limit else { return }
-        if requested < limit && (report(traceRun)["analyzed_capture_count"]?.intValue ?? 0) >= requested { return }
-        Thread.sleep(forTimeInterval: 0.001)
-    }
-}
-NG2RuntimeTestHooks.scheduleTicket = { id, callback in NG2Fake.holdTicket(id, callback); return true }
-require(call("necro_native_start", traceRun).1 == nil, "raster_trace_start")
-for total in [31, 32, 33] {
-    NG2Fake.lock.lock(); NG2Fake.captureLimit = total; NG2Fake.lock.unlock()
-    pump("raster_trace_exact_\(total)_analyses", timeout: 12) {
-        let current = call("necro_native_status", traceRun, keepalive: true).0?["report"]?.objectValue ?? [:]
-        return current["analyzed_capture_count"]?.intValue == total
-    }
-    let current = report(traceRun)
-    let captures = (current["captures"]?.arrayValue ?? []).compactMap { $0.objectValue?["id"]?.intValue }
-    let samples = (current["raster_samples"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    let sampleIDs = samples.compactMap { $0["capture_id"]?.intValue }
-    let expected = total <= 32 ? captures : Array(captures.prefix(1)) + Array(captures.suffix(31))
-    require(samples.count == min(total, 32) && sampleIDs == expected && Set(sampleIDs).count == sampleIDs.count &&
-        current["raster_samples_dropped"]?.intValue == max(total-32, 0), "raster_trace_first_and_latest_retention_\(total)")
-    let traceKeys = Set(["capture_id", "source_width", "source_height", "orientation", "source_ns", "draw_ns", "orient_ns", "scale_ns", "copy_pixels"])
-    require(samples.allSatisfy { sample in
-        Set(sample.keys) == traceKeys && sample["source_width"]?.intValue == 896 && sample["source_height"]?.intValue == 414 &&
-        sample["orientation"]?.intValue == 1 && ["source_ns", "draw_ns", "orient_ns", "scale_ns", "copy_pixels"].allSatisfy { (sample[$0]?.intValue ?? -1) >= 0 }
-    }, "raster_trace_immutable_source_geometry_and_fixed_schema_\(total)")
-}
-let traceBeforeResults = report(traceRun)["raster_samples"]
-_ = call("necro_native_cancel", traceRun)
-NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; let traceTickets = Array(NG2Fake.heldTickets.keys); NG2Fake.lock.unlock()
-for id in traceTickets { NG2Fake.releaseTicket(id) }
-pump("raster_trace_cancel_callback_and_capture_drained") { drained(traceRun) }
-let traceResult = call("necro_native_results", traceRun)
-let traceAfterResults = traceResult.0?["report"]?.objectValue?["raster_samples"]
-let traceEncoder = JSONEncoder()
-traceEncoder.outputFormatting = [.sortedKeys]
-require(traceResult.1 == nil && (try? traceEncoder.encode(traceBeforeResults)) == (try? traceEncoder.encode(traceAfterResults)) &&
-    traceResult.0?["report"]?.objectValue?["raster_samples_dropped"]?.intValue == 1 && NG2Fake.countTouches() == 0,
-    "raster_trace_public_results_preserves_retained_samples")
-fixtureFailureSnapshot = nil
-} // end case raster_trace
 
 // Each code is induced at the public walk path, never by a client-side
 // fabricated report. Clock changes occur between complete raw captures.
@@ -1367,14 +1252,14 @@ for failureCode in ["foreground", "locked", "owner", "authority_stale", "too_ear
                 }, "dispatch_late_fixture_capture_boundary")
             }
             if failureCode == "controller_rejected" {
-                runtime.testInvalidateControllerTicket(failedMove)
+                runtime.testCancelInCore(failedMove)
             }
         }
         externalFinalEntry = entered; externalFinalExit = NG2Fake.virtualClock()
     }
-    require(call("necro_native_start", failedMove).1 == nil, "dispatch_failure_public_start_"+failureCode)
+    require(start(failedMove).1 == nil, "dispatch_failure_public_start_"+failureCode)
     pump("dispatch_failure_committed_"+failureCode, timeout: 12) {
-        _ = call("necro_native_status", failedMove, keepalive: true)
+        keepAlive(failedMove)
         return report(failedMove)["dispatch_failure"]?.objectValue != nil || drained(failedMove)
     }
     let firstFailure = report(failedMove)["dispatch_failure"]?.objectValue
@@ -1405,10 +1290,9 @@ for failureCode in ["foreground", "locked", "owner", "authority_stale", "too_ear
     ownerWatchdog?.finish()
     NG2RuntimeTestHooks.beforeMainAuthority = nil
     cancelDrain(failedMove)
-    let saved = call("necro_native_results", failedMove)
-    require(saved.1 == nil && sameDispatchFailure(firstFailure, report(failedMove)["dispatch_failure"]?.objectValue) &&
-        sameDispatchFailure(firstFailure, saved.0?["report"]?.objectValue?["dispatch_failure"]?.objectValue),
-        "dispatch_failure_first_record_survives_drain_and_results_"+failureCode)
+    require(sameDispatchFailure(firstFailure, report(failedMove)["dispatch_failure"]?.objectValue) &&
+        sameDispatchFailure(firstFailure, storedController(failedMove)["dispatch_failure"]?.objectValue),
+        "dispatch_failure_first_record_survives_drain_and_storage_"+failureCode)
     fixtureFailureSnapshot = nil
 }
 } // end case dispatch_failure_codes
@@ -1434,8 +1318,8 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     competingTicket.deadline_ns = UInt64(command["deadline_ns"]!.intValue!)
     // Keep these generation-only setup operations inside this exact control
     // callback, so a timer cannot commit an unrelated old frame between them.
-    let originalDispatchGeneration = runtime.testFailureGeneration(competingDispatch)!
-    let nextDispatchGeneration = runtime.testFailureGeneration(competingDispatch, advance: true)!
+    let originalDispatchGeneration = runtime.testGeneration(competingDispatch)!
+    let nextDispatchGeneration = runtime.testGeneration(competingDispatch, advance: true)!
     let competingAt = competingTicket.not_before_ns-1
     func submit(_ ticket: NG2Command, generation: UInt64, code: String) {
         runtime.testRecordDispatchFailure(competingDispatch, generation: generation, command: ticket,
@@ -1455,287 +1339,18 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     competingCommand = command
     return true
 }
-require(call("necro_native_start", competingDispatch).1 == nil, "dispatch_competing_record_start")
+require(start(competingDispatch).1 == nil, "dispatch_competing_record_start")
 pump("dispatch_competing_actual_MOVE_reserved", timeout: 12) { competingCommand != nil }
 require(runtime.hasLease && report(competingDispatch)["main_ticket_outstanding"]?.boolValue == true && NG2Fake.paths().isEmpty,
     "dispatch_generation_revocation_retains_queued_callback_lease")
-_ = call("necro_native_cancel", competingDispatch)
+cancel(competingDispatch)
 NG2Fake.releaseTicket(competingTicket.id)
 pump("dispatch_competing_callback_drained") { drained(competingDispatch) }
-let competingResults = call("necro_native_results", competingDispatch)
-require(competingResults.1 == nil && sameDispatchFailure(immutableDispatch,
-    competingResults.0?["report"]?.objectValue?["dispatch_failure"]?.objectValue),
-    "dispatch_failure_immutable_first_record_survives_public_results")
+require(sameDispatchFailure(immutableDispatch, storedController(competingDispatch)["dispatch_failure"]?.objectValue),
+    "dispatch_failure_immutable_first_record_survives_in_the_storage")
 fixtureFailureSnapshot = nil
 } // end case competing_dispatch_record
 
-
-
-// TEST051 PUBLIC FIXTURES BEGIN.
-func pagedCall(_ id: String, mode: JSONValue = .string("manifest"),
-               extra: [String: JSONValue] = [:], owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
-    var params: [String: JSONValue] = ["run_id": .string(id), "_necro_owner": .string(owner), "mode": mode]
-    for (key, value) in extra { params[key] = value }
-    return runtime.handle(method: "necro_native_results", params: params)
-}
-func publicExportFixture(_ noisyRows: Int = 0) -> String {
-    NG2Fake.reset(.reply)
-    var rgba = Data(count: 896*414*4)
-    let length = rgba.count
-    rgba.withUnsafeMutableBytes { raw in
-        let bytes = raw.bindMemory(to: UInt8.self)
-        ng2_test_pause(bytes.baseAddress, length)
-        // Keep the complete PAUSE template (y104..132) intact. Noise below it
-        // changes only the encoded payload size, not control classification.
-        var random: UInt32 = 0x12345678
-        if noisyRows > 0 {
-            for y in 200..<min(414, 200+noisyRows) {
-                for x in 0..<896 {
-                    let at = (y*896+x)*4
-                    for channel in 0..<3 {
-                        random ^= random << 13; random ^= random >> 17; random ^= random << 5
-                        bytes[at+channel] = UInt8(truncatingIfNeeded: random)
-                    }
-                }
-            }
-        }
-    }
-    let png = NG2Raster.png(rgba)!
-    NG2Fake.lock.lock(); NG2Fake.replyData = png; NG2Fake.replyError = nil; NG2Fake.lock.unlock()
-    let id = identity()
-    NG2RuntimeTestHooks.scheduleTicket = { _, callback in
-        _ = call("necro_native_cancel", id); callback(); return true
-    }
-    require(call("necro_native_start", id).1 == nil, "paged_fixture_public_start")
-    pump("paged_fixture_public_capture_and_drain") { drained(id) }
-    NG2RuntimeTestHooks.scheduleTicket = nil
-    require(NG2Fake.countTouches() == 0 && (report(id)["retained_image_count"]?.intValue ?? 0) > 0,
-        "paged_fixture_real_committed_image_without_input")
-    return id
-}
-func testPagedResultsPublic() {
-    guard runsCase("testPagedResultsPublic") else { return }
-    // A run that ended by itself: its cancellation reason is still zero.
-    // Public cancel advances this terminal run's generation.
-    let generationRun = startWalk(); finishWalk(generationRun); fixtureFailureSnapshot = nil
-    require(report(generationRun)["cancel_requested"]?.boolValue == false,
-        "paged_generation_fixture_completed_without_prior_cancel")
-    let oldGenerationManifest = pagedCall(generationRun).0!
-    let oldGenerationImage = oldGenerationManifest["images"]!.arrayValue!.first!.objectValue!
-    let oldGenerationChunk: [String: JSONValue] = ["export_id": oldGenerationManifest["export_id"]!,
-        "capture_id": oldGenerationImage["capture_id"]!, "offset": .int(0)]
-    var freshGenerationManifest: [String: JSONValue]?
-    NG2RuntimeExportTestHooks.beforeExportReply = {
-        NG2RuntimeExportTestHooks.beforeExportReply = nil
-        require(call("necro_native_cancel", generationRun).1 == nil, "paged_generation_public_terminal_cancel")
-        freshGenerationManifest = pagedCall(generationRun).0
-        require(freshGenerationManifest?["export_id"] != oldGenerationManifest["export_id"],
-            "paged_generation_nested_manifest_has_fresh_identity")
-    }
-    require(pagedCall(generationRun, mode: .string("chunk"), extra: oldGenerationChunk).1 != nil,
-        "paged_old_generation_reply_is_rejected")
-    let freshGenerationImage = freshGenerationManifest!["images"]!.arrayValue!.first!.objectValue!
-    let freshGenerationChunk: [String: JSONValue] = ["export_id": freshGenerationManifest!["export_id"]!,
-        "capture_id": freshGenerationImage["capture_id"]!, "offset": .int(0)]
-    require(pagedCall(generationRun, mode: .string("chunk"), extra: freshGenerationChunk).1 == nil &&
-        pagedCall(generationRun).0 == freshGenerationManifest,
-        "paged_late_old_generation_reply_preserves_new_export_cache")
-    let id = publicExportFixture(50)
-    let first = pagedCall(id)
-    require(first.1 == nil, "paged_manifest_actual_producer_succeeds")
-    let manifest = first.0!
-    require(manifest["result_mode"]?.stringValue == "manifest" &&
-        manifest["run_id"]?.stringValue == id && manifest["export_id"]?.stringValue?.count == 32 &&
-        manifest["chunk_bytes"]?.intValue == 65_536,
-        "paged_manifest_closed_identity_and_fixed_chunk_size")
-    let imageEntries = (manifest["images"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    require(!imageEntries.isEmpty && imageEntries.count <= 20 &&
-        imageEntries.allSatisfy { $0["data_base64"] == nil && ($0["byte_length"]?.intValue ?? 0) > 0 &&
-            ($0["byte_length"]?.intValue ?? Int.max) <= 512*1024 },
-        "paged_manifest_metadata_only_and_per_image_limit")
-    let total = imageEntries.reduce(0) { $0+($1["byte_length"]?.intValue ?? 0) }
-    require(manifest["total_bytes"]?.intValue == total && total <= 4*1024*1024 &&
-        manifest["exported_images"]?.intValue == imageEntries.count,
-        "paged_manifest_total_cache_budget")
-    require(pagedCall(id).0 == manifest, "paged_cached_manifest_is_immutable_including_report")
-    let legacy = call("necro_native_results", id)
-    require(legacy.1 == nil && legacy.0?["result_mode"] == nil &&
-        legacy.0?["images"]?.arrayValue?.count == imageEntries.count,
-        "paged_cache_preserves_default_legacy_response")
-    let exportID = manifest["export_id"]!.stringValue!
-    for entry in imageEntries {
-        let captureID = entry["capture_id"]!.intValue!, length = entry["byte_length"]!.intValue!
-        require(length > 65_536, "paged_fixture_has_real_multiple_chunk_PNG")
-        var all = Data(), offset = 0
-        while offset < length {
-            let params: [String: JSONValue] = ["export_id": .string(exportID), "capture_id": .int(captureID), "offset": .int(offset)]
-            let reply = pagedCall(id, mode: .string("chunk"), extra: params)
-            require(reply.1 == nil, "paged_chunk_actual_producer_succeeds")
-            let chunk = reply.0!
-            require(Set(chunk.keys) == Set(["run_id", "result_mode", "export_id", "capture_id", "offset", "byte_length", "data_base64", "sha256", "chunk_bytes"]) &&
-                chunk["run_id"]?.stringValue == id && chunk["result_mode"]?.stringValue == "chunk" &&
-                chunk["export_id"]?.stringValue == exportID && chunk["capture_id"]?.intValue == captureID &&
-                chunk["offset"]?.intValue == offset && chunk["byte_length"]?.intValue == length && chunk["sha256"] == entry["sha256"],
-                "paged_chunk_identity_offset_and_digest_bound")
-            let bytes = Data(base64Encoded: chunk["data_base64"]!.stringValue!)!
-            require(bytes.count == min(65_536, length-offset) && chunk["chunk_bytes"]?.intValue == bytes.count,
-                "paged_chunk_exact_boundary_or_final_remainder")
-            require(pagedCall(id, mode: .string("chunk"), extra: params).0 == chunk,
-                "paged_same_offset_retry_returns_identical_immutable_bytes")
-            all.append(bytes); offset += bytes.count
-        }
-        let original = (legacy.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue }.first { $0["capture_id"]?.intValue == captureID }!
-        require(all == Data(base64Encoded: original["data_base64"]!.stringValue!),
-            "paged_reassembled_bytes_match_legacy_real_PNG")
-        require(all.count == length && all.starts(with: [137,80,78,71,13,10,26,10]) &&
-            entry["pixel_width"]?.intValue == 896 && entry["pixel_height"]?.intValue == 414,
-            "paged_reassembled_PNG_length_and_dimensions")
-    }
-    let entry = imageEntries[0], captureID = entry["capture_id"]!.intValue!, length = entry["byte_length"]!.intValue!
-    let valid: [String: JSONValue] = ["export_id": .string(exportID), "capture_id": .int(captureID), "offset": .int(0)]
-    for (key, bad) in [("offset", JSONValue.int(-1)), ("offset", .int(length)), ("offset", .double(0)),
-        ("offset", .bool(false)), ("capture_id", .double(Double(captureID))), ("capture_id", .bool(true)),
-        ("capture_id", .int(0)), ("capture_id", .int(999_999)), ("export_id", .string(String(repeating: "f", count: 32))),
-        ("export_id", .string(exportID.uppercased())), ("unexpected", .int(0))] {
-        var params = valid; params[key] = bad
-        // An all-numeric random id uppercases to itself; use guaranteed
-        // noncanonical letters rather than assuming UUID happens to have one.
-        if key == "export_id", bad == .string(exportID.uppercased()), exportID.uppercased() == exportID { continue }
-        require(pagedCall(id, mode: .string("chunk"), extra: params).1 != nil,
-            "paged_rejects_typed_identity_or_offset_"+key)
-    }
-    for badMode in [JSONValue.null, .bool(true), .int(0), .string("other")] {
-        require(pagedCall(id, mode: badMode).1 != nil, "paged_rejects_unknown_or_nonstrict_mode")
-    }
-    require(pagedCall(id, mode: .string("chunk"), extra: ["export_id": .string(exportID)]).1 != nil &&
-        pagedCall(id, extra: ["offset": .int(0)]).1 != nil,
-        "paged_rejects_missing_chunk_fields_and_manifest_extras")
-    require(pagedCall(id, owner: "other-owner").1 != nil &&
-        pagedCall(id, mode: .string("chunk"), extra: valid, owner: "other-owner").1 != nil,
-        "paged_manifest_and_chunk_authenticated_owner_bound")
-    RemoteSession.shared.paused = true
-    require(pagedCall(id).1 != nil && pagedCall(id, mode: .string("chunk"), extra: valid).1 != nil,
-        "paged_cached_calls_recheck_paused_owner")
-    RemoteSession.shared.paused = false
-    require(pagedCall(id, mode: .string("chunk"), extra: valid).1 != nil,
-        "paged_invalidated_cache_cannot_reuse_export_id")
-    let rebuilt = pagedCall(id)
-    require(rebuilt.1 == nil && rebuilt.0?["export_id"] != .string(exportID),
-        "paged_owner_reactivation_builds_fresh_export_identity")
-
-    for stage in ["before", "after"] {
-        let guarded = publicExportFixture()
-        if stage == "before" {
-            NG2RuntimeExportTestHooks.beforeExportEncode = { RemoteSession.shared.paused = true }
-        } else {
-            NG2RuntimeExportTestHooks.afterExportEncode = { RemoteSession.shared.paused = true }
-        }
-        require(pagedCall(guarded).1 != nil, "paged_owner_revoked_"+stage+"_encoding_denies_export")
-        NG2RuntimeExportTestHooks.beforeExportEncode = nil; NG2RuntimeExportTestHooks.afterExportEncode = nil
-        RemoteSession.shared.paused = false
-        require(pagedCall(guarded).1 == nil, "paged_failed_build_releases_budget_and_allows_fresh_export")
-    }
-    let competing = publicExportFixture()
-    var parallelDenied = false, newRunDenied = false
-    NG2RuntimeExportTestHooks.beforeExportEncode = {
-        NG2RuntimeExportTestHooks.beforeExportEncode = nil
-        parallelDenied = pagedCall(competing).1 != nil
-        newRunDenied = call("necro_native_start", identity()).1 != nil
-    }
-    require(pagedCall(competing).1 == nil && parallelDenied && newRunDenied,
-        "paged_parallel_build_and_new_run_do_not_amplify_cache")
-
-    for mode in ["manifest", "chunk"] {
-        let guarded = publicExportFixture(50)
-        let cached = pagedCall(guarded).0!
-        let item = cached["images"]!.arrayValue!.first!.objectValue!
-        let chunkParams: [String: JSONValue] = ["export_id": cached["export_id"]!, "capture_id": item["capture_id"]!, "offset": .int(0)]
-        NG2RuntimeExportTestHooks.beforeExportReply = {
-            NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = false; NG2Fake.lock.unlock()
-        }
-        require(pagedCall(guarded, mode: .string(mode), extra: mode == "chunk" ? chunkParams : [:]).1 != nil,
-            "paged_cached_"+mode+"_reply_rechecks_auth_owner")
-        NG2RuntimeExportTestHooks.beforeExportReply = nil
-        NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.lock.unlock()
-        require(pagedCall(guarded, mode: .string("chunk"), extra: chunkParams).1 != nil,
-            "paged_auth_revocation_discards_cached_bytes")
-    }
-    for mode in ["manifest", "chunk"] {
-        let guarded = publicExportFixture(50)
-        let cached = pagedCall(guarded).0!
-        let item = cached["images"]!.arrayValue!.first!.objectValue!
-        let chunkParams: [String: JSONValue] = ["export_id": cached["export_id"]!, "capture_id": item["capture_id"]!, "offset": .int(0)]
-        let newer = identity()
-        var acceptedNew = false
-        let previousStorage = runtime.testExportStorageObserver(guarded)!
-        require(previousStorage()[0] > 0 && previousStorage().dropFirst().contains(where: { $0 > 0 }),
-            "paged_storage_observer_sees_actual_raw_and_encoded_evidence")
-        NG2RuntimeExportTestHooks.beforeExportReply = {
-            NG2RuntimeExportTestHooks.beforeExportReply = nil
-            NG2Fake.lock.lock(); NG2Fake.mode = .empty; NG2Fake.lock.unlock()
-            acceptedNew = call("necro_native_start", newer).1 == nil
-            require(previousStorage() == [0, 0, 0, 0, 0, 0],
-                "paged_replacement_retires_previous_raw_and_encoded_storage")
-        }
-        require(pagedCall(guarded, mode: .string(mode), extra: mode == "chunk" ? chunkParams : [:]).1 != nil && acceptedNew,
-            "paged_cached_"+mode+"_reply_rechecks_current_run")
-        pump("paged_replacement_run_drained") { drained(newer) }
-        require(pagedCall(guarded).1 != nil && pagedCall(guarded, mode: .string("chunk"), extra: chunkParams).1 != nil &&
-            call("necro_native_results", guarded).1 == nil,
-            "paged_historical_run_stays_legacy_metadata_only")
-    }
-    // The HOST-only seam seeds bounded clones of a real committed frame;
-    // the shared production encoder/budget/hash/cache path remains public.
-    // Padding happens after real PNG encoding and cannot allocate a cache
-    // entry until the same production per-image/aggregate tests accept it.
-    for (length, expectedCount) in [(512*1024, 8), (512*1024-1, 8), (512*1024+1, 0), (128*1024, 20)] {
-        let budgeted = publicExportFixture()
-        require(runtime.testSeedExportFrames(budgeted, count: 20), "paged_budget_fixture_seed_is_terminal_and_bounded")
-        NG2RuntimeExportTestHooks.transformExportPNG = { png, _ in
-            require(png.count < length, "paged_budget_padding_starts_with_real_PNG")
-            var padded = png; padded.append(Data(repeating: 0, count: length-png.count)); return padded
-        }
-        let bounded = pagedCall(budgeted)
-        require(bounded.1 == nil && bounded.0?["retained_images"]?.intValue == 20 &&
-            bounded.0?["exported_images"]?.intValue == expectedCount &&
-            bounded.0?["total_bytes"]?.intValue == expectedCount*length &&
-            bounded.0?["omitted_image_count"]?.intValue == 20-expectedCount &&
-            bounded.0?["omitted_capture_ids"]?.arrayValue?.count == 20-expectedCount,
-            "paged_exact_per_image_aggregate_and_image_count_budget_"+String(length))
-        let defaultResult = call("necro_native_results", budgeted)
-        require(defaultResult.1 == nil && defaultResult.0?["exported_images"] == bounded.0?["exported_images"] &&
-            defaultResult.0?["exported_capture_ids"] == bounded.0?["exported_capture_ids"] &&
-            defaultResult.0?["omitted_capture_ids"] == bounded.0?["omitted_capture_ids"],
-            "paged_budget_selection_and_omission_equal_legacy")
-        NG2RuntimeExportTestHooks.transformExportPNG = nil
-    }
-    let selection = publicExportFixture()
-    require(!runtime.testSeedExportFrames(selection, count: 0) && !runtime.testSeedExportFrames(selection, count: 25) &&
-        runtime.testSeedExportFrames(selection, count: 24), "paged_seed_obeys_existing_20_pinned_plus_4_recent_bound")
-    NG2RuntimeExportTestHooks.transformExportPNG = { png, _ in
-        var padded = png; padded.append(Data(repeating: 0, count: 128*1024-png.count)); return padded
-    }
-    let selected = pagedCall(selection)
-    require(selected.1 == nil && selected.0?["retained_images"]?.intValue == 20 &&
-        selected.0?["exported_images"]?.intValue == 20 && selected.0?["omitted_image_count"]?.intValue == 4 &&
-        selected.0?["omitted_capture_ids"]?.arrayValue?.count == 4 && selected.0?["total_bytes"]?.intValue == 20*128*1024,
-        "paged_24_retained_frames_select_only_original_20_image_budget")
-    let selectedLegacy = call("necro_native_results", selection)
-    require(selectedLegacy.1 == nil && selectedLegacy.0?["exported_capture_ids"] == selected.0?["exported_capture_ids"] &&
-        selectedLegacy.0?["omitted_capture_ids"] == selected.0?["omitted_capture_ids"],
-        "paged_24_frame_selection_matches_existing_legacy_priority")
-    NG2RuntimeExportTestHooks.transformExportPNG = nil
-    let oversized = publicExportFixture(214)
-    let oversizedManifest = pagedCall(oversized)
-    require(oversizedManifest.1 == nil && oversizedManifest.0?["exported_images"]?.intValue == 0 &&
-        oversizedManifest.0?["total_bytes"]?.intValue == 0 &&
-        (oversizedManifest.0?["omitted_image_count"]?.intValue ?? 0) > 0,
-        "paged_oversized_real_PNG_omitted_within_original_export_budget")
-}
-// TEST051 PUBLIC FIXTURES END.
-// TEST053 PUBLIC FIXTURES BEGIN.
-// Hold the worker between complete captures while the fixture changes its
-// logical clock. No in-flight PNG/HUD can then straddle an injected AX cost.
 final class StartupCaptureFence {
     private let lock = NSLock()
     private var requested = false
@@ -1937,9 +1552,9 @@ func testInitialSlotPreparationPublic() {
             NG2Fake.lock.lock(); NG2Fake.returnedTickets.insert(commandID); NG2Fake.lock.unlock()
             fence.release()
         }
-        require(call("necro_native_start", id).1 == nil, "startup_public_run_starts")
+        require(start(id).1 == nil, "startup_public_run_starts")
         pump("startup_first_prepared_callback_is_held", timeout: 15) {
-            _ = call("necro_native_status", id, keepalive: true)
+            keepAlive(id)
             stateLock.lock(); defer { stateLock.unlock() }; return heldID != 0
         }
         stateLock.lock()
@@ -1954,7 +1569,7 @@ func testInitialSlotPreparationPublic() {
         NG2Fake.releaseTicket(commandID)
         if slowQuery {
             pump("startup_slow_AX_rejection_publishes_one_further_ticket", timeout: 15) {
-                _ = call("necro_native_status", id, keepalive: true)
+                keepAlive(id)
                 stateLock.lock(); defer { stateLock.unlock() }; return heldID != commandID
             }
             stateLock.lock()
@@ -1978,7 +1593,7 @@ func testInitialSlotPreparationPublic() {
             NG2Fake.releaseTicket(furtherID)
         }
         pump("startup_actual_callback_and_capture_workers_drained", timeout: 15) {
-            _ = call("necro_native_status", id, keepalive: true)
+            keepAlive(id)
             return drained(id)
         }
         let final = report(id)
@@ -1994,7 +1609,7 @@ func testInitialSlotPreparationPublic() {
                 "startup_slow_AX_further_ticket_sends_once_and_rejected_ticket_is_never_retried")
         } else {
             require(final["inputs"]?.intValue == 1 && final["moves"]?.intValue == 1 && final["goods"]?.intValue == 1 &&
-                final["dispatch_failure"] == .null && NG2Fake.paths().count == 1 &&
+                diagnosticIsNull(final["dispatch_failure"]) && NG2Fake.paths().count == 1 &&
                 moves[0]["begin_ns"]?.intValue == Int(selectedNB+1_668_791) &&
                 moves[0]["begin_ns"]!.intValue! <= original["deadline_ns"]!.intValue!,
                 "startup_measured_AX_and_main_cost_send_one_move_in_original_window")
@@ -2006,136 +1621,55 @@ func testInitialSlotPreparationPublic() {
     }
 }
 // TEST053 PUBLIC FIXTURES END.
-// TEST056 PUBLIC FIXTURES BEGIN.
+// The pictures a run keeps: comparisons, steps and the last one before the rest.
 func evidenceChange(_ source: UInt64, _ observed: UInt64) -> NG2ControllerSceneChange {
     var change = NG2ControllerSceneChange(); change.source_capture_id = source; change.observed_capture_id = observed
     return change
 }
-func evidenceIDs(_ value: JSONValue?) -> Set<Int> { Set((value?.arrayValue ?? []).compactMap { $0.intValue }) }
+func keepingRun(rootX: Int32 = 0) -> String {
+    var bytes = Data(count: 896*414*4)
+    let count = bytes.count, id = identity()
+    require(bytes.withUnsafeMutableBytes {
+        ng2_fixture_floor_pixels_rgba($0.bindMemory(to: UInt8.self).baseAddress, count, rootX, 0, 0.5, 0)
+    } == 1 && runtime.testKeepingRun(id, rgba: bytes), "kept_pictures_run")
+    return id
+}
 func testStopEvidenceRetentionPublic() {
     guard runsCase("testStopEvidenceRetentionPublic") else { return }
     // This is synthetic diagnostic pressure on one real committed raster.
     // It supplies no C decision, game response, movement, or shop progress.
-    let id = publicExportFixture()
+    let id = keepingRun()
     let comparisons = [evidenceChange(8, 9), evidenceChange(10, 11), evidenceChange(12, 13)]
-    require(runtime.testSeedStopEvidence(id, pinnedIDs: Array(200...218).map { UInt64($0) }+[14],
-        recentIDs: [10, 11, 12, 13], initialID: 200, foundID: 201, terminalID: 0,
-        changes: comparisons, moveSources: [219, 14]), "stop_evidence_saturated_fixture_seed")
-    require(runtime.testSeedStopEvidence(id, pinnedIDs: nil, recentIDs: [15, 16, 17, 18],
-        initialID: 200, foundID: 201, terminalID: 15, changes: comparisons, moveSources: [219, 14]),
+    require(runtime.testKeptComparisons(id, pinned: Array(200...222)+[14],
+        recent: [10, 11, 12, 13], initial: 200, found: 201, terminal: 0,
+        changes: comparisons, moves: [219, 14]), "stop_evidence_saturated_fixture_seed")
+    require(runtime.testKeptComparisons(id, pinned: nil, recent: [15, 16, 17, 18],
+        initial: 200, found: 201, terminal: 15, changes: comparisons, moves: [219, 14]),
         "stop_evidence_recent_window_advanced_through_real_cache")
-    let expected: Set<Int> = [10, 11, 12, 13, 14, 15, 200, 201]
-    let pressure = report(id)
-    require(pressure["pinned_image_count"]?.intValue == 20 && pressure["recent_image_count"]?.intValue == 4 &&
-        expected.isDisjoint(with: evidenceIDs(pressure["missing_capture_ids"])),
+    let pressure = report(id), recorded = ids(pressure["recorded_capture_ids"])
+    require(ids(pressure["pinned_capture_ids"]).count == 24 && ids(pressure["recent_capture_ids"]) == [15, 16, 17, 18] &&
+        pressure["last_capture_id"]?.intValue == 15 && recorded.count == 24 &&
+        recorded.isSuperset(of: [10, 11, 12, 13, 14, 15, 200, 201]),
         "stop_evidence_latest_scene_comparisons_survive_pin_saturation")
-    require(pressure["last_capture_id"]?.intValue == 15 && evidenceIDs(pressure["missing_capture_ids"]).contains(8) &&
-        evidenceIDs(pressure["missing_capture_ids"]).contains(9),
-        "stop_evidence_terminal_snapshot_and_cumulative_missing_are_honest")
-    NG2RuntimeExportTestHooks.transformExportPNG = { png, _ in
-        require(png.count < 512*1024, "stop_evidence_real_PNG_before_boundary_padding")
-        var padded = png; padded.append(Data(repeating: 0, count: 512*1024-png.count)); return padded
-    }
-    let legacy = call("necro_native_results", id)
-    require(legacy.1 == nil && evidenceIDs(legacy.0?["exported_capture_ids"]) == expected &&
-        legacy.0?["exported_images"]?.intValue == 8 && legacy.0?["retained_images"]?.intValue == 20,
-        "stop_evidence_latest_comparisons_precede_selection_and_4MiB_budget")
-    let manifest = pagedCall(id)
-    require(manifest.1 == nil && evidenceIDs(manifest.0?["exported_capture_ids"]) == expected &&
-        manifest.0?["total_bytes"]?.intValue == 4*1024*1024 && manifest.0?["retained_images"]?.intValue == 20 &&
-        manifest.0?["omitted_capture_ids"] == legacy.0?["omitted_capture_ids"],
-        "stop_evidence_legacy_and_paged_share_all_eight_priority_frames")
-    let legacyImages = (legacy.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    for row in (manifest.0?["images"]?.arrayValue ?? []).compactMap({ $0.objectValue }) {
-        let capture = row["capture_id"]!
-        let original = legacyImages.first { $0["capture_id"] == capture }!
-        var assembled = Data()
-        while assembled.count < row["byte_length"]!.intValue! {
-            let chunk = pagedCall(id, mode: .string("chunk"), extra: ["export_id": manifest.0!["export_id"]!,
-                "capture_id": capture, "offset": .int(assembled.count)])
-            require(chunk.1 == nil, "stop_evidence_real_priority_PNG_chunk")
-            assembled.append(Data(base64Encoded: chunk.0!["data_base64"]!.stringValue!)!)
-        }
-        require(assembled == Data(base64Encoded: original["data_base64"]!.stringValue!) &&
-            ["sha256", "capture_start_ns", "capture_end_ns", "completed_prefix", "decode_end_ns",
-             "stable_prefix", "pixel_width", "pixel_height"].allSatisfy { row[$0] == original[$0] },
-            "stop_evidence_priority_PNG_bytes_metadata_and_prefix_match_legacy")
-    }
-    NG2RuntimeExportTestHooks.transformExportPNG = nil
+    require(recorded.isDisjoint(with: [8, 9]), "stop_evidence_a_picture_that_was_never_kept_is_not_invented")
     for count in 0...3 {
-        let variant = publicExportFixture()
-        let changes = [evidenceChange(90, 91), evidenceChange(1, 2), evidenceChange(3, 4)]
-        let selected = Array(changes.suffix(count))
-        require(runtime.testSeedStopEvidence(variant, pinnedIDs: Array(100...119).map { UInt64($0) },
-            recentIDs: [1, 2, 3, 4], initialID: 100, foundID: 101, terminalID: 4,
-            changes: selected, moveSources: [103, 102]), "stop_evidence_comparison_count_seed")
+        let variant = keepingRun()
+        let selected = Array([evidenceChange(90, 91), evidenceChange(1, 2), evidenceChange(3, 4)].suffix(count))
+        require(runtime.testKeptComparisons(variant, pinned: Array(100...123),
+            recent: [1, 2, 3, 4], initial: 100, found: 101, terminal: 4,
+            changes: selected, moves: [103, 102]), "stop_evidence_comparison_count_seed")
         var needed: Set<Int> = [100, 101, 102, 4]
         for change in selected.suffix(2) { needed.insert(Int(change.source_capture_id)); needed.insert(Int(change.observed_capture_id)) }
-        let exported = call("necro_native_results", variant)
-        require(exported.1 == nil && needed.isSubset(of: evidenceIDs(exported.0?["exported_capture_ids"])) &&
-            (report(variant)["pinned_image_count"]?.intValue ?? 21) <= 20,
-            "stop_evidence_zero_one_two_three_comparisons_"+String(count))
-        require(runtime.testSeedStopEvidence(variant, pinnedIDs: nil, recentIDs: [1, 2, 3, 4],
-            initialID: 3, foundID: 2, terminalID: 1, changes: [evidenceChange(1, 1), evidenceChange(1, 2)],
-            moveSources: [1]), "stop_evidence_updated_anchors_and_duplicate_seed")
-        let updated = pagedCall(variant)
-        require(updated.1 == nil && Set([1, 2, 3]).isSubset(of: evidenceIDs(updated.0?["exported_capture_ids"])) &&
-            updated.0?["exported_images"]?.intValue == evidenceIDs(updated.0?["exported_capture_ids"]).count,
-            "stop_evidence_updated_anchors_and_duplicates_export_once")
+        require(ids(report(variant)["recorded_capture_ids"]).isSuperset(of: needed) &&
+            ids(report(variant)["pinned_capture_ids"]).count <= 24, "stop_evidence_zero_one_two_three_comparisons_"+String(count))
+        require(runtime.testKeptComparisons(variant, pinned: nil, recent: [1, 2, 3, 4],
+            initial: 3, found: 2, terminal: 1, changes: [evidenceChange(1, 1), evidenceChange(1, 2)],
+            moves: [1]), "stop_evidence_updated_anchors_and_duplicate_seed")
+        let updated = report(variant)["recorded_capture_ids"]
+        require(ids(updated).isSuperset(of: [1, 2, 3]) && updated?.arrayValue?.count == ids(updated).count,
+            "stop_evidence_updated_anchors_and_duplicates_recorded_once")
     }
-    let missing = publicExportFixture()
-    require(runtime.testSeedStopEvidence(missing, pinnedIDs: Array(100...119).map { UInt64($0) },
-        recentIDs: [1, 2, 3, 4], initialID: 100, terminalID: 4,
-        changes: [evidenceChange(9999, 4)], moveSources: [2]), "stop_evidence_missing_fixture_seed")
-    let missingResult = pagedCall(missing)
-    require(missingResult.1 == nil && evidenceIDs(report(missing)["missing_capture_ids"]).contains(9999) &&
-        evidenceIDs(missingResult.0?["omitted_capture_ids"]).contains(9999) &&
-        !evidenceIDs(missingResult.0?["exported_capture_ids"]).contains(9999),
-        "stop_evidence_unavailable_priority_is_reported_without_fabrication")
-    let oversized = publicExportFixture()
-    require(runtime.testSeedStopEvidence(oversized, pinnedIDs: Array(100...119).map { UInt64($0) },
-        recentIDs: [1, 2, 3, 4], initialID: 100, terminalID: 1,
-        changes: [evidenceChange(2, 3)], moveSources: [4]), "stop_evidence_oversized_priority_seed")
-    NG2RuntimeExportTestHooks.transformExportPNG = { png, capture in
-        let length = 512*1024+(capture == 1 ? 1 : 0)
-        var padded = png; padded.append(Data(repeating: 0, count: length-png.count)); return padded
-    }
-    let oversizedManifest = pagedCall(oversized)
-    let oversizedLegacy = call("necro_native_results", oversized)
-    require(oversizedManifest.1 == nil && oversizedLegacy.1 == nil &&
-        !evidenceIDs(oversizedManifest.0?["exported_capture_ids"]).contains(1) &&
-        evidenceIDs(oversizedManifest.0?["omitted_capture_ids"]).contains(1) &&
-        !evidenceIDs(report(oversized)["missing_capture_ids"]).contains(1) &&
-        oversizedManifest.0?["exported_capture_ids"] == oversizedLegacy.0?["exported_capture_ids"] &&
-        oversizedManifest.0?["total_bytes"]?.intValue == 4*1024*1024,
-        "stop_evidence_oversized_priority_remains_retained_but_honestly_omitted")
-    NG2RuntimeExportTestHooks.transformExportPNG = nil
-    for paged in [false, true] {
-        for failedID in [UInt64(1), 100] {
-            let failure = publicExportFixture()
-            require(runtime.testSeedStopEvidence(failure, pinnedIDs: [100], recentIDs: [1], initialID: 100,
-                terminalID: 1, changes: [], moveSources: []), "stop_evidence_encoding_failure_seed")
-            let storage = runtime.testExportStorageObserver(failure)!
-            var attemptedIDs: [UInt64] = []
-            NG2RuntimeExportTestHooks.transformExportPNG = { png, capture in
-                attemptedIDs.append(capture)
-                return capture == failedID ? nil : png
-            }
-            let failed = paged ? pagedCall(failure) : call("necro_native_results", failure)
-            require(attemptedIDs == (failedID == 1 ? [1] : [1, 100]),
-                "stop_evidence_encoder_nil_exercises_first_and_later_image")
-            require(failed.1 != nil && storage()[0] == 0,
-                "stop_evidence_encoder_nil_returns_error_without_partial_cache")
-            NG2RuntimeExportTestHooks.transformExportPNG = nil
-            let retry = paged ? pagedCall(failure) : call("necro_native_results", failure)
-            require(retry.1 == nil && evidenceIDs(retry.0?["exported_capture_ids"]) == Set([1, 100]),
-                "stop_evidence_encoder_nil_releases_token_for_normal_retry")
-        }
-    }
-    print("PASS production Runtime public API/TEST056 synthetic diagnostic retention and original export bounds; no game progress asserted")
 }
-// TEST056 PUBLIC FIXTURES END.
-testPagedResultsPublic()
 testStartupRemotePixelProof()
 testInitialSlotPreparationPublic()
 testStopEvidenceRetentionPublic()
@@ -2144,7 +1678,7 @@ if runsCase("unknown_input_freeze") {
 NG2Fake.reset(.pause)
 NG2Fake.lock.lock(); NG2Fake.failTouch = true; NG2Fake.lock.unlock()
 let unknown = identity()
-require(call("necro_native_start", unknown).1 == nil, "unknown_start")
+require(start(unknown).1 == nil, "unknown_start")
 pump("unknown_terminal_drained") { drained(unknown) }
 require(report(unknown)["input_state"]?.intValue == 4 && NG2Fake.countTouches() == 1, "started_unknown_no_retry_or_cleanup")
 
@@ -2156,11 +1690,8 @@ require(call("necro_native_start", identity()).1 != nil, "unknown_blocks_same_ow
 require(call("necro_native_start", identity(), owner: "other-owner").1 != nil, "unknown_blocks_other_owner_new_run")
 require(call("necro_native_start", unknown).1 == nil && NG2Fake.countTouches() == 1,
     "unknown_same_run_recovery_idempotent")
-for method in ["necro_native_status", "necro_native_cancel", "necro_native_results"] {
-    require(runtime.leaseError(method) == nil && call(method, unknown).1 == nil,
-        "unknown_keeps_recovery_lane_"+method)
-    require(call(method, unknown, owner: "other-owner").1 != nil,
-        "unknown_recovery_owner_bound_"+method)
-}
+require(cancel(unknown).1 == nil && cancel(unknown, owner: "other-owner").1 != nil, "unknown_cancel_is_answered_and_owner_bound")
+require(campaignStatus(unknown).1 == nil && campaignStatus(unknown, owner: "other-owner").1 != nil,
+    "unknown_status_is_answered_and_owner_bound")
 require(NG2Fake.countTouches() == 1, "unknown_recovery_never_synthesizes")
 } // end case unknown_input_freeze

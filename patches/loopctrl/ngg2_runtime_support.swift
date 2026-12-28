@@ -20,13 +20,69 @@ var ngg2CaseRan = false
 func runsCase(_ name: String) -> Bool { if ngg2SelectedCase == name { ngg2CaseRan = true }; return ngg2SelectedCase == name }
 var sequence = 0
 func identity() -> String { sequence += 1; return String(format: "%032x", sequence) }
-func call(_ method: String, _ id: String, keepalive: Bool? = nil, owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
-    var params: [String: JSONValue] = ["run_id": .string(id), "_necro_owner": .string(owner)]
-    if method == "necro_native_start" { params["profile"] = .string("normal-1-1-v1") }
-    if let keepalive { params["keepalive"] = .bool(keepalive) }
+let owner = NG2Runtime.appOwner
+/// One request of the app's own loop.
+func call(_ method: String, _ id: String, _ values: [String: JSONValue] = [:], owner: String = owner) -> ([String: JSONValue]?, JSONRPCError?) {
+    var params: [String: JSONValue] = ["run_id": .string(id), NG2Runtime.ownerParam: .string(owner)]
+    for (key, value) in values { params[key] = value }
     return runtime.handle(method: method, params: params)
 }
-func report(_ id: String) -> [String: JSONValue] { call("necro_native_status", id).0?["report"]?.objectValue ?? [:] }
+func irregular(_ id: String, _ mode: String, _ values: [String: JSONValue] = [:], owner: String = owner) -> ([String: JSONValue]?, JSONRPCError?) {
+    call("necro_native_irregular", id, ["mode": .string(mode)].merging(values) { _, new in new }, owner: owner)
+}
+/// Begins a campaign as the app does: the storage has been read before.  Its
+/// first run has the identity of the campaign.  A second one in the same case
+/// belongs to an app that was opened anew, with a storage of its own.
+private var startedBefore = false
+func start(_ id: String, owner: String = owner) -> ([String: JSONValue]?, JSONRPCError?) {
+    if startedBefore {
+        require(!runtime.hasLease || report(id).isEmpty, "the_app_is_opened_anew_after_its_last_run")
+        runtime.testRestartApp()
+        NG2RuntimeCycleTestHooks.spoolRoot = nil
+    }
+    startedBefore = true
+    if NG2RuntimeCycleTestHooks.spoolRoot == nil { NG2RuntimeCycleTestHooks.spoolRoot = temporaryFolder("ngg2-runtime-") }
+    NG2RuntimeCycleTestHooks.notificationAuthorization = "authorized"
+    pump("storage_is_read") { irregular(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
+    return call("necro_native_start", id, owner: owner)
+}
+@discardableResult
+func cancel(_ id: String, owner: String = owner) -> ([String: JSONValue]?, JSONRPCError?) { call("necro_native_cancel", id, owner: owner) }
+/// The question the app asks while it plays; only a keepalive is a heartbeat.
+func campaignStatus(_ id: String, keepalive: Bool = true, owner: String = owner) -> ([String: JSONValue]?, JSONRPCError?) {
+    irregular(id, "campaign_status", ["keepalive": .bool(keepalive)], owner: owner)
+}
+@discardableResult
+func keepAlive(_ id: String) -> [String: JSONValue] { _ = campaignStatus(id); return report(id) }
+func report(_ id: String) -> [String: JSONValue] { runtime.testReport(id) }
+func ids(_ value: JSONValue?) -> Set<Int> { Set((value?.arrayValue ?? []).compactMap { $0.intValue }) }
+/// The records of a run as they lie in the storage.
+func storedRecords(_ id: String) -> [(kind: String, payload: [String: JSONValue])] {
+    guard let root = NG2RuntimeCycleTestHooks.spoolRoot else { return [] }
+    do {
+        let spool = try NG2CycleSpool.testRecover(rootURL: root, runID: id, owner: owner)
+        return try spool.records().map { row in
+            let value = try JSONDecoder().decode([String: JSONValue].self, from: spool.recordBytes(row))
+            return (row.kind, value["payload"]?.objectValue ?? [:])
+        }
+    } catch { require(false, "the_records_of_a_run_can_be_read_back"); return [] }
+}
+/// What the last record of an ended run says of the controller.
+func storedController(_ id: String) -> [String: JSONValue] {
+    storedRecords(id).last(where: { $0.kind == "terminal" })?.payload["controller"]?.objectValue ?? [:]
+}
+/// A folder of this process, gone when it ends.
+private var temporaryFolders: [URL] = []
+func temporaryFolder(_ prefix: String) -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(prefix + UUID().uuidString)
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: NSNumber(value: 0o700)])
+    } catch { require(false, "the_case_has_its_own_folder") }
+    if temporaryFolders.isEmpty { atexit { for one in temporaryFolders { try? FileManager.default.removeItem(at: one) } } }
+    temporaryFolders.append(folder)
+    return folder
+}
 func pump(_ name: String, timeout: Double = 5, _ condition: () -> Bool) {
     let end = Date().addingTimeInterval(timeout)
     while !condition() && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
@@ -34,7 +90,7 @@ func pump(_ name: String, timeout: Double = 5, _ condition: () -> Bool) {
 }
 func drained(_ id: String) -> Bool { report(id)["workers_drained"]?.boolValue == true }
 func cancelDrain(_ id: String) {
-    _ = call("necro_native_cancel", id); NG2Fake.release()
+    cancel(id); NG2Fake.release()
     pump("run_drained") { drained(id) }
 }
 func diagnoseFixture(_ id: String) {
@@ -216,7 +272,7 @@ func test174_captureBoundary() {
         } else if !steps.isWanted {
             let ended = Test171ControlDrained()
             turn = ended
-            runtime.testHandoverDrainNonMain { ended.set() }
+            runtime.testAfterQueuedWork { ended.set() }
         } else if let deadline = test174_unsentMoveDeadline(id) {
             test174_stepWithin(deadline)
         }
