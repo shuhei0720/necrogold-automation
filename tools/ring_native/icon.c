@@ -30,17 +30,16 @@ static int max_i(int a,int b){return a>b?a:b;}
 #define F80 0x1.999999999999ap-1
 #define F20 0x1.999999999999ap-3
 const char *ring_feature_sha256(void){return FIXED_FEATURE_SHA256;}
-/* Caller owns rgba and cancellation. Raw best is rounded by the caller. */
-int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,int mode,
-                int (*cancelled)(void),double *raw_best,int box[4]){
-    if((mode!=0&&mode!=1)||!rgba||bytes!=(size_t)WIDTH*HEIGHT*4||!raw_best||!box||fegetround()!=FE_TONEAREST)return -1;
+/* Caller owns rgba. Raw best is rounded by the caller. */
+int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,
+                double *raw_best,int box[4]){
+    if(!rgba||bytes!=(size_t)WIDTH*HEIGHT*4||!raw_best||!box||fegetround()!=FE_TONEAREST)return -1;
     double best=0.0;box[0]=cx-16;box[1]=sy+24;box[2]=33;box[3]=28;
     for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++){
         const Sprite *sp=&sprites[s];
         int count=sp->count,dark_count=sp->dark_count;
         double dc=(double)count,dd=(double)dark_count;
         for(int y=max_i(0,sy+24);y<=min_i(HEIGHT-sp->height,sy+57);y++){
-            if(cancelled&&cancelled())return 1;
             for(int x=max_i(0,cx-sp->width/2-8);x<=min_i(WIDTH-sp->width,cx-sp->width/2+8);x++){
                 unsigned char observed[344][3];
                 int32_t dot=0,total=0,square=0,cross=0;
@@ -59,7 +58,7 @@ int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,int mode,
                 gain=gain<F37?F37:gain;gain=gain>F130?F130:gain;
                 double tolerance=mul(3.0,add(13.0,mul(15.0,gain)));
                 /* Reuse the same rounded binary64 product for repeated byte
-                 * values. Subtraction and mode-specific summation stay below. */
+                 * values. Subtraction and summation stay below. */
                 double scaled[256];
                 for(int value=0;value<256;value++)scaled[value]=mul(gain,(double)value);
                 int matches=0;
@@ -68,16 +67,8 @@ int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,int mode,
                     double values[3]={fabs(sub((double)observed[k][0],scaled[p->r])),
                                       fabs(sub((double)observed[k][1],scaled[p->g])),
                                       fabs(sub((double)observed[k][2],scaled[p->b]))};
-                    double error=0.0,correction=0.0;
-                    for(int channel=0;channel<3;channel++){
-                        double value=values[channel],next=add(error,value);
-                        if(mode==1){
-                            double delta=fabs(error)>=fabs(value)?add(sub(error,next),value):add(sub(value,next),error);
-                            correction=add(correction,delta);
-                        }
-                        error=next;
-                    }
-                    if(mode==1&&correction!=0.0)error=add(error,correction);
+                    double error=0.0;
+                    for(int channel=0;channel<3;channel++)error=add(error,values[channel]);
                     matches+=error<tolerance;
                 }
                 int outline=0;

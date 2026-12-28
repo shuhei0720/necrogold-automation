@@ -231,15 +231,13 @@ enum NG2Fake {
     static var replyData: Data?
     static var replyError: String?
     static var captureTimeProvider: (() -> UInt64)?
-    static var observeClock: UInt64 = 10
-    static var observeEntries: [UInt64] = []
-    static var observeExits: [UInt64] = []
+    static var observeEntries = 0, observeExits = 0
     static func reset(_ next: Mode) {
         lock.fixtureLocked { mode = next; requests = 0; activations = 0; touches = 0; failTouch = false; frontPID = 42; callbacks = []; offset = 0; fixedClock = nil; slowdown = 1; slowdownBase = 0; fixedCaptureAdvance = 80_000_000; pending = 0 }
         lock.fixtureLocked {
             replyData = nil; replyError = nil
             captureTimeProvider = nil
-            observeClock = 10; observeEntries = []; observeExits = []
+            observeEntries = 0; observeExits = 0
             beforeForegroundQuery = nil
             gesturePaths = []; tapPoints = []; walkX = 0; walkY = 0
             walkMoves = 0; walkCapturesAfterMove = 0; walkObservationAfter = 0; walkPaused = false
@@ -274,22 +272,10 @@ enum NG2Fake {
         NG2RuntimeObserveTestHooks.beforeObserve = nil
         NG2RuntimeObserveTestHooks.afterObserve = nil
     }
-    // Separate analysis, gate and actual C-entry/return phases by construction.
-    // The expected start comes from the boundary hook, never a reported field.
-    static func observeFixtureNow() -> UInt64 {
-        lock.fixtureLocked {
-            if observeClock < 50 { observeClock += 1 }
-            return 1_000_000_000 + observeClock
-        }
-    }
-    static func setObserveGateClock() { lock.fixtureLocked { observeClock = 100 } }
-    static func enterObserveBoundary() {
-        lock.fixtureLocked { observeClock = 200; observeEntries.append(1_000_000_000 + observeClock) }
-    }
-    static func leaveObserveBoundary() {
-        lock.fixtureLocked { observeClock = 300; observeExits.append(1_000_000_000 + observeClock) }
-    }
-    static func observeBoundaries() -> ([UInt64], [UInt64]) { lock.fixtureLocked { (observeEntries, observeExits) } }
+    // How often the controller was given a picture, and came back from it.
+    static func enterObserveBoundary() { lock.fixtureLocked { observeEntries += 1 } }
+    static func leaveObserveBoundary() { lock.fixtureLocked { observeExits += 1 } }
+    static func observeBoundaries() -> (Int, Int) { lock.fixtureLocked { (observeEntries, observeExits) } }
     static func countRequests() -> Int { lock.fixtureLocked { requests } }
     static func countTouches() -> Int { lock.fixtureLocked { touches } }
     static func countActivations() -> Int { lock.fixtureLocked { activations } }

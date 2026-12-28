@@ -9,11 +9,11 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-NATIVE_C = ('NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c', 'NG2RingKernel/word.c')
+NATIVE_C = ('NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c')
 DIAGNOSTIC_CASES = ('diagnostic_active', 'diagnostic_quarantine', 'diagnostic_file_ctime')
-CASES = ('published_keep', 'full_namespace', 'unknown_preserved', 'campaign_keep', 'campaign_unpublished',
+CASES = ('sent_and_unsent', 'full_namespace', 'unknown_preserved', 'campaign_unpublished',
          'campaign_broken', 'consumed_uncreated', 'close_unknown', 'recovery_publication',
-         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'left_over_files', 'canonical_session_changed',
+         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'metadata_only', 'left_over_files', 'canonical_session_changed',
          'terminal_trace_room', 'terminal_environment_room', 'trace_parts_room', 'previous_slot_reservation')
 STARTUP_CASES = ('startup_published_continuous', 'startup_recovery_publication', 'startup_invalid_metadata',
                  'startup_unpublished_unknown', 'startup_namespace_failure', 'startup_explicit_recovery')
@@ -299,7 +299,8 @@ def volume_case(fixture, root, output, case):
         # All three representations belong to the run. Only the recovery
         # siblings have the publication, and they too have the old device.
         assert not list(src.glob('export-*.json')) and not list(src.glob('record-*-published.json'))
-        before.update(inventory(root / 'NGG2RecoveryExports'))
+        for sending in (root / 'NGG2RecoveryExports').glob(format(1, '032x') + '-*'):
+            before.update(inventory(sending))
     file_count = len(before)
     journal_hash = sha(journal_path)
     assert old_dev != cur_dev and file_count > 0

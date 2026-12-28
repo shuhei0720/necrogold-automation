@@ -18,7 +18,4 @@ enum NG2TicketGuard {
                                 mainOutstanding: Bool, legacyCaptures: Int) -> Bool {
         captureWorkerDone && !captureOutstanding && !mainOutstanding && legacyCaptures == 0
     }
-    static func renewsHeartbeat(keepalive: Bool = false, ownerActive: Bool, cancelled: Bool) -> Bool {
-        keepalive && ownerActive && !cancelled
-    }
 }

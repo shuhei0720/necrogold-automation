@@ -470,7 +470,7 @@ for revoked in ["cancel", "owner"] {
         ids(snapshot["recent_capture_ids"]).isEmpty, "revoked_analysis_never_observed_or_retained_"+revoked)
     require(NG2Fake.countTouches() == 0, "revoked_analysis_no_input_"+revoked)
     let boundaries = NG2Fake.observeBoundaries()
-    require(snapshot["captures"]?.arrayValue?.isEmpty == true && boundaries.0.isEmpty && boundaries.1.isEmpty,
+    require(snapshot["captures"]?.arrayValue?.isEmpty == true && boundaries == (0, 0),
         "revoked_analysis_never_publishes_capture_or_observe_start_"+revoked)
     RemoteSession.shared.paused = false
     ownerWatchdog?.finish()
@@ -512,7 +512,7 @@ require(observeGenerationSnapshot["cancel_requested"]?.boolValue == false &&
     observeGenerationSnapshot["accepted_frames"]?.intValue == 0 &&
     observeGenerationSnapshot["analyzed_capture_count"]?.intValue == 0 &&
     observeGenerationSnapshot["captures"]?.arrayValue?.isEmpty == true &&
-    observeGenerationBoundaries.0.isEmpty && observeGenerationBoundaries.1.isEmpty,
+    observeGenerationBoundaries == (0, 0),
     "generation_only_revoked_analysis_never_publishes_capture_or_observe_start")
 cancel(observeGenerationRace)
 releaseGenerationCapture.signal()

@@ -1,6 +1,6 @@
 /* NG-G2 bounded native controller. All times are device monotonic nanoseconds.
  * One caller serializes core calls; cancellation is also checked by the Swift
- * main ticket before synth. No core pointer is shared with status/cancel RPCs. */
+ * main ticket before synth. No core pointer leaves that caller. */
 #ifndef NG2_CONTROLLER_H
 #define NG2_CONTROLLER_H
 #include "NG2Core.h"
@@ -113,9 +113,8 @@ typedef struct {
     NG2ControllerRecoveryTrace records[2];
 } NG2ControllerRecoveryStatus;
 
-/* TEST094 companion ABI. Existing Status/Event/Scene layouts are unchanged.
- * These states belong only to normal-1-1-cycle-v1; old finish/terminal latches
- * are never cleared. A classified image is evidence, not a later UI ticket. */
+/* The judgement of a shop. Finish and terminal latches are never cleared.
+ * A classified image is evidence, not a later UI ticket. */
 enum { NG2_CYCLE_SEARCH=0, NG2_CYCLE_HOLD=1, NG2_CYCLE_ASSESS=2,
        NG2_CYCLE_OBSERVE_MORE=3, NG2_CYCLE_NEGATIVE_PAUSE=4,
        NG2_CYCLE_NEGATIVE_PERSIST=5, NG2_CYCLE_NEGATIVE_RESTART=6,
@@ -227,8 +226,7 @@ int ng2_controller_continuous_finish(NG2Controller *, uint64_t capture_id,
     uint64_t start_ns, uint64_t prefix, uint64_t now);
 void ng2_controller_continuous_status(const NG2Controller *, NG2ControllerContinuousStatus *out);
 
-/* Defaults: 16 directions, 12 restarts (48 in the campaign profile, TEST166),
- * 45s walking, 180s session. */
+/* Defaults: 16 directions, 48 restarts (TEST166), 45s walking, 180s session. */
 NG2Controller *ng2_controller_create_cycle(uint64_t now);
 void ng2_controller_destroy(NG2Controller *controller);
 void ng2_controller_cycle_status(const NG2Controller *, NG2ControllerCycleStatus *out);
@@ -291,14 +289,13 @@ const char *ng2_reason_name(int32_t reason);
  * view, a wall reading at the cell, the level in play (SEARCH, FLOOR, SYNC
  * or WALK) with nothing sent that is not resolved, no goods judgement, shop
  * route, held candidate or irregular handling, and (3) a restart is left in
- * the run's budget (12, or 48 in the campaign profile).  Goods in view keep their priority: the goods
+ * the run's budget (48).  Goods in view keep their priority: the goods
  * judgement is not interrupted, and goods that come into view before the
  * PAUSE are judged first.
  * Otherwise 0 and nothing changes; a later frame may be reported again.
  * kind is NG2_CRACK_DIRT or NG2_CRACK_BRICK; x,y is the cell relative to
- * the player; score is per mille.  ng2_controller_crack is the read-only
- * record of the latest report that was taken (valid 0 when none);
- * ng2_controller_crack_record gives each in order (1, or 0 past the last). */
+ * the player; score is per mille.  ng2_controller_crack_record gives each
+ * report that was taken, in order (1, or 0 past the last). */
 typedef struct {
     uint32_t abi_version, struct_size;
     int32_t valid, kind, x, y, score, phase;
@@ -306,7 +303,6 @@ typedef struct {
 } NG2ControllerCrack;
 int ng2_controller_crack_at(NG2Controller *, uint64_t capture_id, uint64_t prefix,
     int32_t kind, int32_t x, int32_t y, int32_t score, uint64_t now);
-void ng2_controller_crack(const NG2Controller *, NG2ControllerCrack *out);
 int ng2_controller_crack_record(const NG2Controller *, int32_t index, NG2ControllerCrack *out);
 
 /* TEST142 replay trace (diagnostic only; the controller never reads it).

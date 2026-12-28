@@ -8,7 +8,7 @@ private build artifact. Upstream copyright and third-party notices below are
 preserved. This notice does not relicense the remainder of the NecroGold project.
 
 NecroGold TEST094 shared classifier notice (2026-11-13): the native build copies
-`tools/ring_native/{ring.h,features.h,word_features.h,observe.c,icon.c,word.c}`
+`tools/ring_native/{ring.h,features.h,feature_sha.h,observe.c,icon.c}`
 byte for byte into `LoopCtrlUITests/NG2RingKernel/`. These are the NecroGold
 pixel kernels; each copied source is pinned in `ngg2-manifest.json` and checked
 again immediately before install. `NG2Ring.c` adds bounded direct-RGBA

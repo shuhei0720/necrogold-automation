@@ -10,12 +10,18 @@ let s131Root = s131External ?? root116
 try FileManager.default.createDirectory(at: s131Root, withIntermediateDirectories: true, attributes: [.posixPermissions: NSNumber(value: 0o700)])
 let s131Operation = t131ID(990132), s131Owner = "fixture-owner"
 func s131Deadline() -> UInt64 { DispatchTime.now().uptimeNanoseconds + 300_000_000_000 }
-func s131Cleanup(_ keep: String? = nil, operation: String = s131Operation) throws -> [String: Any] {
-    try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: operation, owner: s131Owner, keepRunID: keep,
+func s131Cleanup(operation: String = s131Operation) throws -> [String: Any] {
+    try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: operation, owner: s131Owner,
         deadline: s131Deadline())
 }
-func s131Status(_ keep: String? = nil, operation: String = s131Operation) throws -> [String: Any] {
-    try NG2CycleSpool.testRetentionStatus(rootURL: s131Root, operationID: operation, owner: s131Owner, keepRunID: keep)
+func s131Status(operation: String = s131Operation) throws -> [String: Any] {
+    try NG2CycleSpool.testRetentionStatus(rootURL: s131Root, operationID: operation, owner: s131Owner)
+}
+/// A run that was received once and stays: a later sending of it was never received.
+func s131Unsent(_ id: String) throws {
+    _ = try t131Create(s131Root, id: id)
+    _ = try NG2CycleSpool.testRecover(rootURL: s131Root, runID: id, owner: s131Owner)
+        .createRecoveryExport(owner: s131Owner, forceFresh: true)
 }
 func s131Throws(_ label: String, _ body: () throws -> Void) {
     do { try body(); t131Check(false, label) } catch {}
@@ -368,7 +374,7 @@ func s132StartupProbe() -> (pending: [String]?, rawReads: Int, pngReads: Int) {
         return true
     }
     defer { NG2CycleSpoolTestHooks.beforeContentRead = nil }
-    let pending = try? NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: s131Root)
+    let pending = try? NG2CycleSpool.testUnpublishedRunIDs(rootURL: s131Root)
     return (pending, rawReads, pngReads)
 }
 func s132RewriteJSON(_ path: URL, _ change: (inout [String: Any]) -> Void) throws {
@@ -432,14 +438,14 @@ func s133Expected(_ kind: String, mask: Int) -> String {
 func s133Seed(_ kind: String) throws {
     t131Check(["active", "quarantine", "file_ctime"].contains(kind), "diagnostic133_known_seed")
     _ = try t131Create(s131Root, id: t131ID(1))
-    _ = try t131Create(s131Root, id: t131ID(2))
+    _ = try t131Create(s131Root, id: t131ID(2), published: false)
     let cut = kind == "active" ? "retention_after_intent_sync" : "retention_after_directory_rename"
     var reached = 0
     NG2CycleSpoolTestHooks.beforeBoundary = { point in
         if point == cut && reached == 0 { reached += 1; return false }
         return true
     }
-    do { _ = try s131Cleanup(t131ID(2)) } catch {}
+    do { _ = try s131Cleanup() } catch {}
     NG2CycleSpoolTestHooks.beforeBoundary = nil
     t131Check(reached == 1, "diagnostic133_requested_accepted_cut")
     let journalPath = s131Root.appendingPathComponent("NGG2Retention/journal.json")
@@ -480,7 +486,7 @@ func s133Seed(_ kind: String) throws {
     } else {
         t131Check(mask == 0x04, "diagnostic133_measured_mode_only")
     }
-    let status = try s131Status(t131ID(2))
+    let status = try s131Status()
     t131Check(status["state"] as? String == "running" && status["phase"] as? String == "commit"
         && status["retired_runs"] as? Int == 1, "diagnostic133_accepted_durable_journal")
     let keepPrefix = "NGG2Cycles/" + t131ID(2) + "/"
@@ -511,7 +517,7 @@ func s133Resume(_ kind: String) throws {
         let protected = expectation["keep_files"] as! [String: String]
         let keepPrefix = "NGG2Cycles/" + t131ID(2) + "/"
         let after = try t131Originals(s131Root).filter { $0.key.hasPrefix(keepPrefix) }
-        let status = try s131Status(t131ID(2))
+        let status = try s131Status()
         let id = expectation["source_id"] as! String
         let held = s131Root.appendingPathComponent("NGG2RetentionHeld/" + s131Operation + "/" + id + "/payload")
         let reclaimed = status["state"] as? String == "completed" && status["retired_runs"] as? Int == 1
@@ -539,22 +545,21 @@ if s131Case == "diagnostic_seed" {
     try s133Seed(CommandLine.arguments[3])
 } else if ["diagnostic_active", "diagnostic_quarantine", "diagnostic_file_ctime"].contains(s131Case) {
     try s133Resume(String(s131Case.dropFirst("diagnostic_".count)))
-} else if s131Case == "published_keep" {
+} else if s131Case == "sent_and_unsent" {
     let old = try t131Create(s131Root, id: t131ID(1))
-    let keep = try t131Create(s131Root, id: t131ID(2))
     let diagnostic = try t131Create(s131Root, id: t131ID(3), diagnostic: true)
     let pending = try t131Create(s131Root, id: t131ID(4), published: false)
     let before = try t131Originals(s131Root)
-    let result = try s131Cleanup(keep.id)
+    let result = try s131Cleanup()
     s131Done(result, runs: 2, dirs: 2)
     let after = try t131Originals(s131Root)
-    t131Check(!s131Exists(old.id) && !s131Exists(diagnostic.id) && s131Exists(keep.id) && s131Exists(pending.id)
-        && after.allSatisfy { before[$0.key] == $0.value } && result["preserved_unpublished"] as? Int == 1, "keep_and_unpublished_bytes_untouched_diagnostic_published_eligible")
+    t131Check(!s131Exists(old.id) && !s131Exists(diagnostic.id) && s131Exists(pending.id)
+        && after.allSatisfy { before[$0.key] == $0.value } && result["preserved_unpublished"] as? Int == 1, "unpublished_bytes_untouched_diagnostic_published_eligible")
     let tombstone = try NG2CycleSpool.testRetiredIdentity(rootURL: s131Root, id: old.id)!
     t131Check(tombstone["schema"] as? String == "ngg2-retired-identity-v2" && tombstone["bundle_index_sha256"] == nil
         && tombstone["disposition"] as? String == "published-log-retention", "disposition_never_claims_full_original_custody")
     s131Throws("retired_direct_create_refused") { _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: old.id, owner: s131Owner) }
-    s131Done(try s131Cleanup(keep.id), runs: 2)
+    s131Done(try s131Cleanup(), runs: 2)
 } else if s131Case == "full_namespace" {
     for index in 1...128 {
         try autoreleasepool {
@@ -596,17 +601,14 @@ if s131Case == "diagnostic_seed" {
     try s131TracePartsRoom()
 } else if s131Case == "previous_slot_reservation" {
     try s131PreviousSlotReservation()
-} else if s131Case == "campaign_keep" || s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
-    let published = s131Case == "campaign_keep"
-    let (root, child) = try s131Campaign(child: true, publishedChild: published, brokenChild: s131Case == "campaign_broken")
+} else if s131Case == "campaign_unpublished" || s131Case == "campaign_broken" {
+    let (root, child) = try s131Campaign(child: true, publishedChild: false, brokenChild: s131Case == "campaign_broken")
     let before = try t131Originals(s131Root)
-    let result = try s131Cleanup(published ? child : nil)
+    let result = try s131Cleanup()
     s131Done(result, runs: 0, dirs: 0)
-    t131Check(try t131Originals(s131Root) == before && s131Exists(root) && s131Exists(child), "whole_campaign_keep_or_uncollected_child_preserves_parent_links")
+    t131Check(try t131Originals(s131Root) == before && s131Exists(root) && s131Exists(child), "uncollected_child_preserves_parent_links")
 } else if s131Case == "consumed_uncreated" {
     let (root, missing) = try s131Campaign(child: false)
-    s131Done(try s131Cleanup(missing, operation: t131ID(990133)), runs: 0)
-    t131Check(s131Exists(root), "reserved_uncreated_keep_protects_parent_campaign")
     s131Done(try s131Cleanup(), runs: 1)
     t131Check(!s131Exists(root) && !s131Exists(missing), "uncreated_uuid_not_created_by_cleanup")
     t131Check(try NG2CycleSpool.testRetiredIdentity(rootURL: s131Root, id: missing) != nil, "consumed_uncreated_uuid_disposition_persists")
@@ -618,11 +620,10 @@ if s131Case == "diagnostic_seed" {
     _ = try t131Create(s131Root, id: t131ID(1))
     let before = try t131Originals(s131Root)
     let closed = try NG2CycleSpool.testRetentionResolve(rootURL: s131Root, operationID: s131Operation, owner: s131Owner,
-        keepRunID: nil, deadline: s131Deadline())
+        deadline: s131Deadline())
     t131Check(closed["state"] as? String == "closed" && closed["reason"] as? String == "not_accepted", "unknown_authoritatively_closed")
     t131Check(try s131Cleanup()["state"] as? String == "closed", "late_cleanup_same_operation_permanently_refused")
     t131Check(try t131Originals(s131Root) == before, "closed_operation_keeps_all_original_bytes")
-    s131Throws("different_keep_cannot_rebind_closed_operation") { _ = try s131Cleanup(t131ID(1)) }
 } else if s131Case == "recovery_publication" || s131Case == "multiple_publications" {
     let multi = s131Case == "multiple_publications"
     let original = try t131Create(s131Root, id: t131ID(1), published: multi)
@@ -670,13 +671,6 @@ if s131Case == "diagnostic_seed" {
     t131Check(injected && result["state"] as? String == "blocked" && result["reason"] as? String == "changed"
         && s131Exists(target), "changed_metadata_or_new_campaign_member_refused_before_intent")
     t131Check(try NG2CycleSpool.testRetiredIdentity(rootURL: s131Root, id: target) == nil, "changed_scope_has_no_retired_tombstone")
-} else if s131Case == "unresolved_keep" {
-    _ = try t131Create(s131Root, id: t131ID(1))
-    let before = try t131Originals(s131Root)
-    let result = try s131Cleanup(t131ID(999))
-    let after = try t131Originals(s131Root)
-    t131Check(result["state"] as? String == "blocked" && result["reason"] as? String == "conflict"
-        && after == before, "unresolved_keep_refuses_before_any_intent_or_original_mutation")
 } else if s131Case == "canonical_session_changed" {
     let original = try t131Create(s131Root, id: t131ID(1))
     let sessionPath = s131Root.appendingPathComponent("NGG2Cycles/" + original.id + "/session.json")
@@ -803,14 +797,14 @@ if s131Case == "diagnostic_seed" {
     } catch NG2CycleSpool.Failure.invalid(let reason) {
         t131Check(reason == "raster-sha", "explicit_read_rgba_rejects_exact_bad_raw_hash")
     } catch { t131Check(false, "explicit_read_rgba_rejects_exact_bad_raw_hash") }
-    let stale = try damaged.recoveryExports(owner: s131Owner)
+    let stale = try damaged.testRecoveryExports(owner: s131Owner)
     t131Check(!stale.contains { $0.recoveryExportID == export.recoveryExportID },
         "explicit_export_never_reuses_pre_corruption_source_snapshot")
     NG2CycleSpoolTestHooks.beforeContentRead = nil
 } else if s131Case == "left_over_files" {
     // A file of an earlier build and one of an interrupted write go; anything unknown stops the cleaning.
-    _ = try t131Create(s131Root, id: t131ID(1))
-    s131Done(try s131Cleanup(t131ID(1)), runs: 0)
+    _ = try t131Create(s131Root, id: t131ID(1), published: false)
+    s131Done(try s131Cleanup(), runs: 0)
     let folder = s131Root.appendingPathComponent("NGG2Retention")
     func leave(_ name: String) throws {
         let file = folder.appendingPathComponent(name)
@@ -821,18 +815,18 @@ if s131Case == "diagnostic_seed" {
     let clean = try left()
     try leave("policy.json"); try leave(".tmp-" + UUID().uuidString)
     let later = try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: t131ID(990129), owner: s131Owner,
-        keepRunID: t131ID(1), deadline: s131Deadline())
+        deadline: s131Deadline())
     t131Check(later["state"] as? String == "completed", "left_over_files_do_not_stop_the_cleaning")
     t131Check(try left() == clean, "left_over_files_are_removed")
     try leave("unknown.json")
     s131Throws("an_unknown_file_stops_the_cleaning") {
         let answer = try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: t131ID(990128), owner: s131Owner,
-            keepRunID: t131ID(1), deadline: s131Deadline())
+            deadline: s131Deadline())
         if answer["state"] as? String != "completed" { throw NG2CycleSpool.Failure.invalid("stopped") }
     }
-    t131Check(try left().contains("unknown.json") && s131Exists(t131ID(1)), "an_unknown_file_and_the_kept_run_stay")
+    t131Check(try left().contains("unknown.json") && s131Exists(t131ID(1)), "an_unknown_file_and_the_unsent_run_stay")
 } else if s131Case == "stage_seed" {
-    _ = try t131Create(s131Root, id: t131ID(1)); _ = try t131Create(s131Root, id: t131ID(2))
+    _ = try t131Create(s131Root, id: t131ID(1)); _ = try t131Create(s131Root, id: t131ID(2), published: false)
     let cut = CommandLine.arguments[3]
     var cancelled = false
     NG2CycleSpoolTestHooks.beforeBoundary = { point in
@@ -845,26 +839,26 @@ if s131Case == "diagnostic_seed" {
         return true
     }
     _ = try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: s131Operation, owner: s131Owner,
-        keepRunID: t131ID(2), deadline: s131Deadline(), cancelled: { cancelled })
+        deadline: s131Deadline(), cancelled: { cancelled })
     t131Check(false, "requested_unaccepted_exit_cut_reached")
 } else if s131Case == "stage_resume" {
     let before = try t131Originals(s131Root)
     let closed = try NG2CycleSpool.testRetentionResolve(rootURL: s131Root, operationID: s131Operation, owner: s131Owner,
-        keepRunID: t131ID(2), deadline: s131Deadline())
+        deadline: s131Deadline())
     let after = try t131Originals(s131Root)
     t131Check(closed["state"] as? String == "closed" && after == before, "fresh_close_keeps_originals_and_cleans_only_known_unaccepted_stage")
     t131Check(!FileManager.default.fileExists(atPath: s131Root.appendingPathComponent("NGG2Retention/" + s131Operation).path)
         && !FileManager.default.fileExists(atPath: s131Root.appendingPathComponent("NGG2Retention/active.json").path), "unaccepted_stage_and_pointer_removed_durably")
-    s131Done(try s131Cleanup(t131ID(2), operation: t131ID(990133)), runs: 1)
+    s131Done(try s131Cleanup(operation: t131ID(990133)), runs: 1)
 } else if s131Case == "crash_seed" {
     let converted = CommandLine.arguments.last != "unconverted"
-    _ = try t131Create(s131Root, id: t131ID(1), converted: converted); _ = try t131Create(s131Root, id: t131ID(2))
+    _ = try t131Create(s131Root, id: t131ID(1), converted: converted); try s131Unsent(t131ID(2))
     let cut = CommandLine.arguments[3]
     var injected = false
     NG2CycleSpoolTestHooks.beforeBoundary = { point in
         if point == cut && !injected { injected = true; return false }; return true
     }
-    do { _ = try s131Cleanup(t131ID(2)) } catch {}
+    do { _ = try s131Cleanup() } catch {}
     t131Check(injected, "actual_requested_crash_boundary_reached")
     NG2CycleSpoolTestHooks.beforeBoundary = nil
     s131Throws("accepted_incomplete_transaction_blocks_new_source") { _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(55), owner: s131Owner) }
@@ -880,7 +874,7 @@ if s131Case == "diagnostic_seed" {
     try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
     NG2CycleSpoolTestHooks.beforeBoundary = nil
     if let repair = repairs[CommandLine.arguments[3]] { t131Check(passed.contains(repair), "retry_syncs_what_the_cut_left") }
-    s131Done(try s131Status(t131ID(2)), runs: 1, dirs: 1)
+    s131Done(try s131Status(), runs: 1, dirs: 1)
     let after = try t131Originals(s131Root)
     t131Check(!s131Exists(t131ID(1)) && s131Exists(t131ID(2)) && after == before, "fresh_process_reconcile_completes_only_accepted_scope")
     t131Check(try NG2CycleSpool.testRetiredIdentity(rootURL: s131Root, id: t131ID(1)) != nil, "fresh_process_disposition_tombstone_preserved")
@@ -889,7 +883,7 @@ if s131Case == "diagnostic_seed" {
 } else if s131Case == "volume_recovery_seed" {
     let source = try t131Create(s131Root, id: t131ID(1), published: false)
     _ = try t131AddRecoveryPublication(s131Root, runID: source.id)
-    _ = try t131Create(s131Root, id: t131ID(2))
+    try s131Unsent(t131ID(2))
     NG2CycleSpoolTestHooks.beforeBoundary = { point in
         if point == "retention_after_intent_sync" {
             print("EVIDENCE RETENTION131 accepted_crash_cut=" + point)
@@ -898,7 +892,7 @@ if s131Case == "diagnostic_seed" {
         }
         return true
     }
-    _ = try s131Cleanup(t131ID(2))
+    _ = try s131Cleanup()
     t131Check(false, "volume134_recovery_seed_cut_missing")
 } else if s131Case == "volume_interrupt" {
     let cut = CommandLine.arguments[3]
@@ -977,9 +971,9 @@ if s131Case == "diagnostic_seed" {
     var retiredBytes = -1, retiredDirectories = -1, retiredRuns = -1
     do {
         try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
-        let first = try s131Status(t131ID(2))
+        let first = try s131Status()
         try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
-        let second = try s131Status(t131ID(2))
+        let second = try s131Status()
         retiredBytes = first["retired_bytes"] as? Int ?? -1
         retiredDirectories = first["retired_directories"] as? Int ?? -1
         retiredRuns = first["retired_runs"] as? Int ?? -1

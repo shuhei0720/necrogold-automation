@@ -166,8 +166,7 @@ class NGG2ApplyTests(unittest.TestCase):
     def ring_sources(self):
         directory = Path(self.temp.name) / 'ring_native'
         directory.mkdir()
-        names = ('ring.h', 'features.h', 'word_features.h', 'feature_sha.h',
-                 'observe.c', 'icon.c', 'word.c')
+        names = ('ring.h', 'features.h', 'feature_sha.h', 'observe.c', 'icon.c')
         sources = {}
         for name in names:
             raw = ('/* canonical shared source: ' + name + ' */\n').encode()
@@ -197,18 +196,18 @@ class NGG2ApplyTests(unittest.TestCase):
 
     def test_shared_ring_source_hash_and_full_inventory_are_required(self):
         directory, _ = self.ring_sources()
-        name = 'LoopCtrlUITests/NG2RingKernel/word.c'
+        name = 'LoopCtrlUITests/NG2RingKernel/icon.c'
         with patch.object(applier, 'RING_ASSETS_ROOT', directory, create=True):
-            raw = (directory / 'word.c').read_bytes()
-            (directory / 'word.c').write_bytes(raw + b'changed')
+            raw = (directory / 'icon.c').read_bytes()
+            (directory / 'icon.c').write_bytes(raw + b'changed')
             self.rejected('asset_hash_mismatch')
-            (directory / 'word.c').write_bytes(raw)
+            (directory / 'icon.c').write_bytes(raw)
             self.manifest['additions'].pop(name)
             self.rejected('ring_asset_inventory_mismatch')
 
     def test_shared_ring_root_names_and_destinations_are_closed(self):
         directory, _ = self.ring_sources()
-        name = 'LoopCtrlUITests/NG2RingKernel/word.c'
+        name = 'LoopCtrlUITests/NG2RingKernel/icon.c'
         spec = self.manifest['additions'][name]
         with patch.object(applier, 'RING_ASSETS_ROOT', directory, create=True):
             for root in ('outside', '../ring_native'):
@@ -217,14 +216,14 @@ class NGG2ApplyTests(unittest.TestCase):
             spec['source_root'] = 'ring_native'
             spec['source'] = 'main.c'
             self.rejected('unsafe_addition')
-            spec['source'] = 'word.c'
-            self.manifest['additions']['LoopCtrlUITests/word.c'] = self.manifest['additions'].pop(name)
+            spec['source'] = 'icon.c'
+            self.manifest['additions']['LoopCtrlUITests/icon.c'] = self.manifest['additions'].pop(name)
             self.rejected('unsafe_addition')
 
     def test_shared_ring_symlink_source_and_root_are_rejected(self):
         directory, _ = self.ring_sources()
         with patch.object(applier, 'RING_ASSETS_ROOT', directory, create=True):
-            source = directory / 'word.c'
+            source = directory / 'icon.c'
             outside = directory.parent / 'outside.c'
             source.rename(outside)
             source.symlink_to(outside)

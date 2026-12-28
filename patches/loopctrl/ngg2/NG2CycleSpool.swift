@@ -311,7 +311,6 @@ final class NG2CycleSpool {
         let facts: [String:RecoveryFacts]
         var identities: [String:RecoveryIdentity] = [:]
         var conflictedRoots: Set<String> = []
-        var quotas: [String:Result<CampaignQuota,Error>] = [:]
         init(_ facts: [String:RecoveryFacts]) {
             self.facts=facts
             for (id,source) in facts {
@@ -351,7 +350,7 @@ final class NG2CycleSpool {
     enum Failure: Error {
         case invalid(String), io(String), limit(String), readOnly, collision
     }
-    // One fresh-start RPC owns this trace. It is never stored on a quota or
+    // One start owns this trace. It is never stored on a quota or
     // recovery cache, and records only values from operations already required
     // by admission. Building the refusal payload performs no filesystem reads.
     final class StorageAdmissionTrace {
@@ -407,40 +406,40 @@ final class NG2CycleSpool {
 
     static func retentionCleanup(operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil)
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner)
             .cleanup(deadline: deadline, cancelled: cancelled, progress: progress)
     }
     static func retentionStatus(operationID: String, owner: String) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil).status()
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner).status()
     }
     static func retentionResolve(operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil)
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner)
             .resolve(deadline: deadline, cancelled: cancelled, progress: progress)
     }
     static func retentionRetiredRunIDs(operationID: String, owner: String) throws -> [String] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil).retiredRunIDs()
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner).retiredRunIDs()
     }
     static func reconcileRetention() throws {
         let root = try applicationSupport()
         try RetentionStore.reconcile(root: root)
     }
     #if NG2_RUNTIME_HOST_TEST
-    static func testRetentionCleanup(rootURL: URL, operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+    static func testRetentionCleanup(rootURL: URL, operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID)
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner)
             .cleanup(deadline: deadline, cancelled: cancelled, progress: progress)
     }
-    static func testRetentionStatus(rootURL: URL, operationID: String, owner: String, keepRunID: String?) throws -> [String: Any] {
-        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID).status()
+    static func testRetentionStatus(rootURL: URL, operationID: String, owner: String) throws -> [String: Any] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner).status()
     }
-    static func testRetentionResolve(rootURL: URL, operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+    static func testRetentionResolve(rootURL: URL, operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool = { false }, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID)
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner)
             .resolve(deadline: deadline, cancelled: cancelled, progress: progress)
     }
-    static func testRetentionRetiredRunIDs(rootURL: URL, operationID: String, owner: String, keepRunID: String?) throws -> [String] {
-        try RetentionStore(root: rootURL, operation: operationID, owner: owner, keep: keepRunID).retiredRunIDs()
+    static func testRetentionRetiredRunIDs(rootURL: URL, operationID: String, owner: String) throws -> [String] {
+        try RetentionStore(root: rootURL, operation: operationID, owner: owner).retiredRunIDs()
     }
     static func testReconcileRetention(rootURL: URL) throws {
         try RetentionStore.reconcile(root: rootURL)
@@ -668,20 +667,15 @@ final class NG2CycleSpool {
         static let maximumPlan = 129 * 1024 * 1024
         static let maximumDirectoryPlan = 512 * 1024
         static let schema = "ngg2-storage-retention-v1"
-        let root: URL, operation: String, ownerHash: String, keep: String?
-        init(root: URL, operation: String, owner: String, keep: String?) throws {
-            guard NG2CycleSpool.isHex(operation, count: 32), !owner.isEmpty, owner.utf8.count <= 4096,
-                  keep == nil || NG2CycleSpool.isHex(keep!, count: 32) else { throw Failure.invalid("retention-identity") }
-            self.root = root; self.operation = operation; self.keep = keep
+        let root: URL, operation: String, ownerHash: String
+        init(root: URL, operation: String, owner: String) throws {
+            guard NG2CycleSpool.isHex(operation, count: 32), !owner.isEmpty, owner.utf8.count <= 4096 else { throw Failure.invalid("retention-identity") }
+            self.root = root; self.operation = operation
             ownerHash = NG2CycleSpool.sha(Data(owner.utf8))
         }
-        private init(root: URL, operation: String, ownerHash: String, keep: String?) throws {
-            guard NG2CycleSpool.isHex(operation, count: 32), NG2CycleSpool.isHex(ownerHash, count: 64),
-                  keep == nil || NG2CycleSpool.isHex(keep!, count: 32) else { throw Failure.invalid("retention-journal") }
-            self.root = root; self.operation = operation; self.ownerHash = ownerHash; self.keep = keep
-        }
-        static func keepEqual(_ value: Any?, _ keep: String?) -> Bool {
-            keep.map { value as? String == $0 } ?? (value is NSNull)
+        private init(root: URL, operation: String, ownerHash: String) throws {
+            guard NG2CycleSpool.isHex(operation, count: 32), NG2CycleSpool.isHex(ownerHash, count: 64) else { throw Failure.invalid("retention-journal") }
+            self.root = root; self.operation = operation; self.ownerHash = ownerHash
         }
         func base(create: Bool = false) throws -> Int32? {
             let support = try StoredFiles.support(root); defer { close(support) }
@@ -710,14 +704,14 @@ final class NG2CycleSpool {
             }
         }
         func empty(_ state: String = "unavailable", phase: String = "none", reason: String = "not_found") -> [String: Any] {
-            ["schema": Self.schema, "operation_id": operation, "keep_run_id": keep as Any? ?? NSNull(),
+            ["schema": Self.schema, "operation_id": operation, "keep_run_id": NSNull(),
              "state": state, "phase": phase, "reason": reason, "retired_runs": 0, "retired_directories": 0,
              "retired_bytes": 0, "preserved_runs": 0, "preserved_unpublished": 0, "preserved_unknown": 0]
         }
-        static func validStatus(_ value: [String: Any], operation: String, keep: String?) -> Bool {
+        static func validStatus(_ value: [String: Any], operation: String) -> Bool {
             guard Set(value.keys) == ["schema", "operation_id", "keep_run_id", "state", "phase", "reason", "retired_runs",
                     "retired_directories", "retired_bytes", "preserved_runs", "preserved_unpublished", "preserved_unknown"],
-                  value["schema"] as? String == schema, value["operation_id"] as? String == operation, keepEqual(value["keep_run_id"], keep),
+                  value["schema"] as? String == schema, value["operation_id"] as? String == operation, value["keep_run_id"] is NSNull,
                   let state = value["state"] as? String, ["queued", "running", "completed", "blocked", "failed", "unavailable", "closed"].contains(state),
                   let phase = value["phase"] as? String, ["scan", "commit", "reclaim", "done", "none"].contains(phase),
                   let reason = value["reason"] as? String, ["none", "busy", "owner_inactive", "changed", "integrity", "storage", "conflict", "not_found", "not_accepted"].contains(reason) else { return false }
@@ -735,8 +729,8 @@ final class NG2CycleSpool {
             guard value["owner_sha256"] as? String == ownerHash else { return nil }
             guard Set(value.keys) == ["schema", "operation_id", "owner_sha256", "keep_run_id", "status", "retired_run_ids"],
                   value["schema"] as? String == "ngg2-retention-operation-v1", value["operation_id"] as? String == operation,
-                  Self.keepEqual(value["keep_run_id"], keep), let status = value["status"] as? [String: Any],
-                  Self.validStatus(status, operation: operation, keep: keep),
+                  value["keep_run_id"] is NSNull, let status = value["status"] as? [String: Any],
+                  Self.validStatus(status, operation: operation),
                   ["completed", "closed"].contains(status["state"] as? String ?? ""),
                   let ids = value["retired_run_ids"] as? [String], ids.count <= 128, Set(ids).count == ids.count,
                   ids.allSatisfy({ NG2CycleSpool.isHex($0, count: 32) }),
@@ -747,22 +741,22 @@ final class NG2CycleSpool {
             guard let base = try self.base() else { return nil }; defer { close(base) }
             guard let value = try StoredFiles.object(base, "journal.json") else { return nil }
             guard value["operation_id"] as? String == operation, value["owner_sha256"] as? String == ownerHash else { return nil }
-            guard Self.keepEqual(value["keep_run_id"], keep) else { throw Failure.invalid("retention-conflict") }
+            guard value["keep_run_id"] is NSNull else { throw Failure.invalid("retention-conflict") }
             return value
         }
         func status() throws -> [String: Any] {
             if let receipt = try receipt() { return receipt["status"] as! [String: Any] }
             if let journal = try journal(), let status = journal["status"] as? [String: Any],
-               Self.validStatus(status, operation: operation, keep: keep) { return status }
+               Self.validStatus(status, operation: operation) { return status }
             return empty()
         }
         func retiredRunIDs() throws -> [String] { try receipt()?["retired_run_ids"] as? [String] ?? [] }
         func saveReceipt(_ status: [String: Any], ids: [String]) throws {
-            guard Self.validStatus(status, operation: operation, keep: keep), ids.count <= 128,
+            guard Self.validStatus(status, operation: operation), ids.count <= 128,
                   StoredFiles.integer(status["retired_runs"], maximum: 128) == ids.count else { throw Failure.invalid("retention-receipt") }
             try StoredFiles.saveLookup(root: root, container: "NGG2RetentionOps", id: operation,
                 value: ["schema": "ngg2-retention-operation-v1", "operation_id": operation, "owner_sha256": ownerHash,
-                        "keep_run_id": keep as Any? ?? NSNull(), "status": status, "retired_run_ids": ids])
+                        "keep_run_id": NSNull(), "status": status, "retired_run_ids": ids])
         }
         func check(_ deadline: UInt64, _ cancelled: () -> Bool) throws {
             guard !cancelled() else { throw Failure.invalid("retention-owner-inactive") }
@@ -770,7 +764,7 @@ final class NG2CycleSpool {
         }
         func assertOperationUnused() throws {
             if let value = try StoredFiles.lookup(root: root, container: "NGG2RetentionOps", id: operation) {
-                guard value["owner_sha256"] as? String == ownerHash, Self.keepEqual(value["keep_run_id"], keep) else { throw Failure.invalid("retention-conflict") }
+                guard value["owner_sha256"] as? String == ownerHash, value["keep_run_id"] is NSNull else { throw Failure.invalid("retention-conflict") }
             }
         }
         private enum DirectoryLocation: String { case active, quarantine }
@@ -1214,23 +1208,15 @@ final class NG2CycleSpool {
                 } catch { summary.unknown = true }
                 sources[id] = summary
             }
-            if let keep {
-                guard sources.values.contains(where: { !$0.unknown && ($0.id == keep || $0.scope == keep || $0.reserved.contains(keep)) }) else {
-                    throw Failure.invalid("retention-conflict")
-                }
-            }
             var protectedScopes = Set<String>(), unknownScopes = Set<String>()
             for source in sources.values {
                 if source.unknown { unknownScopes.insert(source.scope) }
                 if source.publication == nil { protectedScopes.insert(source.scope) }
-                if source.id == keep || source.scope == keep || keep.map({ source.reserved.contains($0) }) == true { protectedScopes.insert(source.scope) }
                 for related in ([source.scope] + [source.predecessor].compactMap { $0 } + source.reserved) {
                     if let other = sources[related], other.scope != source.scope || other.unknown { unknownScopes.insert(source.scope) }
                     if sources[related] == nil, recoveries.contains(where: { $0.hasPrefix(related + "-") }) { unknownScopes.insert(source.scope) }
                 }
             }
-            // If keep names a child, its validated root protects every peer.
-            if let keep, let source = sources[keep] { protectedScopes.insert(source.scope) }
             protectedScopes.formUnion(unknownScopes)
             var status = empty("running", phase: "commit", reason: "none")
             let orphans = Set(recoveries.map { String($0.prefix(32)) }).subtracting(Set(cycles))
@@ -1345,7 +1331,7 @@ final class NG2CycleSpool {
                 }
                 try check(deadline, cancelled)
                 let journal: [String: Any] = ["schema": "ngg2-retention-journal-v1", "operation_id": operation,
-                    "owner_sha256": ownerHash, "keep_run_id": keep as Any? ?? NSNull(), "status": status,
+                    "owner_sha256": ownerHash, "keep_run_id": NSNull(), "status": status,
                     "directories": directories, "identities": identities]
                 try StoredFiles.atomic(journal, at: base, name: "journal.json")
                 try StoredFiles.point("retention_after_intent_sync")
@@ -1403,8 +1389,8 @@ final class NG2CycleSpool {
         func execute(_ journal: [String: Any], progress: (([String: Any]) -> Void)?) throws -> [String: Any] {
             guard Set(journal.keys) == ["schema", "operation_id", "owner_sha256", "keep_run_id", "status", "directories", "identities"],
                   journal["schema"] as? String == "ngg2-retention-journal-v1", journal["operation_id"] as? String == operation,
-                  journal["owner_sha256"] as? String == ownerHash, Self.keepEqual(journal["keep_run_id"], keep),
-                  var status = journal["status"] as? [String: Any], Self.validStatus(status, operation: operation, keep: keep),
+                  journal["owner_sha256"] as? String == ownerHash, journal["keep_run_id"] is NSNull,
+                  var status = journal["status"] as? [String: Any], Self.validStatus(status, operation: operation),
                   status["state"] as? String == "running", status["phase"] as? String == "commit", status["reason"] as? String == "none",
                   let directories = journal["directories"] as? [[String: Any]], directories.count <= 256,
                   let identities = journal["identities"] as? [[String: Any]], identities.count <= 256 else { throw Failure.invalid("retention-journal") }
@@ -1521,9 +1507,7 @@ final class NG2CycleSpool {
             guard let base = try StoredFiles.directory(support, "NGG2Retention") else { return }; defer { close(base) }
             guard let journal = try StoredFiles.object(base, "journal.json") else { return }
             guard let operation = journal["operation_id"] as? String, let owner = journal["owner_sha256"] as? String else { throw Failure.invalid("retention-journal") }
-            let keep = journal["keep_run_id"] as? String
-            guard keep != nil || journal["keep_run_id"] is NSNull else { throw Failure.invalid("retention-journal") }
-            let store = try RetentionStore(root: root, operation: operation, ownerHash: owner, keep: keep)
+            let store = try RetentionStore(root: root, operation: operation, ownerHash: owner)
             _ = try store.execute(journal, progress: nil)
         }
     }
@@ -1593,7 +1577,6 @@ final class NG2CycleSpool {
     private let rootName: String
     private let directoryName: String
     private var ownerSHA256: String
-    var storedOwnerSHA256: String { ownerSHA256 }
     var originalOwnerSHA256: String? { ownerSHA256.isEmpty ? nil : ownerSHA256 }
     private(set) var diagnosticInterrupted = false
     private(set) var snapshotSHA256: String?
@@ -1606,7 +1589,6 @@ final class NG2CycleSpool {
     private var registeredPNGs: [UInt64: PNGRef] = [:]
     private var pngBytes = 0
     private var artifactList: [ArtifactRef] = []
-    private var artifactMap: [String: ArtifactRef] = [:]
     private var manifestRef: ManifestRef?
     private var metadataBytes = 0
     private var traceBytes = 0
@@ -1625,7 +1607,6 @@ final class NG2CycleSpool {
     private var inheritedRawSHA256:[UInt64:String]=[:]
     private var contentSealed = false
     private var continuationSealCredit = false
-    var controlContentSealed: Bool { gate.lock(); defer { gate.unlock() }; return contentSealed }
     private var campaignWriter: String { rootName + "/" + directoryName }
     private var campaignUsage: CampaignUsage {
         CampaignUsage(raw: registered.count * Self.rasterBytes, metadata: metadataBytes, png: pngBytes, trace: traceBytes)
@@ -1638,8 +1619,7 @@ final class NG2CycleSpool {
     private init(rootURL: URL, runID: String, owner: String, recover: Bool, verifyRasters: Bool = true,
                  rootName: String = "NGG2Cycles", directoryName: String? = nil,
                  provenance: [String: Any] = [:], quota: CampaignQuota? = nil, reservation: Reservation? = nil,
-                 exportQuota:CampaignQuota? = nil, attachCampaignRecovery:Bool = true,
-                 recoveryScan:RecoveryScan? = nil) throws {
+                 exportQuota:CampaignQuota? = nil, attachCampaignRecovery:Bool = true) throws {
         guard Self.isHex(runID, count: 32), !owner.isEmpty, owner.utf8.count <= 4096 else {
             throw Failure.invalid("identity")
         }
@@ -1720,7 +1700,7 @@ final class NG2CycleSpool {
             }
             if recover && attachCampaignRecovery && rootName == "NGG2Cycles" {
                 do {
-                    try restoreCampaignAccounting(scan:recoveryScan)
+                    try restoreCampaignAccounting()
                     if campaignQuota != nil && continuousProvenance == nil && diagnosticInterrupted {
                         // Membership was proven from a saved peer link; keep
                         // the missing/damaged original header untouched.
@@ -1759,62 +1739,11 @@ final class NG2CycleSpool {
         try unpublished(rootURL: applicationSupport())
     }
     private static func unpublished(rootURL: URL) throws -> [String] {
-        let support = open(rootURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard support >= 0 else { throw Failure.io("support") }
-        defer { close(support) }
-        let root = openat(support, "NGG2Cycles", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        if root < 0 && errno == ENOENT { return [] }
-        guard root >= 0 else { throw Failure.io("root") }
-        defer { close(root) }
-        try validateDirectory(root)
-        let duplicate = dup(root)
-        guard duplicate >= 0, let directory = fdopendir(duplicate) else {
-            if duplicate >= 0 { close(duplicate) }; throw Failure.io("enumerate")
-        }
-        defer { closedir(directory) }
-        rewinddir(directory)
-        var ids: [String] = []
-        while true {
-            errno = 0
-            guard let entry = readdir(directory) else {
-                if errno != 0 { throw Failure.io("enumerate-read") }
-                break
-            }
-            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
-                pointer.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
-            }
-            if name == "." || name == ".." { continue }
-            guard isHex(name, count: 32), ids.count < 128 else { throw Failure.invalid("session-entry") }
-            let descriptor = openat(root, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard descriptor >= 0 else { throw Failure.invalid("session-entry") }
-            do { try validateDirectory(descriptor); close(descriptor) } catch { close(descriptor); throw error }
-            ids.append(name)
-        }
-        let scan=try recoveryScan(rootURL:rootURL,ids:ids.sorted())
-        var pending: [String] = []
-        for id in ids.sorted() {
-            let unpublished=try releasingTemporaries { () throws -> Bool in
-                let spool = try NG2CycleSpool(rootURL: rootURL, runID: id, owner: "read-only-scan", recover: true,
-                    verifyRasters: false,recoveryScan:scan)
-                if !spool.diagnosticInterrupted && spool.recordList.last?.kind == "published" {
-                    if spool.campaignQuota == nil && spool.continuousProvenance == nil { return false }
-                    if try spool.verifiedOwnPublication() { return false }
-                }
-                return try !spool.hasRecoveryPublication()
-            }
-            if unpublished { pending.append(id) }
-        }
-        return pending
-    }
-    static func startupUnpublishedRunIDs() throws -> [String] {
-        try startupUnpublished(rootURL: applicationSupport())
-    }
-    private static func startupUnpublished(rootURL: URL) throws -> [String] {
         // Startup needs publication disposition only. Retention's initializer is
         // side-effect free: this metadata reader never creates an operation,
         // attaches a campaign quota, rebuilds a full snapshot, or writes files.
         let metadata = try RetentionStore(root: rootURL, operation: String(repeating: "0", count: 32),
-            owner: "read-only-startup-disposition", keep: nil)
+            owner: "read-only-startup-disposition")
         // Namespace failures remain global scan failures. A damaged/unknown
         // individual source or matching sibling is conservatively pending.
         let ids = try namespaceIDs(rootURL: rootURL).sorted()
@@ -1846,7 +1775,7 @@ final class NG2CycleSpool {
         guard let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             throw Failure.io("support-unavailable")
         }
-        // This fixed, OS-provided container path is never accepted from RPC.
+        // The container path the system gives; nothing outside names it.
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true,
                                                attributes: [.posixPermissions: NSNumber(value: 0o700)])
         return url.resolvingSymlinksInPath()
@@ -1865,9 +1794,6 @@ final class NG2CycleSpool {
     }
     static func testUnpublishedRunIDs(rootURL: URL) throws -> [String] {
         try unpublished(rootURL: rootURL)
-    }
-    static func testStartupUnpublishedRunIDs(rootURL: URL) throws -> [String] {
-        try startupUnpublished(rootURL: rootURL)
     }
     static func testReservationValue(_ value: [String: Any]) -> Reservation? { reservationValue(value) }
     func testRoomBytes() -> [String: Int] {
@@ -2256,14 +2182,6 @@ final class NG2CycleSpool {
         guard Self.sha(bytes) == ref.sha256 else { throw Failure.invalid("record-sha") }
         return bytes
     }
-    func readRecord(sequence: Int, offset: Int, length: Int) throws -> Data {
-        let rows = try records()
-        guard let ref = rows.first(where: { $0.sequence == sequence }), offset >= 0,
-              length > 0, length <= 64 * 1024 else { throw Failure.invalid("record-range") }
-        let bytes = try recordBytes(ref)
-        guard offset < bytes.count else { throw Failure.invalid("record-range") }
-        return Data(bytes[offset..<min(bytes.count, offset + length)])
-    }
     func commitExportManifest(exportID: String, bytes: Data) throws -> ManifestRef {
         try writing(export: true) {
             guard Self.isHex(exportID, count: 32), manifestRef == nil, !bytes.isEmpty,
@@ -2301,10 +2219,6 @@ final class NG2CycleSpool {
         let bytes = try read("export-" + ref.exportID + ".json", maximum: Self.maximumMetadataBytes)
         guard bytes.count == ref.bytes, Self.sha(bytes) == ref.sha256 else { throw Failure.invalid("manifest-sha") }
         return bytes
-    }
-    func exportManifestBytes() throws -> Data? {
-        guard let ref = try exportManifest() else { return nil }
-        return try readExportManifest(ref)
     }
     @discardableResult
     func commitPublication(exportID: String, manifestSHA256: String, archiveSHA256: String) throws -> RecordRef {
@@ -2412,7 +2326,7 @@ final class NG2CycleSpool {
         }
     }
     // Caller owns this original source gate. A new or read-only recovered
-    // sibling may use these fixed references; no pathname is supplied by RPC.
+    // sibling may use these fixed references; no pathname comes from outside.
     private func attachInheritedPNGs(to ledger:NG2CycleSpool) throws {
         guard campaignQuota != nil else { return }
         ledger.inheritedPNGSource=self
@@ -2440,14 +2354,6 @@ final class NG2CycleSpool {
         guard !writable else { throw Failure.invalid("live-snapshot") }
         if snapshotSHA256 == nil { try buildSnapshot() }
         return artifactList
-    }
-    func readArtifact(id: String, offset: Int, length: Int) throws -> Data {
-        gate.lock(); defer { gate.unlock() }
-        guard !writable, let ref = artifactMap[id], offset >= 0, length > 0, length <= 64 * 1024,
-              offset < ref.bytes || (ref.bytes == 0 && offset == 0) else { throw Failure.invalid("artifact-range") }
-        let bytes = try read(ref.name, maximum: Self.maximumExportTemporaryBytes, allowEmpty: true)
-        guard bytes.count == ref.bytes, Self.sha(bytes) == ref.sha256 else { throw Failure.invalid("artifact-sha") }
-        return Data(bytes[offset..<min(bytes.count, offset + length)])
     }
     // Runtime must first prove terminal + every writer/capture/main drain.
     // This one-way seal grants diagnostic read authority, never game input.
@@ -2488,24 +2394,14 @@ final class NG2CycleSpool {
         _ = try ledger.commitRecord(kind: "recovery_source", cycle: 0, payload: provenance)
         return ledger
     }
-    func recoveryExports(owner: String) throws -> [NG2CycleSpool] {
+    #if NG2_RUNTIME_HOST_TEST
+    func testRecoveryExports(owner: String) throws -> [NG2CycleSpool] {
         gate.lock(); defer { gate.unlock() }
-        guard !writable else { throw Failure.invalid("live-recovery") }
         if snapshotSHA256 == nil { try buildSnapshot() }
         return try matchingRecoveryExports(owner: owner)
     }
-    func recoveryReceipt(exportID: String, manifestSHA256: String, archiveSHA256: String? = nil) throws -> RecordRef? {
-        gate.lock(); defer { gate.unlock() }
-        guard !writable else { throw Failure.invalid("live-recovery") }
-        if snapshotSHA256 == nil { try buildSnapshot() }
-        for ledger in try matchingRecoveryExports(owner: "read-only-receipt") {
-            if let receipt = ledger.recordList.last, receipt.kind == "published",
-               receipt.payload["export_id"] as? String == exportID,
-               receipt.payload["manifest_sha256"] as? String == manifestSHA256,
-               archiveSHA256 == nil || receipt.payload["archive_sha256"] as? String == archiveSHA256 { return receipt }
-        }
-        return nil
-    }
+    var testSealed: Bool { gate.lock(); defer { gate.unlock() }; return contentSealed }
+    #endif
     @discardableResult
     func commitRecoveredPublication(owner: String, exportID: String, manifestSHA256: String, archiveSHA256: String) throws -> RecordRef {
         gate.lock(); defer { gate.unlock() }
@@ -2530,22 +2426,6 @@ final class NG2CycleSpool {
         let receipt=try ledger.commitPublication(exportID: exportID, manifestSHA256: manifestSHA256, archiveSHA256: archiveSHA256)
         campaignQuota?.published(runID:runID)
         return receipt
-    }
-    private func hasRecoveryPublication() throws -> Bool {
-        gate.lock(); defer { gate.unlock() }
-        if campaignQuota != nil || continuousProvenance != nil || campaignAccountingBlocked {
-            return try verifiedRecoveryPublicationLocked()
-        }
-        // A run stored before there were campaigns.
-        let path = supportURL.appendingPathComponent("NGG2RecoveryExports").path
-        var value = stat()
-        if lstat(path, &value) != 0 && errno == ENOENT { return false }
-        if snapshotSHA256 == nil { try buildSnapshot() }
-        var published=false
-        try visitMatchingRecoveryExports(owner:"read-only-scan") { ledger in
-            if !ledger.diagnosticInterrupted && ledger.recordList.last?.kind == "published" { published=true }
-        }
-        return published
     }
     // Caller owns this source gate. Candidates already belong to this exact
     // immutable source snapshot; a receipt may live in a different sibling.
@@ -2896,11 +2776,11 @@ final class NG2CycleSpool {
             continuousHeader:provenance?["continuous_campaign"] != nil,
             usage:Result { try storedUsage() },ownPublication:Result { try verifiedOwnPublication() })
     }
-    private static func recoveryScan(rootURL:URL,ids:[String],current:NG2CycleSpool? = nil) throws -> RecoveryScan {
+    private static func recoveryScan(rootURL:URL,ids:[String],current:NG2CycleSpool) throws -> RecoveryScan {
         var facts:[String:RecoveryFacts]=[:]
         for id in ids {
             facts[id]=try releasingTemporaries {
-                if let current,id == current.runID { return current.recoveryFacts() }
+                if id == current.runID { return current.recoveryFacts() }
                 let source=try NG2CycleSpool(rootURL:rootURL,runID:id,owner:"storage-only-scan",recover:true,
                     verifyRasters:false,attachCampaignRecovery:false)
                 return source.recoveryFacts()
@@ -2908,17 +2788,15 @@ final class NG2CycleSpool {
         }
         return RecoveryScan(facts)
     }
-    private func restoreCampaignAccounting(scan supplied:RecoveryScan? = nil) throws {
+    private func restoreCampaignAccounting() throws {
         if continuousProvenance == nil,
            let bytes=try? read("session.json",maximum:Self.maximumMetadataBytes),
            let header=Self.validSessionHeader(bytes,runID:runID),
            let provenance=header["provenance"] as? [String:Any],provenance["continuous_campaign"] == nil {
             return // The legacy intact-session accounting path is unchanged.
         }
-        let scan:RecoveryScan
-        if let supplied { scan=supplied }
-        else { scan=try Self.recoveryScan(rootURL:supportURL,
-            ids:Self.namespaceIDs(rootURL:supportURL).sorted(),current:self) }
+        let scan=try Self.recoveryScan(rootURL:supportURL,
+            ids:Self.namespaceIDs(rootURL:supportURL).sorted(),current:self)
         // A saved seal/link proves storage membership only, including a child
         // whose session write failed. No header, token or clock is repaired.
         guard let identity=scan.identities[runID] else {
@@ -2929,10 +2807,7 @@ final class NG2CycleSpool {
             return
         }
         guard !scan.conflictedRoots.contains(identity.root) else { throw Failure.invalid("campaign-recovery-link-conflict") }
-        if let cached=scan.quotas[identity.root] { campaignQuota=try cached.get();return }
-        let result=Result<CampaignQuota,Error> { try restoreCampaignQuota(identity:identity,scan:scan) }
-        scan.quotas[identity.root]=result
-        campaignQuota=try result.get()
+        campaignQuota=try restoreCampaignQuota(identity:identity,scan:scan)
     }
     private func restoreCampaignQuota(identity:RecoveryIdentity,scan:RecoveryScan) throws -> CampaignQuota {
         let key=supportURL.standardizedFileURL.path + "/" + identity.root
@@ -3444,7 +3319,6 @@ final class NG2CycleSpool {
     }
     private func buildSnapshot() throws {
         artifactList = try artifactEntries(hashes: true)
-        artifactMap = Dictionary(uniqueKeysWithValues: artifactList.map { ($0.id, $0) })
         let value: [String: Any] = ["run_id": runID, "original_owner_sha256": originalOwnerSHA256 as Any? ?? NSNull(),
                                   "artifacts": artifactList.map { Self.artifactValue($0) }]
         snapshotSHA256 = Self.sha(try Self.canonical(value))

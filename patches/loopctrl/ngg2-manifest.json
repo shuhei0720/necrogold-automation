@@ -2,7 +2,7 @@
   "format_version": 1,
   "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
   "api_version": "1.98.16-ngg2",
-  "patch_sha256": "0a9857844348fa420e90c9cbfb924c04665ed246cc2bb52a0910737ec262d01e",
+  "patch_sha256": "6b18e3f782fd69334e08df19e2bd58f0d4a0627db2630f7bfb908791e08df953",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
@@ -37,7 +37,7 @@
     "project.yml": {
       "sha256": "40e609c6f1ace07e4a7500e404e70d3e1f5aab4714d9e1f672f633e5442a613b",
       "blob": "bbfaad425fb9f6f81fd5dd1a60bd377e16db0a46",
-      "patched_sha256": "8bac0c4627b4bb0f3e044c388d89a4312d55e59d212b52753d9c8a0511ebef2b"
+      "patched_sha256": "f540e8115e36793c05342bab9b188cac6fb1b74ccfada24af19d913064f06456"
     },
     "LoopCtrlApp/LoopCtrlApp.swift": {
       "sha256": "e5d71cb6bb640dff6a77d451f6ead3257ba5a166e796cebffaf0306d1ed255bc",
@@ -60,11 +60,11 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "f9f2682ffc14aef3cb8757c94a3d11c181311b452d21af6cb7f84bb72c3edb86"
+      "sha256": "fbdd304190c0347f1d74ccf67854f45ef84db4e6560c4721c61126ad47220277"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
-      "sha256": "a8ca1a9439a364a13e42ce0a10a8c0182124b8ac3bd836475791fcaab8faed60"
+      "sha256": "30ccbe347c51ede286eb7be4beac1962c786c4a01c66423dd07824cb95f9389c"
     },
     "LoopCtrlUITests/NG2Core.h": {
       "source": "NG2Core.h",
@@ -76,7 +76,7 @@
     },
     "LoopCtrlUITests/NG2CycleSpool.swift": {
       "source": "NG2CycleSpool.swift",
-      "sha256": "c305ec8b2b655645384e4c728302726c6a9338fb2ad6b5f6d7d676264f52629f"
+      "sha256": "f23b28608827c68dd0e189bae5852b9779866ce3ca20d3bc226701629853a3d7"
     },
     "LoopCtrlUITests/NG2CycleWire.swift": {
       "source": "NG2CycleWire.swift",
@@ -88,7 +88,7 @@
     },
     "LoopCtrlUITests/NG2LoopDriver.swift": {
       "source": "NG2LoopDriver.swift",
-      "sha256": "ed05a423595564158a5ed5e8ef0cea055488ad3587149aa453d78952b8fe60ac"
+      "sha256": "066c7e9e9a55f2ecd6e45b1ac3cf1af9803a7bb839e6f8a5ab5b58ec6d7b2b42"
     },
     "LoopCtrlApp/NG2LoopModel.swift": {
       "source": "NG2LoopModel.swift",
@@ -116,7 +116,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "acc02391e10def9e79e45fa21dc24525275ccfbac5ec6a6f9f1633b4319b0f6d"
+      "sha256": "b803eadc48e7279df91a9c507a18c8f99c4ca95438e464fa147bb4d31a59d325"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
@@ -128,7 +128,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "73b1362d6706ebfab3c87b3137d919a3cbda634b25e178a61ff8d7c428c4892f"
+      "sha256": "6485f9f2daeb2f9c74b64d820a7e80a24a5db1e45f459a8198b0ac67b47402c0"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
@@ -140,7 +140,7 @@
     },
     "LoopCtrlUITests/NG2Ticket.swift": {
       "source": "NG2Ticket.swift",
-      "sha256": "d7b5dcd55558f780f6dff72d23622de40785255439c1c323b32a315a08c7375a"
+      "sha256": "dc55b16845349e5cca3c539ccd9f5e6bc87d1eebaa59926ee0ce59fe23423213"
     },
     "LoopCtrlUITests/NG2RingKernel/feature_sha.h": {
       "source": "feature_sha.h",
@@ -155,7 +155,7 @@
     "LoopCtrlUITests/NG2RingKernel/icon.c": {
       "source": "icon.c",
       "source_root": "ring_native",
-      "sha256": "73646894499c79063183c5b1e31dfd93da79ff3f7537881f282bb93c8c5f7391"
+      "sha256": "27a36a2bd09a96b5fc91b4045970caaa8bacd7c3da6a4445264599c46a7b8cac"
     },
     "LoopCtrlUITests/NG2RingKernel/observe.c": {
       "source": "observe.c",
@@ -165,17 +165,7 @@
     "LoopCtrlUITests/NG2RingKernel/ring.h": {
       "source": "ring.h",
       "source_root": "ring_native",
-      "sha256": "c4bdb16085d7408f8f98fd23b318f1a1e1464dcdf580a1788f692d831cb145b6"
-    },
-    "LoopCtrlUITests/NG2RingKernel/word.c": {
-      "source": "word.c",
-      "source_root": "ring_native",
-      "sha256": "9625c2e1e37a68065b5574b3006e1129293b259d7eacf64559441001927db581"
-    },
-    "LoopCtrlUITests/NG2RingKernel/word_features.h": {
-      "source": "word_features.h",
-      "source_root": "ring_native",
-      "sha256": "b612eca3b2e8723ce30868fdc4543ff6a0e9431b60a585f7cc2fa2267b981556"
+      "sha256": "83df2ef64dbcef23dc23502eb392161f11026b63f091e561170835cb9422af94"
     }
   }
 }

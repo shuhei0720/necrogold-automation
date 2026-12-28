@@ -279,7 +279,7 @@ def build(folder, core=CORE, kernel=None):
     folder.mkdir(parents=True, exist_ok=True)
     sources = [core / name for name in ('NG2Controller.c', 'NG2Perception.c', 'NG2Navigation.c', 'NG2Beat.c')]
     if kernel:
-        sources += [core / 'NG2Ring.c', *(kernel / name for name in ('observe.c', 'icon.c', 'word.c'))]
+        sources += [core / 'NG2Ring.c', *(kernel / name for name in ('observe.c', 'icon.c'))]
     objects, running = [], []
     for source in sources:
         objects.append(str(folder / (source.stem + '.o')))

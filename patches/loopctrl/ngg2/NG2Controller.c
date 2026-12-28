@@ -4057,11 +4057,6 @@ int ng2_controller_crack_at(NG2Controller *p,uint64_t capture,uint64_t prefix,
         c->a[4]=(uint64_t)(int64_t)y;c->a[5]=(uint64_t)(int64_t)score;c->a[6]=now;}
     return r;
 }
-void ng2_controller_crack(const NG2Controller *p,NG2ControllerCrack *out){
-    if(!out)return;
-    memset(out,0,sizeof(*out));out->abi_version=1;out->struct_size=sizeof(*out);
-    if(p&&p->crack_count164)*out=p->crack164[p->crack_count164-1];
-}
 int ng2_controller_crack_record(const NG2Controller *p,int32_t index,NG2ControllerCrack *out){
     if(!p||!out||index<0||index>=p->crack_count164)return 0;
     *out=p->crack164[index];return 1;

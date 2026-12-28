@@ -91,7 +91,7 @@ while Date() < receiptDeadline {
 }
 check(receipt["accepted"]?.boolValue == true && exporter.published, "durable publication completed")
 check(receipt["receipt_sha256"]?.stringValue == (try spool.records().last?.sha256), "receipt binds committed file")
-check(try spool.exportManifestBytes() == manifestData, "receipt does not change frozen manifest")
+check(try spool.exportManifest().map { try spool.readExportManifest($0) } == manifestData, "receipt does not change frozen manifest")
 check(exporter.published(exportID: exportID, manifestSHA: manifestSHA,
                          archiveSHA: String(repeating: "b", count: 64)).0 == nil, "conflicting ZIP refused")
 print("PASS durable publication receipt, frozen bytes and conflict rejection")
@@ -116,7 +116,7 @@ let diagnosticData = Data(diagnosticPayload["manifest_json"]!.stringValue!.utf8)
 let diagnosticObject = try JSONSerialization.jsonObject(with: diagnosticData) as! [String: Any]
 check(diagnosticObject["complete"] as? Bool == false && diagnosticObject["interrupted"] as? Bool == true,
       "interrupted run cannot claim normal completion")
-check(try interrupted.exportManifestBytes() == nil, "original evidence remains read only")
+check(try interrupted.exportManifest() == nil, "original evidence remains read only")
 check((diagnosticObject["images"] as! [[String: Any]]).count == 1, "committed raw survives interrupted export")
 print("PASS interrupted diagnostic export retains committed image without false completion")
 

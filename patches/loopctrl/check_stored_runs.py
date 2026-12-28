@@ -29,7 +29,7 @@ SUITES = {
     'retention': (True, ('ngg2_retention131_fixture_helpers.swift', 'ngg2_retention131_recovery_fixture_helpers.swift',
                          'ngg2_retention131_runtime_tests.swift'), (
         'published_cleanup', 'stream_busy', 'legacy_return', 'reader_return', 'exclusive_return', 'capture_return',
-        'exporter_return', 'current_published', 'current_unpublished', 'multi_publication', 'resolver_close',
+        'exporter_return', 'current_published', 'current_unpublished', 'multi_publication', 'earlier_kind', 'resolver_close',
         'retain_transient', 'retain_persistent', 'terminal_trace', 'startup_failed', 'startup_pending',
         'startup_exclusive', 'startup_validation', 'startup_transient', 'main_return', 'cancel_io', 'owner_loss',
         'deadline_before_worker', 'seen_preserved', 'poisoned_preserved')),

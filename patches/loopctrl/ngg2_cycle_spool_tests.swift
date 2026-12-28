@@ -50,7 +50,7 @@ rejects("recovery input-write authority") {
     _ = try reopened.commitRecord(kind: "restart-intent", cycle: 1, payload: [:])
 }
 let changedOwner = try NG2CycleSpool.testRecover(rootURL: root, runID: runID, owner: "different-owner")
-check(changedOwner.readOnly && changedOwner.storedOwnerSHA256 == reopened.storedOwnerSHA256,
+check(changedOwner.readOnly && changedOwner.originalOwnerSHA256 == reopened.originalOwnerSHA256,
       "new authenticated owner recovers original owner provenance read only")
 rejects("run path traversal") {
     _ = try NG2CycleSpool.testCreate(rootURL: root, runID: "../outside", owner: owner)

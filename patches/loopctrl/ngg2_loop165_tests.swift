@@ -100,6 +100,7 @@ private final class FakePort: NG2LoopPort {
     var refuse: [JSONRPCError] = []
     var permission = "authorized"
     var permissionAfter: (Double, String)?
+    var recovery = "ready"             // what the look at the storage of an earlier session came to
     var leftOver: [String: [String: Any]] = [:]
     var asked = Set<String>()          // left over with the answer of an earlier request for the shop only
     var corrupt = false
@@ -178,8 +179,8 @@ private final class FakePort: NG2LoopPort {
             if let change = permissionAfter, clock >= change.0 { permission = change.1 }
             let open = leftOver.keys.sorted()
             let allowed = permission == "authorized"
-            return reply(["ready": .bool(allowed && open.isEmpty), "notification_authorization": .string(permission),
-                "recovery_scan": .string("ready"), "unpublished_run_ids": .array(open.map { .string($0) }),
+            return reply(["ready": .bool(allowed && open.isEmpty && recovery == "ready"), "notification_authorization": .string(permission),
+                "recovery_scan": .string(recovery), "unpublished_run_ids": .array(open.map { .string($0) }),
                 "reason": .string(!open.isEmpty ? "unpublished_cycle" : (allowed ? "none" : "need_open_loopctrl_notifications"))])
         case "campaign_status":
             guard var row = live[id] else { return failure(-32097) }
@@ -850,6 +851,8 @@ private let cases: [(String, () -> Void)] = [
         check(later.phase == .found, "the first answer may be the last look")
         let (_, _, asked) = play([Script(stop: "target", runs: [ring])]) { $0.permission = "not_determined"; $0.permissionAfter = (130, "authorized") }
         check(asked.phase == .found, "waits for the answer")
+        let (port, _, broken) = play([]) { $0.recovery = "failed" }
+        check(broken.end?.code == "records" && port.now() < 110, "a storage that cannot be read is said at once: \(String(describing: broken.end)) \(port.now())")
     }),
     ("resume_keeps_the_counts", {
         let store = freshStore()

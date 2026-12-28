@@ -19,7 +19,8 @@ struct RetentionFixture131 {
     let manifestSHA: String
     let archiveSHA: String
 }
-func t131Publish(_ store: NG2CycleSpool, exportID: String, diagnostic: Bool = false) throws -> RetentionFixture131 {
+func t131Publish(_ store: NG2CycleSpool, exportID: String, diagnostic: Bool = false,
+                 profile: String = "normal-1-1-irregular-v1") throws -> RetentionFixture131 {
     var rows: [[String: Any]] = []
     if let bytes = try store.sessionBytes() {
         rows.append(["sequence": 0, "kind": "session", "cycle": 0, "bytes": bytes.count, "sha256": t131SHA(bytes)])
@@ -41,7 +42,7 @@ func t131Publish(_ store: NG2CycleSpool, exportID: String, diagnostic: Bool = fa
                        "bytes": png.bytes, "sha256": png.sha256, "raw_sha256": frame.rawSHA256, "width": 896, "height": 414])
     }
     let object: [String: Any] = ["schema": "ngg2-cycle-manifest-v1", "run_id": store.runID,
-        "profile": "normal-1-1-irregular-v1", "export_id": exportID, "complete": !diagnostic && images.count == frames.count,
+        "profile": profile, "export_id": exportID, "complete": !diagnostic && images.count == frames.count,
         "interrupted": diagnostic, "terminal": true, "workers_drained": true, "input_state": 0,
         "native_inflight": false, "ui_frozen": true, "images": images, "records": rows,
         "diagnostics": diagnostic ? [["code": "procedural_diagnostic", "authority": false]] : [],
@@ -53,10 +54,10 @@ func t131Publish(_ store: NG2CycleSpool, exportID: String, diagnostic: Bool = fa
     return RetentionFixture131(id: store.runID, exportID: exportID, manifestSHA: manifest.sha256, archiveSHA: archive)
 }
 func t131Create(_ root: URL, id: String, published: Bool = true, diagnostic: Bool = false,
-                converted: Bool = true) throws -> RetentionFixture131 {
+                converted: Bool = true, profile: String = "normal-1-1-irregular-v1") throws -> RetentionFixture131 {
     NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
     let store = try NG2CycleSpool.testCreate(rootURL: root, runID: id, owner: t131Owner,
-        provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7000 + Int(id.suffix(4), radix: 16)!)])
+        provenance: ["native_profile": profile, "clock_id": t131ID(7000 + Int(id.suffix(4), radix: 16)!)])
     _ = try store.commitFrame(captureID: 1, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
     _ = try store.commitRecord(kind: "terminal", cycle: 0,
         payload: ["controller": ["terminal": 1, "input_state": 0, "current_command_id": 0]])
@@ -64,7 +65,7 @@ func t131Create(_ root: URL, id: String, published: Bool = true, diagnostic: Boo
     if converted {
         _ = try store.commitPNG(captureID: 1, bytes: NG2CycleSpool.storedPNG(rgba: raw116), metadata: ["raw_sha256": frame.rawSHA256])
     }
-    if published { return try t131Publish(store, exportID: t131ID(8000 + Int(id.suffix(4), radix: 16)!), diagnostic: diagnostic) }
+    if published { return try t131Publish(store, exportID: t131ID(8000 + Int(id.suffix(4), radix: 16)!), diagnostic: diagnostic, profile: profile) }
     return RetentionFixture131(id: id, exportID: t131ID(8000), manifestSHA: String(repeating: "b", count: 64), archiveSHA: String(repeating: "a", count: 64))
 }
 func t131Originals(_ root: URL) throws -> [String: String] {

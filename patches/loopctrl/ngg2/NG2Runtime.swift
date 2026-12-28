@@ -28,8 +28,6 @@ enum NG2RuntimeTestHooks {
     static var afterWatchdogCheck: ((String, UInt64) -> Void)?
     static var afterCaptureBackendReply: ((UInt64) -> Void)?
     static var beforeCaptureControlConsume: ((UInt64) -> Void)?
-    static var beforeDueDispatch: ((UInt64) -> Void)?
-    static var beforeEvidenceRetention: ((UInt64) -> Void)?
 }
 enum NG2RuntimeContinuousTestHooks {
     // One HOST-only oracle supplies both the Runtime bound and Spool's
@@ -235,7 +233,6 @@ private final class NG2IrregularRun {
     var restartIntent: UInt64 = 0
     var restartOutcome: UInt64 = 0
     var recoveredProjection: [String: JSONValue]?
-    var resourceProjection: [String: JSONValue] = [:]
     var hint: [String: JSONValue]?
     var roles: [String: UInt64] = [:]
     var roleEpisode: UInt64 = 0
@@ -788,7 +785,7 @@ final class NG2Runtime {
         let raw: [String: Any]
         #if NG2_RUNTIME_HOST_TEST
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-            raw = try NG2CycleSpool.testRetentionStatus(rootURL: root, operationID: id, owner: owner, keepRunID: nil)
+            raw = try NG2CycleSpool.testRetentionStatus(rootURL: root, operationID: id, owner: owner)
         } else { raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner) }
         #else
         raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner)
@@ -799,7 +796,7 @@ final class NG2Runtime {
         let ids: [String]
         #if NG2_RUNTIME_HOST_TEST
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-            ids = try NG2CycleSpool.testRetentionRetiredRunIDs(rootURL: root, operationID: work.id, owner: work.owner, keepRunID: nil)
+            ids = try NG2CycleSpool.testRetentionRetiredRunIDs(rootURL: root, operationID: work.id, owner: work.owner)
         } else { ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner) }
         #else
         ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner)
@@ -869,10 +866,10 @@ final class NG2Runtime {
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
             if work.action == "resolve" {
                 return try NG2CycleSpool.testRetentionResolve(rootURL: root, operationID: work.id, owner: work.owner,
-                    keepRunID: nil, deadline: work.deadline, cancelled: cancelled, progress: progress)
+                    deadline: work.deadline, cancelled: cancelled, progress: progress)
             }
             return try NG2CycleSpool.testRetentionCleanup(rootURL: root, operationID: work.id, owner: work.owner,
-                keepRunID: nil, deadline: work.deadline, cancelled: cancelled, progress: progress)
+                deadline: work.deadline, cancelled: cancelled, progress: progress)
         }
         #endif
         if work.action == "resolve" {
@@ -1062,9 +1059,7 @@ final class NG2Runtime {
                let active, ownerActive(active), !LockStateMonitor.shared().isLocked {
                 root.heartbeat = Self.now()
                 active.lock.ng2Locked {
-                    if NG2TicketGuard.renewsHeartbeat(keepalive: true, ownerActive: ownerActive(active), cancelled: active.cancelReason != 0) {
-                        active.heartbeat = root.heartbeat
-                    }
+                    if active.cancelReason == 0 { active.heartbeat = root.heartbeat }
                 }
             }
             return (active, root.children, root.stopped, root.lease, root.reason)
@@ -1104,12 +1099,7 @@ final class NG2Runtime {
         // Ending a campaign waits neither for the disk nor for a cleaning.
         if method == "necro_native_cancel" { return cancelRequest(owner: owner, id: id) }
         if mode == "storage_retention" { return handleRetention(owner: owner, id: id, params: params) }
-        // Explicit false prepare observes cached startup state even while
-        // durable storage recovery or maintenance excludes ordinary requests.
-        // handleCycle retains strict parameters and the active owner.
-        if mode == "prepare", params["request_authorization"] == .bool(false) {
-            return handleCycle(owner: owner, id: id, params: params, cachedPreparation: true)
-        }
+        if mode == "prepare" { return handlePrepare(owner: owner, id: id, params: params) }
         guard beginStorageRequest() else {
             return query ? failure("Native storage maintenance is pending.", -32094)
                 : cycleNotStarted("Native storage maintenance prevents campaign admission.")
@@ -2610,10 +2600,10 @@ final class NG2Runtime {
                 let pending = try Self.retryStorageRecovery {
                     #if NG2_RUNTIME_HOST_TEST
                     if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-                        return try NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: root)
+                        return try NG2CycleSpool.testUnpublishedRunIDs(rootURL: root)
                     }
                     #endif
-                    return try NG2CycleSpool.startupUnpublishedRunIDs()
+                    return try NG2CycleSpool.unpublishedRunIDs()
                 }
                 self.persistenceQueue.async {
                     self.lock.ng2Locked {
@@ -2629,7 +2619,7 @@ final class NG2Runtime {
         }
     }
 
-    private func prepareCycleNotifications(request: Bool) {
+    private func prepareCycleNotifications() {
         #if NG2_RUNTIME_HOST_TEST
         lock.ng2Locked { notificationAuthorization = NG2RuntimeCycleTestHooks.notificationAuthorization }
         #else
@@ -2649,7 +2639,7 @@ final class NG2Runtime {
             @unknown default: state = "unavailable"
             }
             self.lock.ng2Locked { self.notificationAuthorization = state; self.notificationPreparationStarted = false }
-            guard request && state == "not_determined" else { return }
+            guard state == "not_determined" else { return }
             DispatchQueue.main.async {
                 guard let bundle = Bundle.main.bundleIdentifier else { return }
                 let runnerPID = ForegroundApp.processID(forBundleID: bundle)
@@ -2954,13 +2944,34 @@ final class NG2Runtime {
         }
     }
 
-    private func handleCycle(owner: String, id: String, params: [String: JSONValue], cachedPreparation: Bool = false) -> ([String: JSONValue]?, JSONRPCError?) {
+    // What a start still waits for. It is answered from memory and in every
+    // state of the storage: a recovery that failed is said at once.
+    private func handlePrepare(owner: String, id: String, params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
+        guard Set(params.keys) == ["run_id", "mode", Self.ownerParam],
+              owner == Self.appOwner, !RemoteSession.shared.paused else {
+            return failure("Invalid or inactive cycle request.", -32602)
+        }
+        // The look at the storage is not queued behind a cleaning.
+        let free = beginStorageRequest()
+        if free { beginCycleScan(); endStorageRequest() }
+        prepareCycleNotifications()
+        let payload: [String: JSONValue] = lock.ng2Locked {
+            let permitted = notificationAuthorization == "authorized" || notificationAuthorization == "provisional"
+            let reason = cycleScanState == "failed" ? cycleScanFailure : (!free || cycleScanState != "ready" ? "recovery_scan_pending"
+                : (!unpublishedCycles.isEmpty ? "unpublished_cycle" : (permitted ? "none" : "need_open_loopctrl_notifications")))
+            return ["ready": .bool(reason == "none"),
+                "notification_authorization": .string(notificationAuthorization), "recovery_scan": .string(cycleScanState),
+                "unpublished_run_ids": .array(unpublishedCycles.sorted().map { .string($0) }), "reason": .string(reason)]
+        }
+        return (NG2CycleWire.envelope(runID: id, mode: "prepare", payload: payload), nil)
+    }
+
+    private func handleCycle(owner: String, id: String, params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         let mode = params["mode"]?.stringValue ?? ""
         let base: Set<String> = ["run_id", "mode", Self.ownerParam]
         let extra: Set<String>
         switch mode {
         case "campaign_status": extra = ["keepalive"]
-        case "prepare": extra = ["request_authorization"]
         case "manifest": extra = ["images"]
         case "record": extra = ["export_id", "sequence", "offset"]
         case "batch": extra = ["export_id", "capture_id", "offset", "count"]
@@ -2977,24 +2988,6 @@ final class NG2Runtime {
             }
             return (NG2CycleWire.envelope(runID: id, mode: mode,
                 payload: campaignPayload(root, keepalive: keepalive)), nil)
-        }
-        if mode == "prepare" {
-            guard params["request_authorization"] == nil || params["request_authorization"]?.boolValue != nil else {
-                return failure("request_authorization must be boolean.", -32602)
-            }
-            // Init starts recovery for existing storage. A cached probe must
-            // not enqueue reconciliation during exclusive maintenance.
-            if !cachedPreparation { beginCycleScan() }
-            prepareCycleNotifications(request: params["request_authorization"]?.boolValue ?? false)
-            let payload: [String: JSONValue] = lock.ng2Locked {
-                let permitted = notificationAuthorization == "authorized" || notificationAuthorization == "provisional"
-                let reason = cycleScanState == "failed" ? cycleScanFailure : (cycleScanState != "ready" ? "recovery_scan_pending"
-                    : (!unpublishedCycles.isEmpty ? "unpublished_cycle" : (permitted ? "none" : "need_open_loopctrl_notifications")))
-                return ["ready": .bool(permitted && cycleScanState == "ready" && unpublishedCycles.isEmpty),
-                    "notification_authorization": .string(notificationAuthorization), "recovery_scan": .string(cycleScanState),
-                    "unpublished_run_ids": .array(unpublishedCycles.sorted().map { .string($0) }), "reason": .string(reason)]
-            }
-            return (NG2CycleWire.envelope(runID: id, mode: mode, payload: payload), nil)
         }
         let playing = campaignOwnsExports(owner)
         let released = playing && campaignReleased(id, owner: owner, mode: mode)
@@ -3771,9 +3764,6 @@ final class NG2Runtime {
         // A due prepared ticket must reach main before diagnostic work
         // or another queued capture cycle spends its frozen window.
         if delay == 0 {
-            #if NG2_RUNTIME_HOST_TEST
-            NG2RuntimeTestHooks.beforeDueDispatch?(command.id)
-            #endif
             callback(); return true
         }
         controlQueue.asyncAfter(deadline: .now() + delay, execute: callback)
@@ -4028,11 +4018,6 @@ final class NG2Runtime {
             changes: Array(changes.prefix(min(changeCount, changes.count))),
             details: Array(details.prefix(min(detailCount, details.count))), motionWait: motionWait,
             recovery: recovery, recoveryRecords: recoveryRecords, stopDetail: stopDetail, cracks: cracks)
-        if retainEvidence {
-            #if NG2_RUNTIME_HOST_TEST
-            NG2RuntimeTestHooks.beforeEvidenceRetention?(s.current_command_id)
-            #endif
-        }
         run.lock.ng2Locked {
             retainInitialRejectionLocked(run, snapshot)
             retainRestartDecisionLocked(run, snapshot)
@@ -4146,9 +4131,6 @@ final class NG2Runtime {
     }
 
     private func retainEvidence(_ run: NG2Run, _ snapshot: NG2ControllerSnapshot) {
-        #if NG2_RUNTIME_HOST_TEST
-        NG2RuntimeTestHooks.beforeEvidenceRetention?(snapshot.status.current_command_id)
-        #endif
         run.lock.ng2Locked {
             // execute() may already have published the ACK/newest state.
             // Its retention is authoritative; an older snapshot cannot reset it.

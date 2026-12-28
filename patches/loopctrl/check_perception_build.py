@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 TARGET = 'LoopCtrlUITests'
 SOURCE = 'NG2Perception.c'
 NAVIGATION = 'NG2Navigation.c'
-RING_C = ('NG2Ring.c', 'observe.c', 'icon.c', 'word.c')
+RING_C = ('NG2Ring.c', 'observe.c', 'icon.c')
 STRICT_SOURCES = (SOURCE, NAVIGATION) + RING_C
 FLAGS = ['-O2', '-fno-fast-math', '-ffp-contract=off']
 MAX_RESPONSE_BYTES = 1024 * 1024

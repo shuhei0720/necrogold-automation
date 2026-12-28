@@ -15,7 +15,7 @@ MANIFEST_PATH = HERE / 'ngg2-manifest.json'
 ASSETS_ROOT = HERE / 'ngg2'
 RING_ASSETS_ROOT = HERE.parents[1] / 'tools/ring_native'
 RING_SHARED_SOURCES = frozenset({
-    'ring.h', 'features.h', 'word_features.h', 'feature_sha.h', 'observe.c', 'icon.c', 'word.c',
+    'ring.h', 'features.h', 'feature_sha.h', 'observe.c', 'icon.c',
 })
 RING_DESTINATION = 'LoopCtrlUITests/NG2RingKernel/'
 ALLOWED_TARGETS = {

@@ -63,6 +63,14 @@ class LimitTests(unittest.TestCase):
         self.assertEqual(('limit', [NEGATIVE] * 4), (four.end, four.judgements))
         self.assertEqual([PAUSE, RESTART] * 3 + [PAUSE], [tap.kind for tap in four.taps])
 
+    def test_forty_eight_restarts_are_the_most_of_a_run(self):
+        """Levels without any way to a shop: the forty-ninth is not restarted any more."""
+        rooms = [Level(levels.CLOSED, seed=30 + number) for number in range(50)]
+        game = Game(self, *rooms, first=False).play(seconds=170)
+        self.assertEqual((48, 48, 'limit'), (game.restarts, game.number, game.end))
+        self.assertEqual([], game.judgements)
+        self.assertEqual([], game.moves)
+
     def test_a_walk_ends_after_forty_five_seconds(self):
         """An app that is slow to send: one step in ten seconds, the others are planned again."""
         class Slow(Game):

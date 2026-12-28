@@ -48,7 +48,7 @@ def ring_library(core, out_dir):
     kernel = kernel_of(core)
     subprocess.run(['cc', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off', '-frounding-math', '-shared',
                     '-fPIC', str(Path(core) / 'NG2Ring.c'),
-                    *[str(kernel / name) for name in ('observe.c', 'icon.c', 'word.c')],
+                    *[str(kernel / name) for name in ('observe.c', 'icon.c')],
                     '-lm', '-o', str(path)], check=True)
     lib = C.CDLL(str(path))
     lib.ng2_ring_assess_rgba.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(ring.Options),

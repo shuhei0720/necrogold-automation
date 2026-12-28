@@ -3,12 +3,14 @@
 let r131Case = CommandLine.arguments.dropFirst().first ?? "published_cleanup"
 NG2Fake.reset(.empty)
 t131Owner = NG2Runtime.appOwner
-let r131Old = try t131Create(root116, id: t131ID(1))
+// Runs of the kind played before today's stay readable as receipts only.
+let r131Profile = r131Case == "earlier_kind" ? "normal-1-1-cycle-v1" : "normal-1-1-irregular-v1"
+let r131Old = try t131Create(root116, id: t131ID(1), profile: r131Profile)
 // The second one was not sent, so a cleaning keeps it.  Beside an unsent run no
 // campaign begins: where one is played, both of the fixture were sent.
 let r131Plays = ["capture_return", "current_published", "current_unpublished", "terminal_trace", "cancel_io",
     "seen_preserved", "poisoned_preserved"].contains(r131Case)
-let r131Keep = try t131Create(root116, id: t131ID(2), published: r131Plays)
+let r131Keep = try t131Create(root116, id: t131ID(2), published: r131Plays, profile: r131Profile)
 let r131Before = try t131Originals(root116)
 NG2RuntimeCycleTestHooks.spoolRoot = root116
 let g132Startup = try g132SeedStartup()
@@ -106,7 +108,7 @@ func g132SeedStartup() throws -> G132Startup? {
     }
     do {
         _ = try NG2CycleSpool.testRetentionCleanup(rootURL: root116, operationID: t131ID(990132), owner: t131Owner,
-            keepRunID: nil, deadline: NG2Runtime.now() + 300_000_000_000)
+            deadline: NG2Runtime.now() + 300_000_000_000)
     } catch {}
     NG2CycleSpoolTestHooks.beforeBoundary = nil
     t131Check(accepted && FileManager.default.fileExists(atPath: root116.appendingPathComponent("NGG2Retention/journal.json").path),
@@ -145,11 +147,10 @@ func g132RemoveStartupMarker(_ state: G132Startup?) throws {
     state?.marker = nil
 }
 func g132Prepare(_ changes: [String: JSONValue] = [:],
-                 omitted: Set<String> = [], method: String = "necro_native_irregular") -> ([String: JSONValue]?, JSONRPCError?) {
+                 method: String = "necro_native_irregular") -> ([String: JSONValue]?, JSONRPCError?) {
     var params: [String: JSONValue] = ["run_id": .string(t131ID(990130)), "mode": .string("prepare"),
-        "request_authorization": .bool(false), "_necro_owner": .string(NG2Runtime.appOwner)]
+        "_necro_owner": .string(NG2Runtime.appOwner)]
     for (key, value) in changes { params[key] = value }
-    for key in omitted { params.removeValue(forKey: key) }
     return r131Runtime.handle(method: method, params: params)
 }
 func g132Payload(_ answer: ([String: JSONValue]?, JSONRPCError?), state: String) {
@@ -166,14 +167,12 @@ func g132Payload(_ answer: ([String: JSONValue]?, JSONRPCError?), state: String)
         && payload["ready"] == .bool(false) && payload["notification_authorization"] == .string("denied")
         && payload["recovery_scan"] == .string(state) && payload["unpublished_run_ids"] == .array([])
         && payload["reason"] == .string(state == "failed" ? "recovery_scan_failed_io_injected_retention_after_tombstones_sync"
-            : (state == "pending" ? "recovery_scan_pending" : "need_open_loopctrl_notifications")),
+            : "recovery_scan_pending"),
         "startup_" + state + "_closed_prepare_shape")
 }
 func g132OrdinaryEntriesRemainBlocked() {
-    t131Check(g132Prepare(["request_authorization": .bool(true)]).1?.code == -32094,
-        "startup_true_prepare_keeps_storage_guard")
-    t131Check(g132Prepare(omitted: ["request_authorization"]).1?.code == -32094,
-        "startup_omitted_authorization_keeps_storage_guard")
+    t131Check(r131Ask(t131ID(990130), "campaign_status", ["keepalive": .bool(false)]).1?.code == -32094,
+        "startup_other_questions_keep_the_storage_guard")
     t131Check(r131Start(t131ID(990133))?.code == -32095, "startup_read_only_cannot_admit_game_start")
     if r131Case == "startup_exclusive" {
         t131Check(r131Payload(r131Call("cleanup"))["state"] == .string("queued"),
@@ -232,7 +231,7 @@ func g132RunStartup(_ state: G132Startup) throws {
     t131Check(Date().timeIntervalSince(asked) < 1, "startup_prepare_prompt")
     g132Payload(answer, state: expectedScan)
     if r131Case == "startup_validation" {
-        let invalidParameters: [[String: JSONValue]] = [["extra": .bool(false)], ["_necro_owner": .string("unknown-owner")],
+        let invalidParameters: [[String: JSONValue]] = [["extra": .bool(false)], ["request_authorization": .bool(true)], ["_necro_owner": .string("unknown-owner")],
             ["_necro_owner": .string("")], ["run_id": .string("BAD")]]
         for changes in invalidParameters {
             t131Check(g132Prepare(changes).1?.code == -32602, "startup_invalid_prepare_rejected")
@@ -243,10 +242,6 @@ func g132RunStartup(_ state: G132Startup) throws {
         for method in ["necro_native_start", "necro_native_cancel", "unknown"] {
             let invalid = g132Prepare(method: method)
             t131Check(invalid.0 == nil && invalid.1 != nil, "startup_wrong_method_rejected_" + method)
-        }
-        for malformed in [JSONValue.int(0), .string("false"), .null] {
-            t131Check(g132Prepare(["request_authorization": malformed]).1?.code == -32094,
-                "startup_nonboolean_does_not_take_read_only_path")
         }
         t131Check(g132Prepare(["mode": .string("manifest")]).1?.code == -32094,
             "startup_nonprepare_does_not_take_read_only_path")
@@ -471,7 +466,7 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
         entered.signal(); _ = release.wait(timeout: .now() + 20)
     }
     DispatchQueue.global().async {
-        _ = r131Ask(t131ID(990130), "prepare")
+        _ = r131Ask(t131ID(990130), "campaign_status", ["keepalive": .bool(false)])
         returned.signal()
     }
     t131Check(g131Wait(entered), "ordinary_storage_reader_admitted")
@@ -621,11 +616,14 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
     let secondPublication = try t131AddRecoveryPublication(root116, runID: r131Old.id, ordinal: 2)
     let source = try NG2CycleSpool.testRecover(rootURL: root116, runID: r131Old.id, owner: t131Owner)
     let sourceReceipt = try source.records().last!
-    let firstReceipt = try source.recoveryReceipt(exportID: firstPublication.exportID, manifestSHA256: firstPublication.manifestSHA,
-        archiveSHA256: firstPublication.archiveSHA)!
-    let secondReceipt = try source.recoveryReceipt(exportID: secondPublication.exportID, manifestSHA256: secondPublication.manifestSHA,
-        archiveSHA256: secondPublication.archiveSHA)!
-    let expected = [(r131Old, sourceReceipt.sha256), (firstPublication, firstReceipt.sha256), (secondPublication, secondReceipt.sha256)]
+    func receiptSHA(_ publication: RetentionFixture131) throws -> String {
+        try source.testRecoveryExports(owner: "read-only-receipt").compactMap { try $0.records().last }.first {
+            $0.kind == "published" && $0.payload["export_id"] as? String == publication.exportID
+                && $0.payload["manifest_sha256"] as? String == publication.manifestSHA
+                && $0.payload["archive_sha256"] as? String == publication.archiveSHA
+        }!.sha256
+    }
+    let expected = [(r131Old, sourceReceipt.sha256), (firstPublication, try receiptSHA(firstPublication)), (secondPublication, try receiptSHA(secondPublication))]
     t131Check(Set(expected.map { $0.0.exportID }).count == 3, "three_distinct_immutable_publications_exist")
     g131Success()
     // In this process and in the next one, which reads the marker of the removed run.
@@ -642,6 +640,26 @@ if r131Case == "retain_transient" || r131Case == "retain_persistent" {
         "manifest_sha256": .string(r131Old.manifestSHA), "archive_sha256": .string(r131Old.archiveSHA)])
     t131Check(wrong.1?.code == -32098, "mixed_publication_tuple_does_not_acknowledge")
     t131Check(r131Start(r131Old.id)?.code == -32098, "the_identity_of_a_removed_run_is_not_used_again")
+} else if r131Case == "earlier_kind" {
+    let receipt = try NG2CycleSpool.testRecover(rootURL: root116, runID: r131Old.id, owner: t131Owner).records().last!.sha256
+    func acknowledged(_ archive: String) -> ([String: JSONValue]?, JSONRPCError?) {
+        r131Ask(r131Old.id, "published", ["export_id": .string(r131Old.exportID),
+            "manifest_sha256": .string(r131Old.manifestSHA), "archive_sha256": .string(archive)])
+    }
+    // Asked for, a run that was not received is refused and keeps its files.
+    var refusal: JSONRPCError?
+    r131Wait("an_unreceived_run_of_an_earlier_kind_is_refused") {
+        refusal = r131Ask(r131Keep.id, "manifest", ["images": .array([])]).1
+        return refusal?.code == -32096
+    }
+    t131Check(try t131Originals(root116) == r131Before, "the_refusal_changes_nothing")
+    g131Success()
+    for _ in 0..<2 {
+        t131Check(acknowledged(r131Old.archiveSHA).0?["payload"]?.objectValue?["receipt_sha256"] == .string(receipt),
+            "the_receipt_of_an_earlier_kind_is_answered_after_the_cleaning")
+        t131Check(acknowledged(String(repeating: "c", count: 64)).1?.code == -32098, "another_archive_is_not_acknowledged")
+        r131Runtime.testRestartApp()
+    }
 } else if r131Case == "resolver_close" {
     g131RetiresOld = false
     let resolving = r131Payload(r131Call("resolve"))

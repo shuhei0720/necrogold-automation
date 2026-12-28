@@ -10,7 +10,7 @@
 | 画像の読み | `tests/test_native_perception.py`・`test_native_raster.py`・`test_rule_picture.py`・`test_rule_price.py` | Cの読みを、別に書いたPythonの読み（`tools/reference/` の `gold_scan.py`・`shop_navigation.py`・`beat_sync.py`）と比べる |
 | 受領した全画像 | `tools/real_corpus.py`・`goods_corpus.py`・`crack_corpus.py` | 確認済みのラベル（`tests/data/`）との逆転が0件。画像はGit外なのでCIでは動かない |
 | 受領した全記録の再生 | `tools/replay_trace.py corpus` | 記録した画面と呼び出しを今のコアへ順に渡し、最初に違う所を挙げる。違う操作をした後のゲームの応答は分からない |
-| Swiftの結合 | `patches/loopctrl/check_ngg2.py`（全部の場合と49の故障）、保存・受領・掃除・ループの `check_*.py`。走らせる場合の一覧は `mac-cases.json` | 製品のRuntimeとCをつなぎ、画面・触る処理・ゲームは作り物。macOSの[native workflow](../.github/workflows/native.yml)で全部動く |
+| Swiftの結合 | `patches/loopctrl/check_ngg2.py`（全部の場合と38の故障）、保存・受領・掃除・ループの `check_*.py`。走らせる場合の一覧は `mac-cases.json` | 製品のRuntimeとCをつなぎ、画面・触る処理・ゲームは作り物。macOSの[native workflow](../.github/workflows/native.yml)で全部動く |
 | ビルドと配布物 | `patches/loopctrl/test_*.py`・`check_perception_build.py`・`verify_package.py`・`tools/release.py` | 封印・実際のコンパイルの引数・IPAの中身・来歴。ゲームが入力を受けた証明ではない |
 | 実機 | [README](../README.md)の手順 | 実画面で、店へ行って3品を判定できた割合。これだけが成功の主指標 |
 

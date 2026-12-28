@@ -8,10 +8,7 @@
 #define RING_RGBA ((size_t)RING_HH*RING_W*4)
 typedef struct {int left,sy;} RingRow;
 typedef struct {uint64_t white[RING_HH][RING_WORDS];RingRow rows[4];int count;} RingObservation;
-typedef struct {int slot;double iou,coverage;int box[4];} RingWord;
-static inline double ring_div(double a,double b){volatile double r=a/b;return r;}
 int ring_observe(const unsigned char *rgba,RingObservation *out);
-int ring_word(const RingObservation *observation,int cx,int sy,int slot,RingWord *out);
 const char *ring_feature_sha256(void);
-int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,int mode,int (*cancelled)(void),double *raw_best,int box[4]);
+int ring_icon(const unsigned char *rgba,size_t bytes,int cx,int sy,double *raw_best,int box[4]);
 #endif

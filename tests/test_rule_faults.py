@@ -77,6 +77,7 @@ FAULTS = {
     'the series goes on after its end': (
         CONTROLLER, 'return minimum(p->s.started_ns+180*SECOND,p->campaign.root_deadline_ns);', 'return p->s.started_ns+180*SECOND;', 'test_rule_limits'),
     'a run goes on after its fourth shop': (CONTROLLER, 'p->cycle.completed_shops>=4||', '', 'test_rule_limits'),
+    'a level without a way is restarted without end': (CONTROLLER, '#define RUN_RESTARTS 48', '#define RUN_RESTARTS 60', 'test_rule_limits'),
     'a walk goes on after its end': (CONTROLLER, 'p->s.walk_started_ns+45*SECOND', 'p->s.walk_started_ns+95*SECOND', 'test_rule_limits'),
     'a dark screen after the pause ends nothing': (
         CONTROLLER, 'if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}',

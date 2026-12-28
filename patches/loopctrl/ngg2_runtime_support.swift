@@ -149,57 +149,6 @@ func test060_revalidationCaptureBoundary() {
         Thread.sleep(forTimeInterval: 0.001)
     }
 }
-// The capture worker sees these original procedural pixels before publishing
-// the frame to controlQueue. Freeze its next admission here, independently of
-// when the replacement ticket is committed, prepared or offered.
-final class test060_RevalidationImageFence {
-    private let x: Int, y: Int
-    private let rgb: (Int, Int, Int)
-    private let noisy: Bool
-    private var oldID: UInt64 = 0
-    private var armed = false
-    init(x: Int, y: Int, rgb: (Int, Int, Int), noisy: Bool = false) {
-        self.x = x; self.y = y; self.rgb = rgb; self.noisy = noisy
-    }
-    func arm(_ commandID: UInt64) {
-        NG2Fake.lock.lock()
-        if oldID == 0 { oldID = commandID; armed = true }
-        NG2Fake.lock.unlock()
-    }
-    func inspect(_ rgba: Data) -> Data {
-        NG2Fake.lock.lock()
-        let eligible = armed && NG2Fake.heldTickets[oldID] != nil
-        NG2Fake.lock.unlock()
-        guard eligible && rgba.count == 896*414*4 else { return rgba }
-        let matches = rgba.withUnsafeBytes { raw -> Bool in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            for py in y-12...y+12 { for px in x-12...x+12 {
-                let at = (py*896+px)*4
-                let delta = Int(pixels[at])-rgb.0
-                if pixels[at+3] != 255 || (noisy ? abs(delta) > 4 : delta != 0) ||
-                    Int(pixels[at+1])-rgb.1 != delta || Int(pixels[at+2])-rgb.2 != delta { return false }
-            } }
-            return true
-        }
-        guard matches else { return rgba }
-        NG2Fake.lock.lock()
-        if armed && NG2Fake.heldTickets[oldID] != nil {
-            // One shot: the same marker remains in later goods images.
-            armed = false
-            NG2Fake.captureLimit = NG2Fake.requests
-        }
-        NG2Fake.lock.unlock()
-        return rgba
-    }
-    func releaseForNonMove() {
-        NG2Fake.lock.lock()
-        armed = false
-        // A rejected replan can produce a holding PAUSE without newID. Its
-        // original pixels/drain must still reach the existing named asserts.
-        if oldID != 0 { NG2Fake.captureLimit = nil }
-        NG2Fake.lock.unlock()
-    }
-}
 // TEST174: the fake clock moves 80ms with every ordinary capture, while a staged
 // MOVE waits, by the host's clock, for the main thread that admits it.  On a slow
 // host the next capture came first and carried the clock past that MOVE's deadline

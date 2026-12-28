@@ -234,7 +234,7 @@ case "owner_boundary":
     let id = port165.identifier()
     func prepare165(_ owner: String) -> JSONRPCError? {
         NG2Runtime.shared.handle(method: "necro_native_irregular", params: ["run_id": .string(id), "mode": .string("prepare"),
-            "request_authorization": .bool(false), "_necro_owner": .string(owner)]).1
+            "_necro_owner": .string(owner)]).1
     }
     check165(prepare165(NG2Runtime.appOwner) == nil, "the loop")
     check165(prepare165("necro-app-loop2") != nil && prepare165("fixture-owner") != nil && prepare165("") != nil, "nobody else")

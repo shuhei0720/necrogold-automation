@@ -13,7 +13,7 @@ def outputs():
     if hashlib.sha256(raw).hexdigest() != EXPECTED:
         raise ValueError('ring_features_changed')
     value = json.loads(raw)
-    if value['schema'] != 'ngg2-ring-features-v1' or value['word']['ink'] != 239:
+    if value['schema'] != 'ngg2-ring-features-v1':
         raise ValueError('ring_features_invalid')
     lines = ['/* Generated from fixed derived features; no original images. */',
              '#include "feature_sha.h"',
@@ -35,14 +35,8 @@ def outputs():
                     (sprite['width'], sprite['height'], len(bright), len(dark), index, index,
                      energy, total, float(variance).hex()))
     lines += ['static const Sprite sprites[] = {', *rows, '};']
-    word = ['/* Generated from the same fixed derived feature asset. */',
-            'static const uint64_t word_reference[11][2] = {']
-    for row in value['word']['rows_hex']:
-        bits = int(row, 16)
-        word.append('{UINT64_C(0x%016x),UINT64_C(0x%05x)},' % (bits&((1 << 64)-1), bits >> 64))
-    word.append('};')
     return {'feature_sha.h': '#define FIXED_FEATURE_SHA256 "'+EXPECTED+'"\n',
-            'features.h': '\n'.join(lines)+'\n', 'word_features.h': '\n'.join(word)+'\n'}
+            'features.h': '\n'.join(lines)+'\n'}
 
 
 def main():

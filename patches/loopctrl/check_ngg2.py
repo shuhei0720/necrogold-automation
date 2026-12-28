@@ -38,7 +38,7 @@ PARTS = ('ticket', 'raster', 'perception', 'runtime', 'capture')
 STRICT_FP = ['-fno-fast-math', '-ffp-contract=off']
 # The files of the core, and the readers of the ring's picture in NG2RingKernel/.
 NATIVE = ('NG2Beat.c', 'NG2Controller.c', 'NG2Navigation.c', 'NG2Perception.c', 'NG2Ring.c')
-KERNEL = ('observe.c', 'icon.c', 'word.c')
+KERNEL = ('observe.c', 'icon.c')
 CORE = (*NATIVE, *('NG2RingKernel/' + name for name in KERNEL))
 RUNTIME_PASS = ('PASS production Runtime public API/capture/raster/real C/main-input/watchdog/drain integration; '
                 'UIKit/XCTest/daemon faked')

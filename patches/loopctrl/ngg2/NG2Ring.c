@@ -171,7 +171,7 @@ static int score_slot(const unsigned char *rgba,int cx,int sy,int index,const NG
     if((status=checkpoint(options,result)))return status;
     if((status=candidate_probe(rgba,cx,sy,options,result,&potential,&upper,box)))return status;
     if(potential) {
-        if(ring_icon(rgba,RING_RGBA,cx,sy,0,NULL,&score,box))return NG2_RING_KERNEL;
+        if(ring_icon(rgba,RING_RGBA,cx,sy,&score,box))return NG2_RING_KERNEL;
     } else score=upper;
     slot->cx=cx;slot->sy=sy;slot->slot=index;slot->icon_score=score;
     slot->icon_score_exact=(uint32_t)potential;slot->icon_upper_bound=upper;
@@ -633,7 +633,7 @@ static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions 
                 NG2BinaryProbe *probe=&probes[cached];
                 if(bound>=.80&&!probe->ready) {
                     if((status=checkpoint(options,result)))return status;
-                    if(ring_icon(rgba,RING_RGBA,probe->cx,probe->sy,0,NULL,&probe->maximum,probe->pose))return NG2_RING_KERNEL;
+                    if(ring_icon(rgba,RING_RGBA,probe->cx,probe->sy,&probe->maximum,probe->pose))return NG2_RING_KERNEL;
                     probe->maximum=ng2_ring_round9(probe->maximum<1.0?probe->maximum:1.0);probe->ready=1;
                     if((status=checkpoint(options,result)))return status;
                 }
@@ -1228,7 +1228,7 @@ static int partial_positive124(const unsigned char *rgba,
     if(status)return status;
     if(!potential)return NG2_RING_OK;
     if((status=checkpoint(options,result)))return status;
-    if(ring_icon(rgba,RING_RGBA,cx,probe_sy,0,NULL,&score,box))return NG2_RING_KERNEL;
+    if(ring_icon(rgba,RING_RGBA,cx,probe_sy,&score,box))return NG2_RING_KERNEL;
     score=ng2_ring_round9(score<1.0?score:1.0);
     if(score>=.80) {
         /* Publish a known positive before subsequent checkpoints, so the

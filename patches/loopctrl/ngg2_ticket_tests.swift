@@ -32,10 +32,6 @@ require(!NG2TicketGuard.canReleaseLease(captureWorkerDone: true, captureOutstand
     mainOutstanding: false, legacyCaptures: 1), "legacy_capture_holds_lease")
 require(NG2TicketGuard.canReleaseLease(captureWorkerDone: true, captureOutstanding: false,
     mainOutstanding: false, legacyCaptures: 0), "drained_releases_lease")
-require(!NG2TicketGuard.renewsHeartbeat(ownerActive: true, cancelled: false), "default_status_does_not_renew")
-require(!NG2TicketGuard.renewsHeartbeat(keepalive: true, ownerActive: false, cancelled: false), "paused_owner_does_not_renew")
-require(!NG2TicketGuard.renewsHeartbeat(keepalive: true, ownerActive: true, cancelled: true), "cancelled_run_does_not_renew")
-require(NG2TicketGuard.renewsHeartbeat(keepalive: true, ownerActive: true, cancelled: false), "explicit_active_keepalive_renews")
 require(NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 100, now: 100), "authority_query_zero_duration")
 require(NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 101, now: 1_000_000_099), "authority_query_below_boundary")
 require(NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 101, now: 1_000_000_100), "authority_query_boundary_inclusive")

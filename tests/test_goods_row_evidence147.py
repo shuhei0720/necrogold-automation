@@ -131,7 +131,7 @@ class GoodsRowEvidenceTests(unittest.TestCase):
         library = Path(self.tmp.name) / 'boxes.so'
         subprocess.run(['cc', '-std=c11', '-O2', '-fno-fast-math', '-ffp-contract=off', '-frounding-math', '-fPIC',
                         '-shared', '-I' + str(CORE), str(harness),
-                        *[str(KERNEL / name) for name in ('observe.c', 'icon.c', 'word.c')], '-lm',
+                        *[str(KERNEL / name) for name in ('observe.c', 'icon.c')], '-lm',
                         '-o', str(library)], check=True)
         ring_box = C.CDLL(str(library)).ring_box
         controller = Path(self.tmp.name) / 'cycle.c'

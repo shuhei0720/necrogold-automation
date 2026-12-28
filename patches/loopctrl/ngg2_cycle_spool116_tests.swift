@@ -96,7 +96,7 @@ func seal116() throws {
     rejects116("control_record_after_continuation_seal") {
         _ = try store.commitRecord(kind: "checkpoint", cycle: 1, payload: [:])
     }
-    check116(store.controlContentSealed, "sealed_content_is_separate_from_export_writer")
+    check116(store.testSealed, "sealed_content_is_separate_from_export_writer")
 }
 func export116() throws {
     let (_, store, clock) = try make116(), terminal = try terminal116(store)
@@ -207,7 +207,7 @@ func diagnosticUnknown116() throws {
         check116((controller["input_state"] as? NSNumber)?.uint64Value == state &&
             (controller["current_command_id"] as? NSNumber)?.uint64Value == 23,"diagnostic_seal_does_not_erase_unknown")
         let recovered=try NG2CycleSpool.testRecover(rootURL:root116,runID:store.runID,owner:owner116)
-        check116(recovered.readOnly && recovered.controlContentSealed,"diagnostic_seal_never_restores_authority")
+        check116(recovered.readOnly && recovered.testSealed,"diagnostic_seal_never_restores_authority")
     }
 }
 func recordIntegrity116() throws {
@@ -301,7 +301,7 @@ func publishedPair116(_ corrupt:Bool, receiptOnly:Bool = false) throws -> (Strin
         }
         receipt=try source.commitRecoveredPublication(owner:owner116,exportID:exportID,manifestSHA256:manifest.sha256,
             archiveSHA256:String(repeating:"a",count:64))
-        let stores=try source.recoveryExports(owner:owner116)
+        let stores=try source.testRecoveryExports(owner:owner116)
         let store=try stores.first(where:{try $0.records().last?.sha256 == receipt.sha256})!
         receiptDirectory=firstID+"-"+store.recoveryExportID!
         let storedManifest=try store.exportManifest()
@@ -438,7 +438,8 @@ func orphanAccounting116() throws {
     try recovery.sealForRecovery()
     _ = try recovery.artifacts()
     let artifact=try partial.artifacts().first(where:{$0.name.hasPrefix(".part-")})!
-    check116(try partial.readArtifact(id:artifact.id,offset:0,length:64) == Data(raw116.prefix(64)),
+    let kept=try Data(contentsOf:root116.appendingPathComponent("NGG2Cycles/"+partial.runID+"/"+artifact.name))
+    check116(kept.prefix(64) == raw116.prefix(64) && hash116(kept) == artifact.sha256,
         "bounded_temp_failure_keeps_original_inventory_and_bytes_readable")
     let (_,shared,sharedClock)=try make116(), sharedTerminal=try terminal116(shared)
     _ = try shared.sealContinuation(rootID:shared.runID,index:0,predecessorID:nil,clockID:sharedClock,
@@ -507,16 +508,21 @@ func orphanQuota116() throws {
     }
 }
 func damagedOwner116() throws {
-    for damage in ["owner0","owner1","root_id","missing_header"] {
+    let faults:[String:Any?] = ["no_schema":nil,"extra_key":1,"index_is_a_bool":false,"index_is_one":1,"has_a_predecessor":id116(),
+        "start_is_a_bool":true,"no_deadline":0,"root_is_no_id":"root"]
+    let places=["no_schema":"schema","extra_key":"extra","index_is_a_bool":"index","index_is_one":"index","has_a_predecessor":"predecessor_id",
+        "start_is_a_bool":"root_started_ns","no_deadline":"root_deadline_ns","root_is_no_id":"root_id"]
+    for damage in ["owner0","owner1","root_id","missing_header"]+faults.keys.sorted() {
         let (first,second)=try pair116(), target=damage == "owner1" ? second:first
         let path=root116.appendingPathComponent("NGG2Cycles").appendingPathComponent(target).appendingPathComponent("session.json")
         if damage == "missing_header" { try FileManager.default.removeItem(at:path) }
         else {
             var header=try JSONSerialization.jsonObject(with:Data(contentsOf:path)) as! [String:Any]
-            if damage == "root_id" {
+            if damage == "root_id" || faults[damage] != nil {
                 var provenance=header["provenance"] as! [String:Any]
                 var continuous=provenance["continuous_campaign"] as! [String:Any]
-                continuous["root_id"] = id116();provenance["continuous_campaign"] = continuous;header["provenance"] = provenance
+                if let fault=faults[damage] { continuous[places[damage]!] = fault } else { continuous["root_id"] = id116() }
+                provenance["continuous_campaign"] = continuous;header["provenance"] = provenance
             } else { header["owner_sha256"] = String(repeating:"f",count:64) }
             try JSONSerialization.data(withJSONObject:header,options:[.sortedKeys,.withoutEscapingSlashes]).write(to:path)
         }

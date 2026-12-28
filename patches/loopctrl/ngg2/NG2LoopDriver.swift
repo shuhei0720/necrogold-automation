@@ -373,7 +373,7 @@ final class NG2LoopDriver {
         while true {
             if stopRequested { throw Halt(stop: .user) }
             if port.paused() { throw Halt(stop: .paused) }
-            let (value, _) = query(port.identifier(), "prepare", ["request_authorization": .bool(true)])
+            let (value, _) = query(port.identifier(), "prepare")
             if let value {
                 if value["ready"] == .bool(true) {
                     if snapshot.found != nil { cleanup(); throw Halt(stop: .user) }

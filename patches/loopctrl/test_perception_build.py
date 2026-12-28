@@ -75,7 +75,7 @@ def generated_project(flags=None):
     objects['RING_GROUP'] = {'isa': 'PBXGroup', 'path': 'NG2RingKernel',
         'children': [], 'sourceTree': '<group>'}
     objects['UITEST_GROUP']['children'].append('RING_GROUP')
-    for name in ('NG2Ring.c', 'observe.c', 'icon.c', 'word.c'):
+    for name in ('NG2Ring.c', 'observe.c', 'icon.c'):
         ref = name + '_REF'
         build = name + '_BUILD'
         group = 'UITEST_GROUP' if name == 'NG2Ring.c' else 'RING_GROUP'
@@ -92,14 +92,14 @@ class RingProjectContractTests(unittest.TestCase):
         accepted = checker.project_contract(generated_project())
         self.assertEqual(3, accepted['format_version'])
         self.assertEqual({'NG2Perception.c', 'NG2Navigation.c', 'NG2Ring.c',
-                          'observe.c', 'icon.c', 'word.c'}, set(accepted['sources']))
+                          'observe.c', 'icon.c'}, set(accepted['sources']))
         for name, row in accepted['sources'].items():
             self.assertEqual(name, row['source'])
             self.assertEqual(1, row['source_count'])
             self.assertEqual(checker.FLAGS, row['compiler_flags'])
 
     def test_each_ring_source_requires_canonical_path_flags_and_single_target(self):
-        for name in ('NG2Ring.c', 'observe.c', 'icon.c', 'word.c'):
+        for name in ('NG2Ring.c', 'observe.c', 'icon.c'):
             for fault in ('missing', 'duplicate', 'flags', 'wrong_path', 'extra_target'):
                 project = generated_project()
                 objects = project['objects']
@@ -829,7 +829,7 @@ class PerceptionCompileLogTests(unittest.TestCase):
         self.proof = self.base / 'proof'
         self.log = self.base / 'xcodebuild.log'
         self.names = ['NG2Perception', 'NG2Beat', 'NG2Navigation', 'NG2Controller',
-                      'NG2Ring', 'observe', 'icon', 'word']
+                      'NG2Ring', 'observe', 'icon']
         for name in self.names:
             source = self.upstream / checker.native_source_relative(name + '.c')
             source.parent.mkdir(exist_ok=True)
@@ -1167,7 +1167,7 @@ class RingCompileProfileTests(unittest.TestCase):
             self.assertEqual('off', rows[0]['fp_contract'])
 
     def test_missing_duplicate_unsafe_and_wrong_source_ring_compiles_are_rejected(self):
-        for name in ('NG2Ring', 'observe', 'icon', 'word'):
+        for name in ('NG2Ring', 'observe', 'icon'):
             index = self.names.index(name)
             for fault in ('missing', 'duplicate', 'post_o0', 'fast_math', 'fma', 'wrong_source'):
                 lines = self.commands()
