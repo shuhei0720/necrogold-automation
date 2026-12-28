@@ -102,6 +102,8 @@ struct NG2Controller {
     int passage_unlocalized_gold;
     int cycle_enabled,cycle_pause_attempted,cycle_storage_error,cycle_partial_credit;
     int cycle_queued_valid,cycle_choice_valid,cycle_rejection_recorded;
+    uint64_t no_step_ns;                 /* since when no picture shows a step to plan */
+    int unreadable;                      /* the newest picture said nothing */
     int cycle_search_restart,cycle_restart_unproved;
     int cycle_late_worker,cycle_assessing;
     /* The second look (TEST178): one is asked for, and the looks of this level. */
@@ -816,15 +818,16 @@ static int unreadable_gold_floor(const NG2Scene *s){
     return s->state==NG2_FLOOR&&s->goods==NG2_GOODS_UNKNOWN&&s->gold_state==NG2_GOLD_UNKNOWN
         &&!passage_goods_protected(s);
 }
-/* Such a picture from the same place is dropped while nothing is under way
- * (TEST152, TEST178): it does not become the scene, adds no beat sample and
- * takes nothing back. The readable pictures around it decide. */
-static int uncertain_gold_frame(const NG2Controller *p,const NG2Scene *scene,
-    uint64_t id,uint64_t start,uint64_t end,uint64_t now){
+/* TEST178, the one rule of a picture that says nothing: the screen cannot be
+ * read, or, from the same place and with no step under way, whether gold is
+ * there. It is dropped: it does not become the scene, adds no beat sample and
+ * takes nothing back. The readable pictures around it decide; without one the
+ * run ends as with no pictures at all. */
+static int says_nothing(const NG2Controller *p,const NG2Scene *scene){
     NG2Motion still;int d=p->command.direction>=1&&p->command.direction<=4?p->command.direction:NG2_LEFT;
-    return p->s.input_state<=1&&unreadable_gold_floor(scene)
-        &&id>p->s.last_capture_id&&start>=p->s.last_capture_end_ns
-        &&end>=start&&now>=end&&now-start<=FRESH&&same_place(p,&p->scene,scene,d,&still);
+    if(!p->have_scene||p->scene.state!=NG2_FLOOR||p->finish_requested)return 0;
+    if(scene->state==NG2_UNKNOWN)return !p->s.input_state||p->command.kind==NG2_ACTION_MOVE;
+    return p->s.input_state<=1&&unreadable_gold_floor(scene)&&same_place(p,&p->scene,scene,d,&still);
 }
 /* The first view goes on past such a picture, and past gold that neither a
  * cell nor a passage explains. */
@@ -1074,7 +1077,7 @@ static void add_sample(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
     }
 }
 static void reset_level(NG2Controller *p,uint64_t end){
-    p->cycle_late_worker=p->look_again=p->cycle_looks=0;
+    p->cycle_late_worker=p->look_again=p->cycle_looks=0;p->no_step_ns=0;
     /* Session counters, all used allowances, trace history, IDs, ordinal and
      * the first walk horizon survive a proven new game level. */
     p->level_input_base=p->s.inputs;p->level_move_base=p->s.moves;
@@ -1539,7 +1542,8 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
     ++p->motion_wait.attempts;p->motion_wait.last_capture_id=id;p->motion_wait.last_motion=motion.kind;
     if(e){e->observed_capture_id=id;e->motion=motion.kind;e->dx=motion.dx;e->dy=motion.dy;}
     if(irregular_blocked(p,scene,id,start,end,&motion))return;
-    if(motion.kind==NG2_MOTION_UNKNOWN&&p->motion_wait.attempts<MOTION_ASSESSMENTS)return;
+    /* A picture that shows no step yet decides nothing either: the last one does. */
+    if((motion.kind==NG2_MOTION_UNKNOWN||motion.kind==NG2_BLOCKED)&&p->motion_wait.attempts<MOTION_ASSESSMENTS)return;
     irregular_clear_first(p);
     end_visual_wait(p);
     if(motion.kind==NG2_MOVED){
@@ -2155,10 +2159,16 @@ static void cycle_rebind(NG2Controller *p,const NG2Scene *source,uint64_t id,uin
  * moved since the previous observed frame (ng2_motion BLOCKED at 0,0), and
  * the step had already resolved its motion when this frame came: the
  * previous frame then shows the view after the step (122 resolved MOVED),
- * not the view before a scroll that has yet to start. From a MOVE's BEGIN
+ * not the view before a scroll that has yet to start. The two also read the
+ * goods alike (TEST178): one misread picture is not the one judged. From a MOVE's BEGIN
  * until such a frame no goods source is bound after that step, and the
  * unbound hold reserves no PAUSE (review P0-1); the hold keeps its own
  * bound. */
+/* Both pictures show the goods as much, and gold can be read on both or on
+ * neither. */
+static int goods_alike(const NG2Scene *a,const NG2Scene *b){
+    return a->goods==b->goods&&(a->gold_state==NG2_GOLD_UNKNOWN)==(b->gold_state==NG2_GOLD_UNKNOWN);
+}
 static void still_note155(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start){
     NG2Motion m;
     int d=p->command.direction>=1&&p->command.direction<=4?p->command.direction:NG2_LEFT;
@@ -2168,7 +2178,7 @@ static void still_note155(NG2Controller *p,const NG2Scene *scene,uint64_t id,uin
         &&p->s.last_completed_id>=p->step_unsettled155
         &&p->s.input_state==0&&p->ack_ns
         &&p->still_last_valid155&&p->still_last_id155<id&&p->still_last_start155>=p->ack_ns
-        &&same_place(p,&p->still_last155,scene,d,&m))
+        &&goods_alike(&p->still_last155,scene)&&same_place(p,&p->still_last155,scene,d,&m))
         p->step_unsettled155=0;
     p->still_last155=*scene;p->still_last_id155=id;p->still_last_start155=start;p->still_last_valid155=1;
 }
@@ -2185,6 +2195,8 @@ static void cycle_partial_release(NG2Controller *p,const NG2Scene *scene,uint64_
             ++p->recovery.episode_id;++p->recovery.post_move_reacquisitions;
             p->recovery.mode=NG2_RECOVERY_POST_MOVE;p->sync_ns=p->latest_verified_ns;
         }
+        if(p->visual_phase_failed||p->beat_failed)clear_model(p); /* the beat is measured anew */
+        p->visual_phase_failed=0;
     }
     if(p->cycle_sync_deadline>=12*SECOND)
         p->sync_ns=minimum(p->sync_ns,p->cycle_sync_deadline-12*SECOND);
@@ -2203,12 +2215,6 @@ static int cycle_observe_hold(NG2Controller *p,const NG2Scene *scene,uint64_t id
         cycle_latch(p,scene,commit);cycle_bind(p,scene,id,start,prefix);return 1;
     }
     if(p->s.input_state==3&&p->command.kind==NG2_ACTION_MOVE){
-        if(scene->state==NG2_UNKNOWN&&start>=p->ack_ns
-            &&end<=p->motion_wait.deadline_ns&&commit<=p->motion_wait.deadline_ns){
-            /* A transient HUD occlusion is no movement or next-input proof.
-             * Keep this known ACK's source and original visual budget. */
-            phase_failure(p,NG2_RECOVERY_VISUAL_PHASE,end,id);clear_slots(p);return 1;
-        }
         if(scene->state!=NG2_FLOOR){end_visual_wait(p);cycle_failure(p,commit,NG2_RING_KERNEL,NG2_REASON_SCREEN);}
         else{
             event(p)->observed_capture_id=id;
@@ -3107,7 +3113,8 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         finish(p,end,NG2_REASON_PARTIAL_GOODS);p->need_fresh_cleanup=1;
     }
     if(view_late(p,prefix,stable)){++p->s.discarded_frames;return 0;}
-    p->diagnostic_observed_id=id;
+    if(says_nothing(p,scene)){p->unreadable=1;++p->s.discarded_frames;return 0;}
+    p->unreadable=0;p->diagnostic_observed_id=id;
     revoke_clear_handoff(p,scene,commit);
     if(!p->finish_requested&&look_observe(p,scene,id,start,end,prefix,commit))return 1;
     if(cycle_holding(p)&&!p->finish_requested)
@@ -3138,8 +3145,6 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         &&!(p->s.input_state==3&&p->command.kind==NG2_ACTION_RESTART)){
         /* An uncertain floor cannot keep old skip authority. A PAUSE UI's
          * UNKNOWN gold is normal; an ACK-known RESTART keeps its own proof. */
-        if(uncertain_gold_frame(p,scene,id,start,end,commit)){
-            ++p->s.discarded_frames;return 0;}
         if(first_view_again(p,scene,id,start,end))initial_wait=1;
         else finish(p,end,NG2_REASON_SCREEN);
         mask=0;
@@ -3713,6 +3718,16 @@ static int initial_restart_begin_reason(NG2Controller *p,uint64_t now){
     }else return NG2_REASON_SCREEN;
     return 0;
 }
+/* One picture on which no step can be planned ends nothing: a light, a dark
+ * area or a misread cell may hide the way. The run ends when no picture of
+ * two beats shows one. The beat that was planned for is given up. */
+static int no_step(NG2Controller *p,uint64_t now,int reason){
+    if(!p->no_step_ns)p->no_step_ns=now;
+    if(now-p->no_step_ns>=2*p->model.period_ns)finish(p,now,reason);
+    else if(p->s.lead_confirmed&&p->recovery.mode!=NG2_RECOVERY_POST_MOVE)
+        post_move_recover(p,now,NG2_RECOVERY_VISUAL_SCHEDULE);
+    return 0;
+}
 static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,int32_t owner,NG2Command *out){
     NG2Decision choice;int guard;
     if(out)memset(out,0,sizeof(*out));
@@ -3804,7 +3819,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         return 0;
     }
     if(!p->have_scene){if(now-p->s.started_ns>=TRANSITION)terminal(p,now,NG2_REASON_CAPTURE);return 0;}
-    if(!fresh(p,now)){finish(p,now,NG2_REASON_STALE);return 0;}
+    if(!fresh(p,now)){finish(p,now,p->unreadable?NG2_REASON_SCREEN:NG2_REASON_STALE);return 0;}
     if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}
     if(p->s.phase==NG2_PHASE_SEARCH&&p->scene.state==NG2_PAUSE)return reserve(p,now,NG2_ACTION_RESUME,0,0,out);
     if(p->s.phase==NG2_PHASE_PAUSE){
@@ -3871,8 +3886,9 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     if(!prepare_recovery_slot(p,now))return 0;
     if(p->s.inputs>=16){finish(p,now,NG2_REASON_LIMIT);return 0;}
     if(p->cycle_partial_credit)choice=p->cycle_choice; /* reserve() asks whether it stands */
-    else if(!choose_step(p,&p->scene,&choice)){
-        finish(p,now,choice.reason==2?NG2_REASON_PARTIAL_GOODS:NG2_REASON_NO_PATH);return 0;}
+    else if(!choose_step(p,&p->scene,&choice))
+        return no_step(p,now,choice.reason==2?NG2_REASON_PARTIAL_GOODS:NG2_REASON_NO_PATH);
+    p->no_step_ns=0;
     if(p->have_anchor&&!p->s.lead_confirmed&&(!same_gold(&p->retune_anchor,&p->scene)||choice.direction!=p->retune_direction
         ||!safe_step(p,&p->scene,choice.direction))){finish(p,now,NG2_REASON_MOVEMENT);return 0;}
     if(p->recovery.mode==NG2_RECOVERY_POST_MOVE){

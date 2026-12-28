@@ -20,10 +20,7 @@ tap does (``touch(kind, direction, game)``; return False and nothing happens).
 import ctypes as C
 import random
 
-from tests import test_native_controller as native
-from tests import test_native_cycle094 as cycle
-from tests import test_native_irregular110 as irregular
-from tests.test_native_ring094 import Result
+from tests import native_core as core
 
 MS = 1_000_000
 SECOND = 1_000 * MS
@@ -49,6 +46,7 @@ def index(x, y):
 
 class Level:
     def __init__(self, rows, seed=1, ring=False):
+        self.rows, self.seed = rows, seed
         self.cells, self.hidden, self.open, self.ring = {}, {}, False, ring
         for y, row in enumerate(rows):
             for x, mark in enumerate(row):
@@ -83,7 +81,7 @@ class Level:
 
     def scene(self, now):
         px, py = self.player
-        s = native.Scene(abi_version=1, struct_size=C.sizeof(native.Scene), state=2, gold_state=1, restart_label=0)
+        s = core.Scene(abi_version=1, struct_size=C.sizeof(core.Scene), state=2, gold_state=1, restart_label=0)
         items = []
         for y in range(-5, 5):
             for x in range(-11, 12):
@@ -97,7 +95,7 @@ class Level:
             for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
                 if -11 <= x + a <= 11 and -5 <= y + b <= 4:
                     s.protected_cells[index(x + a, y + b)] = 1
-        whole = len(items) == 3 and all(-6 <= x <= 6 and -2 <= y <= 1 for x, y in items)
+        whole = len(items) == 3 and all(-6 <= x <= 6 and -2 <= y <= 2 for x, y in items)
         s.goods = WHOLE if whole else PART if items else UNKNOWN_GOODS
         left, top = self.margin + px * CELL - self.start[0] * CELL, self.margin + py * CELL - self.start[1] * CELL
         rows = [self.texture[(top + row) * self.stride + left:(top + row) * self.stride + left + WIDTH] for row in range(HEIGHT)]
@@ -110,13 +108,13 @@ class Level:
 
 def judged(scene, started, outcome):
     """What the image judgement writes about ``scene``."""
-    value = Result(abi=1, size=C.sizeof(Result), outcome=outcome, selected_row=-1, selected_partial=-1,
+    value = core.Result(abi=1, size=C.sizeof(core.Result), outcome=outcome, coverage=1, selected_row=-1, selected_partial=-1,
                    started_ns=started, finished_ns=started + 1)
     if outcome == NEGATIVE:
         value.coverage = 2
-        cycle.absence_proof(value, scene)
+        core.absence_proof(value, scene)
     elif outcome in (TARGET, CANDIDATE):
-        value.coverage, value.row_count, value.selected_row = 1, 1, 0
+        value.row_count, value.selected_row = 1, 0
         value.rows[0].outcome, value.rows[0].word_slot = outcome, -1
         for number, slot in enumerate(value.rows[0].slots):
             slot.slot = number
@@ -124,23 +122,32 @@ def judged(scene, started, outcome):
     return value
 
 
+def readable(scene):
+    """The judgement calls the ring absent only with three items in one row and gold in sight."""
+    items = [i for i in range(230) if scene.tiles[i] == ITEM]
+    return scene.gold_state >= 2 and GOLD in scene.tiles and items == list(range(items[0], items[0] + 3))
+
+
 class Game:
     """One run of the app: the pictures, the taps and the judgement of the goods."""
     PICTURE_EVERY, PICTURE_TAKES, TAP_TAKES, TAP_ANSWER, JUDGE_TAKES = 40 * MS, 25 * MS, 30 * MS, 75 * MS, 50 * MS
 
     def __init__(self, test, *levels, first=True, see=None, touch=None, judge=None):
-        """``first`` starts on the pause menu; otherwise on a level's floor, as every run after a shop does."""
-        self.test, self.lib = test, library(test)
+        """The app's run.  The first of a series restarts the level it finds before
+        anything else (``first``); each later one begins on the level the last shop left."""
+        self.test = test
+        self.lib = getattr(test, 'lib', None) or core.library()  # test.lib: a core broken on purpose
         self.levels, self.number = list(levels), 0
         self.see, self.touch, self.judge = see, touch, judge
         self.now = self.started = 100 * SECOND
-        self.paused, self.first = first, first
+        self.paused = first
         self.engine = self.lib.ng2_controller_create_cycle(self.now)
         test.assertTrue(self.engine)
         test.addCleanup(self.lib.ng2_controller_destroy, self.engine)
-        if not first:
-            test.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
-            test.assertEqual(1, self.lib.ng2_controller_enable_continuous(self.engine, 1, self.now + 2000 * SECOND))
+        test.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
+        test.assertEqual(1, self.lib.ng2_controller_enable_continuous(self.engine, int(not first), self.now + 2000 * SECOND))
+        if first:
+            test.assertEqual(1, self.lib.ng2_controller_enable_initial_restart(self.engine))
         self.prefix = self.serial = 0
         self.next_picture, self.taking, self.pictures = self.now, None, {}
         self.command = self.tap = self.worker = None
@@ -148,20 +155,22 @@ class Game:
 
     @property
     def level(self):
-        return self.levels[min(self.number, len(self.levels) - 1)]
+        while self.number >= len(self.levels):  # the last one again, drawn anew
+            self.levels.append(Level(self.levels[-1].rows, self.levels[-1].seed + 1000, self.levels[-1].ring))
+        return self.levels[self.number]
 
     def status(self):
-        out = native.Status()
+        out = core.Status()
         self.lib.ng2_controller_status(self.engine, C.byref(out))
         return out
 
     def cycle(self):
-        out = cycle.Cycle()
+        out = core.Cycle()
         self.lib.ng2_controller_cycle_status(self.engine, C.byref(out))
         return out
 
     def events(self):
-        out = (native.Event * 64)()
+        out = (core.Event * 64)()
         return list(out)[:self.lib.ng2_controller_events(self.engine, out, 64)]
 
     @property
@@ -172,13 +181,14 @@ class Game:
     @property
     def qualified(self):
         """The shop held no ring, that is on disk, and the next level is there."""
-        out = irregular_continuous(self)
-        return bool(out)
+        out = core.Continuous()
+        self.lib.ng2_controller_continuous_status(self.engine, C.byref(out))
+        return bool(out.qualified)
 
     def picture(self):
         middle = self.now + self.PICTURE_TAKES // 2
         if self.paused:
-            scene = native.Scene(abi_version=1, struct_size=C.sizeof(native.Scene), state=1, restart_label=1)
+            scene = core.Scene(abi_version=1, struct_size=C.sizeof(core.Scene), state=1, restart_label=1)
         else:
             scene = self.level.scene(middle)
         return (self.see(scene, self) or scene) if self.see else scene
@@ -189,12 +199,11 @@ class Game:
         steady = int(prefix == self.prefix and not busy and not self.tap)
         self.pictures[self.serial] = scene
         self.pictures.pop(self.serial - 60, None)
-        arguments = [self.engine, C.byref(scene)]
-        times = [self.serial, start, start + self.PICTURE_TAKES, self.prefix, steady, self.now]
-        if self.first:
-            self.lib.ng2_controller_observe_at(*arguments, *times)
-        else:
-            self.lib.ng2_controller_observe_irregular_at(*arguments, C.byref(irregular.none()), *times)
+        seen = getattr(scene, 'companion', None) or core.none()
+        if scene.state == 2 and not seen.kind:
+            seen.hud_mask = 15
+        self.lib.ng2_controller_observe_irregular_at(self.engine, C.byref(scene), C.byref(seen), self.serial, start,
+                                                     start + self.PICTURE_TAKES, self.prefix, steady, self.now)
 
     def act(self, kind, direction):
         if self.touch and self.touch(kind, direction, self) is False:
@@ -214,7 +223,7 @@ class Game:
             self.worker = None
             scene = self.pictures[job.capture_id]
             outcome = self.judge(scene, self) if self.judge else \
-                (TARGET if self.level.ring else NEGATIVE) if scene.goods == WHOLE else UNKNOWN
+                UNKNOWN if scene.goods != WHOLE else TARGET if self.level.ring else NEGATIVE if readable(scene) else UNKNOWN
             if self.lib.ng2_controller_cycle_assess(self.engine, job.job_id, job.capture_id, job.prefix, self.now,
                                                     C.byref(judged(scene, started, outcome))):
                 self.judgements.append(outcome)
@@ -226,7 +235,7 @@ class Game:
         if value.next_floor_capture_id and value.intent_ns and not value.outcome_ns:
             self.lib.ng2_controller_cycle_outcome_commit(self.engine, value.job_id, value.next_floor_capture_id, self.prefix, self.now)
         status = self.status()
-        if not self.first and self.lib.ng2_controller_restart_yield_ready(self.engine, self.now):
+        if self.lib.ng2_controller_restart_yield_ready(self.engine, self.now):
             source = (status.last_capture_id, status.last_capture_start_ns, self.prefix, self.now)
             if self.lib.ng2_controller_restart_yield_permit(self.engine, *source):
                 self.lib.ng2_controller_continuous_finish(self.engine, *source)
@@ -259,7 +268,7 @@ class Game:
             if self.lib.ng2_controller_begin(self.engine, command.id, self.now, 1, 0, 1):
                 self.tap = (command, self.now, False)
                 self.taps.append(command)
-        out = native.Command()
+        out = core.Command()
         if self.lib.ng2_controller_tick(self.engine, self.now, 1, 0, 1, C.byref(out)) == 1:
             self.command = out
 
@@ -278,37 +287,3 @@ class Game:
     @property
     def restarts(self):
         return sum(kind == RESTART for kind, _, _ in self.log)
-
-
-class Continuous(C.Structure):
-    _fields_ = [('abi_version', C.c_uint32), ('struct_size', C.c_uint32), ('enabled', C.c_int32),
-                ('successor_floor', C.c_int32), ('qualified', C.c_int32), ('rest', C.c_byte * 256)]
-
-
-def irregular_continuous(game):
-    out = Continuous()
-    game.lib.ng2_controller_continuous_status(game.engine, C.byref(out))
-    return out.qualified
-
-
-def library(test):
-    """The product's core; ``test.lib`` is another one where a check breaks it on purpose."""
-    lib = getattr(test, 'lib', None)
-    if lib is None:
-        irregular.NativeIrregular110Tests.setUpClass()
-        test.addCleanup(irregular.NativeIrregular110Tests.tearDownClass)
-        lib = irregular.NativeIrregular110Tests.lib
-    prepare(lib)
-    return lib
-
-
-def prepare(lib):
-    pointer, u64, i32 = C.c_void_p, C.c_uint64, C.c_int32
-    lib.ng2_controller_create_cycle.argtypes, lib.ng2_controller_create_cycle.restype = [u64], pointer
-    lib.ng2_controller_enable_irregular.argtypes = [pointer]
-    lib.ng2_controller_enable_continuous.argtypes = [pointer, i32, u64]
-    lib.ng2_controller_restart_yield_ready.argtypes = [pointer, u64]
-    lib.ng2_controller_restart_yield_permit.argtypes = [pointer] + [u64] * 4
-    lib.ng2_controller_continuous_finish.argtypes = [pointer] + [u64] * 4
-    lib.ng2_controller_continuous_status.argtypes = [pointer, C.POINTER(Continuous)]
-    lib.ng2_controller_observe_at.argtypes = [pointer, C.POINTER(native.Scene)] + [u64] * 4 + [i32, u64]
