@@ -413,7 +413,7 @@ FAULTS = {
     'capture-failure-connection': (R, 'commitCaptureFailure(run, generation: before.3, id: before.0, start: start, end: captureEnd, failure: failure)', '',
                                    'capture_failure_nil_reply', 'capture_failure_actual_nil_reply_is_reported'),
     'capture-failure-generation': (R, FAILED, FAILED.replace('run.generation == failureGeneration, ', ''),
-                                   'failure_revoked', 'capture_failure_generation_only_revocation_does_not_publish'),
+                                   'old_failure_generation', 'capture_failure_generation_only_revocation_does_not_publish'),
     'capture-failure-first': (R, 'guard run.captureFailure == nil else { return false }', '',
                               'first_failure_wins', 'capture_failure_first_record_is_immutable'),
     'capture-failure-orientation': (R, 'orientation: frame.diagnosticOrientation))', 'orientation: trace.orientation))',

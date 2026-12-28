@@ -127,7 +127,7 @@ jobs:
       - name: Generate the project and inspect its source-specific configuration
         run: |
           (cd upstream && xcodegen generate --spec project.yml)
-          python3 driver/patches/loopctrl/check_perception_build.py --project --profile-version 3 upstream "$RUNNER_TEMP/ngg2/perception-build"
+          python3 driver/patches/loopctrl/check_perception_build.py --project upstream "$RUNNER_TEMP/ngg2/perception-build"
       - name: Configure the unsigned build
         working-directory: upstream
         run: |
@@ -140,7 +140,7 @@ jobs:
           make ipa UNSIGNED=1 EXTRA_BUILD_SETTINGS="CURRENT_PROJECT_VERSION=$APP_BUILD_NUMBER" 2>&1 | tee "$RUNNER_TEMP/ngg2/ios-build.txt"
           Scripts/package-release.sh 2>&1 | tee "$RUNNER_TEMP/ngg2/ios-package.txt"
       - name: The Perception sources were compiled with the reviewed profile
-        run: python3 driver/patches/loopctrl/check_perception_build.py --compile-profile --profile-version 3 upstream "$RUNNER_TEMP/ngg2/ios-build.txt" "$RUNNER_TEMP/ngg2/perception-build"
+        run: python3 driver/patches/loopctrl/check_perception_build.py --compile-profile upstream "$RUNNER_TEMP/ngg2/ios-build.txt" "$RUNNER_TEMP/ngg2/perception-build"
       - name: Verify the IPA and complete the package (Mach-O list, complete source, file list)
         run: |
           set -euo pipefail

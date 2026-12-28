@@ -4,7 +4,7 @@ legacy_storage_coupling is the TEST128 inspection of the protected
 ActionHandler seam (native storage work is registered before dispatch, the
 timer guard runs only during maintenance, three read-only methods keep their
 old path).  It moved here unchanged from patches/loopctrl/run_test128_host.py,
-removed in the TEST143 cleanup; LegacyStorageCoupling128Tests tests it.
+removed in the TEST143 cleanup; test_source_checks.py tests it.
 """
 from collections import Counter
 import re

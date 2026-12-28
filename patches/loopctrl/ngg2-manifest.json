@@ -2,8 +2,42 @@
   "format_version": 1,
   "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
   "api_version": "1.98.16-ngg2",
-  "capability": "necrogold_native_v1",
-  "client_capability": "necrogold_native_v15",
+  "capability_tags": [
+    "necrogold_native_v1",
+    "necrogold_native_v2",
+    "necrogold_native_v3",
+    "necrogold_native_v4",
+    "necrogold_native_v5",
+    "necrogold_native_v6",
+    "necrogold_native_v7",
+    "necrogold_native_v8",
+    "necrogold_native_v9",
+    "necrogold_native_v10",
+    "necrogold_native_v11",
+    "necrogold_native_v12",
+    "necrogold_native_v13",
+    "necrogold_native_v14",
+    "necrogold_native_v15",
+    "necrogold_native_cycle_v1",
+    "necrogold_native_irregular_v1",
+    "necrogold_native_image_price_v1",
+    "necrogold_native_restart_yield_v1",
+    "necrogold_native_continuous_campaign_v1",
+    "necrogold_native_visible_goods_v1",
+    "necrogold_native_device_fixes118_v1",
+    "necrogold_native_device_fixes119_v1",
+    "necrogold_native_device_fixes120_v1",
+    "necrogold_native_device_fixes121_v1",
+    "necrogold_native_device_fixes122_v1",
+    "necrogold_native_device_fixes123_v1",
+    "necrogold_native_device_fixes124_v1",
+    "necrogold_native_device_fixes125_v1",
+    "necrogold_native_device_fixes126_v1",
+    "necrogold_native_storage_admission127_v1",
+    "necrogold_native_storage_handover128_v1",
+    "necrogold_native_storage_handover130_v1",
+    "necrogold_native_storage_retention131_v1"
+  ],
   "patch_sha256": "69130369416f1bf818ccd1904c2900ba69431340b4276d6244f5c033caa33c1e",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
@@ -72,7 +106,7 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "6de0bf64b5e83bf145875ea499aeba6fd841ce2e2edecb98011fde98d0206fc2"
+      "sha256": "20a3be28d9a7a81d93d70322061e7a3f6b5e1bd54b05e4b16a9dc937ab688ad7"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
@@ -116,7 +150,7 @@
     },
     "LoopCtrlUITests/NG2Navigation.c": {
       "source": "NG2Navigation.c",
-      "sha256": "03a820993389043732eb87fcc39fee7277012253f7e2e24056c42a7ac3ed9eb4"
+      "sha256": "e61d6eaa5a645cc2f324b8e2bcffe7982f471df621b798e424ba3031a4b219b2"
     },
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
@@ -193,30 +227,5 @@
       "source_root": "ring_native",
       "sha256": "b612eca3b2e8723ce30868fdc4543ff6a0e9431b60a585f7cc2fa2267b981556"
     }
-  },
-  "cycle_capability": "necrogold_native_cycle_v1",
-  "cycle_profile": "normal-1-1-cycle-v1",
-  "compiler_profile_version": 3,
-  "image_price_capability": "necrogold_native_image_price_v1",
-  "visible_goods_capability": "necrogold_native_visible_goods_v1",
-  "initial_restart_start_flag": "initial_restart",
-  "irregular_capability": "necrogold_native_irregular_v1",
-  "irregular_profile": "normal-1-1-irregular-v1",
-  "restart_yield_capability": "necrogold_native_restart_yield_v1",
-  "restart_yield_start_flag": "yield_after_restart",
-  "continuous_campaign_capability": "necrogold_native_continuous_campaign_v1",
-  "continuous_campaign_start_flag": "continuous_campaign",
-  "device_fixes_capability": "necrogold_native_device_fixes118_v1",
-  "device_fixes119_capability": "necrogold_native_device_fixes119_v1",
-  "device_fixes120_capability": "necrogold_native_device_fixes120_v1",
-  "device_fixes121_capability": "necrogold_native_device_fixes121_v1",
-  "device_fixes122_capability": "necrogold_native_device_fixes122_v1",
-  "device_fixes123_capability": "necrogold_native_device_fixes123_v1",
-  "device_fixes124_capability": "necrogold_native_device_fixes124_v1",
-  "device_fixes125_capability": "necrogold_native_device_fixes125_v1",
-  "device_fixes126_capability": "necrogold_native_device_fixes126_v1",
-  "storage_admission127_capability": "necrogold_native_storage_admission127_v1",
-  "storage_handover128_capability": "necrogold_native_storage_handover128_v1",
-  "storage_handover130_capability": "necrogold_native_storage_handover130_v1",
-  "storage_retention131_capability": "necrogold_native_storage_retention131_v1"
+  }
 }

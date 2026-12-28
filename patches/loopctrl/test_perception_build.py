@@ -1,7 +1,7 @@
 """Host contracts for strict Perception project and compiler evidence.
 
-These synthetic PBX/argv fixtures exercise the evidence reader.  They are not
-the primary TEST049 Red, which requires the real generated TEST048 project.
+These synthetic PBX/argv fixtures exercise the evidence reader.  The real
+project and build log are read by the release workflow.
 """
 import ast
 import copy
@@ -16,7 +16,7 @@ import shlex
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 HERE = Path(__file__).resolve().parent
@@ -26,7 +26,7 @@ checker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checker)
 
 
-def generated_project(flags=None):
+def generated_target(flags=None):
     """A real-like PBX graph; the source path depends on group ancestry."""
     if flags is None:
         flags = '-O2 -fno-fast-math -ffp-contract=off'
@@ -69,8 +69,8 @@ def generated_project(flags=None):
     }}
 
 
-def generated_ring_project():
-    project = generated_project()
+def generated_project(flags=None):
+    project = generated_target(flags)
     objects = project['objects']
     objects['RING_GROUP'] = {'isa': 'PBXGroup', 'path': 'NG2RingKernel',
         'children': [], 'sourceTree': '<group>'}
@@ -87,25 +87,21 @@ def generated_ring_project():
     return project
 
 
-class RingProjectContract094Tests(unittest.TestCase):
-    def test_profile3_requires_aggregation_and_each_shared_kernel_exactly_once(self):
-        accepted = None
-        try:
-            accepted = checker.project_contract(generated_ring_project(), profile_version=3)
-        except checker.ProfileError:
-            pass
-        self.assertIsNotNone(accepted, 'ring_profile3_accepts_canonical_shared_kernel_paths')
+class RingProjectContractTests(unittest.TestCase):
+    def test_every_strict_source_is_built_exactly_once_with_the_strict_flags(self):
+        accepted = checker.project_contract(generated_project())
         self.assertEqual(3, accepted['format_version'])
         self.assertEqual({'NG2Perception.c', 'NG2Navigation.c', 'NG2Ring.c',
                           'observe.c', 'icon.c', 'word.c'}, set(accepted['sources']))
-        for row in accepted['sources'].values():
+        for name, row in accepted['sources'].items():
+            self.assertEqual(name, row['source'])
             self.assertEqual(1, row['source_count'])
             self.assertEqual(checker.FLAGS, row['compiler_flags'])
 
     def test_each_ring_source_requires_canonical_path_flags_and_single_target(self):
         for name in ('NG2Ring.c', 'observe.c', 'icon.c', 'word.c'):
             for fault in ('missing', 'duplicate', 'flags', 'wrong_path', 'extra_target'):
-                project = generated_ring_project()
+                project = generated_project()
                 objects = project['objects']
                 build = name + '_BUILD'
                 if fault == 'missing':
@@ -119,20 +115,11 @@ class RingProjectContract094Tests(unittest.TestCase):
                 else:
                     objects['APP_SOURCES']['files'].append(build)
                 with self.subTest(source=name, fault=fault), self.assertRaises(checker.ProfileError):
-                    checker.project_contract(project, profile_version=3)
+                    checker.project_contract(project)
 
 
 class NavigationProjectContractTests(unittest.TestCase):
-    def test_new_project_contains_both_independent_strict_sources(self):
-        profile = checker.project_contract(generated_project())
-        self.assertEqual(profile['format_version'], 2)
-        self.assertEqual(set(profile['sources']), set(checker.STRICT_SOURCES))
-        for name, row in profile['sources'].items():
-            self.assertEqual(row['source'], name)
-            self.assertEqual(row['source_count'], 1)
-            self.assertEqual(row['compiler_flags'], checker.FLAGS)
-
-    def test_old049_perception_valid_navigation_missing_flags_reaches_named_assertion(self):
+    def test_missing_navigation_flags_reach_the_named_assertion(self):
         project = generated_project()
         del project['objects']['NAVIGATION_BUILD']['settings']
         with self.assertRaisesRegex(checker.ProfileError,
@@ -167,7 +154,7 @@ class NavigationProjectContractTests(unittest.TestCase):
 
 class PerceptionProjectContractTests(unittest.TestCase):
     def contract(self, project):
-        return checker.project_contract(project, profile_version=1)
+        return checker._source_project_contract(project)
 
     def reject(self, project, reason):
         with self.assertRaises(checker.ProfileError) as raised:
@@ -841,19 +828,23 @@ class PerceptionCompileLogTests(unittest.TestCase):
         self.sources.mkdir(parents=True)
         self.proof = self.base / 'proof'
         self.log = self.base / 'xcodebuild.log'
-        self.names = ['NG2Perception', 'NG2Beat', 'NG2Navigation', 'NG2Controller']
+        self.names = ['NG2Perception', 'NG2Beat', 'NG2Navigation', 'NG2Controller',
+                      'NG2Ring', 'observe', 'icon', 'word']
         for name in self.names:
-            (self.sources / (name + '.c')).write_text('/* ' + name + ' fixture */\n')
+            source = self.upstream / checker.native_source_relative(name + '.c')
+            source.parent.mkdir(exist_ok=True)
+            source.write_text('/* ' + name + ' fixture */\n')
         self.profile = checker.project_contract(generated_project())
-        self.profile['source_sha256'] = {name: hashlib.sha256(
-            (self.sources / name).read_bytes()).hexdigest() for name in checker.STRICT_SOURCES}
+        self.profile['source_sha256'] = {name: checker.digest(
+            (self.upstream / checker.native_source_relative(name)).read_bytes())
+            for name in checker.STRICT_SOURCES}
         self.profile['project_sha256'] = '0' * 64
 
     def c_command(self, name, flags=None, source=None, output=None, arch='arm64'):
         if flags is None:
             flags = list(checker.FLAGS) if name + '.c' in checker.STRICT_SOURCES else ['-O0']
         if source is None:
-            source = self.sources / (name + '.c')
+            source = self.upstream / checker.native_source_relative(name + '.c')
         if output is None:
             output = (self.upstream / 'build/LoopCtrl.build/Debug-iphoneos'
                       / 'LoopCtrlUITests.build/Objects-normal' / arch / (name + '.o'))
@@ -879,10 +870,10 @@ class PerceptionCompileLogTests(unittest.TestCase):
 
     def test_actual_command_shapes_record_strict_source_and_other_c_o0(self):
         result = self.inspect(['CompileC harmless build progress', *self.commands()])
-        self.assertEqual(result['format_version'], 2)
+        self.assertEqual(result['format_version'], 3)
         self.assertEqual(result['target'], 'LoopCtrlUITests')
         self.assertEqual(result['arch'], 'arm64')
-        self.assertEqual(result['profile'], 'strict-O2-v2')
+        self.assertEqual(result['profile'], 'strict-O2-v3')
         self.assertEqual(result['source_sha256'], self.profile['source_sha256'])
         self.assertEqual(result['project_profile'], self.profile)
         self.assertEqual(len(result['perception_compiles']), 1)
@@ -992,7 +983,7 @@ class PerceptionCompileLogTests(unittest.TestCase):
         with self.assertRaises(checker.ProfileError):
             self.inspect(self.commands()[:-1])
 
-    def test_all_five_swift_modules_must_have_onone_evidence_in_v2(self):
+    def test_all_five_swift_modules_must_have_onone_evidence(self):
         for missing in checker.SWIFT_TARGETS:
             lines = [line for line in self.commands() if
                      '-module-name ' + missing + ' ' not in line]
@@ -1026,10 +1017,8 @@ class PerceptionCompileLogTests(unittest.TestCase):
             self.inspect(lines)
 
     def test_other_c_cannot_inherit_perception_optimization(self):
-        for index, name in enumerate(self.names[1:], 1):
-            if name == 'NG2Navigation':
-                continue
-            lines = self.commands()
+        for name in ('NG2Beat', 'NG2Controller'):
+            index, lines = self.names.index(name), self.commands()
             lines[index] = self.c_command(name, list(checker.FLAGS))
             with self.subTest(source=name), self.assertRaises(checker.ProfileError):
                 self.inspect(lines)
@@ -1048,7 +1037,7 @@ class PerceptionCompileLogTests(unittest.TestCase):
             with self.subTest(option=option), self.assertRaises(checker.ProfileError):
                 self.inspect(lines)
 
-    def test_both_strict_sources_must_compile_exactly_once(self):
+    def test_every_strict_source_must_compile_exactly_once(self):
         for name in ('NG2Perception', 'NG2Navigation'):
             with self.subTest(source=name), self.assertRaisesRegex(
                     checker.ProfileError, '^perception_compile_strict_source_count$'):
@@ -1157,36 +1146,12 @@ class PerceptionCompileLogTests(unittest.TestCase):
         self.assertFalse(marker.exists())
 
 
-class RingCompileProfile094Tests(unittest.TestCase):
+class RingCompileProfileTests(unittest.TestCase):
+    setUp = PerceptionCompileLogTests.setUp
+    c_command = PerceptionCompileLogTests.c_command
     swift_command = PerceptionCompileLogTests.swift_command
-
-    def setUp(self):
-        PerceptionCompileLogTests.setUp(self)
-        self.names += ['NG2Ring', 'observe', 'icon', 'word']
-        for name in checker.RING_C:
-            source = self.upstream / checker.native_source_relative(name)
-            source.parent.mkdir(exist_ok=True)
-            source.write_text('/* shared ring compile fixture */\n')
-        self.profile = checker.project_contract(generated_ring_project(), profile_version=3)
-        self.profile['source_sha256'] = {name: checker.digest(
-            (self.upstream / checker.native_source_relative(name)).read_bytes())
-            for name in checker._strict_sources(3)}
-        self.profile['project_sha256'] = '0' * 64
-
-    def c_command(self, name, flags=None, source=None, output=None, arch='arm64'):
-        if flags is None:
-            flags = checker.FLAGS if name + '.c' in checker._strict_sources(3) else ['-O0']
-        if source is None:
-            source = self.upstream / checker.native_source_relative(name + '.c')
-        return PerceptionCompileLogTests.c_command(self, name, flags, source, output, arch)
-
-    def commands(self):
-        return PerceptionCompileLogTests.commands(self)
-
-    def inspect(self, lines):
-        self.log.write_text('\n'.join(lines) + '\n')
-        with patch.object(checker, 'inspect_project', return_value=copy.deepcopy(self.profile)):
-            return checker.inspect_compile_log(self.upstream, self.log, self.proof, profile_version=3)
+    commands = PerceptionCompileLogTests.commands
+    inspect = PerceptionCompileLogTests.inspect
 
     def test_all_shared_compiles_keep_canonical_path_hash_and_strict_flags(self):
         result = self.inspect(self.commands())
@@ -1228,15 +1193,17 @@ class RingCompileProfile094Tests(unittest.TestCase):
         with self.assertRaises(checker.ProfileError):
             self.inspect(self.commands())
 
-    def test_saved_profile3_rechecks_every_kernel_and_rejects_profile_downgrade(self):
+    def test_the_saved_profile_rechecks_every_kernel_and_its_version(self):
         saved = self.inspect(self.commands())
         path = self.upstream / 'release/native-perception-profile.json'
         path.parent.mkdir()
         path.write_text(json.dumps(saved))
         with patch.object(checker, 'inspect_project', return_value=copy.deepcopy(self.profile)):
-            self.assertEqual(saved, checker.read_compile_profile(self.upstream, required_version=3))
-            with self.assertRaises(checker.ProfileError):
-                checker.read_compile_profile(self.upstream, required_version=2)
+            self.assertEqual(saved, checker.read_compile_profile(self.upstream))
+            for version in (1, 2, 4):
+                path.write_text(json.dumps(dict(saved, format_version=version, profile='strict-O2-v%d' % version)))
+                with self.subTest(version=version), self.assertRaises(checker.ProfileError):
+                    checker.read_compile_profile(self.upstream)
             for name in checker.RING_C:
                 for fault in ('missing', 'duplicate', 'hash', 'unsafe'):
                     mutated = copy.deepcopy(saved)
@@ -1252,7 +1219,7 @@ class RingCompileProfile094Tests(unittest.TestCase):
                             rows[0][key].append('-ffast-math')
                     path.write_text(json.dumps(mutated))
                     with self.subTest(source=name, fault=fault), self.assertRaises(checker.ProfileError):
-                        checker.read_compile_profile(self.upstream, required_version=3)
+                        checker.read_compile_profile(self.upstream)
 
 
 class PerceptionSavedProfileTests(unittest.TestCase):
@@ -1484,98 +1451,25 @@ class PerceptionPackageCallsiteTests(unittest.TestCase):
         (patch_dir / 'fixture.patch').write_text('fixture')
         self.ipa = self.base / 'app.ipa'
 
-    def run_package(self, capability, proof):
+    def run_package(self, proof):
         with patch.dict(sys.modules, {'check_perception_build': checker}), \
                 patch.object(sys, 'argv', ['verify_package.py', str(self.upstream), str(self.driver), str(self.ipa)]), \
                 patch.object(self.package, 'inspect_ipa', return_value={'ipa_sha256': '1' * 64}), \
-                patch.object(self.package, 'inspect_native_sources', return_value={'client_capability': capability}), \
-                patch.object(self.package, 'command', return_value=checker.UPSTREAM), \
+                patch.object(self.package, 'inspect_native_sources', return_value={'api_version': 'fixture'}), \
+                patch.object(self.package, 'command', return_value=self.package.UPSTREAM_COMMIT), \
                 patch.object(checker, 'read_compile_profile', proof), patch('builtins.print'):
             self.package.main()
 
-    def test_native_v6_real_package_callsite_requires_profile(self):
-        from unittest.mock import Mock
+    def test_the_package_needs_the_saved_profile_before_it_writes(self):
         proof = Mock(side_effect=checker.ProfileError('missing actual proof'))
         with self.assertRaisesRegex(checker.ProfileError, 'missing actual proof'):
-            self.run_package('necrogold_native_v6', proof)
-        proof.assert_called_once_with(self.upstream, required_version=1)
+            self.run_package(proof)
+        proof.assert_called_once_with(self.upstream)
         self.assertFalse((self.base / 'build-manifest.json').exists())
 
-    def test_native_v7_and_v8_real_package_callsites_require_profile_v2(self):
-        from unittest.mock import Mock
-        for version in (7, 8):
-            with self.subTest(capability=version):
-                proof = Mock(side_effect=checker.ProfileError('missing current profile v2'))
-                with self.assertRaisesRegex(checker.ProfileError, 'missing current profile v2'):
-                    self.run_package('necrogold_native_v'+str(version), proof)
-                proof.assert_called_once_with(self.upstream, required_version=2)
-                self.assertFalse((self.base / 'build-manifest.json').exists())
-
-    def test_native_v8_profile_v2_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v2', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v8', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        report = json.loads((self.base / 'build-manifest.json').read_text())
-        self.assertEqual(report['perception_build_profile'], profile)
-
-    def test_native_v10_profile_v2_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v2', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v10', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        report = json.loads((self.base / 'build-manifest.json').read_text())
-        self.assertEqual(report['perception_build_profile'], profile)
-
-    def test_native_v11_profile_v2_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v2', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v11', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        report = json.loads((self.base / 'build-manifest.json').read_text())
-        self.assertEqual(report['perception_build_profile'], profile)
-
-    def test_native_v12_profile_v2_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v2', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v12', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        report = json.loads((self.base / 'build-manifest.json').read_text())
-        self.assertEqual(report['perception_build_profile'], profile)
-
-    def test_native_v13_real_package_callsite_requires_profile_v2(self):
-        from unittest.mock import Mock
-        proof = Mock(side_effect=checker.ProfileError('missing TEST061 profile v2'))
-        with self.assertRaisesRegex(checker.ProfileError, 'missing TEST061 profile v2'):
-            self.run_package('necrogold_native_v13', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        self.assertFalse((self.base / 'build-manifest.json').exists())
-
-    def test_native_v13_profile_v2_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v2', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v13', proof)
-        proof.assert_called_once_with(self.upstream, required_version=2)
-        report = json.loads((self.base / 'build-manifest.json').read_text())
-        self.assertEqual(report['perception_build_profile'], profile)
-
-    def test_native_v5_preserves_earlier_package_behavior_without_profile(self):
-        from unittest.mock import Mock
-        proof = Mock(side_effect=AssertionError('legacy package requested new profile'))
-        self.run_package('necrogold_native_v5', proof)
-        proof.assert_not_called()
-
-    def test_native_v6_profile_is_included_in_actual_written_manifest(self):
-        from unittest.mock import Mock
-        profile = {'profile': 'strict-O2-v1', 'verified': True}
-        proof = Mock(return_value=profile)
-        self.run_package('necrogold_native_v6', proof)
-        proof.assert_called_once_with(self.upstream, required_version=1)
+    def test_the_profile_is_written_into_the_package_manifest(self):
+        profile = {'profile': 'strict-O2-v3', 'verified': True}
+        self.run_package(Mock(return_value=profile))
         report = json.loads((self.base / 'build-manifest.json').read_text())
         self.assertEqual(report['perception_build_profile'], profile)
 
@@ -1627,65 +1521,13 @@ class PerceptionGuardMutationTests(unittest.TestCase):
         self.require_guard_removal_detected('perception_project_source_count',
             PerceptionProjectContractTests, 'test_repeated_build_entry_is_rejected')
 
-    def test_actual_two_source_compile_count_guard_removal_is_detected(self):
+    def test_actual_compile_count_guard_removal_is_detected(self):
         self.require_guard_removal_detected('perception_compile_strict_source_count',
-            PerceptionCompileLogTests, 'test_both_strict_sources_must_compile_exactly_once')
+            PerceptionCompileLogTests, 'test_every_strict_source_must_compile_exactly_once')
 
     def test_actual_all_five_swift_module_guard_removal_is_detected(self):
         self.require_guard_removal_detected('perception_compile_swift_evidence_missing',
-            PerceptionCompileLogTests, 'test_all_five_swift_modules_must_have_onone_evidence_in_v2')
-
-    def require_package_profile_callsite_removal_detected(self, method):
-        source_path = HERE / 'verify_package.py'
-        source = source_path.read_text()
-        main = next(node for node in ast.parse(source).body
-                    if isinstance(node, ast.FunctionDef) and node.name == 'main')
-        branches = [node for node in ast.walk(main)
-                    if isinstance(node, ast.If)
-                    and any(isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
-                            and value.func.id == 'read_compile_profile' for value in ast.walk(node))]
-        self.assertEqual(len(branches), 1)
-        branch = branches[0]
-        lines = source.splitlines(keepends=True)
-        lines[branch.lineno - 1:branch.end_lineno] = [
-            ' ' * branch.col_offset + 'pass  # actual package callsite removed\n']
-        mutant = types.ModuleType('perception_package_callsite_mutant')
-        mutant.__file__ = str(source_path)
-        exec(compile(''.join(lines), str(source_path), 'exec'), mutant.__dict__)
-        original_setup = PerceptionPackageCallsiteTests.setUp
-
-        def setup_with_mutant(case):
-            original_setup(case)
-            case.package = mutant
-
-        target = PerceptionPackageCallsiteTests(method)
-        output = io.StringIO()
-        with patch.object(PerceptionPackageCallsiteTests, 'setUp', setup_with_mutant):
-            result = unittest.TextTestRunner(stream=output, verbosity=0).run(target)
-        self.assertEqual(result.testsRun, 1, output.getvalue())
-        self.assertEqual(result.errors, [], 'compile/API/setup errors are not behavioral Red')
-        self.assertEqual(len(result.failures), 1, output.getvalue())
-        self.assertEqual(result.failures[0][0].id(), target.id())
-        self.assertIn('AssertionError', result.failures[0][1])
-
-
-    def test_actual_native_v6_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v6_real_package_callsite_requires_profile')
-
-    def test_actual_native_v8_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v8_profile_v2_is_included_in_actual_written_manifest')
-
-    def test_actual_native_v10_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v10_profile_v2_is_included_in_actual_written_manifest')
-
-    def test_actual_native_v11_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v11_profile_v2_is_included_in_actual_written_manifest')
-
-    def test_actual_native_v12_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v12_profile_v2_is_included_in_actual_written_manifest')
-
-    def test_actual_native_v13_package_profile_callsite_removal_is_detected(self):
-        self.require_package_profile_callsite_removal_detected('test_native_v13_profile_v2_is_included_in_actual_written_manifest')
+            PerceptionCompileLogTests, 'test_all_five_swift_modules_must_have_onone_evidence')
 
 
 if __name__ == '__main__':

@@ -180,7 +180,7 @@ func testSave166DuringPlay(_ root: URL) {
     }
     require(ready && runtime.hasLease && !runtime116Drained(id), "save166_reading_does_not_end_the_campaign")
     runtime116LiveExportBlocked(child)
-    guard let prepared = runtime116PrepareSyntheticExport(id, label: "during_play", rootReplyBytes: Data()) else { return }
+    guard let prepared = runtime116PrepareSyntheticExport(id) else { return }
     let manifest = save166Object(.string(String(decoding: prepared.bytes, as: UTF8.self)))
     let images = manifest["images"] as? [[String: Any]] ?? [], records = manifest["records"] as? [[String: Any]] ?? []
     let shop = cyclePayload(id)["cycle"]?.objectValue?["capture_id"]?.intValue
@@ -194,7 +194,8 @@ func testSave166DuringPlay(_ root: URL) {
     runtime116LiveExportBlocked(child)
     pump("save166_the_player_goes_on", timeout: 50) {
         _ = runtime116Status(id)
-        return moves(child) > before || state.locked { state.admitted } > 1 || runtime116Drained(id)
+        let playing = state.locked { state.child }
+        return moves(playing) > (playing == child ? before : 0) || runtime116Drained(id)
     }
     require(NG2Fake.countTouches() > touches || NG2Fake.paths().count > before,
         "save166_the_input_of_the_next_run_was_not_held_back")
@@ -208,7 +209,7 @@ func testSave166DuringPlay(_ root: URL) {
     // The run was stopped before its shop was judged: asking for the shop
     // only does not leave out a picture of such a run.
     let outcome = cyclePayload(last)["cycle"]?.objectValue?["outcome"]?.stringValue
-    require(outcome != "negative" && all.count > 1, "save166_the_last_run_is_not_an_ordinary_one_" + (outcome ?? "none"))
+    require(outcome != "negative" && all.count > 1, "save166_the_last_run_is_not_an_ordinary_one_" + (outcome ?? "none") + "_" + String(all.count))
     pump("save166_the_manifest_of_a_run_that_is_not_ordinary", timeout: 30) {
         let answer = cycleCall(last, "manifest", extra: ["images": .string("shop")])
         if let error = answer.1 { require(error.code == -32094, "save166_the_manifest_only_waits") }
@@ -216,7 +217,7 @@ func testSave166DuringPlay(_ root: URL) {
     }
     guard let whole = { () -> Runtime116PreparedExport? in
         runtime111Manifest(last, required: [])
-        return runtime116PrepareSyntheticExport(last, label: "last", rootReplyBytes: Data())
+        return runtime116PrepareSyntheticExport(last)
     }() else { return }
     let end = save166Object(.string(String(decoding: whole.bytes, as: UTF8.self)))
     require((end["images"] as? [[String: Any]])?.count == all.count && end["complete"] as? Bool == true,

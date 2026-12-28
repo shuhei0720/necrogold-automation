@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from tests import native_core as core
-from tests.native_core import (CORE, CellChange, Command, Event, MotionWait, RecoveryStatus, RecoveryTrace, Scene, SceneChange,
-                               SceneDetail, Status)
+from tests.native_core import CORE, Command, Event, MotionWait, RecoveryStatus, RecoveryTrace, Scene, Status  # noqa: F401
 
 SECOND = 1_000_000_000
 PERIOD = 520_000_000
@@ -29,12 +28,7 @@ class Terrain:
 
 
 KINDS={'floor':1,'gold':2,'stone':3,'dirt':4,'door':5,'item':6}
-
-
 DIRS={1:(-1,0),2:(1,0),3:(0,-1),4:(0,1)}
-
-
-INITIAL_REPLAN_CELLS=((1,1),(-1,1),(0,1))
 
 
 def textured(tiles=None):
@@ -185,17 +179,6 @@ class ControllerCase(unittest.TestCase):
         self.engine=self.lib.ng2_controller_create(SECOND)
         self.assertTrue(self.engine);self.addCleanup(self.lib.ng2_controller_destroy,self.engine)
 
-    def scene_changes(self):
-        out=(SceneChange*3)();count=self.lib.ng2_controller_scene_changes(self.engine,out,3)
-        return list(out)[:count]
-
-    def initial_scene_change(self,terrain=None):
-        terrain=self.fit(terrain);old=self.next_move()
-        changed=deepcopy(terrain);changed.tiles[INITIAL_REPLAN_CELLS[0]]='stone'
-        self.now+=2;self.observe(self.scene(2,2,changed,beat=True))
-        ready,new=self.tick();self.assertEqual((1,4),(ready,new.kind))
-        return terrain,changed,old,new
-
     def continuous_walk(self,moves=2,direction=1,terrain=None):
         transforms={1:lambda x,y:(x,y),2:lambda x,y:(-x,-y),3:lambda x,y:(-y,x),4:lambda x,y:(y,-x)}
         length=3 if direction in (3,4) else 8
@@ -209,10 +192,6 @@ class ControllerCase(unittest.TestCase):
             terrain=translated(terrain,direction);self.observed_result(command,terrain)
         self.assertEqual((moves,moves,1),(self.status().inputs,self.status().moves,self.status().lead_confirmed))
         return terrain,self.next_move(terrain)
-
-    def scene_details(self):
-        out=(SceneDetail*3)();count=self.lib.ng2_controller_scene_details(self.engine,out,3)
-        return list(out)[:count]
 
 
 class CycleCase(unittest.TestCase):

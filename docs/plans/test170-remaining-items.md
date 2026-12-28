@@ -59,7 +59,7 @@
 - **ソースの扱い**: 16個は製品のビルドでは実行もコンパイルもされない（`NG2Navigation.c` の `EARLIER_LAYER_RULE`）。関数は「昔の規則だけの層」（試験専用のビルド）のために残した。その層の試験12件がこの16個そのものを確かめていて、移動の証拠の試験（安全の試験）を含むため。関数ごと消した形と、製品の機械語は1バイトも違わない。昔の規則だけの層の機械語は変える前と同じ。
 - 較正に使った元の画像は無いので、「描いた画面で単独で決める場面が無い」を代わりに使った。受領377回で0回は証拠であって証明ではない。実機で通路の見落としや移動の不明の停止が出たら、外した16個に当たる形かを最初に確かめる（7節の確認の一覧に入れた）。
 
-特例ごとの数と判定の全部は[検証の記録](../validation/test170-special-cases.md)。
+特例ごとの数と判定の全部は検証の記録（TEST178で消した特例の当時の記録。Gitの履歴にある）。
 
 **書き換えた試験（TEST149計画5節の決まり: 過去の個別の許可の境界だけを固定したものに限り、1件ずつ理由を書く）**
 
@@ -80,7 +80,7 @@
 - FR-079-DIRT と、FR-072-OBSERVE の「歩く道への一歩」は、TEST151が置き換え済みで、製品に専用の形は残っていない。
 - 外すと受領の再生か、実機の停止を写した試験の場面が変わるので、全部残す。「TEST162の取り下げが入ったので外しても止まらない」とは測れていない（外した時に落ちる試験は、実機の停止を写したもの）。一覧を消す作業は、これで終わりにする。
 
-対策ごとの数は[検証の記録](../validation/test170-special-cases.md) 6節。
+対策ごとの数は検証の記録（TEST178で消した特例の当時の記録。Gitの履歴にある） 6節。
 
 ### 3.3 読めない行き先（TEST161レビュー P2-1・P2-3）
 
@@ -98,7 +98,7 @@
 | 後の版が変えた決まりに追従した（層で作る・入力を直す。確認は同じか、足した） | 9 | `check_ngg2`・`check_runtime110`・`check_runtime114`・`check_runtime117`・`check_runtime118`・`check_runtime119`・`check_runtime120`・`check_runtime_cycle094`・`check_runtime_pause096` |
 | 固定した旧ソースの「直す前はRed」だけを外した（今の製品に対する確認は動かす） | 7 | `check_continuous_admission`・`check_next_slot`・`check_initial_evidence081`・`check_initial_rejection091`・`check_runtime_observation101`・`check_runtime_partial100`・`check_startup092` |
 
-1本ずつの直した所と理由は[測定の記録](../validation/test170-special-cases.md) 8節。
+1本ずつの直した所と理由は測定の記録（TEST178で消した特例の当時の記録。Gitの履歴にある） 8節。
 
 - **外したケースは2つ**: `check_runtime117` の `mixed_price_partial`（この絵はTEST164から全部見えている行と読む。今の読みは `tests/test_native_price_row_view164.py` が固定）と、`check_runtime_cycle094` の「判定を待たせたままポーズを待つ」ケース（TEST096が置き換え、`check_runtime_pause096` の `testCycle096IntentCancel` が同じ確認を持つ）。
 - **消した検査は無い**: 作業の途中で `check_runtime114.py` を一度消したが、レビューが「取り消しの確認は代わりの試験では守られていない」と指摘したので、確認を変えずに戻した。
@@ -139,7 +139,7 @@
 
 - 契約との関係: 入力の権限・期限・ACK・保存の予約・回収の順番は変えていない。最初のリスタートの決まりは、[native契約](../contracts/native-control.md)の「TEST117の指定初回リスタート」に1文を足した（商品の優先は変えない。動きを決める値は無い）。受領の返事は、[native契約](../contracts/native-control.md)の「受領の返事」に「受け付けた後で同じ返事をもう一度聞かれたら、同じ受領を返す」を足した（動きを決める値は無い）。
 - 試験: どれも、直す前に落ちる試験を先に入れた（`cycle094_same_receipt_again`・`share_unreadable_file_waits`・`share_unreadable_for_good_ends`・`unsent_recordings_go_last`・`test_floor_judged_clean_starts_no_second_judgement_while_its_restart_is_under_way`）。
-- 影響: 送る仕組みと受領の3つは、Cの核を変えない。最初のリスタートの1つは制御（`NG2Controller.c`）を変えるので、受領377回の再生（呼び出し1回ごと）・商品の写真・割れ目の判定を、その形で確かめ直した（結果は[測定の記録](../validation/test170-special-cases.md)）。変わるのは、受領の問い合わせ1つの答え、「記録を送る」と古い記録を消す順番、商品の見える床から始めた時の最初のリスタートだけ。
+- 影響: 送る仕組みと受領の3つは、Cの核を変えない。最初のリスタートの1つは制御（`NG2Controller.c`）を変えるので、受領377回の再生（呼び出し1回ごと）・商品の写真・割れ目の判定を、その形で確かめ直した（結果は測定の記録（TEST178で消した特例の当時の記録。Gitの履歴にある））。変わるのは、受領の問い合わせ1つの答え、「記録を送る」と古い記録を消す順番、商品の見える床から始めた時の最初のリスタートだけ。
 - レビュー: 修正の差分を独立にレビューした（[レビュー記録](../reviews/test170-remaining-items-review.md) 5節・6節）。
 - 検査のもう1つの競合（`check_runtime117` の `single_face_restart`）は、製品を変えない: Runtimeが新しい入力の番号を公開してからACKの時刻を決めるまでの数マイクロ秒に撮り始めた画面に、リスタート後の新しい床が写っている時だけ起きる。端末では、ゲームが新しい床を描くまでにタップの後1画面分以上の時間がかかるので、その画面に新しい床は写らない。検査の世界はタップの瞬間に床を切り替えるので起きていた。ACKの時刻の決め方は入力の契約の中心で、変えると全部の入力のACKの時刻が動くので、端末で起きないもののためには変えない（レビュー記録6節）。
 
@@ -174,7 +174,7 @@
 - 商品の写真346枚: `tools/goods_corpus.py`（逆転0）。割れ目: `tools/crack_corpus.py`（誤り0・見逃し0）。
 - 変えたファイルに関係する回帰（`tools/regress.py --related`）と `tests.test_native_earlier_rules_on_product142`。全試験はpushごとのCIが基準と比べる。
 - macOS: Swiftの検査7本と、以前の版の検査（3.4）の全部。
-- 結果は[検証の記録](../validation/test170-special-cases.md)と[レビュー](../reviews/test170-remaining-items-review.md)。
+- 結果は検証の記録（TEST178で消した特例の当時の記録。Gitの履歴にある）と[レビュー](../reviews/test170-remaining-items-review.md)。
 
 ## 8. スコープ外・記録のみ
 

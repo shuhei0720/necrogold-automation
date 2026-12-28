@@ -368,8 +368,8 @@ def verify_sources(upstream, stage=None):
     """The staged native sources are exactly the sealed, reviewed ones.
 
     Returns the receipt.  Every expectation that is not a hash is read from
-    release/product-identity.json, so a change of the API version, compiler
-    profile or a capability is one visible line there.
+    release/product-identity.json, so a change of the API version or of a
+    capability is one visible line there.
     """
     reject_overrides()
     upstream = Path(upstream).resolve()

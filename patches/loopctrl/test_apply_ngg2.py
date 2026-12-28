@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,6 +18,9 @@ verifier = importlib.util.module_from_spec(verify_spec)
 verify_spec.loader.exec_module(verifier)
 
 
+TAGS = (b'necrogold_native_v1', b'necrogold_native_cycle_v1')
+
+
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -26,10 +30,6 @@ def blob(raw):
 
 
 class NGG2ApplyTests(unittest.TestCase):
-    def test_native_cycle_requires_strict_ring_profile_three_without_changing_legacy_cap(self):
-        self.assertEqual(3, verifier.required_native_profile('necrogold_native_cycle_v1'))
-        self.assertEqual(2, verifier.required_native_profile('necrogold_native_v15'))
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -41,9 +41,15 @@ class NGG2ApplyTests(unittest.TestCase):
         self.added = 'LoopCtrlUITests/NG2Runtime.swift'
         self.old = b'let version = "ngg1"\n'
         self.new = b'let version = "ngg2"\n'
-        target = self.root / self.name
-        target.parent.mkdir()
-        target.write_bytes(self.old)
+        self.rpc = 'LoopCtrlKit/RPCMethod.swift'
+        begin = b'struct RPCMethod {\n    static let capabilityTags: [String] = [\n'
+        end = b'        "logs",\n    ]\n}\n'
+        self.old_rpc = begin + end
+        self.new_rpc = begin + b''.join(b'        "%s", // what it is\n' % tag for tag in TAGS) + end
+        for name, raw in ((self.name, self.old), (self.rpc, self.old_rpc)):
+            target = self.root / name
+            target.parent.mkdir()
+            target.write_bytes(raw)
         (self.root / 'untouched.txt').write_text('preserve\n')
         self.extra = b'''// native fixture
     private func response(_ run: NG2Run) -> [String: JSONValue] {
@@ -55,14 +61,15 @@ class NGG2ApplyTests(unittest.TestCase):
 '''
         (self.assets / 'NG2Runtime.swift').write_bytes(self.extra)
         self.patch_path = Path(self.temp.name) / 'ngg2.patch'
-        self.patch_path.write_text(''.join(difflib.unified_diff(
-            self.old.decode().splitlines(True), self.new.decode().splitlines(True),
-            fromfile='a/' + self.name, tofile='b/' + self.name)))
+        self.patch_path.write_text(''.join(line for name, old, new in (
+            (self.name, self.old, self.new), (self.rpc, self.old_rpc, self.new_rpc))
+            for line in difflib.unified_diff(old.decode().splitlines(True), new.decode().splitlines(True),
+                                             fromfile='a/' + name, tofile='b/' + name)))
         self.manifest = {
             'format_version': 1,
             'patch_sha256': sha(self.patch_path.read_bytes()),
-            'files': {self.name: {'sha256': sha(self.old), 'blob': blob(self.old),
-                                  'patched_sha256': sha(self.new)}},
+            'files': {name: {'sha256': sha(old), 'blob': blob(old), 'patched_sha256': sha(new)}
+                      for name, old, new in ((self.name, self.old, self.new), (self.rpc, self.old_rpc, self.new_rpc))},
             'additions': {self.added: {'source': 'NG2Runtime.swift', 'sha256': sha(self.extra)}},
         }
 
@@ -266,7 +273,7 @@ class NGG2ApplyTests(unittest.TestCase):
         with patch.object(applier, 'RING_ASSETS_ROOT', directory, create=True):
             driver = self.native_report_fixture()
         report = verifier.inspect_native_sources(self.root, driver)
-        expected = {self.name: sha(self.new), self.added: sha(self.extra)}
+        expected = {self.name: sha(self.new), self.rpc: sha(self.new_rpc), self.added: sha(self.extra)}
         expected.update({name: sha(raw) for name, raw in sources.items()})
         self.assertEqual(expected, report['native_source_sha256'])
 
@@ -274,7 +281,8 @@ class NGG2ApplyTests(unittest.TestCase):
         here = Path(self.temp.name) / 'seal-tool'
         here.mkdir()
         (here / 'source-manifest.json').write_text(json.dumps({
-            'files': {self.name: {'patched_sha256': sha(self.old)}}}))
+            'files': {self.name: {'patched_sha256': sha(self.old)},
+                      self.rpc: {'patched_sha256': sha(self.old_rpc)}}}))
         output = here / 'ngg2-manifest.json'
         def git_output(args, **kwargs):
             self.assertEqual(['git', 'rev-parse', 'HEAD'], args)
@@ -374,278 +382,96 @@ class NGG2ApplyTests(unittest.TestCase):
         self.assertEqual((self.root / self.name).read_text(), 'concurrent edit\n')
         self.assertFalse((self.root / self.added).exists())
 
-    def native_report_fixture(self):
+    def native_report_fixture(self, **changed):
+        """The applied tree and a driver whose manifest names what is in it."""
         self.apply()
         driver = Path(self.temp.name) / 'driver'
         destination = driver / 'patches/loopctrl'
         destination.mkdir(parents=True)
-        manifest = dict(self.manifest, upstream_commit=applier.UPSTREAM_COMMIT,
-                        api_version='1.98.16-ngg2', capability='necrogold_native_v1')
-        import json
+        manifest = dict(self.manifest, upstream_commit=applier.UPSTREAM_COMMIT, api_version=verifier.API_VERSION,
+                        capability_tags=[tag.decode() for tag in TAGS], **changed)
         (destination / 'ngg2-manifest.json').write_text(json.dumps(manifest))
         (destination / 'ngg2.patch').write_bytes(self.patch_path.read_bytes())
         return driver
 
-    def test_package_provenance_records_all_native_sources(self):
-        driver = self.native_report_fixture()
-        report = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual(set(report['native_source_sha256']), {self.name, self.added})
-        self.assertEqual(report['capability'], 'necrogold_native_v1')
-
-    def test_package_provenance_records_required_client_capability(self):
-        import json
-        driver = self.native_report_fixture()
+    def reseal(self, driver, name=None, raw=None, **fields):
+        """Change a source or a field and let the manifest agree with it."""
         path = driver / 'patches/loopctrl/ngg2-manifest.json'
         manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v6'
+        manifest.update(fields)
+        if name:
+            (self.root / name).write_bytes(raw)
+            for group, key in (('files', 'patched_sha256'), ('additions', 'sha256')):
+                if name in manifest[group]:
+                    manifest[group][name][key] = sha(raw)
         path.write_text(json.dumps(manifest))
-        report = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual('necrogold_native_v6', report.get('client_capability'))
 
-    def test_package_provenance_records_native_v8_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v8'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v8_package_is_supported')
-        self.assertEqual('necrogold_native_v8', accepted['client_capability'])
+    def test_package_provenance_records_every_source_and_advertised_capability(self):
+        report = verifier.inspect_native_sources(self.root, self.native_report_fixture())
+        self.assertEqual({self.name: sha(self.new), self.rpc: sha(self.new_rpc), self.added: sha(self.extra)},
+                         report['native_source_sha256'])
+        self.assertEqual([tag.decode() for tag in TAGS], report['capability_tags'])
+        self.assertEqual(verifier.API_VERSION, report['api_version'])
 
-    def test_package_provenance_records_native_v9_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v9'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v9_package_is_supported')
-        self.assertEqual('necrogold_native_v9', accepted['client_capability'])
-        self.assertEqual(2, verifier.required_native_profile(accepted['client_capability']))
-
-    def test_package_provenance_records_native_v10_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v10'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v10_package_is_supported')
-        self.assertEqual('necrogold_native_v10', accepted['client_capability'])
-        self.assertEqual(2, verifier.required_native_profile(accepted['client_capability']))
-
-    def test_package_provenance_records_native_v11_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v11'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v11_package_is_supported')
-        self.assertEqual('necrogold_native_v11', accepted['client_capability'])
-        self.assertEqual(2, verifier.required_native_profile(accepted['client_capability']))
-
-    def test_package_provenance_records_native_v12_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v12'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v12_package_is_supported')
-        self.assertEqual('necrogold_native_v12', accepted['client_capability'])
-        self.assertEqual(2, verifier.required_native_profile(accepted['client_capability']))
-
-    def test_package_profile_version_preserves_old_and_current_capabilities(self):
-        for version in range(1, 14):
-            with self.subTest(capability=version):
-                expected = None if version < 6 else (1 if version == 6 else 2)
-                self.assertEqual(expected, verifier.required_native_profile('necrogold_native_v'+str(version)))
-
-    def test_package_provenance_records_native_v13_with_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v13'
-        path.write_text(json.dumps(manifest))
-        accepted = None
-        try:
-            accepted = verifier.inspect_native_sources(self.root, driver)
-        except ValueError:
-            pass
-        self.assertIsNotNone(accepted, 'native_v13_package_is_supported')
-        self.assertEqual('necrogold_native_v13', accepted['client_capability'])
-        self.assertEqual(2, verifier.required_native_profile(accepted['client_capability']))
-
-    def test_native_v14_package_requires_actual_api16_and_strict_profile_v2(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v14'
-        path.write_text(json.dumps(manifest))
-        accepted = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual(('1.98.16-ngg2', 'necrogold_native_v14', 2),
-            (accepted['api_version'], accepted['client_capability'],
-             verifier.required_native_profile(accepted['client_capability'])))
-        runtime = self.root / self.added
-        stale = runtime.read_bytes().replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
-        stale += b'// unrelated expected version: 1.98.16-ngg2\n'
-        runtime.write_bytes(stale)
-        manifest['additions'][self.added]['sha256'] = sha(stale)
-        path.write_text(json.dumps(manifest))
-        with self.assertRaisesRegex(ValueError, 'native_runtime_response_api'):
-            verifier.inspect_native_sources(self.root, driver)
-
-    def test_native_v15_evidence_package_keeps_api16_and_strict_profile_v2(self):
-        import json
-        self.assertEqual(2, verifier.required_native_profile('necrogold_native_v15'),
-            'evidence_profile_requires_both_actual_strict_source_compiler_proofs')
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v15'
-        path.write_text(json.dumps(manifest))
-        accepted = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual(('1.98.16-ngg2', 'necrogold_native_v15'),
-            (accepted['api_version'], accepted['client_capability']))
-        runtime = self.root / self.added
-        stale = runtime.read_bytes().replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
-        runtime.write_bytes(stale)
-        manifest['additions'][self.added]['sha256'] = sha(stale)
-        path.write_text(json.dumps(manifest))
-        with self.assertRaisesRegex(ValueError, 'native_runtime_response_api'):
-            verifier.inspect_native_sources(self.root, driver)
-
-    def test_package_provenance_preserves_native_v3_client_capability(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v3'
-        path.write_text(json.dumps(manifest))
-        report = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual('necrogold_native_v3', report.get('client_capability'))
-
-    def test_package_provenance_preserves_previous_client_capability(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v2'
-        path.write_text(json.dumps(manifest))
-        report = verifier.inspect_native_sources(self.root, driver)
-        self.assertEqual('necrogold_native_v2', report.get('client_capability'))
-
-    def test_package_provenance_rejects_unknown_client_capability(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'unknown'
-        path.write_text(json.dumps(manifest))
-        with self.assertRaisesRegex(ValueError, 'native_manifest_identity'):
-            verifier.inspect_native_sources(self.root, driver)
-
-    def test_package_provenance_rejects_previous_api_for_current_build(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['api_version'] = '1.98.14-ngg2'
-        manifest['client_capability'] = 'necrogold_native_v13'
-        path.write_text(json.dumps(manifest))
-        with self.assertRaisesRegex(ValueError, 'native_manifest_identity'):
-            verifier.inspect_native_sources(self.root, driver)
-
-    def test_package_provenance_rejects_even_resealed_stale_runtime_envelope_api(self):
-        import json
-        driver = self.native_report_fixture()
-        path = driver / 'patches/loopctrl/ngg2-manifest.json'
-        manifest = json.loads(path.read_text())
-        manifest['client_capability'] = 'necrogold_native_v13'
-        runtime = self.root / self.added
-        stale = runtime.read_bytes().replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
-        stale += b'// unrelated expected version: 1.98.16-ngg2\n'
-        runtime.write_bytes(stale)
-        manifest['additions'][self.added]['sha256'] = sha(stale)
-        path.write_text(json.dumps(manifest))
-        with self.assertRaisesRegex(ValueError, 'native_runtime_response_api'):
-            verifier.inspect_native_sources(self.root, driver)
-
-    def test_package_provenance_rejects_changed_native_source(self):
+    def test_package_provenance_rejects_a_changed_native_source(self):
         driver = self.native_report_fixture()
         (self.root / self.added).write_text('changed after sealed installation\n')
         with self.assertRaisesRegex(ValueError, 'native_source_hash'):
             verifier.inspect_native_sources(self.root, driver)
 
+    def test_package_provenance_rejects_another_upstream_or_api_version(self):
+        driver = self.native_report_fixture()
+        for fields in ({'api_version': '1.98.15-ngg2'}, {'upstream_commit': '0' * 40}):
+            self.reseal(driver, api_version=verifier.API_VERSION, upstream_commit=applier.UPSTREAM_COMMIT)
+            self.reseal(driver, **fields)
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'native_manifest_identity'):
+                verifier.inspect_native_sources(self.root, driver)
 
-class RuntimeResponseSignature117Tests(unittest.TestCase):
-    legacy = '    private func response(_ run: NG2Run) -> [String: JSONValue] {\n'
-    reviewed = '    private func response(_ run: NG2Run, includeInitialRestart: Bool = false) -> [String: JSONValue] {\n'
-    boundary = '    private func historical(_ snapshot: [String: JSONValue]) -> [String: JSONValue] {\n'
-    api = '"api_version": .string("1.98.16-ngg2")'
+    def test_the_answer_of_the_runtime_names_the_sealed_api_version(self):
+        driver = self.native_report_fixture()
+        api, stale = b'1.98.16-ngg2', self.extra.replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
+        entry = b'"api_version": .string("' + api + b'")'
+        for name, raw in (('stale', stale), ('stale with a comment', stale + b'// ' + entry + b'\n'),
+                          ('twice', self.extra.replace(entry, entry + b', ' + entry)), ('two answers', self.extra * 2),
+                          ('no end', self.extra.replace(b'private func historical', b'private func other'))):
+            self.reseal(driver, self.added, raw)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'native_runtime_response_api'):
+                verifier.inspect_native_sources(self.root, driver)
 
-    def source(self, signature):
-        return signature+'        return ['+self.api+']\n    }\n'+self.boundary+'        return snapshot\n    }\n'
+    def test_a_capability_counts_only_as_one_plain_entry_that_the_patch_adds(self):
+        """The one rule for every capability; it replaces a copy of it per version."""
+        patch, rpc, tag = self.patch_path.read_bytes(), self.new_rpc, TAGS[1]
+        entry = b'        "' + tag + b'", // what it is\n'
+        self.assertEqual([tag.decode() for tag in TAGS], verifier.capability_tags(patch, rpc))
+        for name, changed_patch, changed_rpc in (
+                ('missing from the app', patch, rpc.replace(entry, b'')),
+                ('only a comment', patch, rpc.replace(entry, b'        // "' + tag + b'",\n')),
+                ('in a comment block', patch, rpc.replace(entry, b'/*\n' + entry + b'*/\n')),
+                ('twice', patch, rpc.replace(entry, entry * 2)),
+                ('named outside the list', patch, rpc + b'// "' + tag + b'"\n'),
+                ('two lists', patch, rpc * 2),
+                ('no list', patch, rpc.replace(b'capabilityTags', b'tags')),
+                ('an unended list', patch, rpc.replace(b'\n    ]', b'\n  ]')),
+                ('not added by the patch', patch.replace(b'+' + entry, b''), rpc),
+                ('added twice by the patch', patch.replace(b'+' + entry, (b'+' + entry) * 2), rpc),
+                ('none', b'', self.old_rpc)):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'native_capability_tags'):
+                verifier.capability_tags(changed_patch, changed_rpc)
 
-    def validators(self):
-        spec = importlib.util.spec_from_file_location('response117_focused_checker', HERE/'check_ngg2.py')
-        checker = importlib.util.module_from_spec(spec); spec.loader.exec_module(checker)
-        return ((verifier.require_runtime_response_api, 'native_runtime_response_api'),
-            (lambda source, expected:checker.require_test061_runtime_api(source), 'runtime_test061_response_api16_required'))
+    def test_the_manifest_names_exactly_the_advertised_capabilities(self):
+        driver = self.native_report_fixture()
+        names = [tag.decode() for tag in TAGS]
+        for tags in (None, names[:1], names + ['necrogold_native_v2'], names[::-1]):
+            self.reseal(driver, capability_tags=tags)
+            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, 'native_capability_tags'):
+                verifier.inspect_native_sources(self.root, driver)
 
-    def test_reviewed_optional_signature_keeps_the_same_actual_api_boundary(self):
-        for validate, reason in self.validators():
-            for signature in (self.legacy, self.reviewed):
-                accepted = True
-                try:
-                    validate(self.source(signature), '1.98.16-ngg2')
-                except ValueError:
-                    accepted = False
-                with self.subTest(checker=reason, signature=signature):
-                    self.assertTrue(accepted, 'both exact reviewed response signatures must bind the real envelope')
-
-    def test_signatures_versions_duplicates_comments_and_historical_bounds_stay_closed(self):
-        for validate, reason in self.validators():
-            for signature in (self.legacy, self.reviewed):
-                source = self.source(signature)
-                stale = source.replace('1.98.16-ngg2', '1.98.15-ngg2')
-                invalid = (stale, stale+'// '+self.api+'\n', source.replace(self.api, self.api+', '+self.api),
-                    source+source, self.boundary+'}\n'+source.split(self.boundary, 1)[0],
-                    source.replace(self.boundary, ''), source+self.source(self.reviewed if signature==self.legacy else self.legacy),
-                    source.replace(signature, signature.replace(' -> ', ' async -> ')))
-                for index, value in enumerate(invalid):
-                    with self.subTest(checker=reason, signature=signature, index=index), self.assertRaisesRegex(ValueError, reason):
-                        validate(value, '1.98.16-ngg2')
-            with self.assertRaisesRegex(ValueError, reason):
-                validate(self.source(self.reviewed.replace('= false', '= true')), '1.98.16-ngg2')
+    def test_the_seal_and_the_product_identity_name_the_capabilities_of_the_real_patch(self):
+        tags = re.findall(r'(?m)^\+        "(necrogold_native_\w+)",', (HERE / 'ngg2.patch').read_text())
+        self.assertIn('necrogold_native_v1', tags)
+        self.assertEqual(tags, json.loads((HERE / 'ngg2-manifest.json').read_text())['capability_tags'])
+        identity = json.loads((HERE.parents[1] / 'release/product-identity.json').read_text())
+        self.assertEqual({'api_version': verifier.API_VERSION, 'capability_tags': tags}, identity['sealed'])
 
 
 if __name__ == '__main__':

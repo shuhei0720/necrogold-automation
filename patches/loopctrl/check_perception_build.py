@@ -1,8 +1,7 @@
-"""Verify generated, source-specific strict native compiler profiles.
+"""The picture code is compiled once each with strict floating point and -O2.
 
-The baseline reconstructs the delivered TEST049 sources, generates a real
-Xcode project, and requires the new contract to fail on its missing flags.
-It never treats generation, missing sources, or API/setup errors as that Red.
+--project reads the generated Xcode project, --compile-profile the real build
+log; the package check reads the saved profile again.
 """
 import argparse
 import hashlib
@@ -17,23 +16,20 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
-BASELINE = 'bbdff15852cc4070392c54cc039b00d49cacd77c'
-UPSTREAM = '6e25cf6a9f65bc86c372cdce94bdb151d0cf6767'
 TARGET = 'LoopCtrlUITests'
 SOURCE = 'NG2Perception.c'
 NAVIGATION = 'NG2Navigation.c'
-STRICT_SOURCES = (SOURCE, NAVIGATION)
 RING_C = ('NG2Ring.c', 'observe.c', 'icon.c', 'word.c')
+STRICT_SOURCES = (SOURCE, NAVIGATION) + RING_C
 FLAGS = ['-O2', '-fno-fast-math', '-ffp-contract=off']
-EXPECTED_RED = 'FAIL NG2Navigation_strict_O2_is_applied_once'
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_RESPONSE_TOTAL = 2 * 1024 * 1024
 MAX_RESPONSE_FILES = 32
 MAX_RESPONSE_DEPTH = 8
 MAX_RESPONSE_TOKENS = 32768
 MAX_BUILD_LOG_BYTES = 64 * 1024 * 1024
-NATIVE_C = ('NG2Beat.c', 'NG2Controller.c', 'NG2Navigation.c', SOURCE)
+OTHER_C = ('NG2Beat.c', 'NG2Controller.c')
+PROFILE = 'strict-O2-v3'
 SWIFT_TARGETS = {'LoopCtrl', 'LoopCtrlAllInOne', TARGET,
                  'LoopCtrlBroadcast', 'LoopCtrlLiveActivity'}
 
@@ -56,10 +52,6 @@ def native_source_file(upstream, name):
     if not source.is_file():
         raise ProfileError('perception_compile_wrong_source')
     return source
-
-
-def native_sources(profile_version):
-    return NATIVE_C + RING_C if profile_version == 3 else NATIVE_C
 
 
 def digest(raw):
@@ -172,35 +164,21 @@ def _source_project_contract(project, source=SOURCE):
 
 
 
-def _strict_sources(profile_version):
-    if type(profile_version) is not int or profile_version not in (1, 2, 3):
-        raise ProfileError('perception_compile_profile_identity')
-    return (SOURCE,) if profile_version == 1 else STRICT_SOURCES + (RING_C if profile_version == 3 else ())
-
-
-def project_contract(project, *, profile_version=2):
+def project_contract(project):
     """Validate each strict source independently in the actual target graph."""
-    names = _strict_sources(profile_version)
-    records = {name: _source_project_contract(project, name) for name in names}
-    if profile_version == 1:
-        return records[SOURCE]
-    return {'format_version': profile_version, 'target': TARGET, 'sources': records}
+    return {'format_version': 3, 'target': TARGET,
+            'sources': {name: _source_project_contract(project, name) for name in STRICT_SOURCES}}
 
 
-def inspect_project(upstream, *, profile_version=2):
+def inspect_project(upstream):
     upstream = Path(upstream).resolve()
     path = upstream / 'LoopCtrl.xcodeproj/project.pbxproj'
     if path.is_symlink() or not path.is_file():
         raise ProfileError('perception_project_missing')
-    result = project_contract(read_project(path), profile_version=profile_version)
+    result = project_contract(read_project(path))
     result['project_sha256'] = digest(path.read_bytes())
-    hashes = {}
-    for name in _strict_sources(profile_version):
-        source = native_source_file(upstream, name)
-        if source.is_symlink() or not source.is_file():
-            raise ProfileError('perception_project_source_missing')
-        hashes[name] = digest(source.read_bytes())
-    result['source_sha256'] = hashes[SOURCE] if profile_version == 1 else hashes
+    result['source_sha256'] = {name: digest(native_source_file(upstream, name).read_bytes())
+                               for name in STRICT_SOURCES}
     return result
 
 
@@ -436,7 +414,7 @@ def _option(args, option):
     return args[indexes[0] + 1]
 
 
-def inspect_compile_log(upstream, log, proofdir, *, profile_version=2):
+def inspect_compile_log(upstream, log, proofdir):
     upstream, log, proofdir = Path(upstream).resolve(), Path(log), Path(proofdir)
     if log.is_symlink() or not log.is_file() or log.stat().st_size > MAX_BUILD_LOG_BYTES:
         raise ProfileError('perception_compile_log_size')
@@ -448,9 +426,8 @@ def inspect_compile_log(upstream, log, proofdir, *, profile_version=2):
         lines = raw.decode('utf-8').splitlines()
     except UnicodeDecodeError as error:
         raise ProfileError('perception_compile_log_encoding') from error
-    strict_sources = _strict_sources(profile_version)
-    project = inspect_project(upstream, profile_version=profile_version)
-    compiles = {name: [] for name in native_sources(profile_version)}
+    project = inspect_project(upstream)
+    compiles = {name: [] for name in STRICT_SOURCES + OTHER_C}
     swift = {}
     swift_compiles = []
     responses = {}
@@ -535,7 +512,7 @@ def inspect_compile_log(upstream, log, proofdir, *, profile_version=2):
                 or TARGET + '.build' not in output_relative.parts
                 or output.name != Path(source_name).stem + '.o'):
             raise ProfileError('perception_compile_wrong_target')
-        profile = effective_flags(expanded, '-O2' if source_name in strict_sources else '-O0')
+        profile = effective_flags(expanded, '-O2' if source_name in STRICT_SOURCES else '-O0')
         compiles[source_name].append(dict(profile, target=TARGET, arch='arm64',
             source=native_source_relative(source_name),
             source_sha256=digest(supplied.read_bytes()),
@@ -547,26 +524,23 @@ def inspect_compile_log(upstream, log, proofdir, *, profile_version=2):
         retain_responses(used)
     if any(not records for records in compiles.values()) or TARGET not in swift:
         raise ProfileError('perception_compile_evidence_missing')
-    if profile_version >= 2 and set(swift) != SWIFT_TARGETS:
+    if set(swift) != SWIFT_TARGETS:
         raise ProfileError('perception_compile_swift_evidence_missing')
-    if profile_version >= 2 and any(len(compiles[name]) != 1 for name in strict_sources):
+    if any(len(compiles[name]) != 1 for name in STRICT_SOURCES):
         raise ProfileError('perception_compile_strict_source_count')
-    result = {'format_version': profile_version, 'profile': 'strict-O2-v' + str(profile_version), 'target': TARGET,
+    return {'format_version': 3, 'profile': PROFILE, 'target': TARGET,
             'arch': 'arm64', 'source_sha256': project['source_sha256'],
             'project_profile': project, 'perception_compiles': compiles[SOURCE],
-            'other_c_profiles': {name: compiles[name] for name in native_sources(profile_version) if name not in strict_sources},
+            'navigation_compiles': compiles[NAVIGATION],
+            'ring_compiles': {name: compiles[name] for name in RING_C},
+            'other_c_profiles': {name: compiles[name] for name in OTHER_C},
             'swift_optimization': '-Onone', 'swift_profiles': swift,
             'swift_compiles': swift_compiles, 'upstream_root': str(upstream),
             'response_files': sorted(responses.values(), key=lambda item: item['path']),
             'build_log_sha256': digest(raw)}
-    if profile_version >= 2:
-        result['navigation_compiles'] = compiles[NAVIGATION]
-    if profile_version == 3:
-        result['ring_compiles'] = {name: compiles[name] for name in RING_C}
-    return result
 
 
-def read_compile_profile(upstream, *, required_version=None):
+def read_compile_profile(upstream):
     """Require the actual compile evidence at the package-writing callsite."""
     upstream = Path(upstream).resolve()
     path = upstream / 'release/native-perception-profile.json'
@@ -584,43 +558,32 @@ def read_compile_profile(upstream, *, required_version=None):
     except (ValueError, UnicodeDecodeError) as error:
         raise ProfileError('perception_compile_profile_json') from error
     if (not isinstance(profile, dict) or type(profile.get('format_version')) is not int
-            or profile['format_version'] not in (1, 2, 3)
-            or profile.get('profile') != 'strict-O2-v' + str(profile['format_version'])
+            or profile['format_version'] != 3 or profile.get('profile') != PROFILE
             or profile.get('target') != TARGET or profile.get('arch') != 'arm64'
             or profile.get('upstream_root') != str(upstream)):
         raise ProfileError('perception_compile_profile_identity')
-    profile_version = profile['format_version']
-    if required_version is not None and (type(required_version) is not int
-            or required_version not in (1, 2, 3) or profile_version != required_version):
-        raise ProfileError('perception_compile_profile_version_required')
-    strict_sources = _strict_sources(profile_version)
 
     def is_digest(value):
         return type(value) is str and re.fullmatch('[0-9a-f]{64}', value) is not None
 
     if not is_digest(profile.get('build_log_sha256')):
         raise ProfileError('perception_compile_profile_digest')
-    project = inspect_project(upstream, profile_version=profile_version)
+    project = inspect_project(upstream)
     if profile.get('project_profile') != project or profile.get('source_sha256') != project['source_sha256']:
         raise ProfileError('perception_compile_profile_source')
     project_record = profile['project_profile']
-    project_sources = ([project_record] if profile_version == 1
-                       else list(project_record['sources'].values()))
     if (type(project_record.get('format_version')) is not int
             or any(type(row.get('source_count')) is not int
-                   or type(row.get('format_version')) is not int for row in project_sources)):
+                   or type(row.get('format_version')) is not int for row in project_record['sources'].values())):
         raise ProfileError('perception_compile_profile_project_type')
     other = profile.get('other_c_profiles')
-    if not isinstance(other, dict) or set(other) != set(native_sources(profile_version)) - set(strict_sources):
+    if not isinstance(other, dict) or set(other) != set(OTHER_C):
         raise ProfileError('perception_compile_profile_other_sources')
-    records = {SOURCE: profile.get('perception_compiles'), **other}
-    if profile_version >= 2:
-        records[NAVIGATION] = profile.get('navigation_compiles')
-    if profile_version == 3:
-        ring = profile.get('ring_compiles')
-        if not isinstance(ring, dict) or set(ring) != set(RING_C):
-            raise ProfileError('ring_compile_profile_sources')
-        records.update(ring)
+    ring = profile.get('ring_compiles')
+    if not isinstance(ring, dict) or set(ring) != set(RING_C):
+        raise ProfileError('ring_compile_profile_sources')
+    records = {SOURCE: profile.get('perception_compiles'),
+               NAVIGATION: profile.get('navigation_compiles'), **ring, **other}
     actual_responses = {}
     with tempfile.TemporaryDirectory(prefix='perception-profile-check-') as temporary:
         def check_arguments(record, compiler):
@@ -646,7 +609,7 @@ def read_compile_profile(upstream, *, required_version=None):
 
         for name, rows in records.items():
             if (not isinstance(rows, list) or not 1 <= len(rows) <= 16
-                    or (profile_version >= 2 and name in strict_sources and len(rows) != 1)):
+                    or (name in STRICT_SOURCES and len(rows) != 1)):
                 raise ProfileError('perception_compile_profile_count')
             source_path = native_source_file(upstream, name)
             if source_path.is_symlink() or not source_path.is_file():
@@ -654,7 +617,7 @@ def read_compile_profile(upstream, *, required_version=None):
             expected_sha = digest(source_path.read_bytes())
             for row in rows:
                 args = check_arguments(row, 'clang')
-                expected = '-O2' if name in strict_sources else '-O0'
+                expected = '-O2' if name in STRICT_SOURCES else '-O0'
                 flags = effective_flags(args, expected)
                 if (Path(args[0]).name != 'clang' or row.get('target') != TARGET
                         or row.get('arch') != 'arm64' or row.get('source') != native_source_relative(name)
@@ -693,8 +656,7 @@ def read_compile_profile(upstream, *, required_version=None):
                     or row.get('optimization') != '-Onone'):
                 raise ProfileError('perception_compile_profile_swift')
             modules[module] = '-Onone'
-        if (TARGET not in modules
-                or (profile_version >= 2 and set(modules) != SWIFT_TARGETS)
+        if (set(modules) != SWIFT_TARGETS
                 or profile.get('swift_profiles') != modules
                 or profile.get('swift_optimization') != '-Onone'):
             raise ProfileError('perception_compile_profile_swift')
@@ -714,69 +676,20 @@ def read_compile_profile(upstream, *, required_version=None):
     return profile
 
 
-def old_blob(path):
-    return subprocess.check_output(['git', 'show', BASELINE + ':' + path], cwd=REPO)
-
-
-def baseline_red(upstream, output):
-    upstream, output = Path(upstream).resolve(), Path(output).resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    current = checked_run(['git', 'rev-parse', 'HEAD'], cwd=upstream).stdout.strip()
-    if current != UPSTREAM:
-        raise ValueError('perception_baseline_upstream')
-    stage = output / 'baseline-driver'
-    stage.mkdir(exist_ok=True)
-    for name in ('apply_patch.py', 'source-manifest.json', 'ngg1.patch',
-                 'apply_ngg2.py', 'ngg2-manifest.json', 'ngg2.patch'):
-        (stage / name).write_bytes(old_blob('patches/loopctrl/' + name))
-    manifest = json.loads((stage / 'ngg2-manifest.json').read_text())
-    assets = stage / 'ngg2'
-    assets.mkdir(exist_ok=True)
-    for value in manifest['additions'].values():
-        name = value['source']
-        (assets / name).write_bytes(old_blob('patches/loopctrl/ngg2/' + name))
-    for name in ('apply_patch.py', 'apply_ngg2.py'):
-        result = checked_run([sys.executable, stage / name, upstream])
-        (output / (name + '.txt')).write_text(result.stdout + result.stderr)
-    generated = checked_run(['xcodegen', 'generate', '--spec', 'project.yml'], cwd=upstream)
-    (output / 'xcodegen-baseline.txt').write_text(generated.stdout + generated.stderr)
-    # A separate executable invocation proves the assertion was reached only
-    # after generation and source installation succeeded.
-    observed = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--project',
-        str(upstream), str(output / 'old-project')], capture_output=True, text=True, timeout=120)
-    (output / 'perception-project-baseline-red.txt').write_text(observed.stdout + observed.stderr)
-    if (observed.returncode != 1 or observed.stderr
-            or observed.stdout.strip().splitlines()[-1:] != [EXPECTED_RED]):
-        raise RuntimeError('perception_generated_project_assertion_red_missing: '
-                           + observed.stdout + observed.stderr)
-    result = {'format_version': 1, 'baseline_commit': BASELINE,
-              'upstream_commit': UPSTREAM, 'generated_project': True,
-              'assertion_returncode': 1, 'assertion_red': EXPECTED_RED,
-              'device_acceptance': 'not_run'}
-    (output / 'perception-project-baseline.json').write_text(json.dumps(result, indent=2) + '\n')
-    print(EXPECTED_RED)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--red-only', action='store_true')
     mode.add_argument('--project', action='store_true')
     mode.add_argument('--compile-profile', action='store_true')
     parser.add_argument('upstream', type=Path)
     parser.add_argument('paths', type=Path, nargs='+')
-    parser.add_argument('--profile-version', type=int, choices=(1, 2, 3), default=2)
     args = parser.parse_args()
-    if args.red_only:
-        if len(args.paths) != 1:
-            parser.error('--red-only requires upstream and output directory')
-        baseline_red(args.upstream, args.paths[0])
-    elif args.compile_profile:
+    if args.compile_profile:
         if len(args.paths) != 2:
             parser.error('--compile-profile requires upstream, actual build log and output directory')
         log, output = args.paths
         output.mkdir(parents=True, exist_ok=True)
-        result = inspect_compile_log(args.upstream, log, output, profile_version=args.profile_version)
+        result = inspect_compile_log(args.upstream, log, output)
         (output / 'perception-project-profile.json').write_text(json.dumps(result['project_profile'], indent=2) + '\n')
         project_path = args.upstream / 'LoopCtrl.xcodeproj/project.pbxproj'
         (output / 'perception-project-model.json').write_text(json.dumps(read_project(project_path), indent=2) + '\n')
@@ -785,27 +698,21 @@ def main():
         release.mkdir(exist_ok=True)
         (release / 'native-perception-profile.json').write_text(json.dumps(result, indent=2) + '\n')
         # Apply the same validation that the package-writing callsite requires.
-        read_compile_profile(args.upstream, required_version=args.profile_version)
-        if args.profile_version == 3:
-            print('PASS actual_Clang_Ring_Perception_Navigation_strict_O2_and_other_profiles_unchanged')
-        else:
-            print('PASS actual_Clang_Perception_Navigation_strict_O2_and_other_profiles_unchanged')
+        read_compile_profile(args.upstream)
+        print('PASS actual_Clang_Ring_Perception_Navigation_strict_O2_and_other_profiles_unchanged')
     else:
         if len(args.paths) != 1:
             parser.error('--project requires upstream and output directory')
         output = args.paths[0]
         try:
-            result = inspect_project(args.upstream, profile_version=args.profile_version)
+            result = inspect_project(args.upstream)
         except ProfileError as error:
             print('FAIL ' + str(error))
             return 1
         output.mkdir(parents=True, exist_ok=True)
         (output / 'perception-project-profile.json').write_text(json.dumps(result, indent=2) + '\n')
         (output / 'perception-project-model.json').write_text(json.dumps(read_project(args.upstream / 'LoopCtrl.xcodeproj/project.pbxproj'), indent=2) + '\n')
-        if args.profile_version == 3:
-            print('PASS NG2Ring_shared_kernel_Perception_Navigation_strict_O2_are_applied_once')
-        else:
-            print('PASS NG2Perception_and_NG2Navigation_strict_O2_are_applied_once')
+        print('PASS NG2Ring_shared_kernel_Perception_Navigation_strict_O2_are_applied_once')
     return 0
 
 

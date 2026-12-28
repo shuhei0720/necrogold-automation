@@ -1598,13 +1598,11 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
     let world = SmallShopWorld(direction: 1, iron: false, epoch: epoch)
     NG2Fake.lock.lock(); NG2Fake.shopWorld = world; NG2Fake.lock.unlock()
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
-    NG2RuntimeTestHooks.beforeCaptureAdmission = {
-        NG2Fake.waitForCapturePermit(); NG2Fake.performBoundaryClockChange()
-    }
+    NG2RuntimeTestHooks.beforeCaptureAdmission = { test174_captureBoundary() }
     let id = identity(), gate = NSLock(), next = cyclePixels(worldX: 36)
     var enemy = false, nextVisible = false, firstProof: UInt64 = 0, firstAccepted = 0
     var rawHashes = [UInt64: String](), restartTouches = 0
-    alignInitialFixtureMove(id)
+    alignInitialFixtureMove(id, withinWindow: true)
     NG2RuntimeCycleTestHooks.rgba = { original in
         NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
         let state = ir110Locked(gate) { (enemy, nextVisible) }
@@ -1626,7 +1624,10 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
     NG2RuntimeTestHooks.scheduleTicket = { command, callback in
         let events = (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
         guard events.contains(where: { $0["id"]?.intValue == Int(command) && $0["kind"]?.intValue == 4 }) else { return false }
-        NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: command) }
+        // The second step is staged like the first one: its window opens when the first one is admitted.
+        NG2RuntimeTestHooks.beforeMainAuthority = { admitFirstFixtureMove(id, expectedID: command) { _ in
+            if world.snapshot().moves == 0 { Test174WindowSteps.shared.open(id) }
+        } }
         callback(); return true
     }
     NG2RuntimeCycleTestHooks.classificationResult = { _, scene, result in
@@ -3530,8 +3531,13 @@ final class Runtime117World {
     var partialJobs = 0, fullJobs = 0
     var admissions = [[String: JSONValue]](), workerDurations = [UInt64]()
     var workerStart: UInt64 = 0, rawSources = [UInt64: Data]()
-    // An endless world shows the shop again after every restart; otherwise the
-    // level after the shop's restart is an empty floor.
+    // The level after the shop's restart is a floor with a door out of reach.
+    // In an endless world it is a closed room instead, which the run leaves:
+    // the level after that one has a shop again, and so on.
+    static let closedRoom: [UInt8] = (0..<1089).map { cell in
+        let x = abs(cell % 33 - 16), y = abs(cell / 33 - 16)
+        return x <= 2 && y <= 2 ? 1 : x <= 3 && y <= 3 ? 4 : 0
+    }
     let endless: Bool
     var activeID: String
     init(_ id: String, floorInitially: Bool, endless: Bool = false) {
@@ -3555,7 +3561,7 @@ final class Runtime117World {
             let paused = NG2Fake.walkPaused, dx = NG2Fake.walkX, dy = NG2Fake.walkY
             NG2Fake.lock.unlock()
             if paused { return original }
-            let values = self.locked { (self.captureStart, self.captureEnd, self.restarts >= 2 && !self.endless) }
+            let values = self.locked { (self.captureStart, self.captureEnd, self.restarts >= 2 && (!self.endless || self.restarts % 2 == 0)) }
             let midpoint = values.0+(values.1 >= values.0 ? (values.1-values.0)/2 : 0)
             let elapsed = midpoint >= self.physicalEpoch ? midpoint-self.physicalEpoch : 0
             let q = Double(519_999_999-(elapsed % 520_000_000))/520_000_000.0
@@ -3565,8 +3571,9 @@ final class Runtime117World {
                 // can be admitted; child admission never causes this change.
                 var bytes = Data(count: 896*414*4); let count = bytes.count
                 bytes.withUnsafeMutableBytes {
-                    require(ng2_fixture_floor_pixels_rgba($0.bindMemory(to: UInt8.self).baseAddress,
-                        count, 0, 0, q, 0) == 1, "test117_successor_procedural_floor")
+                    let out = $0.bindMemory(to: UInt8.self).baseAddress
+                    require((self.endless ? ng2_fixture_shop_rgba(out, count, dx, dy, q, Self.closedRoom, 1089, 16, 16, 1, 0) :
+                        ng2_fixture_floor_pixels_rgba(out, count, 0, 0, q, 0)) == 1, "test117_successor_procedural_floor")
                 }
                 return bytes
             }

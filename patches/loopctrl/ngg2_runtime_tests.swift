@@ -1184,9 +1184,10 @@ for staleFirst in [true, false] {
 }
 } // end case replan_stale_callback
 
-// A rejected UNKNOWN difference must retain its own frame even when later
-// UNKNOWN observations evict it from the four-frame recent window. No later
-// movement event can accidentally supply this reference for the pin test.
+// The planned step no longer fits what a picture shows (here the player was
+// moved by hand).  Both pictures of that difference are kept, though later
+// ones evict them from the four-frame recent window; no later movement can
+// supply them by accident, because the step is never sent.
 if runsCase("rejected_difference_pins") {
 NG2Fake.reset(.walk)
 NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
@@ -1198,19 +1199,21 @@ NG2RuntimeTestHooks.scheduleTicket = { id, callback in
     let movements = (report(rejectedDifference)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }.filter { $0["kind"]?.intValue == 4 }
     guard movements.contains(where: { $0["id"]?.intValue == Int(id) }) else { return false }
     NG2Fake.holdTicket(id, callback)
-    NG2Fake.lock.lock(); NG2Fake.unknownFrames = 10; NG2Fake.lock.unlock()
+    NG2Fake.lock.lock(); NG2Fake.walkY = -5; NG2Fake.lock.unlock()   // above the door that was ahead
+    NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.performBoundaryClockChange() }
     return true
 }
 require(call("necro_native_start", rejectedDifference).1 == nil, "rejected_difference_start")
-pump("rejected_difference_terminal", timeout: 12) {
+pump("rejected_difference_and_five_more_pictures", timeout: 12) {
     let current = call("necro_native_status", rejectedDifference, keepalive: true).0?["report"]?.objectValue ?? [:]
-    return current["terminal"]?.intValue == 1
+    let observed = current["scene_changes"]?.arrayValue?.first?.objectValue?["observed_capture_id"]?.intValue
+    return observed.map { (current["last_capture_id"]?.intValue ?? 0) - $0 >= 5 } ?? false || current["terminal"]?.intValue == 1
 }
+_ = call("necro_native_cancel", rejectedDifference)
 let rejectedReport = report(rejectedDifference)
 let rejectedChanges = rejectedReport["scene_changes"]?.arrayValue ?? []
 require(rejectedChanges.count == 1 && rejectedChanges[0].objectValue?["replan_allowed"]?.boolValue == false &&
-    rejectedChanges[0].objectValue?["state_after"]?.intValue == 0 && rejectedReport["inputs"]?.intValue == 0,
-    "unknown_difference_rejects_replan_without_direction")
+    rejectedReport["inputs"]?.intValue == 0, "the_step_that_no_longer_fits_is_not_sent")
 let rejected = rejectedChanges[0].objectValue!
 require(rejectedReport["last_capture_id"]!.intValue! - rejected["observed_capture_id"]!.intValue! >= 5,
     "rejected_difference_fixture_exceeds_recent_window")

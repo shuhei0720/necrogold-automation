@@ -1,5 +1,4 @@
 import importlib.util
-import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -67,7 +66,7 @@ class PackageTests(unittest.TestCase):
 
 
 class NativePackageProfileTests(unittest.TestCase):
-    """Exercise package writing with sealed sources and real profile validation."""
+    """The package is written only with the compile profile of its real sources."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='native-package-profile-')
@@ -75,74 +74,39 @@ class NativePackageProfileTests(unittest.TestCase):
         self.base = Path(temporary.name).resolve()
         self.upstream = self.base / 'upstream'
         self.driver = self.base / 'driver'
-        self.patchdir = self.driver / 'patches/loopctrl'
-        self.patchdir.mkdir(parents=True)
-        self.sources = self.upstream / 'LoopCtrlUITests'
-        self.sources.mkdir(parents=True)
+        (self.driver / 'patches/loopctrl').mkdir(parents=True)
+        (self.driver / 'patches/loopctrl/ngg2.patch').write_text('fixture patch\n')
         self.package = load_module('native_package', 'verify_package.py')
         self.checker = load_module('native_package_build_checker', 'check_perception_build.py')
-        self.ipa = self.base / 'app.ipa'
+        self.names = self.checker.STRICT_SOURCES + self.checker.OTHER_C
+        for name in self.names:
+            source = self.upstream / self.checker.native_source_relative(name)
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('/* package proof ' + name + ' */\n')
         self.report_path = self.base / 'build-manifest.json'
-        (self.patchdir / 'ngg2.patch').write_text('fixture patch\n')
-        self.manifest = {
-            'upstream_commit': self.checker.UPSTREAM,
-            'api_version': '1.98.16-ngg2',
-            'capability': 'necrogold_native_v1',
-            'client_capability': 'necrogold_native_v7',
-            'patch_sha256': self.checker.digest((self.patchdir / 'ngg2.patch').read_bytes()),
-            'files': {}, 'additions': {},
-        }
-        for name in self.checker.NATIVE_C:
-            raw = ('/* package proof ' + name + ' */\n').encode()
-            (self.sources / name).write_bytes(raw)
-            self.manifest['additions']['LoopCtrlUITests/' + name] = {
-                'sha256': hashlib.sha256(raw).hexdigest(), 'source': name}
-        self.write_manifest()
 
-    def write_manifest(self):
-        (self.patchdir / 'ngg2-manifest.json').write_text(json.dumps(self.manifest))
-
-    def enable_native_v13(self):
-        raw = b'''    private func response(_ run: NG2Run) -> [String: JSONValue] {
-        return ["api_version": .string("1.98.16-ngg2"), "report": .object(report)]
-    }
-    private func historical(_ snapshot: [String: JSONValue]) -> [String: JSONValue] {
-        return snapshot
-    }
-'''
-        (self.sources / 'NG2Runtime.swift').write_bytes(raw)
-        self.manifest['additions']['LoopCtrlUITests/NG2Runtime.swift'] = {
-            'source': 'NG2Runtime.swift', 'sha256': hashlib.sha256(raw).hexdigest()}
-        self.manifest['client_capability'] = 'necrogold_native_v13'
-        self.write_manifest()
-
-    def write_profile(self, version):
-        strict_sources = {'NG2Perception.c'}
-        if version == 2:
-            strict_sources.add('NG2Navigation.c')
+    def write_profile(self):
         objects = {
-            'ROOT': {'isa': 'PBXGroup', 'path': '', 'sourceTree': 'SOURCE_ROOT',
-                     'children': []},
-            'TARGET': {'isa': 'PBXNativeTarget', 'name': self.checker.TARGET,
-                       'buildPhases': ['SOURCES']},
+            'ROOT': {'isa': 'PBXGroup', 'path': '', 'sourceTree': 'SOURCE_ROOT', 'children': []},
+            'TARGET': {'isa': 'PBXNativeTarget', 'name': self.checker.TARGET, 'buildPhases': ['SOURCES']},
             'SOURCES': {'isa': 'PBXSourcesBuildPhase', 'files': []},
         }
         commands = []
-        for index, name in enumerate(self.checker.NATIVE_C):
+        for index, name in enumerate(self.names):
             ref, build = 'REF' + str(index), 'BUILD' + str(index)
+            strict = name in self.checker.STRICT_SOURCES
             objects['ROOT']['children'].append(ref)
             objects['SOURCES']['files'].append(build)
-            objects[ref] = {'isa': 'PBXFileReference',
-                            'path': 'LoopCtrlUITests/' + name,
+            objects[ref] = {'isa': 'PBXFileReference', 'path': self.checker.native_source_relative(name),
                             'sourceTree': 'SOURCE_ROOT'}
             objects[build] = {'isa': 'PBXBuildFile', 'fileRef': ref}
-            if name in strict_sources:
+            if strict:
                 objects[build]['settings'] = {'COMPILER_FLAGS': list(self.checker.FLAGS)}
-            flags = list(self.checker.FLAGS) if name in strict_sources else ['-O0']
             output = self.upstream / ('build/LoopCtrl.build/Debug-iphoneos/'
                 'LoopCtrlUITests.build/Objects-normal/arm64/' + Path(name).stem + '.o')
             commands.append(shlex.join(['/usr/bin/clang', '-target', 'arm64-apple-ios16.0',
-                *flags, '-c', str(self.sources / name), '-o', str(output)]))
+                *(self.checker.FLAGS if strict else ['-O0']), '-c',
+                str(self.upstream / self.checker.native_source_relative(name)), '-o', str(output)]))
         for module in sorted(self.checker.SWIFT_TARGETS):
             commands.append(shlex.join(['/usr/bin/swiftc', '-module-name', module,
                 '-target', 'arm64-apple-ios16.0', '-Onone']))
@@ -154,8 +118,7 @@ class NativePackageProfileTests(unittest.TestCase):
         # The PBX graph itself is validated normally; only Apple's plutil
         # serialization adapter is replaced for this portable host fixture.
         with patch.object(self.checker, 'read_project', side_effect=lambda path: json.loads(Path(path).read_text())):
-            profile = self.checker.inspect_compile_log(
-                self.upstream, log, self.base / 'proof', profile_version=version)
+            profile = self.checker.inspect_compile_log(self.upstream, log, self.base / 'proof')
         self.save_profile(profile)
         return profile
 
@@ -167,128 +130,47 @@ class NativePackageProfileTests(unittest.TestCase):
     def run_package(self):
         with patch.dict(sys.modules, {'check_perception_build': self.checker}), \
                 patch.object(sys, 'argv', ['verify_package.py', str(self.upstream),
-                                          str(self.driver), str(self.ipa)]), \
+                                          str(self.driver), str(self.base / 'app.ipa')]), \
                 patch.object(self.package, 'inspect_ipa', return_value={'ipa_sha256': '1' * 64}), \
-                patch.object(self.package, 'command', return_value=self.checker.UPSTREAM), \
+                patch.object(self.package, 'inspect_native_sources', return_value={'api_version': 'fixture'}), \
+                patch.object(self.package, 'command', return_value=self.package.UPSTREAM_COMMIT), \
                 patch.object(self.checker, 'read_project', side_effect=lambda path: json.loads(Path(path).read_text())), \
                 patch('builtins.print'):
             self.package.main()
         return json.loads(self.report_path.read_text())
 
-    def test_native_v7_manifest_identity_is_supported(self):
-        result = self.package.inspect_native_sources(self.upstream, self.driver)
-        self.assertEqual(result['client_capability'], 'necrogold_native_v7')
-        self.assertEqual(len(result['native_source_sha256']), 4)
+    def test_the_package_needs_the_compiler_proof_before_it_is_written(self):
+        with self.assertRaisesRegex(self.checker.ProfileError, 'compile_profile_missing'):
+            self.run_package()
+        self.assertFalse(self.report_path.exists())
 
-    def test_native_v7_package_requires_compiler_proof_before_writing(self):
-        # The sealed identity is independently verified by the prior test.
-        # This isolates the actual package callsite from its identity guard.
-        with patch.object(self.package, 'inspect_native_sources', return_value={
-                'client_capability': 'necrogold_native_v7'}):
-            with self.assertRaisesRegex(ValueError, 'compile_profile_missing'):
+    def test_the_package_records_the_proof_of_every_strict_source(self):
+        profile = self.write_profile()
+        self.assertEqual(self.run_package()['perception_build_profile'], profile)
+        for rows in (profile['perception_compiles'], profile['navigation_compiles'], *profile['ring_compiles'].values()):
+            self.assertEqual(['-O2'], [row['optimization'] for row in rows])
+
+    def test_the_package_checks_the_saved_proof_again(self):
+        def optimization(row):
+            for key in ('arguments', 'raw_arguments'):
+                row[key].append('-O0')
+            row['optimization'] = '-O0'
+
+        def unsafe(row):
+            for key in ('arguments', 'raw_arguments'):
+                row[key].append('-ffast-math')
+
+        def source(row):
+            row['source_sha256'] = '0' * 64
+
+        for change, reason in ((optimization, 'effective_optimization'), (unsafe, 'unsafe_fp_option'),
+                               (source, 'compile_profile_record')):
+            profile = self.write_profile()
+            change(profile['navigation_compiles'][0])
+            self.save_profile(profile)
+            with self.subTest(reason), self.assertRaisesRegex(self.checker.ProfileError, reason):
                 self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v6_package_preserves_fully_validated_legacy_profile(self):
-        self.manifest['client_capability'] = 'necrogold_native_v6'
-        self.write_manifest()
-        profile = self.write_profile(1)
-        result = self.run_package()
-        self.assertEqual(result['perception_build_profile'], profile)
-        self.assertEqual(profile['other_c_profiles']['NG2Navigation.c'][0]['optimization'], '-O0')
-
-    def test_native_v7_package_requires_version_two_even_when_legacy_proof_is_valid(self):
-        self.write_profile(1)
-        with self.assertRaises(self.checker.ProfileError):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v7_package_writes_both_strict_source_proofs(self):
-        profile = self.write_profile(2)
-        result = self.run_package()
-        self.assertEqual(result['perception_build_profile'], profile)
-        self.assertEqual(profile['format_version'], 2)
-        self.assertEqual(profile['perception_compiles'][0]['optimization'], '-O2')
-        self.assertEqual(profile['navigation_compiles'][0]['optimization'], '-O2')
-
-    def test_native_v13_package_requires_compiler_proof_before_writing(self):
-        self.enable_native_v13()
-        with self.assertRaisesRegex(self.checker.ProfileError, 'compile_profile_missing'):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v13_package_rejects_valid_legacy_profile(self):
-        self.enable_native_v13()
-        self.write_profile(1)
-        with self.assertRaises(self.checker.ProfileError):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v13_package_writes_both_strict_source_proofs(self):
-        self.enable_native_v13()
-        profile = self.write_profile(2)
-        result = self.run_package()
-        self.assertEqual(result['client_capability'], 'necrogold_native_v13')
-        self.assertEqual(result['perception_build_profile'], profile)
-        self.assertEqual(profile['format_version'], 2)
-        self.assertEqual(profile['perception_compiles'][0]['optimization'], '-O2')
-        self.assertEqual(profile['navigation_compiles'][0]['optimization'], '-O2')
-
-    def test_native_v14_package_requires_both_current_strict_compiler_proofs(self):
-        self.enable_native_v13()
-        self.manifest['client_capability'] = 'necrogold_native_v14'
-        self.write_manifest()
-        with self.assertRaisesRegex(self.checker.ProfileError, 'compile_profile_missing'):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-        self.write_profile(1)
-        with self.assertRaises(self.checker.ProfileError):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-        profile = self.write_profile(2)
-        result = self.run_package()
-        self.assertEqual(('1.98.16-ngg2', 'necrogold_native_v14'),
-            (result['api_version'], result['client_capability']))
-        self.assertEqual(profile, result['perception_build_profile'])
-
-    def test_native_v6_package_rechecks_tampered_legacy_navigation_arguments(self):
-        self.manifest['client_capability'] = 'necrogold_native_v6'
-        self.write_manifest()
-        profile = self.write_profile(1)
-        row = profile['other_c_profiles']['NG2Navigation.c'][0]
-        for key in ('arguments', 'raw_arguments'):
-            row[key].append('-ffast-math')
-        self.save_profile(profile)
-        with self.assertRaisesRegex(self.checker.ProfileError, 'unsafe_fp_option'):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v7_package_rechecks_tampered_navigation_effective_optimization(self):
-        profile = self.write_profile(2)
-        row = profile['navigation_compiles'][0]
-        for key in ('arguments', 'raw_arguments'):
-            row[key].append('-O0')
-        row['optimization'] = '-O0'
-        self.save_profile(profile)
-        with self.assertRaisesRegex(self.checker.ProfileError, 'effective_optimization'):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_native_v7_package_rechecks_profile_source_hash(self):
-        profile = self.write_profile(2)
-        profile['navigation_compiles'][0]['source_sha256'] = '0' * 64
-        self.save_profile(profile)
-        with self.assertRaises(self.checker.ProfileError):
-            self.run_package()
-        self.assertFalse(self.report_path.exists())
-
-    def test_earlier_capabilities_preserve_package_behavior_without_compiler_profile(self):
-        for version in range(1, 6):
-            with self.subTest(version=version):
-                self.manifest['client_capability'] = 'necrogold_native_v' + str(version)
-                self.write_manifest()
-                result = self.run_package()
-                self.assertNotIn('perception_build_profile', result)
+            self.assertFalse(self.report_path.exists())
 
 
 if __name__ == '__main__':
