@@ -100,17 +100,11 @@ struct NG2Controller {
     uint64_t initial_candidate_id,initial_candidate_end,initial_candidate_prefix;
     int initial_view_pending;
     int passage_unlocalized_gold;
-    /* New-profile state is appended; no old public layout or latch changes. */
     int cycle_enabled,cycle_pause_attempted,cycle_storage_error,cycle_partial_credit;
     int cycle_queued_valid,cycle_choice_valid,cycle_rejection_recorded;
     int cycle_search_restart,cycle_restart_unproved;
-    /* Only an adopted, nonempty normal PARTIAL UNKNOWN may retire stale
-     * material evidence for a fresh data job. This grants no MOVE credit. */
-    /* One local observation after a FULL UNKNOWN does not restore world
-     * localization. Spent survives verified movement until a proven level. */
     int cycle_late_worker,cycle_assessing;
-    /* The second look (TEST178): one is asked for, the route's bridge
-     * argument of the judgement it repeats, and the looks of this level. */
+    /* The second look (TEST178): one is asked for, and the looks of this level. */
     int look_again,cycle_looks;
     NG2ControllerIrregularStatus irregular;
     NG2IrregularObservation irregular_observation,irregular_menu;
@@ -148,14 +142,12 @@ struct NG2Controller {
     uint64_t ground_owner;
     int32_t ground_restarts;
     /* TEST155 (FR-155-STILL-FRAME): the previous observed frame (any
-     * stability) and the MOVE begun since the last still frame (0: none).
-     * Appended after the TEST154 members for the same reason. */
+     * stability) and the MOVE begun since the last still frame (0: none). */
     uint64_t still_last_id155,still_last_start155,step_unsettled155;
     int still_last_valid155;
     NG2Scene still_last155;
     /* TEST162 (FR-161-UNSENT-REPLAN): the frame impl_observe_at is judging
-     * (set at its start, cleared when it returns: NULL in every saved image).
-     * */
+     * (set at its start, cleared when it returns: NULL in every saved image). */
     const NG2Scene *observing162;
     /* TEST163/TEST164 (FR-163-CRACK-STOP): the crack reports that were taken,
      * in order (one per level left, so at most CRACK_CAP in a run), and the
@@ -1166,12 +1158,12 @@ static int first_view_again(NG2Controller *p,const NG2Scene *scene,uint64_t id,u
     begin_initial_view(p,scene,id,start,end);start_floor(p,scene,id,end);p->sync_ns=sync;
     return 1;
 }
-/* The passages of `mask` whose mouth this picture reads as a wall. */
-static uint32_t walled_mouths(const NG2Scene *scene,uint32_t mask){
-    uint32_t walled=0;int bit,x,y;
+/* The passages of `mask` whose mouth both pictures show as the same wall. */
+static uint32_t walled_mouths(const NG2Scene *scene,const NG2Scene *previous,uint32_t mask){
+    uint32_t walled=0;int bit,x,y,wall;
     for(bit=0;bit<10;++bit)if(mask&(UINT32_C(1)<<bit)){
-        passage_mouth(bit,&x,&y);
-        if(tile(scene,x,y)==NG2_TILE_DIRT||tile(scene,x,y)==NG2_TILE_STONE)walled|=UINT32_C(1)<<bit;
+        passage_mouth(bit,&x,&y);wall=tile(scene,x,y);
+        if((wall==NG2_TILE_DIRT||wall==NG2_TILE_STONE)&&tile(previous,x,y)==wall)walled|=UINT32_C(1)<<bit;
     }
     return walled;
 }
@@ -1201,7 +1193,7 @@ static int recheck_initial_view(NG2Controller *p,const NG2Scene *scene,uint64_t 
         &&unlocalized_gold_floor(scene)==unlocalized_gold_floor(previous);
     known=p->passage_pending;
     if(agrees)known=(known|(mask&~(p->passage_inspected|p->passage_unresolved|p->passage_closed)))
-        &~(walled_mouths(scene,known&~mask)&walled_mouths(previous,known&~mask));
+        &~walled_mouths(scene,previous,known&~mask);
     remember_initial_candidate(p,scene,id,end,prefix);
     if((mask||blind)&&p->restart_intent&&!agrees&&!pending){
         not_sent(p,end,NG2_REASON_SCREEN);clear_slots(p);
@@ -1625,9 +1617,9 @@ static int cycle_no_candidate(const NG2RingSlot *slot){
         ||(slot->word_present&&(!cycle_score(slot->word_iou,0.0)||!cycle_score(slot->word_coverage,0.0))))return 0;
     return slot->icon_score_exact?slot->icon_score<.80:slot->icon_upper_bound<.80;
 }
-/* Policy2 certifies the finite target-template domain, without assigning an
- * identity to the other products. The five equal cells partition primary
- * template centres; their conservative maxima are not exact sprite matches. */
+/* The finite target-template domain, without assigning an identity to the
+ * other products. The five equal cells partition primary template centres;
+ * their conservative maxima are not exact sprite matches. */
 static int cycle_binary_no_positive(const NG2RingSlot *slot){
     return slot->outcome<=NG2_RING_IGNORED_CONTAINER&&cycle_no_candidate(slot)&&cycle_score(slot->word_iou,0.0)
         &&cycle_score(slot->word_coverage,0.0)
@@ -1636,9 +1628,8 @@ static int cycle_binary_no_positive(const NG2RingSlot *slot){
 static int cycle_zero_box(const int32_t box[4]){
     return !box[0]&&!box[1]&&!box[2]&&!box[3];
 }
-/* Policy3 uses an observed lower gold structure, not glyph or merchant
- * identity. Recompute it from the immutable source Scene; the worker's numeric
- * gold count alone is never authority. The unseen top/corner remains unknown. */
+/* The observed gold structure is recomputed from the immutable source Scene;
+ * the worker's numeric gold count alone is never authority. */
 static int cycle_structural_cell(int pixel,int origin,int *cell){
     int delta=pixel-origin,value=delta/36,remainder=delta%36;
     if(remainder==18||remainder==-18)return 0;
@@ -2166,14 +2157,9 @@ static void cycle_rebind(NG2Controller *p,const NG2Scene *source,uint64_t id,uin
  * the step had already resolved its motion when this frame came: the
  * previous frame then shows the view after the step (122 resolved MOVED),
  * not the view before a scroll that has yet to start. From a MOVE's BEGIN
- * until such a frame no goods source is bound after that step: the generic
- * first bind and its queued FULL wait, the step-then-bind paths (entry,
- * lower, upper and full framing stage 4) keep the resolution and bind the
- * first still frame (still_wait155), and the unbound hold reserves no PAUSE
- * (review P0-1); each wait keeps its own bound (TRANSITION, the parent or
- * the cycle deadline). The bridge binds keep their own still proof against
- * the anchor (BLOCKED at 0,0), and the full framing's queued source binds
- * only with a zero relation to the resolving frame: both are still frames. */
+ * until such a frame no goods source is bound after that step, and the
+ * unbound hold reserves no PAUSE (review P0-1); the hold keeps its own
+ * bound. */
 static void still_note155(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start){
     NG2Motion m;
     int d=p->command.direction>=1&&p->command.direction<=4?p->command.direction:NG2_LEFT;
@@ -3262,42 +3248,31 @@ static int impl_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     return ng2_controller_observe_at(p,scene,id,start,end,prefix,stable,p?maximum(end,p->last_now):end);
 }
 /* TEST162 (FR-161-UNSENT-REPLAN, the user 2026-12-22): a step that was
- * certainly never sent does not end the run.  TEST154-161 ended 13 runs with
- * SCREEN, 1 with CAPTURE and none with BEAT/LATE/STALE while a reserved MOVE
- * had no input; each earlier fix accepted one more reading change (still-view
- * cells, FR-149 to FR-161), one more late window (FR-150, FR-153) or one more
- * re-issue.  The general rule: while the picture is still and the screen is
- * the floor, a refusal of an unsent step withdraws that step and the plan is
- * made again from the newest view, on a new beat, through every normal check.
- * What still ends the run: the picture moved with no input, a screen that is
- * not the floor, goods undecided, no path, and the time bounds (sync 12 s
- * from the last verified step, walk 45 s, session 180 s), which this rule
- * neither resets nor extends.  A withdrawn step uses one place of the
- * event table (EVENT_CAP).
- *
- * Scope: the walking steps and the step toward goods that are partly in view
- * (cycle_partial_credit).  The shop routes withdraw their own step
- * (route_withdraw162).  Out of scope, unchanged: the framing step, the step
- * into a just-opened door, a running goods judgement, a passage wait, and
- * every refusal after BEGIN was permitted (state 2-4, UNKNOWN: no re-send).
- * Contract section 4 keeps an in-window complete(0) outside: CAPTURE is
- * withdrawn only past the command's own deadline. */
+ * certainly never sent does not end the run: while the picture is still and
+ * the screen is the floor, a refusal of an unsent step withdraws that step
+ * and the plan is made again from the newest view, on a new beat, through
+ * every normal check. What still ends the run: the picture moved with no
+ * input, a screen that is not the floor, goods undecided, no path, and the
+ * time bounds (sync 12 s from the last verified step, walk 45 s, session
+ * 180 s), which this rule neither resets nor extends. A withdrawn step uses
+ * one place of the event table (EVENT_CAP). It holds for every walking step,
+ * the one step toward goods (cycle_partial_credit) included. Out of scope: a
+ * running goods judgement, a passage wait, and every refusal after BEGIN was
+ * permitted (state 2-4, UNKNOWN: no re-send). Contract section 4 keeps an
+ * in-window complete(0) outside: CAPTURE is withdrawn only past the
+ * command's own deadline. */
 static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason){
     const NG2Scene *latest=p->observing162?p->observing162:&p->scene;
     NG2ControllerEvent *e=p->event_count?&p->events[p->event_count-1]:NULL;
     int reserved,retired,partial;
-    if((reason!=NG2_REASON_SCREEN&&reason!=NG2_REASON_LATE&&reason!=NG2_REASON_CAPTURE))return 0;
+    if(reason!=NG2_REASON_SCREEN&&reason!=NG2_REASON_LATE&&reason!=NG2_REASON_CAPTURE)return 0;
     if(p->s.terminal||p->finish_requested||p->s.goods||!p->s.walk_started_ns||!p->have_scene
         ||irregular_active(p)||(p->irregular.enabled&&p->irregular_death_wait)
         ||p->command.kind!=NG2_ACTION_MOVE||!p->command.id||p->command.direction<1||p->command.direction>4
         ||!e||e->command.id!=p->command.id||e->begin_ns)return 0;
     reserved=p->s.input_state==1&&p->s.current_command_id==p->command.id&&!e->outcome;
-    /* Taken back by this refusal, or earlier for a re-issue (SCREEN) that is
-     * still waiting when its own ticket's window passes (`waiting`, asked
-     * only by the tick's check of that ticket).  Any other late bound after
-     * a withdrawal (a proof or schedule deadline) ends as before. */
-    retired=p->s.input_state==0&&!p->s.current_command_id&&e->outcome==3
-        &&(e->reason==reason);
+    /* Taken back by this refusal, or just now for the same reason. */
+    retired=p->s.input_state==0&&!p->s.current_command_id&&e->outcome==3&&e->reason==reason;
     if((!reserved&&!retired)||(reason==NG2_REASON_CAPTURE&&now<=p->command.deadline_ns))return 0;
     partial=p->cycle_partial_credit&&p->cycle.state==NG2_CYCLE_SEARCH
         &&p->s.last_completed_id==p->cycle_credit_prefix&&now<=p->cycle.continuation_deadline_ns;
@@ -3317,11 +3292,10 @@ static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason){
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;
     return 1;
 }
-/* TEST162, the step toward goods partly in view: a still frame that fails
- * the partial relation is not used.  A reserved step is withdrawn, no step is
- * sent on that frame (BEGIN re-checks the relation on it), and the wait ends
- * with a frame that passes or with the continuation deadline.  The frame
- * must keep the goods evidence of the judged view. */
+/* TEST162, the step toward goods: a still frame whose own plan is not the
+ * judged view's press is not used. A reserved step is withdrawn, no step is
+ * sent on that frame (BEGIN asks again), and the wait ends with a frame that
+ * plans the same press or with the continuation deadline. */
 static int partial_wait162(NG2Controller *p,const NG2Scene *scene,uint64_t now,int validation){
     NG2Motion still;int d=p->cycle_choice.direction;
     memset(&still,0,sizeof(still));

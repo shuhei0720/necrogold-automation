@@ -18,9 +18,9 @@ INPUTS = (
     'tests/test_native_single_sign_shop103.py',
     'tests/test_native_closed_price106.py',
     'tests/test_native_ring117.py',
-    'necroprobe/non_target_features094.json',
+    'tests/data/shop_drawing_products.json',
     'necroprobe/goldshop_auth_features094.json',
-    'necroprobe/closed_container_features105.json',
+    'tests/data/shop_drawing_chest.json',
     'necroprobe/target_ring_features.json',
 )
 
@@ -41,9 +41,9 @@ def declarations(inputs, path, names, namespace):
 
 def draw(root=ROOT):
     inputs = {name: (root/name).read_bytes() for name in INPUTS}
-    bank = json.loads(inputs['necroprobe/non_target_features094.json'])
+    bank = json.loads(inputs['tests/data/shop_drawing_products.json'])
     auth = json.loads(inputs['necroprobe/goldshop_auth_features094.json'])
-    feature = json.loads(inputs['necroprobe/closed_container_features105.json'])['entry']
+    feature = json.loads(inputs['tests/data/shop_drawing_chest.json'])['entry']
     common = dict(WIDTH=896, HEIGHT=414,
         FEATURES=json.loads(inputs['necroprobe/target_ring_features.json']),
         bank_data=lambda: bank, auth_data=lambda: auth)

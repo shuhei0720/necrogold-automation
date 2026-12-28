@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 INPUTS = ('tests/test_native_offer_coverage104.py',
           'tests/test_native_shop_coverage102.py',
           'tests/test_native_ring_bank094.py',
-          'necroprobe/non_target_features094.json',
+          'tests/data/shop_drawing_products.json',
           'necroprobe/target_ring_features.json',
           'necroprobe/goldshop_auth_features094.json')
 
@@ -24,7 +24,7 @@ def generate(destination, metadata=None):
     identities = {name: sha(raw) for name, raw in inputs.items()}
     namespace = dict(WIDTH=896, HEIGHT=414,
         FEATURES=json.loads(inputs['necroprobe/target_ring_features.json']),
-        bank_data=lambda: json.loads(inputs['necroprobe/non_target_features094.json']),
+        bank_data=lambda: json.loads(inputs['tests/data/shop_drawing_products.json']),
         auth_data=lambda: json.loads(inputs['necroprobe/goldshop_auth_features094.json']))
     # Load only the exact public drawing functions, with their data explicitly
     # bound above. Importing test modules would allow their fixture environment

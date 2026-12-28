@@ -145,13 +145,13 @@ enum NG2CycleWire {
         for (name, array) in hearts + enemies { answer[name] = .array(array) }
         return answer
     }
-    private static func slot(_ value: NG2RingSlot, targetOnly: Bool) throws -> JSONValue {
+    private static func slot(_ value: NG2RingSlot) throws -> JSONValue {
         let scores = [value.icon_score, value.icon_upper_bound, value.word_iou, value.word_coverage,
                       value.non_target_icon_score, value.non_target_name_iou, value.non_target_name_coverage,
                       value.ignored_icon_score, value.ignored_gold_iou, value.ignored_gold_coverage,
                       value.ignored_dark_iou, value.ignored_dark_coverage]
         guard scores.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1.000001 }),
-              value.outcome <= 4, value.kind <= (targetOnly ? 3 : 2), value.non_target_conflict <= 1, value.icon_score_exact <= 1,
+              value.outcome <= 4, value.kind <= 3, value.non_target_conflict <= 1, value.icon_score_exact <= 1,
               value.word_present == 0 || value.word_present == 1 else { throw Failure.invalidAssessment }
         return .object(["cx": integer(value.cx), "sy": integer(value.sy), "slot": integer(value.slot),
             "word_present": .bool(value.word_present == 1), "icon_score": .double(value.icon_score),
@@ -206,8 +206,7 @@ enum NG2CycleWire {
             "board_corner_counts": boxes(value.board_corner_counts, count: 2),
             "board_exterior_count": .array(ints(value.board_exterior_count, count: 2))])
     }
-    static func assessment(_ original: NG2RingResult, mode: Int32 = 0) throws -> [String: JSONValue] {
-        let targetOnly = mode == Int32(NG2_RING_MODE_TARGET_ONLY)
+    static func assessment(_ original: NG2RingResult) throws -> [String: JSONValue] {
         var value = original
         guard value.abi == 1, Int(value.size) == MemoryLayout<NG2RingResult>.size,
               value.status <= 5, value.outcome <= 3, value.coverage <= 2,
@@ -227,14 +226,13 @@ enum NG2CycleWire {
                     return .object(["left": integer(row.left), "sy": integer(row.sy),
                         "word_slot": integer(row.word_slot), "outcome": .string(outcome(row.outcome)),
                         "reason": .int(Int(row.reason)),
-                        "slots": .array(try [slot(row.slots.0, targetOnly: targetOnly), slot(row.slots.1, targetOnly: targetOnly),
-                                              slot(row.slots.2, targetOnly: targetOnly)])])
+                        "slots": .array(try [slot(row.slots.0), slot(row.slots.1), slot(row.slots.2)])])
                 }
             }
         }
         let partial: [JSONValue] = try withUnsafePointer(to: &value.partial) { pointer in
             try pointer.withMemoryRebound(to: NG2RingSlot.self, capacity: 12) { items in
-                try (0..<partialCount).map { try slot(items[$0], targetOnly: targetOnly) }
+                try (0..<partialCount).map { try slot(items[$0]) }
             }
         }
         return ["status": .string(assessmentStatus(value.status)), "outcome": .string(outcome(value.outcome)),
@@ -247,10 +245,8 @@ enum NG2CycleWire {
             "certificate": try certificate(value.certificate),
             "classifier_version": .string(String(cString: ng2_ring_classifier_version())),
             "feature_sha256": .string(String(cString: ng2_ring_feature_sha256())),
-            "bank_sha256": .string(String(cString: ng2_ring_bank_sha256())),
             "coverage_sha256": .string(String(cString: ng2_ring_coverage_sha256())),
             "coverage_version": .string(String(cString: ng2_ring_coverage_version())),
-            "policy_version": .string(targetOnly ? String(cString: ng2_ring_target_only_policy_version())
-                                                : String(cString: ng2_ring_policy_version()))]
+            "policy_version": .string(String(cString: ng2_ring_target_only_policy_version()))]
     }
 }

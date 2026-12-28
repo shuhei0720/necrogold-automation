@@ -47,7 +47,7 @@ typedef struct {
 typedef struct { int32_t valid, x, y, direction; } NG2Entrance;
 typedef struct { int32_t direction, reason, target_x, target_y, obstacle; } NG2Decision;
 enum { NG2_MOTION_UNKNOWN=0, NG2_MOVED=1, NG2_BLOCKED=2, NG2_DOOR_OPENED=3,
-       NG2_TERRAIN_OPENED=4, NG2_GATE_ENTERED=5, NG2_UNEXPECTED=6, NG2_TWEEN=7 };
+       NG2_TERRAIN_OPENED=4, NG2_GATE_ENTERED=5, NG2_UNEXPECTED=6 };
 typedef struct { int32_t kind, dx, dy; } NG2Motion;
 typedef struct {
     uint64_t start_ns, end_ns, midpoint_ns;

@@ -614,7 +614,7 @@ static void item_witness(const unsigned char *rgba,const NG2RingRow *row,NG2Ring
     }
     if(local_item&&!out->unmatched_items)out->unmatched_items=1;
 }
-/* Policy2 searches only the requested target. The supported normal 1-1 shop
+/* Only the requested target is searched. The supported normal 1-1 shop
  * has three 36px offer cells; one cell of observed floor on each side forms
  * B=[left-54,sy+24,180,67]. Every integer top-left of EVERY canonical primary
  * template wholly contained in B is visited. This is not arbitrary-world
@@ -746,9 +746,7 @@ static int binary_primary_search(const unsigned char *rgba,const NG2RingOptions 
     result->partial_count=2;result->partial[0]=cells[0];result->partial[1]=cells[4];
     return checkpoint(options,result);
 }
-/* Policy3 is a separate finite normal-shop layout proof. Pixel identities of
- * SHOP or the singer are not authority here. All target pixels remain intact;
- * the exact policy2 dense sweep and word veto are used without a text mask. */
+/* The cell a pixel lies in, relative to the player's; 0 between two cells. */
 static int structural_cell(int pixel,int origin,int *cell) {
     int delta=pixel-origin,whole=delta/36,remainder=delta%36;
     if(remainder==18||remainder==-18)return 0;
@@ -1183,7 +1181,7 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     for(int r=0;r<n;r++)for(int h=0;h<2;h++)work.partial[work.partial_count++]=beyond[r][h];
     /* The anchored row's cells beyond the offers; an alias is the same
      * physical row placed up to 6 px off, whose end boxes would reach above
-     * the item area (policy22 also proves its ends on the first row only). */
+     * the item area. */
     for(int side=0;side<2;side++)
         if(!visible_endcap147(rgba,observation,base.left+(side?108:-36),base.sy,&w->endcaps[side])) {
             result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;

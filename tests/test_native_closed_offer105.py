@@ -12,7 +12,7 @@ from tests.test_native_ring094 import Result
 from tests.test_target_assessment087 import WIDTH
 
 ROOT = Path(__file__).resolve().parents[1]
-FEATURE = json.loads((ROOT/'necroprobe/closed_container_features105.json').read_text())['entry']
+FEATURE = json.loads((ROOT/'tests/data/shop_drawing_chest.json').read_text())['entry']
 
 
 def shop_scene(ax=-3, ay=-3, container_slot=2):

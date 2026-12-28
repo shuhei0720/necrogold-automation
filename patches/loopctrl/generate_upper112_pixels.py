@@ -16,7 +16,7 @@ INPUTS = (
     'tests/test_native_ring_bank094.py',
     'tests/test_native_shop_coverage102.py',
     'tests/test_native_offer_coverage104.py',
-    'necroprobe/non_target_features094.json',
+    'tests/data/shop_drawing_products.json',
 )
 
 

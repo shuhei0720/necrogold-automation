@@ -546,8 +546,7 @@ def seal(root):
         manifest['image_price_capability'] = 'necrogold_native_image_price_v1'
     if ('LoopCtrlUITests/NG2Ring.c' in additions
             and 'LoopCtrlUITests/NG2ShopPriceGeometry.h' in additions
-            and b'lower_entry=w->policy_version==17' in safe_path(ASSETS_ROOT, 'NG2Ring.c').read_bytes()
-            and b'ng2_single_gold_dirt_motion_zero(' in safe_path(ASSETS_ROOT, 'NG2Core.h').read_bytes()
+            and b'NG2_RING_VISIBLE_EVIDENCE_POLICY' in safe_path(ASSETS_ROOT, 'NG2Ring.c').read_bytes()
             and b'ng2_controller_enable_initial_restart(' in safe_path(ASSETS_ROOT, 'NG2Controller.h').read_bytes()
             and b'"initial_restart"' in safe_path(ASSETS_ROOT, 'NG2Runtime.swift').read_bytes()
             and b'necrogold_native_visible_goods_v1' in raw_patch):

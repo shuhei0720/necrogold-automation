@@ -7,7 +7,7 @@
   "schema": "ngg2-ring-engine-v1",
   "sources": {
     "necroprobe/target_ring_features.json": "202322326d86f600b300713ca8572b592f3beb59ceff6e6f6e58ef9cb3b728b4",
-    "tools/build_ring_manifest.py": "195a736900e8444d1bc68e2a5046772f20da7aa74d9fb80852a30df6047e8021",
+    "tools/build_ring_manifest.py": "10cf0fc47180b3be64f9407f6dd06af56bf957898d660b6a77145b7cff34b16a",
     "tools/ring_native/Zig-LICENSE": "5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177",
     "tools/ring_native/build.sh": "ea00c4835c8974430a9554037ae9465af585889a34b71ea04d97db108320caf1",
     "tools/ring_native/feature_sha.h": "838f08c8085927572e19ff6f9094ad66c3d0e1db5037719f2d01dc51dda3bb4a",

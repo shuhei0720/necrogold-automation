@@ -18,7 +18,7 @@ from tests.test_target_assessment087 import FEATURES, WIDTH, HEIGHT
 
 ROOT=Path(__file__).resolve().parents[1]
 def bank_data():
-    path=Path(os.environ.get('NECRO094_BANK_FIXTURE',str(ROOT/'necroprobe/non_target_features094.json')))
+    path=Path(os.environ.get('NECRO094_BANK_FIXTURE',str(ROOT/'tests/data/shop_drawing_products.json')))
     return json.loads(path.read_text())
 
 def auth_data():

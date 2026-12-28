@@ -7,16 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* TEST143: the one price-row layout of the coverage121 certificate and the
- * Controller's independent witness; the coverage121 producer checks its own
- * claim with that certificate before it reports COMPLETE. Every price is one
- * line (height 1..9). Ordinary prices share one baseline band (span <=9px
- * inside sy+69..sy+89). At most one taller item (a chest) draws its price
- * lower, as one full 7..9-row line in rows sy+82..sy+90 (FR-117). Such a
- * line starts at sy+82..sy+84 and so always reaches row sy+88: its box,
- * complete or clipped by the producer's sy+89 window (which keeps the top),
- * ends at sy+89..sy+91 and below the band. Writes the lower slot (-1 when
- * all share the band). Geometry only: no item authority. */
+/* The layout of three prices, for the image judgement, the goods judgement
+ * and the Controller's independent witness. Every price is one line (height
+ * 1..9). Ordinary prices share one baseline band (span <=9px inside
+ * sy+69..sy+89). At most one taller item (a chest) draws its price lower, as
+ * one full 7..9-row line that starts at sy+82..sy+84, ends at sy+89..sy+91
+ * and below the band (FR-117). Writes the lower slot (-1 when all share the
+ * band). Geometry only: no item authority. */
 static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *lower_slot){
     int found=-2,choices=0;
     for(int s=0;s<3;++s)
@@ -37,13 +34,14 @@ static inline int ng2_price_row_layout(const int32_t boxes[3][4],int sy,int *low
     if(choices!=1)return 0;
     *lower_slot=found;return 1;
 }
-/* TEST164: whether the three goods at (left,sy) show their three prices, by
- * the same layout: the ordinary ones on one band, at most one (a chest's)
- * lower.  A price is read in its slot's column (cx-11..cx+11, sy+69..sy+91)
- * as NG2Ring's price_line reads it: the only run of rows with at least 18
- * white pixels, the last run of the column, at most 9 rows, ending above row
- * sy+91.  Before, the image judgement looked for three prices in one common
- * 9-row window and read a chest's price only in a shop with one sign. */
+/* FR-177-ITEM-ON-PRICE (TEST178, approved by the user 2026-12-28): the one
+ * reading of a price, for every judgement. The price of a slot is the lowest
+ * unbroken run of rows with white pixels in its column (cx-11..cx+11,
+ * sy+69..sy+91), and it is a price when that line is whole: at least 7 rows,
+ * 18 white pixels and an end above row sy+91. All 519 prices of the 173
+ * labelled complete rows are such a line of 7 or 8 rows. What an item draws
+ * above the price, touching it or not, is not asked: at most 8 rows are read
+ * from the bottom. */
 static inline int ng2_goods_price_white(const unsigned char *rgba,size_t stride,int x,int y){
     const unsigned char *p;
     int low,high;
@@ -139,8 +137,9 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
  * span exactly that width and both end columns hold GOLD, every cell
  * strictly inside their bounding box is inside the shop, and a DIRT
  * reading there is the unlit floor. A GOLD cell strictly inside the box
- * contradicts the one room (none in the 145 received boxes): no change. Only DIRT changes (to FLOOR); STONE,
- * GOLD, DOOR, ITEM, UNKNOWN, the box border and protection stay. The
+ * contradicts the one room (none in the 145 received boxes): no change.
+ * Only DIRT changes (to FLOOR); STONE, GOLD, DOOR, ITEM, UNKNOWN, the box
+ * border and protection stay. The
  * shopkeeper stands in the middle column two rows above the items, his
  * hearts above him, and images read both as DIRT (review P1-3): a step
  * into him is an attack, so the middle column above the lowest ITEM row
@@ -154,14 +153,8 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
 typedef char ng2_shop_interior_codes[(NG2_TILE_UNKNOWN==0&&NG2_TILE_FLOOR==1&&NG2_TILE_GOLD==2
     &&NG2_TILE_DIRT==4&&NG2_TILE_ITEM==6&&NG2_FLOOR==2&&NG2_TILE_COUNT==230)?1:-1];
 #endif
-/* The shop's rectangle as above: box[0..3] = x0,x1,y0,y1 of the GOLD/ITEM
- * cells, box[4]/box[5] whether the top/bottom row is a wall: three or more
- * GOLD cells in it, the end columns included (so GOLD besides the two side
- * walls; GOLD strictly inside the box is refused, so only a top or bottom
- * wall row has it, and an item row has only the two side walls). 0 when there is no such shop on
- * screen. A partial goods row may also put ITEM cells in the end columns. */
-static inline int ng2_shop_box(const uint8_t *tiles,int32_t state,int32_t goods,int box[6]){
-    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,top=0,bottom=0;
+static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
+    int i,x0=11,x1=-11,y0=4,y1=-5,left=0,right=0,changed=0,items=0,item_y=-5;
     if(!tiles||state!=2||goods==0)return 0;
     for(i=0;i<230;++i)if(tiles[i]==2||tiles[i]==6){
         int x=i%23-11,y=i/23-5;
@@ -169,6 +162,7 @@ static inline int ng2_shop_box(const uint8_t *tiles,int32_t state,int32_t goods,
         if(x>x1)x1=x;
         if(y<y0)y0=y;
         if(y>y1)y1=y;
+        if(tiles[i]==6&&(!items++||y>item_y))item_y=y;
     }
     if(x1-x0!=6)return 0;
     for(i=0;i<230;++i)if(tiles[i]==2){
@@ -176,27 +170,12 @@ static inline int ng2_shop_box(const uint8_t *tiles,int32_t state,int32_t goods,
         if(x==x0)left=1;
         if(x==x1)right=1;
         if(x>x0&&x<x1&&y>y0&&y<y1)return 0;
-        top+=y==y0;bottom+=y==y1;
     }
     if(!left||!right)return 0;
-    box[0]=x0;box[1]=x1;box[2]=y0;box[3]=y1;box[4]=top>=3;box[5]=bottom>=3;
-    return 1;
-}
-/* TEST149 (FR-149-SHOP-WALL): a cell of the shop's wall: the two side
- * columns of the box, and its top or bottom row when that row is a wall. */
-static inline int ng2_shop_wall(const int box[6],int x,int y){
-    return ((x==box[0]||x==box[1])&&y>=box[2]&&y<=box[3])
-        ||(((box[4]&&y==box[2])||(box[5]&&y==box[3]))&&x>=box[0]&&x<=box[1]);
-}
-static inline int ng2_shop_interior_floor(uint8_t *tiles,int32_t state,int32_t goods){
-    int i,box[6],changed=0,middle,items=0,item_y=-5;
-    if(!ng2_shop_box(tiles,state,goods,box))return 0;
-    middle=box[0]+3;
-    for(i=0;i<230;++i)if(tiles[i]==6&&(!items++||i/23-5>item_y))item_y=i/23-5;
     for(i=0;i<230;++i){
         int x=i%23-11,y=i/23-5;
-        if(x==middle&&(!items||y<item_y))continue;  /* The shopkeeper's column. */
-        if(x>box[0]&&x<box[1]&&y>box[2]&&y<box[3]&&tiles[i]==4){tiles[i]=1;++changed;}
+        if(x==x0+3&&(!items||y<item_y))continue;  /* The shopkeeper's column. */
+        if(x>x0&&x<x1&&y>y0&&y<y1&&tiles[i]==4){tiles[i]=1;++changed;}
     }
     return changed;
 }

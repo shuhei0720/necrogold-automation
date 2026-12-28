@@ -373,7 +373,6 @@ private final class NG2ControllerSnapshot {
     let changes: [NG2ControllerSceneChange]
     let details: [NG2ControllerSceneDetail]
     let motionWait: NG2ControllerMotionWait
-    let motionReferences: [NG2ControllerMotionReference]
     let recovery: NG2ControllerRecoveryStatus
     let recoveryRecords: [NG2RecoveryRecord]
     let stopDetail: NG2ControllerStopDetail
@@ -381,11 +380,11 @@ private final class NG2ControllerSnapshot {
     let cracks: [NG2ControllerCrack]
     init(status: NG2ControllerStatus, events: [NG2ControllerEvent], changes: [NG2ControllerSceneChange],
          details: [NG2ControllerSceneDetail], motionWait: NG2ControllerMotionWait,
-         motionReferences: [NG2ControllerMotionReference], recovery: NG2ControllerRecoveryStatus,
+         recovery: NG2ControllerRecoveryStatus,
          recoveryRecords: [NG2RecoveryRecord], stopDetail: NG2ControllerStopDetail,
          handoff: NG2ControllerHandoff, cracks: [NG2ControllerCrack] = []) {
         self.status = status; self.events = events; self.changes = changes; self.details = details
-        self.motionWait = motionWait; self.motionReferences = motionReferences
+        self.motionWait = motionWait
         self.recovery = recovery; self.recoveryRecords = recoveryRecords
         self.stopDetail = stopDetail; self.handoff = handoff; self.cracks = cracks
     }
@@ -2659,7 +2658,7 @@ final class NG2Runtime {
                     returned = Int32(result.status)
                 }
                 #endif
-                let encoded = try? NG2CycleWire.assessment(result, mode: options.mode)
+                let encoded = try? NG2CycleWire.assessment(result)
                 self.controlQueue.async {
                     defer {
                         #if NG2_RUNTIME_HOST_TEST
@@ -4586,7 +4585,6 @@ final class NG2Runtime {
         var report = controllerReport(run, projection: projection)
         if report.isEmpty {
             report["events"] = .array([])
-            report["motion_references"] = .array([])
             // Accepted response defaults belong only to this response copy.
             report["recovery"] = encodeRecovery(NG2ControllerRecoveryStatus(), records: [])
         }
@@ -5484,10 +5482,6 @@ final class NG2Runtime {
         let detailCount = details.withUnsafeMutableBufferPointer { ng2_controller_scene_details(core, $0.baseAddress, $0.count) }
         var motionWait = NG2ControllerMotionWait()
         ng2_controller_motion_wait(core, &motionWait)
-        var motionReferences = [NG2ControllerMotionReference](repeating: NG2ControllerMotionReference(), count: 16)
-        let motionReferenceCount = motionReferences.withUnsafeMutableBufferPointer {
-            ng2_controller_motion_references(core, $0.baseAddress, $0.count)
-        }
         var recovery = NG2ControllerRecoveryStatus()
         ng2_controller_recovery_status(core, &recovery)
         let retainedRecoveryCount = Int(min(recovery.record_count, 2))
@@ -5520,7 +5514,6 @@ final class NG2Runtime {
             events: Array(events.prefix(min(count, events.count))),
             changes: Array(changes.prefix(min(changeCount, changes.count))),
             details: Array(details.prefix(min(detailCount, details.count))), motionWait: motionWait,
-            motionReferences: Array(motionReferences.prefix(min(motionReferenceCount, motionReferences.count))),
             recovery: recovery, recoveryRecords: recoveryRecords, stopDetail: stopDetail, handoff: handoff,
             cracks: cracks)
         if retainEvidence {
@@ -5667,7 +5660,6 @@ final class NG2Runtime {
                 run.terminalCaptureID = s.terminal != 0 && s.last_capture_id != 0 ? s.last_capture_id : nil
                 return // Exact episode roles retain pixels; historical pins cannot steal future credits.
             }
-            let motionReferences = snapshot.motionReferences
             var required = Set<UInt64>()
             var diagnosticIDs: [UInt64] = []
             // C retains first1/latest2 in chronological order. Only the latest
@@ -5697,12 +5689,6 @@ final class NG2Runtime {
             }
             for change in changes {
                 required.insert(change.source_capture_id); required.insert(change.observed_capture_id)
-            }
-            for reference in motionReferences {
-                for id in [reference.authority_capture_id, reference.reference_capture_id,
-                           reference.observed_capture_id, reference.selected_capture_id] where id != 0 {
-                    required.insert(id)
-                }
             }
             for frame in [run.initial, run.found].compactMap({ $0 }) { required.insert(frame.id) }
             if s.terminal != 0 && s.last_capture_id != 0 { required.insert(s.last_capture_id) }
@@ -5924,9 +5910,8 @@ final class NG2Runtime {
         #endif
         let s = snapshot.status
         let events = snapshot.events, changes = snapshot.changes, details = snapshot.details
-        let motionWait = snapshot.motionWait, motionReferences = snapshot.motionReferences
+        let motionWait = snapshot.motionWait
         let count = events.count, changeCount = changes.count, detailCount = details.count
-        let motionReferenceCount = motionReferences.count
         let encoded = events.prefix(min(count, events.count)).map { event -> JSONValue in
             let c = event.command
             return .object(["id": number(c.id), "ordinal": number(c.ordinal), "kind": integer(c.kind),
@@ -5965,14 +5950,6 @@ final class NG2Runtime {
                 "continuous_count": integer(detail.continuous_count), "chain_count": integer(detail.chain_count),
                 "cell_count": integer(detail.cell_count), "omitted_cells": integer(detail.omitted_cells), "cells": .array(cells)])
         }
-        let encodedMotionReferences = motionReferences.prefix(min(motionReferenceCount, motionReferences.count)).map { reference -> JSONValue in
-            .object(["command_id": number(reference.command_id), "authority_capture_id": number(reference.authority_capture_id),
-                "reference_capture_id": number(reference.reference_capture_id), "reference_start_ns": number(reference.reference_start_ns),
-                "reference_prefix": number(reference.reference_prefix), "observed_capture_id": number(reference.observed_capture_id),
-                "reference_eligible": .bool(reference.reference_eligible == 1), "primary_motion": integer(reference.primary_motion),
-                "fallback_attempted": .bool(reference.fallback_attempted == 1), "fallback_motion": integer(reference.fallback_motion),
-                "selected_capture_id": number(reference.selected_capture_id), "selected_motion": integer(reference.selected_motion)])
-        }
         let report: [String: JSONValue] = ["abi_version": .int(Int(s.abi_version)), "struct_size": .int(Int(s.struct_size)),
             "phase": integer(s.phase), "reason": integer(s.reason), "reason_name": .string(String(cString: ng2_reason_name(s.reason))),
             "terminal": integer(s.terminal), "goods": integer(s.goods), "paused": integer(s.paused), "input_state": integer(s.input_state),
@@ -5986,7 +5963,6 @@ final class NG2Runtime {
             "capture_count": number(s.capture_count), "accepted_frames": number(s.accepted_frames),
             "discarded_frames": number(s.discarded_frames), "beat_period_ns": number(s.beat_period_ns),
             "events": .array(encoded), "scene_changes": .array(encodedChanges), "scene_change_details": .array(encodedDetails),
-            "motion_references": .array(encodedMotionReferences),
             "recovery": encodeRecovery(snapshot.recovery, records: snapshot.recoveryRecords),
             "motion_wait": .object(["command_id": number(motionWait.command_id),
                 "source_capture_id": number(motionWait.source_capture_id), "last_capture_id": number(motionWait.last_capture_id),

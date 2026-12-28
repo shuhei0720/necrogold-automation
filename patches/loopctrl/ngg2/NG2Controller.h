@@ -51,12 +51,8 @@ typedef struct {
  * count their union (sum<=230). Counters include the current allowance and
  * are bounded at continuous_count<=8 / chain_count<=2. */
 enum { NG2_REVALIDATE_NONE=0, NG2_REVALIDATE_INITIAL_ALLOWED=1,
-       NG2_REVALIDATE_CONTINUOUS_ALLOWED=2, NG2_REVALIDATE_INITIAL_REJECTED=3,
-       NG2_REVALIDATE_STATE=4, NG2_REVALIDATE_BUDGET=5,
-       NG2_REVALIDATE_TIMING=6, NG2_REVALIDATE_FLOOR=7,
-       NG2_REVALIDATE_GOLD=8, NG2_REVALIDATE_PROTECTED=9,
-       NG2_REVALIDATE_ROUTE=10, NG2_REVALIDATE_MOTION=11,
-       NG2_REVALIDATE_FRESH_ALLOWED=12 };
+       NG2_REVALIDATE_STATE=4, NG2_REVALIDATE_BUDGET=5, NG2_REVALIDATE_TIMING=6,
+       NG2_REVALIDATE_GOLD=8, NG2_REVALIDATE_ROUTE=10, NG2_REVALIDATE_MOTION=11 };
 typedef struct {
     int32_t x, y, tile_before, tile_after, protected_before, protected_after;
 } NG2ControllerCellChange;
@@ -71,16 +67,6 @@ typedef struct {
     uint64_t command_id, source_capture_id, last_capture_id, deadline_ns;
     int32_t attempts, last_motion, active;
 } NG2ControllerMotionWait;
-/* TEST054: one row per successful ACK MOVE, at most16. An observed ID of0
- * means no eligible motion assessment yet; selected_capture_id always names
- * a before image, while observed_capture_id names the after image. */
-typedef struct {
-    uint64_t command_id, authority_capture_id, reference_capture_id;
-    uint64_t reference_start_ns, reference_prefix, observed_capture_id;
-    int32_t reference_eligible, primary_motion, fallback_attempted, fallback_motion;
-    uint64_t selected_capture_id;
-    int32_t selected_motion;
-} NG2ControllerMotionReference;
 enum {
     NG2_RECOVERY_NORMAL=0,
     NG2_RECOVERY_INITIAL=1,
@@ -306,7 +292,6 @@ void ng2_controller_motion_wait(const NG2Controller *, NG2ControllerMotionWait *
 void ng2_controller_recovery_status(const NG2Controller *, NG2ControllerRecoveryStatus *out);
 size_t ng2_controller_recovery_samples(const NG2Controller *, size_t record_index,
     NG2BeatSample *out, size_t capacity);
-size_t ng2_controller_motion_references(const NG2Controller *, NG2ControllerMotionReference *out, size_t capacity);
 const char *ng2_reason_name(int32_t reason);
 
 /* TEST163/TEST164 (FR-163-CRACK-STOP, the user 2026-12-23): a cracked dirt
