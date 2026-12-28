@@ -70,7 +70,7 @@ def extract(image):
             above = ImageChops.subtract(channel, red.point(lower)).point(_POSITIVE)
             mask = ImageChops.darker(mask, above)
         # 37行の二値mask: 平均>=120 と 255の個数>=18 は同値。
-        # 旧Pillowで非対応のBoxBlur((0,18))を使わず、原画像も変形しない。
+        # 原画像は変形しない。
         columns = mask.tobytes()
     active = [x for x in range(20, 876)
               if not 418 <= x <= 474 and columns[x::896].count(255) >= 18]

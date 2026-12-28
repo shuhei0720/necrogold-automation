@@ -7,7 +7,6 @@ UPSTREAM is LoopCtrl after ``apply_patch.py`` and ``apply_ngg2.py``.  Every part
 builds the production source and runs its own cases:
 
 * ticket: the pure Swift rules of a tap (generation, cancel, owner, foreground, lock, time);
-* api: the owner of an authenticated call;
 * raster: a screenshot becomes the 896x414 picture the core reads (CoreGraphics);
 * perception: the strict O2 build of the app reads the same scene as the O0 build;
 * runtime: the Runtime with the real C core, a drawn game and a clock of its own.
@@ -35,7 +34,7 @@ import sys
 import generate_drawn_shop as drawn_shop
 
 HERE = Path(__file__).resolve().parent
-PARTS = ('ticket', 'api', 'raster', 'perception', 'runtime', 'capture')
+PARTS = ('ticket', 'raster', 'perception', 'runtime', 'capture')
 STRICT_FP = ['-fno-fast-math', '-ffp-contract=off']
 # The files of the core, and the readers of the ring's picture in NG2RingKernel/.
 NATIVE = ('NG2Beat.c', 'NG2Controller.c', 'NG2Navigation.c', 'NG2Perception.c', 'NG2Ring.c')
@@ -117,35 +116,11 @@ def ticket(upstream, output):
     return result
 
 
-# api -------------------------------------------------------------------------------------------
-
 def rpc_types(upstream):
     types = (upstream / 'LoopCtrlKit/RPCTypes.swift').read_text().split('// MARK: - Auth Types\n', 1)
     if len(types) != 2:
         raise SystemExit('RPCTypes.swift: the boundary before the auth types is missing')
     return types[0]
-
-
-def api(upstream, output):
-    stage = output / 'api'; stage.mkdir(parents=True)
-    helper = part_of((upstream / 'LoopCtrlKit/JSONRPCServer.swift').read_text(),
-                     '// NG-G2 BEGIN authenticated owner projection (tested verbatim).',
-                     '// NG-G2 END authenticated owner projection.', 'JSONRPCServer.swift')
-    (stage / 'RPCTypes.swift').write_text(rpc_types(upstream))
-    shutil.copyfile(HERE / 'ngg2_api_tests.swift', stage / 'main.swift')
-
-    def tests(text, label):
-        (stage / 'NG2AuthenticatedOwner.swift').write_text('import Foundation\n' + text + '\n')
-        build(['swiftc', stage / 'RPCTypes.swift', stage / 'NG2AuthenticatedOwner.swift', stage / 'main.swift', '-o', stage / label],
-              output, label)
-        return run([stage / label], output, label)
-
-    result = {'green': green(tests(helper, 'api'), 'api', 'PASS 22 production authenticated owner projection contracts;')}
-    broken = tests(replaced(helper, 'native["_necro_owner"] = .string(owner)', '// fault: the owner is not passed on', 'api-owner'), 'api-owner')
-    if broken.returncode != 1 or broken.stderr or not last_line(broken).startswith('FAIL authenticated_owner_'):
-        raise SystemExit('the fault api-owner was not noticed\n' + broken.stdout + broken.stderr)
-    result['api-owner'] = last_line(broken)
-    return result
 
 
 # the C objects of the app --------------------------------------------------------------------------

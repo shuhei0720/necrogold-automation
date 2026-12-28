@@ -4,7 +4,6 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,7 +17,6 @@ verifier = importlib.util.module_from_spec(verify_spec)
 verify_spec.loader.exec_module(verifier)
 
 
-TAGS = (b'necrogold_native_v1', b'necrogold_native_cycle_v1')
 
 
 def sha(raw):
@@ -42,10 +40,8 @@ class NGG2ApplyTests(unittest.TestCase):
         self.old = b'let version = "ngg1"\n'
         self.new = b'let version = "ngg2"\n'
         self.rpc = 'LoopCtrlKit/RPCMethod.swift'
-        begin = b'struct RPCMethod {\n    static let capabilityTags: [String] = [\n'
-        end = b'        "logs",\n    ]\n}\n'
-        self.old_rpc = begin + end
-        self.new_rpc = begin + b''.join(b'        "%s", // what it is\n' % tag for tag in TAGS) + end
+        self.old_rpc = b'struct RPCMethod {\n    static let serverVersion = "1.98.14-ngg1"\n}\n'
+        self.new_rpc = self.old_rpc.replace(b'1.98.14-ngg1', b'1.98.16-ngg2')
         for name, raw in ((self.name, self.old), (self.rpc, self.old_rpc)):
             target = self.root / name
             target.parent.mkdir()
@@ -320,21 +316,20 @@ class NGG2ApplyTests(unittest.TestCase):
             applier.seal(self.root)
         self.assertFalse(output.exists())
 
-    def test_rpc_contract_overlay_is_installed_only_in_logic_tests(self):
-        raw = b'// real RPC XCTest fixture\n'
-        name = 'Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift'
-        (self.root / 'Tests/LoopCtrlKitTests').mkdir(parents=True)
-        (self.assets / 'NG2RPCContractsTests.swift').write_bytes(raw)
-        self.manifest['additions'][name] = {'source': 'NG2RPCContractsTests.swift', 'sha256': sha(raw)}
+    def test_a_source_of_the_app_goes_to_the_app_and_nowhere_else(self):
+        raw = b'// a model\n'
+        name = 'LoopCtrlApp/NG2LoopModel.swift'
+        (self.root / 'LoopCtrlApp').mkdir()
+        (self.assets / 'NG2LoopModel.swift').write_bytes(raw)
+        self.manifest['additions'][name] = {'source': 'NG2LoopModel.swift', 'sha256': sha(raw)}
         self.apply()
         self.assertEqual((self.root / name).read_bytes(), raw)
-        self.assertFalse((self.root / 'LoopCtrlUITests/NG2RPCContractsTests.swift').exists())
+        self.assertFalse((self.root / 'LoopCtrlUITests/NG2LoopModel.swift').exists())
 
-    def test_rpc_contract_overlay_cannot_enter_app_sources(self):
-        raw = b'// test-only Swift\n'
-        (self.assets / 'NG2RPCContractsTests.swift').write_bytes(raw)
-        self.manifest['additions']['LoopCtrlUITests/NG2RPCContractsTests.swift'] = {
-            'source': 'NG2RPCContractsTests.swift', 'sha256': sha(raw)}
+    def test_a_source_of_the_app_cannot_enter_the_test_bundle(self):
+        raw = b'// a model\n'
+        (self.assets / 'NG2LoopModel.swift').write_bytes(raw)
+        self.manifest['additions']['LoopCtrlUITests/NG2LoopModel.swift'] = {'source': 'NG2LoopModel.swift', 'sha256': sha(raw)}
         self.rejected('unsafe_addition')
 
     def test_install_failure_removes_added_and_restores_changed(self):
@@ -388,8 +383,7 @@ class NGG2ApplyTests(unittest.TestCase):
         driver = Path(self.temp.name) / 'driver'
         destination = driver / 'patches/loopctrl'
         destination.mkdir(parents=True)
-        manifest = dict(self.manifest, upstream_commit=applier.UPSTREAM_COMMIT, api_version=verifier.API_VERSION,
-                        capability_tags=[tag.decode() for tag in TAGS], **changed)
+        manifest = dict(self.manifest, upstream_commit=applier.UPSTREAM_COMMIT, api_version=verifier.API_VERSION, **changed)
         (destination / 'ngg2-manifest.json').write_text(json.dumps(manifest))
         (destination / 'ngg2.patch').write_bytes(self.patch_path.read_bytes())
         return driver
@@ -406,11 +400,10 @@ class NGG2ApplyTests(unittest.TestCase):
                     manifest[group][name][key] = sha(raw)
         path.write_text(json.dumps(manifest))
 
-    def test_package_provenance_records_every_source_and_advertised_capability(self):
+    def test_package_provenance_records_every_source(self):
         report = verifier.inspect_native_sources(self.root, self.native_report_fixture())
         self.assertEqual({self.name: sha(self.new), self.rpc: sha(self.new_rpc), self.added: sha(self.extra)},
                          report['native_source_sha256'])
-        self.assertEqual([tag.decode() for tag in TAGS], report['capability_tags'])
         self.assertEqual(verifier.API_VERSION, report['api_version'])
 
     def test_package_provenance_rejects_a_changed_native_source(self):
@@ -427,52 +420,32 @@ class NGG2ApplyTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'native_manifest_identity'):
                 verifier.inspect_native_sources(self.root, driver)
 
-    def test_the_answer_of_the_runtime_names_the_sealed_api_version(self):
+    def test_the_server_names_the_sealed_version_once(self):
         driver = self.native_report_fixture()
-        api, stale = b'1.98.16-ngg2', self.extra.replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
-        entry = b'"api_version": .string("' + api + b'")'
-        for name, raw in (('stale', stale), ('stale with a comment', stale + b'// ' + entry + b'\n'),
-                          ('twice', self.extra.replace(entry, entry + b', ' + entry)), ('two answers', self.extra * 2),
-                          ('no end', self.extra.replace(b'private func historical', b'private func other'))):
-            self.reseal(driver, self.added, raw)
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'native_runtime_response_api'):
+        line = b'    static let serverVersion = "1.98.16-ngg2"\n'
+        stale = self.new_rpc.replace(b'1.98.16-ngg2', b'1.98.15-ngg2')
+        for name, raw in (('stale', stale), ('stale with a comment', stale + b'// ' + line.strip() + b'\n'),
+                          ('twice', self.new_rpc.replace(line, line * 2)), ('missing', self.new_rpc.replace(line, b''))):
+            self.reseal(driver, self.rpc, raw)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'native_server_version'):
                 verifier.inspect_native_sources(self.root, driver)
 
-    def test_a_capability_counts_only_as_one_plain_entry_that_the_patch_adds(self):
-        """The one rule for every capability; it replaces a copy of it per version."""
-        patch, rpc, tag = self.patch_path.read_bytes(), self.new_rpc, TAGS[1]
-        entry = b'        "' + tag + b'", // what it is\n'
-        self.assertEqual([tag.decode() for tag in TAGS], verifier.capability_tags(patch, rpc))
-        for name, changed_patch, changed_rpc in (
-                ('missing from the app', patch, rpc.replace(entry, b'')),
-                ('only a comment', patch, rpc.replace(entry, b'        // "' + tag + b'",\n')),
-                ('in a comment block', patch, rpc.replace(entry, b'/*\n' + entry + b'*/\n')),
-                ('twice', patch, rpc.replace(entry, entry * 2)),
-                ('named outside the list', patch, rpc + b'// "' + tag + b'"\n'),
-                ('two lists', patch, rpc * 2),
-                ('no list', patch, rpc.replace(b'capabilityTags', b'tags')),
-                ('an unended list', patch, rpc.replace(b'\n    ]', b'\n  ]')),
-                ('not added by the patch', patch.replace(b'+' + entry, b''), rpc),
-                ('added twice by the patch', patch.replace(b'+' + entry, (b'+' + entry) * 2), rpc),
-                ('none', b'', self.old_rpc)):
-            with self.subTest(name), self.assertRaisesRegex(ValueError, 'native_capability_tags'):
-                verifier.capability_tags(changed_patch, changed_rpc)
-
-    def test_the_manifest_names_exactly_the_advertised_capabilities(self):
+    def test_no_file_of_loopctrl_passes_an_outside_request_on_to_the_run(self):
         driver = self.native_report_fixture()
-        names = [tag.decode() for tag in TAGS]
-        for tags in (None, names[:1], names + ['necrogold_native_v2'], names[::-1]):
-            self.reseal(driver, capability_tags=tags)
-            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, 'native_capability_tags'):
+        for raw in (b'RPCMethodDef(name: "necro_native_start")\n', b'params["_necro_owner"] = .string(owner)\n',
+                    b'"necrogold_native_v1",\n', b'NG2Runtime.shared.handle(method: method, params: params)\n',
+                    b'if NG2Runtime.methods.contains(method) {}\n'):
+            self.reseal(driver, self.name, self.new + raw)
+            with self.subTest(raw), self.assertRaisesRegex(ValueError, 'native_outside_entry'):
                 verifier.inspect_native_sources(self.root, driver)
+        # the gate that keeps other operations away from a run is not an entry
+        self.reseal(driver, self.name, self.new + b'if let blocked = NG2Runtime.shared.leaseError(method) { return }\n')
+        verifier.inspect_native_sources(self.root, driver)
 
-    def test_the_seal_and_the_product_identity_name_the_capabilities_of_the_real_patch(self):
-        tags = re.findall(r'(?m)^\+        "(necrogold_native_\w+)",', (HERE / 'ngg2.patch').read_text())
-        self.assertIn('necrogold_native_v1', tags)
-        self.assertEqual(tags, json.loads((HERE / 'ngg2-manifest.json').read_text())['capability_tags'])
+    def test_the_seal_and_the_product_identity_name_one_version(self):
+        self.assertEqual(verifier.API_VERSION, json.loads((HERE / 'ngg2-manifest.json').read_text())['api_version'])
         identity = json.loads((HERE.parents[1] / 'release/product-identity.json').read_text())
-        self.assertEqual({'api_version': verifier.API_VERSION, 'capability_tags': tags}, identity['sealed'])
-
+        self.assertEqual({'api_version': verifier.API_VERSION}, identity['sealed'])
 
 if __name__ == '__main__':
     unittest.main()

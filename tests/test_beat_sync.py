@@ -130,16 +130,8 @@ class MeasuredCadenceTests(unittest.TestCase):
 
 
 class BeatSyncTests(unittest.TestCase):
-    def test_05_scalar_only_pillow_and_vertical_coverage_boundary(self):
-        # Pillow 9.5 ImageFilter.BoxBlur.__init__ begins with `radius < 0`.
-        # A tuple fails before filtering on that supported iSH-era API.
-        current = ImageFilter.BoxBlur
-        def scalar_only(radius):
-            if radius < 0:
-                raise ValueError('radius must be >= 0')
-            return current(radius)
-        with patch.object(ImageFilter, 'BoxBlur', side_effect=scalar_only), \
-             patch.object(Image.Image, 'resize', side_effect=AssertionError('resize forbidden')), \
+    def test_05_vertical_coverage_boundary(self):
+        with patch.object(Image.Image, 'resize', side_effect=AssertionError('resize forbidden')), \
              patch.object(Image.Image, 'rotate', side_effect=AssertionError('rotate forbidden')), \
              patch.object(Image.Image, 'transpose', side_effect=AssertionError('transpose forbidden')):
             for height in (17, 18, 37):

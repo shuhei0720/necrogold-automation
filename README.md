@@ -8,7 +8,7 @@
 
 [実機試験用IPA（build5063）](https://github.com/shuhei0720/necrogold-automation/releases/download/test178-build5063/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test178-build5063/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test178-build5063/SHA256SUMS.txt)
 
-TEST177（build5062）の実機テストで見つかった2つを直し、積み重なっていた「この場合だけ」の条件と古い検査を消した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。iSHは要りません。
+TEST177（build5062）の実機テストで見つかった2つを直し、積み重なっていた「この場合だけ」の条件と古い検査を消した版です。使い方は同じで、LoopCtrlの「リセマラ」画面の「開始」を1回押すだけです。
 
 - **3品とも見えているのに「無い」と言えず止まる**: 値段は「商品の列のいちばん下の白い行」という1つの読み方で読む。
 - **扉の前で一歩を取り消して時間切れになる**: 画面が動いていなければ、1つのマスの読みの違いでは取り消さない。
@@ -23,59 +23,11 @@ iPhone上では未確認です。計画と根拠: [計画](docs/plans/test178-ge
 4. 止めるときは、ホームへ戻るかLoopCtrlを開きます。のろいのゆびわを見つけた時は店の前でポーズして止まり、通知が出ます。
 5. 終わったら **「記録を送る（調査用）」** を押し、出てきたファイルを全部送ってください（最大19個）。「あとN回分が残っています」と出たら、もう一度押して続きも送ってください（表示が消えるまで。続けて遊ぶ前に）。
 
-### 予備: 今までのiSHの方法
-
-アプリの画面で始められない時だけ使います。上の1・2の後、LoopCtrlの歯車から今までの画面を開いて **Start Server** を押し、iSHで次を実行します。終わったら `runtime/return/<日時>/` の中身を全部返してください。アプリの「開始」と同時には使わないでください。
-
-```sh
-python3 -B - <<'PY'
-import hashlib, io, os, re, urllib.request, zipfile
-from pathlib import Path
-print('ソースを取得しています…', flush=True)
-try:
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test178-build5063/source.zip', timeout=60) as response:
-        data = response.read(16*1024*1024+1)
-    with urllib.request.urlopen('https://github.com/shuhei0720/necrogold-automation/releases/download/test178-build5063/SHA256SUMS.txt', timeout=60) as response:
-        checks = response.read(4097)
-    rows = checks.decode('ascii').splitlines()
-    if (len(checks) > 4096 or len(rows) != 2
-            or re.fullmatch(r'[0-9a-f]{64}  LoopCtrl\.ipa', rows[0]) is None
-            or re.fullmatch(r'[0-9a-f]{64}  source\.zip', rows[1]) is None):
-        raise ValueError()
-    source_sha = rows[1].split('  ', 1)[0]
-    if len(data) > 16*1024*1024 or hashlib.sha256(data).hexdigest() != source_sha:
-        raise ValueError()
-    dst = Path.home()/'necro-test178-build5063'
-    dst.mkdir(mode=0o700)
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        archive.extractall(dst)
-    scripts = list(dst.glob('*/run.sh'))
-    if len(scripts) != 1:
-        raise ValueError()
-    os.chdir(scripts[0].parent)
-    fd = os.open('/dev/tty', os.O_RDONLY)
-    os.dup2(fd, 0)
-    os.close(fd)
-except Exception:
-    raise SystemExit('取得内容または保存先を確認できません。既存の記録を変更せず、ゲームは開始していません。') from None
-print('取得完了。今回と未回収の記録を保護して開始します。', flush=True)
-os.execvp('sh', ['sh', 'run.sh'])
-PY
-```
-
-2回目以降は次の1行で開始します。
-
-```sh
-cd "$HOME"/necro-test178-build5063/necrogold-automation && sh run.sh
-```
-
-`sh run.sh` は開始時に、受け取り済みの版の古いテストのフォルダ（`necro-test173-build5058` までの全部）を自動で消します。
-
 以前の版の内容は[計画](docs/plans/)、配布と実機の結果は[台帳](docs/device-tests/README.md)にあります。
 
 ## 読み始める場所
 
-- 利用者: [最新状態](docs/status.md)、[実機試験と履歴](docs/device-tests/README.md)。LoopCtrlアプリの「開始」で実行し（iSHは予備）、別試験や旧操作サイトを同時に使いません。
+- 利用者: [最新状態](docs/status.md)、[実機試験と履歴](docs/device-tests/README.md)。LoopCtrlアプリの「開始」で実行し、別試験や旧操作サイトを同時に使いません。
 - 開発者/AI: [作業指示](AGENTS.md)、[作業別の索引](docs/context.md)、[要件正本](docs/requirements/necrogold.md)。過去の台帳全体を常時読込しません。
 - 開発の流れ: [開発フロー](docs/development-flow.md)。
 - 実装・試験: [native契約](docs/contracts/native-control.md)、[試験の実行と証明範囲](docs/testing.md)、[LoopCtrlへの変更](patches/loopctrl/README.md)。

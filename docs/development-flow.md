@@ -41,7 +41,7 @@
 - 入口はLoopCtrlアプリの「リセマラ」の「開始」、返却は「記録を送る」の全ファイル。
 - 費用・申請・有料登録が要る作り方をしない。配布は固定Releaseの未署名IPAをSideStoreで上書きする。
 - 画面のファイルを変えると [Screens](../.github/workflows/screens.yml) が写真を作る。写真は公開されるので、作り物のデータだけを使う。
-- 予備はiSHの `sh run.sh`（返却は `runtime/return/<session>/` の中身）。アプリの「開始」と同時に使わない。
+- 始め方はこれだけ（iSHの予備は2026-12-28に消した。[計画](plans/ish-client-removal.md)）。
 
 ## モデルの使い分けと使用量（2026-12-13）
 

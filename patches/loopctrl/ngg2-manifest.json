@@ -2,43 +2,7 @@
   "format_version": 1,
   "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
   "api_version": "1.98.16-ngg2",
-  "capability_tags": [
-    "necrogold_native_v1",
-    "necrogold_native_v2",
-    "necrogold_native_v3",
-    "necrogold_native_v4",
-    "necrogold_native_v5",
-    "necrogold_native_v6",
-    "necrogold_native_v7",
-    "necrogold_native_v8",
-    "necrogold_native_v9",
-    "necrogold_native_v10",
-    "necrogold_native_v11",
-    "necrogold_native_v12",
-    "necrogold_native_v13",
-    "necrogold_native_v14",
-    "necrogold_native_v15",
-    "necrogold_native_cycle_v1",
-    "necrogold_native_irregular_v1",
-    "necrogold_native_image_price_v1",
-    "necrogold_native_restart_yield_v1",
-    "necrogold_native_continuous_campaign_v1",
-    "necrogold_native_visible_goods_v1",
-    "necrogold_native_device_fixes118_v1",
-    "necrogold_native_device_fixes119_v1",
-    "necrogold_native_device_fixes120_v1",
-    "necrogold_native_device_fixes121_v1",
-    "necrogold_native_device_fixes122_v1",
-    "necrogold_native_device_fixes123_v1",
-    "necrogold_native_device_fixes124_v1",
-    "necrogold_native_device_fixes125_v1",
-    "necrogold_native_device_fixes126_v1",
-    "necrogold_native_storage_admission127_v1",
-    "necrogold_native_storage_handover128_v1",
-    "necrogold_native_storage_handover130_v1",
-    "necrogold_native_storage_retention131_v1"
-  ],
-  "patch_sha256": "69130369416f1bf818ccd1904c2900ba69431340b4276d6244f5c033caa33c1e",
+  "patch_sha256": "0a9857844348fa420e90c9cbfb924c04665ed246cc2bb52a0910737ec262d01e",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
@@ -48,22 +12,12 @@
     "LoopCtrlUITests/LoopCtrlUITests.swift": {
       "sha256": "65b450e9f89b589fae485e23326d9aa45b1bda454dd5e49358b4e7a250ca4a30",
       "blob": "a72100c639f1601132c1cfb8a32d93f4e23f5059",
-      "patched_sha256": "41a79bfa1ee2d3e6a326faf46cee207c8053f20b593a6769c5aef856d5365217"
+      "patched_sha256": "896fead57476366220f891ed89dcad55d1336252ae77b19c1ce5d470f6ca0051"
     },
     "LoopCtrlKit/RPCMethod.swift": {
       "sha256": "9642cbe386bc1d9c44f95365cdc7aa2241328638bc5d3717f8b76b35d5936f87",
       "blob": "28590c1b2fbdf189abc0d4e6b759d0974c2fb337",
-      "patched_sha256": "baa3065f7b1b57894d38aa907e8ca6aed58174258fb56fbd9f6fb160f2268fd7"
-    },
-    "LoopCtrlKit/JSONRPCServer.swift": {
-      "sha256": "19fe41d26ce4501f1f0357f1343135b284dd95351ee3ce2843cf10181225cfbd",
-      "blob": "6356eda98113f4ed5728a01e360440207ad3bb25",
-      "patched_sha256": "2de5b0cd644b784ae343db8a6bc260d2cb65148a321492cdb209a5a908f63fc5"
-    },
-    "LoopCtrlKit/RemoteSession.swift": {
-      "sha256": "dc4e5c34aefa98b1cf5ad0d495fd84be4d7cd66c91909e4c699104297d3f7ad7",
-      "blob": "3ba39c8db0f98ad92001e588b8a23a30ad9d665d",
-      "patched_sha256": "267d42c20a3e1d0a83debba1d476adbd163014e1a821ec633aa64b2a217fd2f1"
+      "patched_sha256": "86d04895e181bdb8cff73444d08e03cfb6ccb148adf98123ce3ef0ee0b7848ff"
     },
     "LoopCtrlUITests/XCTestPrivate-Bridging-Header.h": {
       "sha256": "b68d927a9aae864ac3a0ded2e5a24660222160209eac81d1ac340df72449102a",
@@ -83,7 +37,7 @@
     "project.yml": {
       "sha256": "40e609c6f1ace07e4a7500e404e70d3e1f5aab4714d9e1f672f633e5442a613b",
       "blob": "bbfaad425fb9f6f81fd5dd1a60bd377e16db0a46",
-      "patched_sha256": "e9f499a3258e80fb4721866a094393bc5544027f5f3ad0ec4f7fd16506b34fd5"
+      "patched_sha256": "8bac0c4627b4bb0f3e044c388d89a4312d55e59d212b52753d9c8a0511ebef2b"
     },
     "LoopCtrlApp/LoopCtrlApp.swift": {
       "sha256": "e5d71cb6bb640dff6a77d451f6ead3257ba5a166e796cebffaf0306d1ed255bc",
@@ -155,10 +109,6 @@
     "LoopCtrlUITests/NG2Perception.c": {
       "source": "NG2Perception.c",
       "sha256": "19cd5ea136a8395861387a9f2d2a5513ee78c5959b12f7bdf0b04eefe01f717c"
-    },
-    "Tests/LoopCtrlKitTests/NG2RPCContractsTests.swift": {
-      "source": "NG2RPCContractsTests.swift",
-      "sha256": "d1be62a2a90ecb9c435af4a6d3719a63a911e18d0f22c1224dcfdbaa3ffe66cf"
     },
     "LoopCtrlUITests/NG2Raster.swift": {
       "source": "NG2Raster.swift",

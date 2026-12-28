@@ -24,8 +24,7 @@ ALLOWED_TARGETS = {
     'LoopCtrlUITests/ScreenStream.swift',
     'LoopCtrlUITests/ObjCException.m',
     'LoopCtrlUITests/XCTestPrivate-Bridging-Header.h',
-    'LoopCtrlKit/RPCMethod.swift', 'LoopCtrlKit/JSONRPCServer.swift',
-    'LoopCtrlKit/RemoteSession.swift',
+    'LoopCtrlKit/RPCMethod.swift',
     'LoopCtrlApp/LoopCtrlApp.swift',
     'project.yml',
 }
@@ -33,7 +32,6 @@ ALLOWED_TARGETS = {
 # LoopCtrlKit is compiled into the app and the test bundle, LoopCtrlApp into
 # the app (TEST165).
 DESTINATIONS = {
-    'NG2RPCContractsTests.swift': 'Tests/LoopCtrlKitTests/',
     'NG2LoopStore.swift': 'LoopCtrlKit/',
     'NG2LoopModel.swift': 'LoopCtrlApp/',
     'NG2LoopView.swift': 'LoopCtrlApp/',
@@ -232,7 +230,7 @@ def seal(root):
     Input must be the fixed upstream commit with exactly the NG-G1 source bytes
     in the three NG-G1 files. This command is never run by build CI.
     """
-    from verify_package import API_VERSION, capability_tags
+    from verify_package import API_VERSION
     root = Path(root).absolute()
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     if commit != UPSTREAM_COMMIT:
@@ -255,8 +253,6 @@ def seal(root):
         run_patch(stage, raw_patch)
         for name in files:
             files[name]['patched_sha256'] = digest((stage / name).read_bytes())
-        rpc_source = ((stage/'LoopCtrlKit/RPCMethod.swift').read_bytes()
-            if 'LoopCtrlKit/RPCMethod.swift' in files else b'')
     additions = {}
     for source in sorted(ASSETS_ROOT.iterdir()):
         if source.name.startswith('NG2') and source.suffix in ('.swift', '.c', '.h', '.m'):
@@ -271,7 +267,6 @@ def seal(root):
         additions[RING_DESTINATION + name] = {
             'source': name, 'source_root': 'ring_native', 'sha256': digest(raw)}
     manifest = {'format_version': 1, 'upstream_commit': UPSTREAM_COMMIT, 'api_version': API_VERSION,
-        'capability_tags': capability_tags(raw_patch, rpc_source),
         'patch_sha256': digest(raw_patch), 'files': files, 'additions': additions}
     MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + '\n')
     return manifest

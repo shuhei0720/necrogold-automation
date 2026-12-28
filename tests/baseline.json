@@ -1,10 +1,7 @@
 {
- "schema": "regress-baseline-v4",
- "recorded_at_commit": "0f6f979d7115ac0fb4b71f0568cd188b82e86e54",
- "python": {
-  "target": "CPython 3.9.25, Pillow 11.3.0",
-  "tool": "CPython 3.13.9, Pillow 11.3.0"
- },
+ "schema": "regress-baseline-v5",
+ "recorded_at_commit": "0a2004a4ccf3677c02a0544fc457b8c96d1860f5",
+ "python": "CPython 3.13.9, Pillow 11.3.0",
  "modules": {
   "test_apply_ngg2": {
    "tests": 36,
@@ -36,83 +33,7 @@
   },
   "tests.test_beat_sync": {
    "tests": 14,
-   "ids": "e3cc0382e2b6"
-  },
-  "tests.test_boundary_notice153": {
-   "tests": 11,
-   "ids": "e1f69ba1157b"
-  },
-  "tests.test_campaign099": {
-   "tests": 23,
-   "ids": "dc5f92cc4f52"
-  },
-  "tests.test_campaign_diagnostics114": {
-   "tests": 12,
-   "ids": "7d25d5f30206"
-  },
-  "tests.test_campaign_startup125": {
-   "tests": 14,
-   "ids": "4d3869ff0271"
-  },
-  "tests.test_capture": {
-   "tests": 12,
-   "ids": "17ba44fd3249"
-  },
-  "tests.test_client111": {
-   "tests": 7,
-   "ids": "7b7c8d1a717f"
-  },
-  "tests.test_client112": {
-   "tests": 7,
-   "ids": "9111377b1cab"
-  },
-  "tests.test_client_drain113": {
-   "tests": 8,
-   "ids": "c1dd2f4d84a4"
-  },
-  "tests.test_continuous_client116": {
-   "tests": 31,
-   "ids": "73bcbb03e211"
-  },
-  "tests.test_continuous_client117": {
-   "tests": 14,
-   "ids": "1ffa9519cc5a"
-  },
-  "tests.test_continuous_client118": {
-   "tests": 10,
-   "ids": "00ef06dcd9de"
-  },
-  "tests.test_continuous_client119": {
-   "tests": 10,
-   "ids": "b17478168f50"
-  },
-  "tests.test_continuous_client120": {
-   "tests": 10,
-   "ids": "e46b55676898"
-  },
-  "tests.test_continuous_client121": {
-   "tests": 10,
-   "ids": "163449259c92"
-  },
-  "tests.test_continuous_client122": {
-   "tests": 10,
-   "ids": "53d4f8c5d54b"
-  },
-  "tests.test_continuous_client123": {
-   "tests": 10,
-   "ids": "db0460c7139f"
-  },
-  "tests.test_continuous_client124": {
-   "tests": 10,
-   "ids": "a59cbad55392"
-  },
-  "tests.test_continuous_client125": {
-   "tests": 10,
-   "ids": "15b6c788b4ba"
-  },
-  "tests.test_continuous_client126": {
-   "tests": 14,
-   "ids": "914ba7a0758c"
+   "ids": "6c7e9d7d6399"
   },
   "tests.test_crack_corpus163": {
    "tests": 10,
@@ -126,57 +47,21 @@
    "tests": 4,
    "ids": "6558ea4c2544"
   },
-  "tests.test_cycle_recovery_only098": {
-   "tests": 5,
-   "ids": "40eff7c6d3b8"
-  },
   "tests.test_device_data_tool": {
-   "tests": 12,
-   "ids": "a2f963ef7fea"
-  },
-  "tests.test_device_recording": {
-   "tests": 21,
-   "ids": "db4f3110cfd8"
+   "tests": 11,
+   "ids": "10945f9726fb"
   },
   "tests.test_device_report_tool": {
    "tests": 17,
    "ids": "128b2222fc5e"
   },
-  "tests.test_diagnose_handover130": {
-   "tests": 15,
-   "ids": "dbb0fe067408"
-  },
   "tests.test_docs_tool": {
    "tests": 6,
    "ids": "d604e7bf7d06"
   },
-  "tests.test_entry_inheritance113": {
-   "tests": 3,
-   "ids": "a0b8a262d94f"
-  },
-  "tests.test_entry_versions": {
-   "tests": 2,
-   "ids": "288654a2b29a"
-  },
-  "tests.test_evidence_handover128": {
-   "tests": 55,
-   "ids": "7fd0e1e1c364"
-  },
-  "tests.test_evidence_handover130": {
-   "tests": 20,
-   "ids": "c20fd21ebc36"
-  },
-  "tests.test_field_session": {
-   "tests": 58,
-   "ids": "eafdb16bff28"
-  },
   "tests.test_footer_state": {
    "tests": 5,
    "ids": "ee765f4ebdef"
-  },
-  "tests.test_forensic_orphan116": {
-   "tests": 11,
-   "ids": "642c6f9e8a47"
   },
   "tests.test_gold_scan": {
    "tests": 4,
@@ -190,26 +75,6 @@
    "tests": 7,
    "ids": "18c0becbe38f"
   },
-  "tests.test_http_and_cli": {
-   "tests": 4,
-   "ids": "2bfdb22ace71"
-  },
-  "tests.test_http_diagnostics": {
-   "tests": 13,
-   "ids": "c5d76ecbdb43"
-  },
-  "tests.test_initial_restart117": {
-   "tests": 11,
-   "ids": "e05af18d3100"
-  },
-  "tests.test_json075": {
-   "tests": 5,
-   "ids": "5a1765f03850"
-  },
-  "tests.test_log_retention131": {
-   "tests": 36,
-   "ids": "9ba828c162b8"
-  },
   "tests.test_native_beat": {
    "tests": 12,
    "ids": "1e3166407c21"
@@ -218,41 +83,9 @@
    "tests": 8,
    "ids": "ce2b946a5660"
   },
-  "tests.test_native_collection068": {
-   "tests": 9,
-   "ids": "84b293ac4bb1"
-  },
-  "tests.test_native_collection069": {
-   "tests": 11,
-   "ids": "c75858e1e769"
-  },
-  "tests.test_native_compat070": {
-   "tests": 8,
-   "ids": "bb840f9315d4"
-  },
-  "tests.test_native_connect": {
-   "tests": 24,
-   "ids": "86c2bb5e86d7"
-  },
   "tests.test_native_crack163": {
    "tests": 22,
    "ids": "37cd0a799bd3"
-  },
-  "tests.test_native_cycle_client094": {
-   "tests": 33,
-   "ids": "3a099206aec7"
-  },
-  "tests.test_native_cycle_diagnostic098": {
-   "tests": 2,
-   "ids": "6a3f4ed610bd"
-  },
-  "tests.test_native_cycle_trace146": {
-   "tests": 14,
-   "ids": "6ec994078da4"
-  },
-  "tests.test_native_export_batch": {
-   "tests": 20,
-   "ids": "4e39504c7457"
   },
   "tests.test_native_fringe068": {
    "tests": 6,
@@ -274,10 +107,6 @@
    "tests": 32,
    "ids": "0db8214ea66e"
   },
-  "tests.test_native_irregular_client110": {
-   "tests": 33,
-   "ids": "cc7ae5a4643d"
-  },
   "tests.test_native_irregular_producer110": {
    "tests": 11,
    "ids": "bde856ce6553"
@@ -294,10 +123,6 @@
    "tests": 5,
    "ids": "cda70e930028"
   },
-  "tests.test_native_paged_results": {
-   "tests": 26,
-   "ids": "1d2c06e8609b"
-  },
   "tests.test_native_pause_bars148": {
    "tests": 3,
    "ids": "0a9351ca3053"
@@ -310,14 +135,6 @@
    "tests": 11,
    "ids": "9be94107e8f1"
   },
-  "tests.test_native_profile081": {
-   "tests": 8,
-   "ids": "d75886b3f10d"
-  },
-  "tests.test_native_publication069": {
-   "tests": 14,
-   "ids": "351d794e5679"
-  },
   "tests.test_native_raster": {
    "tests": 15,
    "ids": "e0827213fee5"
@@ -326,17 +143,9 @@
    "tests": 26,
    "ids": "cf45aaed8b59"
   },
-  "tests.test_native_recovery_results": {
-   "tests": 15,
-   "ids": "ea277af9361d"
-  },
   "tests.test_native_rect_icon110": {
    "tests": 7,
    "ids": "71f809bb10d4"
-  },
-  "tests.test_native_release070": {
-   "tests": 3,
-   "ids": "8907b4abfa33"
   },
   "tests.test_native_replay_trace142": {
    "tests": 39,
@@ -345,10 +154,6 @@
   "tests.test_native_restart_yield112": {
    "tests": 17,
    "ids": "466567c0ffd3"
-  },
-  "tests.test_native_results": {
-   "tests": 32,
-   "ids": "e0f368a595bd"
   },
   "tests.test_native_shadow_floor084": {
    "tests": 5,
@@ -370,10 +175,6 @@
    "tests": 20,
    "ids": "d9980796cc67"
   },
-  "tests.test_native_walk": {
-   "tests": 34,
-   "ids": "68ac8281bb38"
-  },
   "tests.test_native_wall_face_floor162": {
    "tests": 7,
    "ids": "c3c594447657"
@@ -381,10 +182,6 @@
   "tests.test_overlay_table147": {
    "tests": 5,
    "ids": "be80709a5384"
-  },
-  "tests.test_protocol": {
-   "tests": 13,
-   "ids": "51b87f5f5418"
   },
   "tests.test_real_corpus": {
    "tests": 38,
@@ -399,8 +196,8 @@
    "ids": "d5030bfa1740"
   },
   "tests.test_regress_tool": {
-   "tests": 22,
-   "ids": "9601e363151f"
+   "tests": 23,
+   "ids": "2754b6b5879c"
   },
   "tests.test_release_published169": {
    "tests": 18,
@@ -408,7 +205,7 @@
   },
   "tests.test_release_tool": {
    "tests": 58,
-   "ids": "7020e651c9ce"
+   "ids": "11c2b699233a"
   },
   "tests.test_replay_trace_corpus143": {
    "tests": 9,
@@ -417,30 +214,6 @@
   "tests.test_replay_trace_tool142": {
    "tests": 19,
    "ids": "7c6abf6e9639"
-  },
-  "tests.test_restart_yield112": {
-   "tests": 24,
-   "ids": "72341620e726"
-  },
-  "tests.test_retained_entry131": {
-   "tests": 10,
-   "ids": "a02c9e982f57"
-  },
-  "tests.test_ring_accuracy089": {
-   "tests": 1,
-   "ids": "07bac4b19327"
-  },
-  "tests.test_ring_backend089": {
-   "tests": 4,
-   "ids": "31ea1b2ad0a4"
-  },
-  "tests.test_ring_native089": {
-   "tests": 4,
-   "ids": "861d508c0683"
-  },
-  "tests.test_rpc_diagnostics": {
-   "tests": 6,
-   "ids": "5c77078abf42"
   },
   "tests.test_rule_crack": {
    "tests": 7,
@@ -497,30 +270,6 @@
   "tests.test_shop_navigation": {
    "tests": 3,
    "ids": "67fe6e15d8ef"
-  },
-  "tests.test_start_admission126": {
-   "tests": 15,
-   "ids": "dab2d2f92e2f"
-  },
-  "tests.test_startup_diagnostic125": {
-   "tests": 14,
-   "ids": "f33dc5f47303"
-  },
-  "tests.test_storage_admission127": {
-   "tests": 15,
-   "ids": "35669c8ad817"
-  },
-  "tests.test_target_assessment087": {
-   "tests": 6,
-   "ids": "ba22912c2838"
-  },
-  "tests.test_target_performance088": {
-   "tests": 2,
-   "ids": "8f6948a08d96"
-  },
-  "tests.test_timer_compat": {
-   "tests": 26,
-   "ids": "957e90d1e2d9"
   },
   "tests.test_workflows": {
    "tests": 4,

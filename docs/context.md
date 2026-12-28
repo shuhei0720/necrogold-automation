@@ -16,7 +16,6 @@
 | 並行処理・前面・取消・触る処理 | `patches/loopctrl/ngg2/NG2Runtime.swift`・`NG2Ticket.swift` | `patches/loopctrl/check_ngg2.py`・`ngg2_runtime_tests.swift` |
 | 保存・受領・掃除 | `patches/loopctrl/ngg2/NG2CycleSpool.swift`・`NG2CycleExport.swift` | `patches/loopctrl/check_spool.py`・`check_stored_runs.py`・`check_retention_spool131.py`・`check_handover_spool128.py` |
 | アプリの画面とループ | `patches/loopctrl/ngg2/NG2Loop*.swift` | `patches/loopctrl/check_loop165.py`・[Screens](../.github/workflows/screens.yml) |
-| iSHの予備 | `run.sh`→`necroprobe/field_session.py`、`native_cycle.py`・`native_walk.py`・`protocol.py` | `tests/test_field_session.py`・`test_continuous_client*.py`、[保存128](contracts/storage-handover128.md)・[130](contracts/storage-handover130.md) |
 | 基準・CI・配布 | `tools/regress.py`・`tests/baseline.json`・`tools/release.py`・`patches/loopctrl/apply_ngg2.py`・`verify_package.py` | [検証の入口](testing.md)、[CI](../.github/workflows/ci.yml)・[Swift](../.github/workflows/native.yml)・[配布](../.github/workflows/release.yml) |
 
 [実機台帳](device-tests/README.md)・[計画](plans/)・[レビュー](reviews/)・[整理前の原文](archive/context-pre-refactor/README.md)は履歴。必要な版の節だけを読み、現在の決まりとして採用しない。

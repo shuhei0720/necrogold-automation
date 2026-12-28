@@ -297,11 +297,9 @@
    "evidence": "earlier-evidence.json",
    "cases": [
     "check_baseline",
-    "check_cycle_api094",
     "check_cycle_export094",
     "check_geometry",
     "check_legacy_dispatch128",
-    "check_ngg2_rpc",
     "check_spool"
    ]
   },
