@@ -34,7 +34,7 @@ def seed(base, data):
                      source_capture_id=6, source_start_ns=10),
                 dict(id=7, kind=2, outcome=2, begin_ns=900, end_ns=1000,
                      source_capture_id=7, source_start_ns=100)],
-        motion_references=[], recovery=dict(initial_reacquisitions=0,
+        recovery=dict(initial_reacquisitions=0,
             post_move_reacquisitions=0, episode_id=0, mode=0,
             schedule_deadline_ns=0, visual_deadline_ns=0, ack_ns=0,
             record_count=0, dropped_records=0, records=[]))

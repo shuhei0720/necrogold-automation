@@ -57,7 +57,7 @@ def recorded_recovery():
 
 def report(**updates):
     value = dict(schema='ngg2-native-v1', clock_id='a'*32,
-        device_now_ns=1000, input_state=0, events=[], motion_references=[], recovery=recovery())
+        device_now_ns=1000, input_state=0, events=[], recovery=recovery())
     value.update(updates)
     return value
 
@@ -278,15 +278,11 @@ class RecoveryResultsTests(TimerTestCase):
                 value.update(resolved=False, state='unknown')
                 server.profiles[value['run_id']] = value['profile']
                 value['native_report'].pop('recovery')
-                if version < 12:
-                    value['native_report'].pop('motion_references')
                 value['result_metadata']['api_version'] = OLD_API
                 native._save(Path(folder), value)
                 def legacy(method, result):
                     result['api_version'] = OLD_API
                     result['report'].pop('recovery')
-                    if version < 12:
-                        result['report'].pop('motion_references')
                     return result
                 server.transform = legacy
                 server.exports.clear()

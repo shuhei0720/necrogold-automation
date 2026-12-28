@@ -134,7 +134,7 @@ class NativeServer:
                                          'device_now_ns': 10, 'input_state': fake.input_state,
                                          'paused': 0, 'terminal': int(state == 'stopped'),
                                          'reason_name': 'cancelled',
-                                         'events': [], 'motion_references': [],
+                                         'events': [],
                                          'recovery': dict(initial_reacquisitions=0,
                                              post_move_reacquisitions=0, episode_id=0, mode=0,
                                              schedule_deadline_ns=0, visual_deadline_ns=0, ack_ns=0,
@@ -410,7 +410,7 @@ class NativeWalkTests(TimerTestCase):
             if method == 'necro_native_start':
                 result['state'] = 'accepted'
                 result['report'] = {key: result['report'][key] for key in (
-                    'schema', 'clock_id', 'device_now_ns', 'input_state', 'events', 'motion_references', 'recovery')}
+                    'schema', 'clock_id', 'device_now_ns', 'input_state', 'events', 'recovery')}
                 result['report']['terminal'] = 0
             return result
         with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True, transform=transform) as server:

@@ -22,7 +22,7 @@ class GoodsTests(unittest.TestCase):
                 game = self.game(name, ring=True).play(seconds=60)
                 self.assertEqual('goods', game.end)
                 self.assertEqual(TARGET, game.judgements[-1])
-                self.assertEqual(TARGET, game.cycle().outcome)
+                self.assertEqual((TARGET, 1), (game.cycle().outcome, game.cycle().candidate_latched))
                 self.assertEqual((0, True), (game.restarts, game.paused))
                 self.assertEqual(PAUSE, game.log[-1][0])
                 for _ in range(1000):
@@ -34,6 +34,7 @@ class GoodsTests(unittest.TestCase):
         game = self.game(judge=lambda scene, g: next(answers)).play(seconds=60)
         self.assertEqual('goods', game.end)
         self.assertEqual([CANDIDATE], game.judgements)
+        self.assertEqual(1, game.cycle().candidate_latched)
         self.assertEqual((0, True), (game.restarts, game.paused))
 
     def test_goods_that_cannot_be_judged_are_held_and_never_absent(self):

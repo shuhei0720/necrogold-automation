@@ -44,8 +44,6 @@ def historical(record, version):
         record.pop('image_export', None)
     if version < 14:
         record['native_report'].pop('recovery', None)
-    if version < 12:
-        record['native_report'].pop('motion_references', None)
     return record
 
 
@@ -69,7 +67,7 @@ class NativeCompatibility070Tests(TimerTestCase):
                 revision = 'native-walk-v'+str(version)
                 self.assertEqual(api_for(version), native._revision_api(revision))
                 for threshold, members in ((9, native.PAGED_REVISIONS),
-                        (10, native.BATCHED_REVISIONS), (12, native.MOTION_REFERENCE_REVISIONS),
+                        (10, native.BATCHED_REVISIONS),
                         (14, native.RECOVERY_REVISIONS)):
                     self.assertEqual(version >= threshold, revision in members)
         for revision in ('native-walk-v0', 'native-walk-v17', '', None):

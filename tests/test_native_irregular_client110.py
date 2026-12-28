@@ -179,7 +179,7 @@ def native_model(run_id, case='complete', *, protocol=SPEC):
                 source_capture_id=cmd['source_capture_id'],source_start_ns=cmd['source_start_ns'],
                 begin_ns=ack['started_ns'],end_ns=ack['completed_ns'],
                 observed_capture_id=0,motion=0,dx=0,dy=0))
-    controller=dict(events=events,motion_references=[],moves=0,restarts=1 if case=='complete' else 0,reason=17,
+    controller=dict(events=events,moves=0,restarts=1 if case=='complete' else 0,reason=17,
         inputs=0,last_completed_id=known_ack)
     terminal=dict(cycle=copy.deepcopy(state),controller=controller,
         assessment=None,assessment_adopted=False,irregular=copy.deepcopy(chain[-1][1]['irregular']))
@@ -403,7 +403,7 @@ class IrregularClient110Tests(unittest.TestCase):
 
     def test_kind5_is_not_move_credit_and_is_refused_by_old_snapshot_parser(self):
         controller=dict(events=[dict(id=1,kind=5,direction=0,outcome=2,motion=0,dx=0,dy=0)],
-            motion_references=[],moves=0,restarts=0,completed_shops=0,last_completed_id=1)
+            moves=0,restarts=0,completed_shops=0,last_completed_id=1)
         original=copy.deepcopy(controller)
         irregular.validate_controller(controller,allow_irregular=True)
         self.assertEqual(original,controller)
@@ -412,8 +412,6 @@ class IrregularClient110Tests(unittest.TestCase):
             bad=copy.deepcopy(controller);bad['events'][0].update(changes)
             with self.subTest(changes=changes),self.assertRaises(ProbeError):
                 irregular.validate_controller(bad,allow_irregular=True)
-        bad=copy.deepcopy(controller);bad['motion_references']=[dict(command_id=1)]
-        with self.assertRaises(ProbeError):irregular.validate_controller(bad,allow_irregular=True)
 
     def test_observation_fields_and_positive_geometry_are_closed(self):
         for kind in (0,1,2,3):self.assertEqual(kind,irregular.validate_observation(observation(kind))['kind'])

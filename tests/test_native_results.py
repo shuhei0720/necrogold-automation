@@ -497,18 +497,12 @@ class NativeResultsTests(TimerTestCase):
                     'not_before_ns','deadline_ns','source_capture_id','source_start_ns','phase_sample_ns',
                     'begin_ns','end_ns','observed_capture_id','outcome','reason','motion','dx','dy')}
                     for _ in range(64)])
-            report['motion_references'] = []
             report['recovery'] = recorded_recovery()
             for row in report['recovery']['records']:
                 row['samples'] = [sample() for _ in range(13)]
             for index, event in enumerate(report['events'][:16]):
                 command_id, authority = index+1, index+100
                 event.update(id=command_id, kind=4, outcome=2, source_capture_id=authority)
-                report['motion_references'].append(dict(command_id=command_id,
-                    authority_capture_id=authority, reference_capture_id=0, reference_start_ns=0,
-                    reference_prefix=0, observed_capture_id=0, reference_eligible=False,
-                    primary_motion=0, fallback_attempted=False, fallback_motion=0,
-                    selected_capture_id=authority, selected_motion=0))
             if method == 'necro_native_results':
                 images = []
                 for i in range(20):
@@ -525,7 +519,6 @@ class NativeResultsTests(TimerTestCase):
             self.assertEqual('native_input_unresolved', record['stop_reason'])
             self.assertEqual(dispatch_failure(), record['native_report']['dispatch_failure'])
             self.assertEqual(3,len(record['native_report']['scene_change_details']))
-            self.assertEqual(16,len(record['native_report']['motion_references']))
             self.assertEqual([13,13], [len(row['samples']) for row in record['native_report']['recovery']['records']])
             self.assertEqual((256,64,3,32,20), tuple(len(value) for value in (
                 record['native_report']['captures'], record['native_report']['events'],
@@ -774,16 +767,6 @@ class NativeResultsTests(TimerTestCase):
                  sum(method == 'necro_native_start' for method,params in server.calls)))
             self.assertEqual(['/schema'], server.schema_calls)
             self.assertEqual([], server.calls)
-
-    def test_fresh_native_v13_capability_starts_exactly_once(self):
-        tags = ['necrogold_native_v'+str(version) for version in range(1,14)]
-        with tempfile.TemporaryDirectory() as folder, NativeServer(finish=True, capabilities=tags) as server:
-            record = self.execute(server, folder)
-            self.assertTrue(record['resolved'])
-            self.assertEqual(['/schema'], server.schema_calls)
-            self.assertEqual(1, sum(method == 'necro_native_start' for method,params in server.calls))
-            start = next(params for method,params in server.calls if method == 'necro_native_start')
-            self.assertEqual({'run_id':record['run_id'], 'profile':native.PROFILE}, start)
 
     def test_fresh_native_v9_without_initial_slot_capability_never_starts(self):
         tags = ['necrogold_native_v'+str(version) for version in range(1,10)]

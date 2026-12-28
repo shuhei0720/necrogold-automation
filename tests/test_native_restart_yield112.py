@@ -324,6 +324,8 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual((full_id,full_start),(self.h.status().last_capture_id,self.h.status().last_capture_start_ns))
         self.assertEqual(1,self.goods(partial,first_id,first_start,first_start+1));self.probe()
         self.assertEqual(1,self.goods(full,full_id,full_start,full_start+1));self.probe()
+        self.assertEqual(0,self.permit(),'nothing is paused while the newest picture shows no known screen')
+        self.h.now+=5_000_000;self.assertEqual(1,self.h.observe(full))
         self.assertEqual(1,self.permit());_pause,proof=self.finish_pause();self.assertEqual(1,proof.allowed)
 
     def test_death_retires_budget_into_existing_irregular_owner_after_worker_settles(self):

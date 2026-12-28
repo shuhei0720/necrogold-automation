@@ -106,6 +106,22 @@ class InputTests(unittest.TestCase):
                 after = game.status()
                 self.assertEqual((before.x, before.y, before.inputs, before.input_state), (after.x, after.y, after.inputs, after.input_state))
 
+    def test_a_tap_the_game_did_not_take_is_no_step(self):
+        missed = []
+
+        def touch(kind, direction, game):
+            if kind == MOVE and len(game.moves) == 3 and not missed:
+                missed.append(game.now)
+                return False
+        game = self.game(touch=touch)
+        start = game.level.player
+        while not game.end and not game.tap or len(game.moves) < 7 and not game.end:
+            game.step()
+            status = game.status()
+            if status.input_state == 0:
+                self.assertEqual((game.level.player[0] - start[0], game.level.player[1] - start[1]), (status.x, status.y))
+        self.assertEqual(1, len(missed))
+
     def test_no_run_lasts_longer_than_three_minutes(self):
         def see(scene, game):  # always something new, never a shop, never a passage
             if scene.state == 2:

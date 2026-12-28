@@ -125,6 +125,19 @@ class ChoiceTests(RouteCase):
             scene.protected_cells[index(*cell)] = 1
             self.assertEqual((0, 2), (self.choose(scene).direction, self.choose(scene).reason))
 
+    def test_the_way_never_leads_through_an_item_or_a_price(self):
+        """A row of prices across the whole way: the step goes up to it, to look, and the target lies before it."""
+        room = ['GGG........', 'G,D.......@', 'GGG........']
+        way = self.choose(self.picture(room))
+        self.assertEqual((LEFT, 7, -7), (way.direction, way.reason, way.target_x))
+        for far in range(2, 8):
+            closed = self.picture(room)
+            for y in (-1, 0, 1):
+                closed.protected_cells[index(-far, y)] = 1
+            way = self.choose(closed)
+            self.assertEqual((LEFT, 8), (way.direction, way.reason))
+            self.assertGreater(way.target_x, -far)
+
     def test_gold_below_the_picture_leads_one_step_down(self):
         room = [' #####', ' #...#', ' #.@.#', ' #...#', ' #...#']
         scene = self.picture(room, gold_state=EDGE_DOWN)

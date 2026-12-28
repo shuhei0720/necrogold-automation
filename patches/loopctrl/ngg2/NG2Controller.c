@@ -3048,7 +3048,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         p->diagnostic_observed_id=id;
         ++p->s.discarded_frames;terminal(p,end,NG2_REASON_GEOMETRY);return 0;
     }
-    p->last_now=commit;
+    p->last_now=commit;p->no_screen=scene->state==NG2_UNKNOWN;
     /* TEST159: the cells under the beat-skip text keep their reading. */
     p->observing162=scene;
     still_note155(p,scene,id,start);
@@ -3118,7 +3118,6 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         finish(p,end,NG2_REASON_PARTIAL_GOODS);p->need_fresh_cleanup=1;
     }
     if(view_late(p,prefix,stable)){++p->s.discarded_frames;return 0;}
-    p->no_screen=scene->state==NG2_UNKNOWN;
     if(says_nothing(p,scene)){p->unreadable=1;++p->s.discarded_frames;return 0;}
     p->unreadable=0;p->diagnostic_observed_id=id;
     revoke_clear_handoff(p,scene,commit);

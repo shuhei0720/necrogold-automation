@@ -22,7 +22,7 @@ def seed(base, run_id='a'*32):
     report = dict(schema='ngg2-native-v1', clock_id='c'*32, device_now_ns=10,
         input_state=0, terminal=1, reason_name='goods', goods=1, paused=1,
         workers_drained=True, native_inflight=False, ui_frozen=False,
-        events=[], motion_references=[], recovery=dict(initial_reacquisitions=0,
+        events=[], recovery=dict(initial_reacquisitions=0,
         post_move_reacquisitions=0, episode_id=0, mode=0, schedule_deadline_ns=0,
         visual_deadline_ns=0, ack_ns=0, record_count=0, dropped_records=0, records=[]))
     record = dict(schema='ngg2-host-v1', revision=native.REVISION, run_id=run_id,
