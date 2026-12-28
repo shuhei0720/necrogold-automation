@@ -79,7 +79,7 @@ def legacy_storage_coupling(current_patch, runtime_source, baseline_patch):
         raise ValueError('TEST128 timer maintenance guard must precede its original key path')
     runtime = runtime_source.decode()
     gate = re.search(r'var storageMaintenanceBlocksLegacy:\s*Bool\s*\{(.*?)\n    \}', runtime, re.S)
-    if (not gate or not all(name in gate.group(1) for name in ('handoverWork', 'handoverRecoveryBlocked'))
+    if (not gate or not all(name in gate.group(1) for name in ('storageWork', 'storageRecoveryBlocked'))
             or any(name in gate.group(1) for name in ('hasLease', 'poisoned', 'current'))
             or 'func registerLegacyStorageWork(_ item: DispatchWorkItem) -> Bool' not in runtime
             or 'wait(timeout: .now())' not in runtime):

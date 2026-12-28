@@ -44,8 +44,8 @@ check(manifest["complete"] as? Bool == true && manifest["interrupted"] as? Bool 
 let imageRows = manifest["images"] as! [[String: Any]]
 let recordRows = manifest["records"] as! [[String: Any]]
 check(imageRows.count == 1 && recordRows.count == 3, "all images and provenance records")
-check(exporter.chunk(captureID: 999, offset: 0).1 == "invalid_cycle_export_range", "unknown capture is request-local")
-check(exporter.chunk(captureID: 7, offset: Int.max).1 == "invalid_cycle_export_range", "bad offset is request-local")
+check(exporter.batch(requests: [(captureID: 999, offset: 0)]).1 == "invalid_cycle_export_range", "unknown capture is request-local")
+check(exporter.batch(requests: [(captureID: 7, offset: Int.max)]).1 == "invalid_cycle_export_range", "bad offset is request-local")
 check(exporter.record(sequence: 999, offset: 0).1 == "invalid_cycle_export_range", "unknown record is request-local")
 check(exporter.manifest().0 == manifestPayload && exporter.failure == nil, "malformed request cannot poison export")
 print("PASS exact native manifest and complete provenance inventory")
@@ -101,8 +101,8 @@ let replay = NG2CycleExport(spool: reopened, status: status, recovered: true, ow
 replay.prepare()
 let replayManifest = awaitResult { replay.manifest() }
 check(replayManifest == manifestPayload, "same immutable export after process/owner change")
-let replayPNG = awaitResult { replay.chunk(captureID: 7, offset: 0) }
-check(replayPNG["sha256"]?.stringValue == imageRows[0]["sha256"] as? String, "recovery uses same encoded bytes")
+let replayPNG = awaitResult { replay.batch(requests: [(captureID: 7, offset: 0)]) }["chunks"]?.arrayValue?.first?.objectValue
+check(replayPNG?["sha256"]?.stringValue == imageRows[0]["sha256"] as? String, "recovery uses same encoded bytes")
 print("PASS read-only owner-change recovery preserves manifest and encoding")
 
 let interruptedID = String(repeating: "8", count: 32)

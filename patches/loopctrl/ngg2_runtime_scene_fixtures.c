@@ -4,6 +4,7 @@
 #include "ngg2_runtime_scene_fixtures.h"
 #include "ngg2/NG2Templates.h"
 #include <math.h>
+#include <string.h>
 #define FW 896
 #define FH 414
 #define FS ((size_t)FW*FH*4)
@@ -137,4 +138,13 @@ int ng2_fixture_shop_rgba(uint8_t *out,size_t length,int32_t player_x,
         }
     }
     return 1;
+}
+void ng2_test_pause(uint8_t *out,size_t length){
+    static const NG2Template *const labels[]={&ng2_template_continue,&ng2_template_restart};
+    size_t at;int n,x,y;
+    if(!out||length!=FS)return;
+    memset(out,0,length);for(at=3;at<length;at+=4)out[at]=255;
+    for(n=0;n<2;++n)for(y=0;y<labels[n]->h;++y)for(x=0;x<labels[n]->w;++x)
+        if((labels[n]->mask[y*((labels[n]->w+7)/8)+x/8]>>(7-x%8))&1)
+            pixel(out,labels[n]->x+x,labels[n]->y+y,255,255,255);
 }

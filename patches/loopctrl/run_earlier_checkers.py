@@ -4,10 +4,9 @@
 The main job of ``.github/workflows/native.yml`` names the checkers of the
 stored runs and of the one-tap loop one by one.  The others run here, one
 after the other on one patched upstream, and every one has to pass: the
-patches themselves, the spool, the export, the handover of stored runs, and
-``check_ngg2``, the one checker of the Runtime's behaviour.
-``patches/loopctrl/mac-cases.json`` declares the same names, and
-``tools/release.py mac-cases run_earlier_checkers.py OUTPUT`` compares.
+patches themselves, the spool, the export, and ``check_ngg2``, the one checker
+of the Runtime's behaviour.  ``patches/loopctrl/mac-cases.json`` declares the same
+names, and ``tools/release.py mac-cases run_earlier_checkers.py OUTPUT`` compares.
 
 Usage::
 

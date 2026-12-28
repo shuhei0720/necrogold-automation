@@ -160,8 +160,7 @@ private final class FakePort: NG2LoopPort {
     func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         let id = params["run_id"]!.stringValue!
         if method == "necro_native_start" {
-            check(Set(params.keys) == ["run_id", "profile", "continuous_campaign", "initial_restart"], "start parameters")
-            check(params["initial_restart"] == .bool(true) && params["continuous_campaign"] == .bool(true), "start mode")
+            check(Set(params.keys) == ["run_id"], "start parameters")
             if !refuse.isEmpty { let first = refuse.removeFirst(); log.append("refused"); onRefused?(); return (nil, first) }
             check(unpublished.isEmpty, "a start with a run that was not collected")
             check(!scripts.isEmpty, "one campaign more than scripted")
@@ -205,7 +204,7 @@ private final class FakePort: NG2LoopPort {
             return reply(status)
         case "storage_retention":
             let action = params["action"]!.stringValue!
-            check(params["keep_run_id"] == .null, "retention keeps nothing")
+            check(Set(params.keys) == ["run_id", "mode", "action"], "cleaning parameters")
             loudly = loudly && !hushed
             if action == "cleanup" && retention[id] == nil { retention[id] = 0; log.append("cleanup") } else { retention[id, default: 0] += 1 }
             var answer = retentionAnswer

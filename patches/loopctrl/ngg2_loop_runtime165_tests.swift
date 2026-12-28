@@ -100,15 +100,8 @@ case "a_pause_that_did_nothing":
     // its floor, as under the finger of the user.  The run ends without its
     // pause screen, the tap being over (input state 3).  The loop starts the
     // next campaign, and that one reads the floor before it pauses and restarts.
-    NG2Fake.reset(.walk)
+    NG2Fake.reset(.walk); NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = false
     NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
-    // The pause menu of this case has its restart label, as in the game.
-    var menu171 = Data(count: 896 * 414 * 4)
-    menu171.withUnsafeMutableBytes { ng2_test_pause_restart($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
-    NG2RuntimeCycleTestHooks.rgba = { original in
-        NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
-        return NG2Fake.walkPaused ? menu171 : original
-    }
     var taps171: [String] = []
     NG2Fake.cycleTap = { x, y in
         NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
@@ -121,7 +114,6 @@ case "a_pause_that_did_nothing":
         NG2Fake.lock.lock(); let restarted = taps171.contains("restart"); NG2Fake.lock.unlock()
         if restarted { driver.requestStop() }
     }
-    NG2RuntimeCycleTestHooks.rgba = nil
     NG2Fake.lock.lock(); let taps = taps171; NG2Fake.lock.unlock()
     print("EVIDENCE loop165 \(loop165Case) taps=\(taps)")
     check165(state.end?.code == "user" && state.counts.campaigns == 2, "the next campaign is started: \(state.end?.code ?? "none"), \(state.counts.campaigns)")
@@ -143,16 +135,14 @@ case "returns_after_the_own_pause":
     // opens the game as at the first run of every campaign, and that campaign
     // reads the floor, pauses and restarts.  While the other app is in front
     // the pictures are that app's (a light page), and nothing is tapped.
-    NG2Fake.reset(.walk)
+    NG2Fake.reset(.walk); NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = false
     NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
-    var menu171 = Data(count: 896 * 414 * 4)
-    menu171.withUnsafeMutableBytes { ng2_test_pause_restart($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
     let page171 = Data(repeating: 235, count: 896 * 414 * 4)
     var pages171 = 0
     NG2RuntimeCycleTestHooks.rgba = { original in
         NG2Fake.lock.lock(); defer { NG2Fake.lock.unlock() }
         if NG2Fake.frontPID == 7 { pages171 += 1; return page171 }
-        return NG2Fake.walkPaused ? menu171 : original
+        return original
     }
     var taps171: [String] = []
     NG2Fake.cycleTap = { x, y in
@@ -207,8 +197,8 @@ case "user_stop":
     let state = play165 { driver, state in if state.phase == .playing && NG2Fake.requests > 3 { driver.requestStop() } }
     check165(state.end?.code == "user" && port165.notices.isEmpty && state.counts.campaigns == 1, "ends quietly")
     stored165(1)
-case "left_over_of_another_client":
-    // A run an iSH client started and never collected.
+case "left_over_of_an_earlier_use":
+    // A run the app did not collect before it ended.
     let old = try t131Create(root116, id: t131ID(165), published: false)
     NG2Fake.reset(.pause)
     let state = play165 { driver, state in if state.phase == .playing { driver.requestStop() } }
@@ -218,7 +208,7 @@ case "left_over_of_another_client":
 case "ring_left_over":
     // LoopCtrl ended in front of the ring, before the loop had collected the run.
     let id = t131ID(166)
-    let spool = try NG2CycleSpool.testCreate(rootURL: root116, runID: id, owner: "fixture-owner",
+    let spool = try NG2CycleSpool.testCreate(rootURL: root116, runID: id, owner: NG2Runtime.appOwner,
         provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7166)])
     _ = try spool.commitFrame(captureID: 2, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
     _ = try spool.commitRecord(kind: "terminal", cycle: 0, payload: ["cycle": ["outcome": "target", "capture_id": 2, "completed_shops": 1],
@@ -246,8 +236,8 @@ case "owner_boundary":
         NG2Runtime.shared.handle(method: "necro_native_irregular", params: ["run_id": .string(id), "mode": .string("prepare"),
             "request_authorization": .bool(false), "_necro_owner": .string(owner)]).1
     }
-    check165(prepare165(NG2Runtime.appOwner) == nil && prepare165("fixture-owner") == nil, "the loop and a paired client")
-    check165(prepare165("necro-app-loop2") != nil && prepare165("") != nil, "nobody else")
+    check165(prepare165(NG2Runtime.appOwner) == nil, "the loop")
+    check165(prepare165("necro-app-loop2") != nil && prepare165("fixture-owner") != nil && prepare165("") != nil, "nobody else")
     RemoteSession.shared.paused = true
     check165(prepare165(NG2Runtime.appOwner) != nil, "the user's pause also stops the loop")
     RemoteSession.shared.paused = false

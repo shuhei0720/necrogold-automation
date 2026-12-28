@@ -208,11 +208,3 @@ void ng2_controller_stop_detail(const NG2Controller *controller,NG2ControllerSto
     if(out&&stop_detail_replaced)*out=stop_detail;
     pthread_mutex_unlock(&gate);
 }
-
-/* The pause menu: its two buttons, CONTINUE and RESTART. */
-void ng2_test_pause(uint8_t *out,size_t length){
-    static const NG2Template *const labels[]={&ng2_template_continue,&ng2_template_restart};
-    if(!out||length!=896u*414u*4u)return;
-    memset(out,0,length);for(size_t at=3;at<length;at+=4)out[at]=255;
-    for(int n=0;n<2;++n)fixture110_glyph(out,labels[n],255);
-}

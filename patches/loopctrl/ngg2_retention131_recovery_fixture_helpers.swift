@@ -1,7 +1,7 @@
 // Actual immutable-source / manifest sibling / receipt-only sibling relations.
 func t131AddRecoveryPublication(_ root: URL, runID: String, ordinal: Int = 1) throws -> RetentionFixture131 {
-    let source = try NG2CycleSpool.testRecover(rootURL: root, runID: runID, owner: "fixture-owner")
-    let ledger = try source.createRecoveryExport(owner: "fixture-owner", forceFresh: true)
+    let source = try NG2CycleSpool.testRecover(rootURL: root, runID: runID, owner: t131Owner)
+    let ledger = try source.createRecoveryExport(owner: t131Owner, forceFresh: true)
     let exportID = ledger.recoveryExportID!
     var rows: [[String: Any]] = [], images: [[String: Any]] = []
     if let bytes = try source.sessionBytes() {
@@ -25,9 +25,9 @@ func t131AddRecoveryPublication(_ root: URL, runID: String, ordinal: Int = 1) th
         "chunk_bytes": NG2CycleWire.chunkBytes]
     let manifest = try ledger.commitExportManifest(exportID: exportID, bytes: t131Canonical(value))
     let archive = String(repeating: ordinal % 2 == 0 ? "c" : "b", count: 64)
-    _ = try source.commitRecoveredPublication(owner: "fixture-owner", exportID: exportID,
+    _ = try source.commitRecoveredPublication(owner: t131Owner, exportID: exportID,
         manifestSHA256: manifest.sha256, archiveSHA256: archive)
-    let siblings = try source.recoveryExports(owner: "fixture-owner")
+    let siblings = try source.recoveryExports(owner: t131Owner)
     t131Check(try siblings.contains { try $0.records().last?.kind == "published" && $0.exportManifest() == nil }, "real_receipt_only_recovery_sibling_present")
     return RetentionFixture131(id: runID, exportID: exportID, manifestSHA: manifest.sha256, archiveSHA: archive)
 }

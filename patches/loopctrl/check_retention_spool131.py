@@ -13,7 +13,7 @@ NATIVE_C = ('NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c', 'NG2
 DIAGNOSTIC_CASES = ('diagnostic_active', 'diagnostic_quarantine', 'diagnostic_file_ctime')
 CASES = ('published_keep', 'full_namespace', 'unknown_preserved', 'campaign_keep', 'campaign_unpublished',
          'campaign_broken', 'consumed_uncreated', 'close_unknown', 'recovery_publication',
-         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'legacy_disarmed', 'canonical_session_changed',
+         'multiple_publications', 'recovery_unpublished', 'changed_metadata', 'changed_namespace', 'unresolved_keep', 'metadata_only', 'left_over_files', 'canonical_session_changed',
          'terminal_trace_room', 'terminal_environment_room', 'trace_parts_room', 'previous_slot_reservation')
 STARTUP_CASES = ('startup_published_continuous', 'startup_recovery_publication', 'startup_invalid_metadata',
                  'startup_unpublished_unknown', 'startup_namespace_failure', 'startup_explicit_recovery')
@@ -21,7 +21,10 @@ STAGE_CUTS = ('retention_after_active_sync', 'retention_after_plan_sync', 'reten
 CUTS = ('retention_after_intent_sync', 'retention_after_tombstones_sync',
         'retention_after_directory_rename', 'retention_after_unlink',
         'retention_before_directory_unlink', 'retention_after_directory_unlink',
-        'retention_after_completion_sync')
+        'retention_after_completion_sync',
+        # a new name in a folder of receipts, before the folder itself is synced
+        'lookup_after_retired_mkdir_before_parent_sync', 'lookup_after_retired_rename_before_parent_sync',
+        'lookup_after_receipt_rename_before_parent_sync')
 
 
 def sha(path):

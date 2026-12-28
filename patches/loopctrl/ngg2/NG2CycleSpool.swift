@@ -20,6 +20,11 @@ enum NG2CycleSpoolTestHooks {
 #endif
 
 final class NG2CycleSpool {
+    /// The one kind of run, as every stored run names it.
+    static let runProfile = "normal-1-1-irregular-v1"
+    /// The first kind there was: a receipt kept from then names it or names nothing.
+    static let firstProfile = "normal-1-1-cycle-v1"
+    static let storedProfiles: Set<String> = [firstProfile, runProfile]
     static let width = 896, height = 414
     static let rasterBytes = width * height * 4
     static let maximumFrames = 44
@@ -151,7 +156,7 @@ final class NG2CycleSpool {
                   identity.root == token.rootID, identity.index == token.index,
                   identity.predecessor == token.predecessorID,
                   let clock = provenance["clock_id"] as? String, NG2CycleSpool.isHex(clock, count: 32),
-                  !clocks.contains(clock), provenance["native_profile"] as? String == NG2CycleWire.profile else {
+                  !clocks.contains(clock), provenance["native_profile"] as? String == NG2CycleSpool.runProfile else {
                 throw Failure.invalid("campaign-create-token")
             }
             if token.index > 0 {
@@ -400,21 +405,21 @@ final class NG2CycleSpool {
     }
     #endif
 
-    static func retentionCleanup(operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+    static func retentionCleanup(operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID)
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil)
             .cleanup(deadline: deadline, cancelled: cancelled, progress: progress)
     }
-    static func retentionStatus(operationID: String, owner: String, keepRunID: String?) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID).status()
+    static func retentionStatus(operationID: String, owner: String) throws -> [String: Any] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil).status()
     }
-    static func retentionResolve(operationID: String, owner: String, keepRunID: String?, deadline: UInt64,
+    static func retentionResolve(operationID: String, owner: String, deadline: UInt64,
         cancelled: () -> Bool, progress: (([String: Any]) -> Void)? = nil) throws -> [String: Any] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID)
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil)
             .resolve(deadline: deadline, cancelled: cancelled, progress: progress)
     }
-    static func retentionRetiredRunIDs(operationID: String, owner: String, keepRunID: String?) throws -> [String] {
-        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: keepRunID).retiredRunIDs()
+    static func retentionRetiredRunIDs(operationID: String, owner: String) throws -> [String] {
+        try RetentionStore(root: applicationSupport(), operation: operationID, owner: owner, keep: nil).retiredRunIDs()
     }
     static func reconcileRetention() throws {
         let root = try applicationSupport()
@@ -576,7 +581,7 @@ final class NG2CycleSpool {
             if value is NSNull { return true }
             guard let publication = value as? [String: Any], Set(publication.keys) == ["profile", "payload"],
                   let profile = publication["profile"] as? String,
-                  NG2CycleWire.storedProfiles.contains(profile),
+                  NG2CycleSpool.storedProfiles.contains(profile),
                   let payload = publication["payload"] as? [String: Any],
                   Set(payload.keys) == ["accepted", "export_id", "manifest_sha256", "archive_sha256", "receipt_sha256"],
                   NG2CycleSpool.strictBool(payload["accepted"]) == true,
@@ -1090,8 +1095,8 @@ final class NG2CycleSpool {
             return (NG2CycleSpool.sha(try NG2CycleSpool.canonical(value)), rows)
         }
         func publications(_ source: NG2CycleSpool, siblings: [String], descriptors: inout [String: String]) throws -> [[String: Any]] {
-            let profile = source.nativeProfile ?? "normal-1-1-cycle-v1"
-            guard NG2CycleWire.storedProfiles.contains(profile) else { throw Failure.invalid("retention-profile") }
+            let profile = source.nativeProfile ?? NG2CycleSpool.firstProfile
+            guard NG2CycleSpool.storedProfiles.contains(profile) else { throw Failure.invalid("retention-profile") }
             func validManifest(_ spool: NG2CycleSpool, _ manifest: ManifestRef) throws -> Bool {
                 let bytes = try spool.readExportManifest(manifest)
                 // Export.build always places the immutable original session at
@@ -1417,6 +1422,9 @@ final class NG2CycleSpool {
                   StoredFiles.integer(status["retired_directories"], maximum: 256) == directories.count else { throw Failure.invalid("retention-journal") }
             if let receipt = try self.receipt(), let completed = receipt["status"] as? [String: Any], completed["state"] as? String == "completed" {
                 guard Set(receipt["retired_run_ids"] as! [String]) == actualIDs else { throw Failure.invalid("retention-receipt") }
+                // The process may have ended before the receipt's folder was
+                // synced: the same receipt again syncs it before the journal goes.
+                try saveReceipt(completed, ids: actualIDs.sorted())
                 if let quarantine = try StoredFiles.directory(base, "quarantine") {
                     defer { close(quarantine) }
                     if let directory = try StoredFiles.directory(quarantine, operation) {
@@ -1906,7 +1914,7 @@ final class NG2CycleSpool {
                           knownCaptureIDs: Set<UInt64>, futureRoles: Int,
                           pinnedCaptureIDs: Set<UInt64>) throws -> IrregularReservation {
         try writing {
-            guard nativeProfile == NG2CycleWire.profile, irregularBudget == nil, manifestRef == nil,
+            guard nativeProfile == Self.runProfile, irregularBudget == nil, manifestRef == nil,
                   episode > lastReservedEpisode, episode < UInt64(Int64.max), generation > 0,
                   generation < UInt64(Int64.max), prefix < UInt64(Int64.max),
                   futureRoles >= 0, knownCaptureIDs.count <= 16,

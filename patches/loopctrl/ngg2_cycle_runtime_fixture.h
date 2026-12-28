@@ -20,5 +20,4 @@ typedef void (*NG2FixtureBegin)(void *, uint64_t, uint64_t, int32_t);
 void ng2_fixture_begin_install(NG2FixtureBegin, void *);
 uint64_t ng2_fixture_not_before(uint64_t);
 void ng2_fixture_stop_detail(int32_t, const NG2ControllerStopDetail *);
-void ng2_test_pause(uint8_t *, size_t);
 #endif

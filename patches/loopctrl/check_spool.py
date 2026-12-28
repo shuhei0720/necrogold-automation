@@ -6,20 +6,16 @@
 Each suite is one host program: its fixture files in this order as
 ``main.swift`` and the app's spool.  A case passes when it ends with 0, prints
 no ``FAIL`` line and one ``PASS`` line.  What the app writes in a format of its
-own (PNG, raw DEFLATE) is read back here by another implementation.  In the
+own (PNG) is read back here by another implementation.  In the
 suite ``startup`` the spool also counts what it opens and reads (``observed``);
 nothing else about it is changed.  Neither a phone nor the game is involved.
 """
 import argparse
-import base64
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
 import tempfile
-import zlib
 
 from PIL import Image
 
@@ -42,8 +38,6 @@ SUITES = {
         'work', 'retained', 'hash', 'snapshot_parity', 'hash_file_safety', 'hash_short', 'hash_growth',
         '116-published_quota', '116-damaged_owner', '116-orphan_quota', '116-orphan_accounting', '116-alias_integrity',
         '116-recovered_quota', '116-recovery_namespace')),
-    'compressed_read': (('ngg2_handover128_fixture_helpers.swift', 'ngg2_handover130_spool_tests.swift'), (
-        'compressed', 'identity', 'lease', 'mutations', 'zero', 'invalid')),
 }
 COUNTERS = '''
 enum NG2DiscoveryMetrics126 {
@@ -103,21 +97,6 @@ def main_file(suite):
     return '\n'.join(files)
 
 
-def decoded(record):
-    """One bounded answer of the compressed read, opened without the app's code."""
-    count, encoded = record['plain_bytes'], base64.b64decode(record['data_base64'], validate=True)
-    if not (0 <= count <= 1024 * 1024 and len(encoded) <= 256 * 1024 and 0 <= record['lease_remaining_ns'] <= 300_000_000_000):
-        return False
-    if record['encoding'] == 'identity':
-        plain = encoded
-    else:
-        inflate = zlib.decompressobj(-15)
-        plain = inflate.decompress(encoded, count + 1)
-        if record['encoding'] != 'deflate-raw' or not 0 < len(encoded) < count or not inflate.eof or inflate.unused_data:
-            return False
-    return len(plain) == count and hashlib.sha256(plain).hexdigest() == record['expected_sha256']
-
-
 def read_back(suite, case, files, lines):
     """What the case wrote, or said it counted, as another reader sees it."""
     if suite == 'files':
@@ -126,9 +105,6 @@ def read_back(suite, case, files, lines):
             return image.size == (896, 414) and image.mode == 'RGBA' and image.tobytes() == raw
     if suite == 'startup':
         return sum(line.startswith('METRICS126 ') for line in lines) == 1
-    if suite == 'compressed_read':
-        records = json.loads((files / 'compressed-fixture.json').read_bytes())
-        return (bool(records) or case in ('mutations', 'invalid')) and all(map(decoded, records))
     return True
 
 

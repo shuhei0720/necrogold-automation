@@ -35,7 +35,6 @@ let requested127 = id127(1000)
 let names127 = root127.appendingPathComponent("NGG2Cycles")
 var expected127: [String: JSONValue]?
 var expectedMessage127 = "Campaign storage quota is unavailable."
-var expectedCode127 = -32095
 
 func expectation127(_ stage: String, _ kind: String, _ code: String, _ condition: String,
                     count: Int? = nil, available: Int? = nil) -> [String: JSONValue] {
@@ -82,12 +81,11 @@ case "namespace_invalid":
     try FileManager.default.createDirectory(at: names127.appendingPathComponent("invalid-name"), withIntermediateDirectories: false,
         attributes: [.posixPermissions: NSNumber(value: 0o700)])
     expected127 = expectation127("reservation", "invalid", "session-entry", "namespace_inspection")
-case "paused_refusal", "legacy_refusal":
+case "paused_refusal":
     RemoteSession.shared.paused = true
-    expectedMessage127 = selected127 == "paused_refusal" ? "Owner paused native control before campaign admission." : "Owner paused native control."
-    expectedCode127 = selected127 == "paused_refusal" ? -32095 : -32004
+    expectedMessage127 = "Owner paused native control before campaign admission."
 case "missing_namespace_allowed":
-    let quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root127, rootID: requested127, owner: "fixture-owner")
+    let quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root127, rootID: requested127, owner: NG2Runtime.appOwner)
     let before = try snapshot127(root127)
     let token = try quota.reserveNext(runID: requested127, index: 0, predecessorID: nil)
     check127(token.runID == requested127 && token.index == 0 && token.predecessorID == nil,
@@ -102,34 +100,25 @@ default:
 NG2RuntimeCycleTestHooks.spoolRoot = support127
 let before127 = try snapshot127(root127)
 let runtime127 = NG2Runtime.shared
-var params127: [String: JSONValue] = ["run_id": .string(requested127),
-    "profile": .string("normal-1-1-irregular-v1"), "initial_restart": .bool(true),
-    "_necro_owner": .string("fixture-owner")]
-if selected127 != "legacy_refusal" { params127["continuous_campaign"] = .bool(true) }
-let answer127 = runtime127.handle(method: "necro_native_start", params: params127)
-check127(answer127.0 == nil && answer127.1?.code == expectedCode127 && answer127.1?.message == expectedMessage127,
+let answer127 = runtime127.handle(method: "necro_native_start",
+    params: ["run_id": .string(requested127), "_necro_owner": .string(NG2Runtime.appOwner)])
+check127(answer127.0 == nil && answer127.1?.code == -32095 && answer127.1?.message == expectedMessage127,
     "storage127_original_public_refusal_code_and_message_unchanged")
 check127(try snapshot127(root127) == before127, "storage127_public_refusal_keeps_all_existing_files_and_directories")
 check127(!runtime127.hasLease && NG2Fake.requests == 0 && NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty,
     "storage127_refusal_has_no_lease_capture_or_game_input")
 let data127 = answer127.1?.data ?? [:]
-if expectedCode127 == -32095 {
-    check127(data127["outcome"] == .string("definitive_not_started") && data127["retry_safe"] == .bool(true),
-        "storage127_original_public_definitive_refusal_shape_unchanged")
-}
+check127(data127["outcome"] == .string("definitive_not_started") && data127["retry_safe"] == .bool(true),
+    "storage127_original_public_definitive_refusal_shape_unchanged")
 if let expected = expected127 {
-    // This is the meaningful preimplementation Red: the old public API returns
-    // the real storage refusal but has no diagnostic. No future API is called.
     check127(data127["storage_admission"]?.objectValue != nil, "storage127_public_refusal_has_fixed_storage_diagnostic")
     check127(Set(data127.keys) == ["outcome", "retry_safe", "storage_admission"] && data127["storage_admission"]?.objectValue == expected,
         "storage127_public_storage_diagnostic_matches_exact_guard_and_actual_reached_samples")
     let encoded = String(data: try JSONEncoder().encode(data127), encoding: .utf8)!
-    check127(!encoded.contains(requested127) && !encoded.contains(root127.path) && !encoded.contains("fixture-owner"),
+    check127(!encoded.contains(requested127) && !encoded.contains(root127.path) && !encoded.contains(NG2Runtime.appOwner),
         "storage127_public_diagnostic_retains_no_path_owner_or_run_identity")
     print("EVIDENCE TEST127 STORAGE " + encoded)
 } else {
-    let originalData: [String: JSONValue] = ["outcome": .string(expectedCode127 == -32095 ? "definitive_not_started" : "not_sent"),
-        "retry_safe": .bool(expectedCode127 == -32095)]
-    check127(data127 == originalData, "storage127_old_nonstorage_refusal_has_no_new_data")
+    check127(data127 == ["outcome": .string("definitive_not_started"), "retry_safe": .bool(true)], "storage127_old_nonstorage_refusal_has_no_new_data")
 }
 print("PASS TEST127 storage " + selected127)

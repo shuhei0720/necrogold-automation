@@ -4,10 +4,7 @@ import CryptoKit
 
 enum NG2CycleWire {
     static let schema = "ngg2-irregular-cycle-v1"
-    /// The one kind of run, as every stored run names it.
-    static let profile = "normal-1-1-irregular-v1"
-    /// The kinds a receipt kept from earlier versions may name.
-    static let storedProfiles: Set<String> = ["normal-1-1-cycle-v1", profile]
+    static let profile = NG2CycleSpool.runProfile
     static let chunkBytes = 64 * 1024
     enum Failure: Error { case invalidAssessment, invalidJSON }
     static func number(_ value: UInt64) -> JSONValue { .int(Int(min(value, UInt64(Int64.max)))) }

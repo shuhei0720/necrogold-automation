@@ -3,14 +3,6 @@
 import Foundation
 import ImageIO
 
-var fixtureFailureSnapshot: (() -> [String: JSONValue])?
-func require(_ condition: Bool, _ name: String) {
-    if !condition {
-        if let diagnostic = fixtureFailureSnapshot?(), let bytes = try? JSONEncoder().encode(diagnostic),
-            let line = String(data: bytes, encoding: .utf8) { print("DIAGNOSTIC runtime_fixture " + line) }
-        print("FAIL \(name)"); exit(1)
-    }
-}
 let runtime = NG2Runtime.shared
 let ngg2SelectedCase = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ""
 // "slow-host" as the second argument: a host whose main thread needs 0.3s before
@@ -82,11 +74,6 @@ func temporaryFolder(_ prefix: String) -> URL {
     if temporaryFolders.isEmpty { atexit { for one in temporaryFolders { try? FileManager.default.removeItem(at: one) } } }
     temporaryFolders.append(folder)
     return folder
-}
-func pump(_ name: String, timeout: Double = 5, _ condition: () -> Bool) {
-    let end = Date().addingTimeInterval(timeout)
-    while !condition() && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
-    require(condition(), name)
 }
 func drained(_ id: String) -> Bool { report(id)["workers_drained"]?.boolValue == true }
 func cancelDrain(_ id: String) {

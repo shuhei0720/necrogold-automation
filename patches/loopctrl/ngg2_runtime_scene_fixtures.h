@@ -23,4 +23,6 @@ int ng2_fixture_shop_rgba(uint8_t *out,size_t length,int32_t player_x,
                           int32_t player_y,double q,const uint8_t *tiles,
                           size_t tile_count,int32_t gate_x,int32_t gate_y,
                           int32_t direction,int32_t goods_variant);
+/* The pause menu: its two buttons, CONTINUE and RESTART, on black. */
+void ng2_test_pause(uint8_t *out,size_t length);
 #endif

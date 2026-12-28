@@ -496,12 +496,11 @@ private final class NG2WeakCycleExporter {
 // The Runtime metadata gate owns its small cached projection and exact token.
 private final class NG2StorageWork {
     let id, owner, action: String
-    let keepRunID: String?
     let deadline: UInt64
     var payload: [String: JSONValue]
-    init(id: String, owner: String, action: String, deadline: UInt64, payload: [String: JSONValue], keepRunID: String?) {
+    init(id: String, owner: String, action: String, deadline: UInt64, payload: [String: JSONValue]) {
         self.id = id; self.owner = owner; self.action = action
-        self.deadline = deadline; self.payload = payload; self.keepRunID = keepRunID
+        self.deadline = deadline; self.payload = payload
     }
 }
 private enum NG2StorageFailure: Error { case invalidStatus }
@@ -579,7 +578,7 @@ final class NG2Runtime {
     private var storageWork: NG2StorageWork?
     private var storageRecoveryBlocked = false
     private var storageExporters: [NG2WeakCycleExporter] = []
-    private var retentionLastResult: (owner: String, id: String, keep: String?, payload: [String: JSONValue])?
+    private var retentionLastResult: (owner: String, id: String, payload: [String: JSONValue])?
     // A started input without a trustworthy ACK freezes all later UI for this
     // runner process. Worker drain does not certify the game input outcome.
     private var poisoned = false
@@ -654,7 +653,7 @@ final class NG2Runtime {
         var matching: [String: JSONValue]?
         for publication in publications {
             guard Set(publication.keys) == ["profile", "payload"], let profile = publication["profile"] as? String,
-                  NG2CycleWire.storedProfiles.contains(profile),
+                  NG2CycleSpool.storedProfiles.contains(profile),
                   let raw = publication["payload"] as? [String: Any], let payload = try? NG2CycleWire.decode(raw),
                   payload["accepted"]?.boolValue == true,
                   Set(payload.keys) == ["accepted", "export_id", "manifest_sha256", "archive_sha256", "receipt_sha256"],
@@ -738,12 +737,11 @@ final class NG2Runtime {
     }
     private static let retentionStatusKeys: Set<String> = ["schema", "operation_id", "keep_run_id", "state", "phase", "reason",
         "retired_runs", "retired_directories", "retired_bytes", "preserved_runs", "preserved_unpublished", "preserved_unknown"]
-    private func retentionStatusValue(_ raw: [String: Any], id: String, keepRunID: String?) throws -> [String: JSONValue] {
+    private func retentionStatusValue(_ raw: [String: Any], id: String) throws -> [String: JSONValue] {
         let value = try NG2CycleWire.decode(raw)
-        let keep: JSONValue = keepRunID.map { .string($0) } ?? .null
         guard Set(value.keys) == Self.retentionStatusKeys,
               value["schema"] == .string("ngg2-storage-retention-v1"), value["operation_id"] == .string(id),
-              value["keep_run_id"] == keep,
+              value["keep_run_id"] == .null,
               ["queued", "running", "completed", "blocked", "failed", "unavailable", "closed"].contains(value["state"]?.stringValue ?? ""),
               ["scan", "commit", "reclaim", "done", "none"].contains(value["phase"]?.stringValue ?? ""),
               ["none", "busy", "owner_inactive", "changed", "integrity", "storage", "conflict", "not_found", "not_accepted"].contains(value["reason"]?.stringValue ?? "") else {
@@ -777,9 +775,9 @@ final class NG2Runtime {
         }
         return value
     }
-    private func retentionEmptyStatus(id: String, keepRunID: String?, state: String, phase: String, reason: String) -> [String: JSONValue] {
+    private func retentionEmptyStatus(id: String, state: String, phase: String, reason: String) -> [String: JSONValue] {
         ["schema": .string("ngg2-storage-retention-v1"), "operation_id": .string(id),
-         "keep_run_id": keepRunID.map { .string($0) } ?? .null,
+         "keep_run_id": .null,
          "state": .string(state), "phase": .string(phase), "reason": .string(reason),
          "retired_runs": .int(0), "retired_directories": .int(0), "retired_bytes": .int(0),
          "preserved_runs": .int(0), "preserved_unpublished": .int(0), "preserved_unknown": .int(0)]
@@ -789,59 +787,46 @@ final class NG2Runtime {
         value["restart_required"] = .bool(lock.ng2Locked { poisoned || seen.count >= Self.processRunLimit || storageRecoveryBlocked })
         return NG2CycleWire.envelope(runID: id, mode: "storage_retention", payload: value)
     }
-    private func retentionStoredStatus(owner: String, id: String, keepRunID: String?) throws -> [String: JSONValue] {
+    private func retentionStoredStatus(owner: String, id: String) throws -> [String: JSONValue] {
         let raw: [String: Any]
         #if NG2_RUNTIME_HOST_TEST
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-            raw = try NG2CycleSpool.testRetentionStatus(rootURL: root, operationID: id, owner: owner, keepRunID: keepRunID)
-        } else { raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner, keepRunID: keepRunID) }
+            raw = try NG2CycleSpool.testRetentionStatus(rootURL: root, operationID: id, owner: owner, keepRunID: nil)
+        } else { raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner) }
         #else
-        raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner, keepRunID: keepRunID)
+        raw = try NG2CycleSpool.retentionStatus(operationID: id, owner: owner)
         #endif
-        return try retentionStatusValue(raw, id: id, keepRunID: keepRunID)
+        return try retentionStatusValue(raw, id: id)
     }
     private func retentionRetiredIDs(_ work: NG2StorageWork) throws -> [String] {
         let ids: [String]
         #if NG2_RUNTIME_HOST_TEST
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
-            ids = try NG2CycleSpool.testRetentionRetiredRunIDs(rootURL: root, operationID: work.id, owner: work.owner, keepRunID: work.keepRunID)
-        } else { ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner, keepRunID: work.keepRunID) }
+            ids = try NG2CycleSpool.testRetentionRetiredRunIDs(rootURL: root, operationID: work.id, owner: work.owner, keepRunID: nil)
+        } else { ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner) }
         #else
-        ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner, keepRunID: work.keepRunID)
+        ids = try NG2CycleSpool.retentionRetiredRunIDs(operationID: work.id, owner: work.owner)
         #endif
         guard ids.count <= 256, Set(ids).count == ids.count, ids.allSatisfy({ lowerHexIdentity($0) }) else {
             throw NG2StorageFailure.invalidStatus
         }
         return ids
     }
-    private func retentionKeepMatchesCurrent(_ keepRunID: String?) -> Bool {
-        guard let keepRunID else { return true }
-        let resident = lock.ng2Locked { current }
-        guard let resident, resident.cycle != nil else { return true }
-        if resident.id == keepRunID { return true }
-        guard let root = resident.campaign else { return false }
-        return root.gate.ng2Locked { root.children.contains(where: { $0.id == keepRunID }) }
-    }
     private func handleRetention(owner: String, id: String, params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
-        guard Set(params.keys) == ["run_id", "mode", "action", "keep_run_id", Self.ownerParam],
+        guard Set(params.keys) == ["run_id", "mode", "action", Self.ownerParam],
               let action = params["action"]?.stringValue, ["cleanup", "status", "resolve"].contains(action),
-              params["keep_run_id"] == .null || params["keep_run_id"]?.stringValue.map({ lowerHexIdentity($0) }) == true,
               owner == Self.appOwner, !RemoteSession.shared.paused else {
             return failure("Invalid or inactive retention request.", -32602)
         }
-        let keepRunID = params["keep_run_id"]?.stringValue
         let cached = lock.ng2Locked { () -> [String: JSONValue]? in
             if let active = storageWork {
                 guard active.id == id, active.owner == owner else {
-                    return retentionEmptyStatus(id: id, keepRunID: keepRunID, state: "unavailable", phase: "none", reason: "not_found")
-                }
-                guard active.keepRunID == keepRunID else {
-                    return retentionEmptyStatus(id: id, keepRunID: keepRunID, state: "blocked", phase: "none", reason: "conflict")
+                    return retentionEmptyStatus(id: id, state: "unavailable", phase: "none", reason: "not_found")
                 }
                 return active.payload
             }
             if action == "status", let saved = retentionLastResult,
-               saved.owner == owner, saved.id == id, saved.keep == keepRunID {
+               saved.owner == owner, saved.id == id {
                 return saved.payload
             }
             return nil
@@ -850,19 +835,19 @@ final class NG2Runtime {
         if action == "status" {
             guard beginStorageRequest(allowRecoveryBlocked: true) else { return failure("Native retention storage is busy.", -32094) }
             defer { endStorageRequest() }
-            do { return (retentionEnvelope(id: id, status: try retentionStoredStatus(owner: owner, id: id, keepRunID: keepRunID)), nil) }
+            do { return (retentionEnvelope(id: id, status: try retentionStoredStatus(owner: owner, id: id)), nil) }
             catch {
                 let conflict: Bool
                 if case NG2CycleSpool.Failure.invalid(let code) = error { conflict = code == "retention-conflict" }
                 else { conflict = false }
-                return (retentionEnvelope(id: id, status: retentionEmptyStatus(id: id, keepRunID: keepRunID,
+                return (retentionEnvelope(id: id, status: retentionEmptyStatus(id: id,
                     state: conflict ? "blocked" : "failed", phase: "none", reason: conflict ? "conflict" : "storage")), nil)
             }
         }
-        let initial = retentionEmptyStatus(id: id, keepRunID: keepRunID, state: "queued", phase: "scan", reason: "none")
+        let initial = retentionEmptyStatus(id: id, state: "queued", phase: "scan", reason: "none")
         let deadline = min(Self.now(), UInt64(Int64.max) - 300_000_000_000) + 300_000_000_000
         let work = NG2StorageWork(id: id, owner: owner, action: action, deadline: deadline,
-            payload: initial, keepRunID: keepRunID)
+            payload: initial)
         var exporters: [NG2CycleExport]?
         if let snapshot = storageAdmission(), storageWorkersDrained(snapshot) {
             exporters = lock.ng2Locked {
@@ -872,7 +857,7 @@ final class NG2Runtime {
             }
         }
         guard let exporters else {
-            return (retentionEnvelope(id: id, status: retentionEmptyStatus(id: id, keepRunID: keepRunID,
+            return (retentionEnvelope(id: id, status: retentionEmptyStatus(id: id,
                 state: "blocked", phase: "scan", reason: "busy")), nil)
         }
         #if NG2_RUNTIME_HOST_TEST
@@ -887,18 +872,18 @@ final class NG2Runtime {
         if let root = NG2RuntimeCycleTestHooks.spoolRoot {
             if work.action == "resolve" {
                 return try NG2CycleSpool.testRetentionResolve(rootURL: root, operationID: work.id, owner: work.owner,
-                    keepRunID: work.keepRunID, deadline: work.deadline, cancelled: cancelled, progress: progress)
+                    keepRunID: nil, deadline: work.deadline, cancelled: cancelled, progress: progress)
             }
             return try NG2CycleSpool.testRetentionCleanup(rootURL: root, operationID: work.id, owner: work.owner,
-                keepRunID: work.keepRunID, deadline: work.deadline, cancelled: cancelled, progress: progress)
+                keepRunID: nil, deadline: work.deadline, cancelled: cancelled, progress: progress)
         }
         #endif
         if work.action == "resolve" {
             return try NG2CycleSpool.retentionResolve(operationID: work.id, owner: work.owner,
-                keepRunID: work.keepRunID, deadline: work.deadline, cancelled: cancelled, progress: progress)
+                deadline: work.deadline, cancelled: cancelled, progress: progress)
         }
         return try NG2CycleSpool.retentionCleanup(operationID: work.id, owner: work.owner,
-            keepRunID: work.keepRunID, deadline: work.deadline, cancelled: cancelled, progress: progress)
+            deadline: work.deadline, cancelled: cancelled, progress: progress)
     }
     private func performStorageRetention(_ work: NG2StorageWork) {
         #if NG2_RUNTIME_HOST_TEST
@@ -911,7 +896,7 @@ final class NG2Runtime {
             return storageWork === work && storageAdmissionUnchangedLocked(snapshot)
         }
         guard stillOwned else {
-            let result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "blocked", phase: "scan", reason: "busy")
+            let result = retentionEmptyStatus(id: work.id, state: "blocked", phase: "scan", reason: "busy")
             persistenceQueue.async { self.finishStorageRetention(work, result: result, retiredIDs: [], recoveryFailure: nil) }
             return
         }
@@ -919,30 +904,18 @@ final class NG2Runtime {
             Self.now() >= work.deadline || RemoteSession.shared.paused
         }
         let progress: ([String: Any]) -> Void = { raw in
-            guard let value = try? self.retentionStatusValue(raw, id: work.id, keepRunID: work.keepRunID),
+            guard let value = try? self.retentionStatusValue(raw, id: work.id),
                   ["queued", "running"].contains(value["state"]?.stringValue ?? "") else { return }
             self.lock.ng2Locked { if self.storageWork === work { work.payload = value } }
         }
-        var result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "failed", phase: "scan", reason: "storage")
+        var result = retentionEmptyStatus(id: work.id, state: "failed", phase: "scan", reason: "storage")
         var recoveryFailure: String?
         var retiredIDs: [String] = []
         do {
-            if work.action == "cleanup" {
-                let prior = try retentionStoredStatus(owner: work.owner, id: work.id, keepRunID: work.keepRunID)
-                // A fresh cleanup must protect the native current scope when
-                // the host supplies a non-null keep. Immutable completed/closed
-                // retries and accepted intents do not authorize a new scope.
-                // Resolving an unaccepted operation must remain possible even
-                // when its original keep did not match the current run.
-                if prior["state"] == .string("unavailable"), !retentionKeepMatchesCurrent(work.keepRunID) {
-                    throw NG2CycleSpool.Failure.invalid("retention-current-keep-conflict")
-                }
-            }
-            result = try retentionStatusValue(productionRetention(work, cancelled: cancelled, progress: progress), id: work.id, keepRunID: work.keepRunID)
+            result = try retentionStatusValue(productionRetention(work, cancelled: cancelled, progress: progress), id: work.id)
         } catch {
-            if case NG2CycleSpool.Failure.invalid(let code) = error,
-               code == "retention-conflict" || code == "retention-current-keep-conflict" {
-                result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "blocked", phase: "none", reason: "conflict")
+            if case NG2CycleSpool.Failure.invalid(let code) = error, code == "retention-conflict" {
+                result = retentionEmptyStatus(id: work.id, state: "blocked", phase: "none", reason: "conflict")
             }
         }
         do {
@@ -951,7 +924,7 @@ final class NG2Runtime {
             try Self.retryStorageRecovery { try reconcileStorageRetention() }
             do {
                 let durable = try Self.retryStorageRecovery {
-                    try retentionStoredStatus(owner: work.owner, id: work.id, keepRunID: work.keepRunID)
+                    try retentionStoredStatus(owner: work.owner, id: work.id)
                 }
                 if ["completed", "closed"].contains(durable["state"]?.stringValue ?? "") { result = durable }
                 else if durable["state"] == .string("running") { recoveryFailure = "recovery_scan_failed_retention_pending" }
@@ -963,7 +936,7 @@ final class NG2Runtime {
                     // The preceding reconciliation returned: there is no
                     // unresolved accepted intent. A mismatching immutable keep
                     // remains a conflict, rather than freezing unrelated work.
-                    result = retentionEmptyStatus(id: work.id, keepRunID: work.keepRunID, state: "blocked", phase: "none", reason: "conflict")
+                    result = retentionEmptyStatus(id: work.id, state: "blocked", phase: "none", reason: "conflict")
                 } else { recoveryFailure = Self.cycleScanFailureReason(error, stage: "receipt") }
             }
         } catch { recoveryFailure = Self.cycleScanFailureReason(error, stage: "retention") }
@@ -980,7 +953,7 @@ final class NG2Runtime {
             guard storageWork === work else { return }
             if result["state"] == .string("completed"), recoveryFailure == nil {
                 let retired = Set(retiredIDs)
-                if let run = current, run.cycle != nil, retired.contains(run.id) { current = nil }
+                if let run = current, retired.contains(run.id) { current = nil }
                 for id in retired { recoveredCycles.removeValue(forKey: id); cycleRecoveryFailures.removeValue(forKey: id) }
                 unpublishedCycles.removeAll(where: { retired.contains($0) })
                 var retiredRoots: [String] = []
@@ -1001,7 +974,7 @@ final class NG2Runtime {
                 cycleScanFailure = recoveryFailure
                 cycleScanState = "failed"
             }
-            retentionLastResult = (work.owner, work.id, work.keepRunID, result)
+            retentionLastResult = (work.owner, work.id, result)
             // Input UUID/history bounds and UNKNOWN poison are never reset.
             storageWork = nil
         }

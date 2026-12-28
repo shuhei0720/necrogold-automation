@@ -807,19 +807,30 @@ if s131Case == "diagnostic_seed" {
     t131Check(!stale.contains { $0.recoveryExportID == export.recoveryExportID },
         "explicit_export_never_reuses_pre_corruption_source_snapshot")
     NG2CycleSpoolTestHooks.beforeContentRead = nil
-} else if s131Case == "legacy_disarmed" {
+} else if s131Case == "left_over_files" {
+    // A file of an earlier build and one of an interrupted write go; anything unknown stops the cleaning.
     _ = try t131Create(s131Root, id: t131ID(1))
-    let legacy = t131ID(990128)
-    let ready = try NG2CycleSpool.testHandoverPreview(rootURL: s131Root, operationID: legacy, owner: s131Owner, deadline: s131Deadline())
-    t131Check(ready["state"] as? String == "ready", "legacy_nonintent_catalog_ready")
-    let proof: [String: Any] = ["schema": "ngg2-full-handover-proof-v1", "inventory_sha256": ready["inventory_sha256"]!,
-        "bundle_index_sha256": String(repeating: "b", count: 64), "bundle_bytes": 1, "volume_count": 1,
-        "source_count": ready["source_count"]!, "file_count": ready["file_count"]!, "byte_count": ready["byte_count"]!, "verification": "sha256-crc-fsync-v1"]
     s131Done(try s131Cleanup(t131ID(1)), runs: 0)
-    let before = try t131Originals(s131Root)
-    let late = try NG2CycleSpool.testHandoverRetire(rootURL: s131Root, operationID: legacy, owner: s131Owner, proof: proof, deadline: s131Deadline())
-    t131Check(late["state"] as? String == "blocked" && late["reason"] as? String == "conflict", "late_unaccepted_full_handover_disarmed")
-    t131Check(try t131Originals(s131Root) == before, "late_legacy_retire_cannot_expand_delete_scope")
+    let folder = s131Root.appendingPathComponent("NGG2Retention")
+    func leave(_ name: String) throws {
+        let file = folder.appendingPathComponent(name)
+        try Data("{}".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: file.path)
+    }
+    func left() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
+    let clean = try left()
+    try leave("policy.json"); try leave(".tmp-" + UUID().uuidString)
+    let later = try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: t131ID(990129), owner: s131Owner,
+        keepRunID: t131ID(1), deadline: s131Deadline())
+    t131Check(later["state"] as? String == "completed", "left_over_files_do_not_stop_the_cleaning")
+    t131Check(try left() == clean, "left_over_files_are_removed")
+    try leave("unknown.json")
+    s131Throws("an_unknown_file_stops_the_cleaning") {
+        let answer = try NG2CycleSpool.testRetentionCleanup(rootURL: s131Root, operationID: t131ID(990128), owner: s131Owner,
+            keepRunID: t131ID(1), deadline: s131Deadline())
+        if answer["state"] as? String != "completed" { throw NG2CycleSpool.Failure.invalid("stopped") }
+    }
+    t131Check(try left().contains("unknown.json") && s131Exists(t131ID(1)), "an_unknown_file_and_the_kept_run_stay")
 } else if s131Case == "stage_seed" {
     _ = try t131Create(s131Root, id: t131ID(1)); _ = try t131Create(s131Root, id: t131ID(2))
     let cut = CommandLine.arguments[3]
@@ -860,7 +871,15 @@ if s131Case == "diagnostic_seed" {
     print("EVIDENCE RETENTION131 accepted_crash_cut=" + cut)
 } else if s131Case == "crash_resume" {
     let before = try t131Originals(s131Root).filter { $0.key.contains(t131ID(2)) }
+    // A name that is there but was never synced with its directory is synced by the retry.
+    let repairs = ["lookup_after_retired_mkdir_before_parent_sync": "lookup_existing_retired_directory_sync",
+        "lookup_after_retired_rename_before_parent_sync": "lookup_existing_retired_file_sync",
+        "lookup_after_receipt_rename_before_parent_sync": "lookup_existing_receipt_file_sync"]
+    var passed = Set<String>()
+    NG2CycleSpoolTestHooks.beforeBoundary = { passed.insert($0); return true }
     try NG2CycleSpool.testReconcileRetention(rootURL: s131Root)
+    NG2CycleSpoolTestHooks.beforeBoundary = nil
+    if let repair = repairs[CommandLine.arguments[3]] { t131Check(passed.contains(repair), "retry_syncs_what_the_cut_left") }
     s131Done(try s131Status(t131ID(2)), runs: 1, dirs: 1)
     let after = try t131Originals(s131Root)
     t131Check(!s131Exists(t131ID(1)) && s131Exists(t131ID(2)) && after == before, "fresh_process_reconcile_completes_only_accepted_scope")

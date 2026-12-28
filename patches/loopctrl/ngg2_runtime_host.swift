@@ -1,4 +1,20 @@
-// What only a check can ask or set: check_ngg2.py appends this file to NG2Runtime.swift.
+// What only a check can ask or set. The checkers append this file to NG2Runtime.swift.
+
+/// A failed check ends the case; what the case shows of its state is printed before.
+var fixtureFailureSnapshot: (() -> [String: JSONValue])?
+func require(_ condition: Bool, _ name: String) {
+    if !condition {
+        if let diagnostic = fixtureFailureSnapshot?(), let bytes = try? JSONEncoder().encode(diagnostic),
+            let line = String(data: bytes, encoding: .utf8) { print("DIAGNOSTIC runtime_fixture " + line) }
+        print("FAIL \(name)"); exit(1)
+    }
+}
+func pump(_ name: String, timeout: Double = 5, _ condition: () -> Bool) {
+    let end = Date().addingTimeInterval(timeout)
+    while !condition() && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
+    require(condition(), name)
+}
+
 extension NG2Runtime {
     // Readers ------------------------------------------------------------------
 

@@ -662,7 +662,7 @@ final class NG2LoopDriver {
             }
         }
         let value: [String: Any] = ["schema": "ngg2-cycle-client-v1", "run_id": id,
-            "profile": manifest["profile"] ?? NG2CycleWire.profile, "revision": "native-irregular-v1",
+            "profile": manifest["profile"] ?? NSNull(), "revision": "native-irregular-v1",
             "source": "loopctrl-app", "start_intent": true, "cancel_intent": false, "resolved": true, "published": false,
             "state": completed ? "completed" : "stopped", "last_error": NSNull(), "archive_sha256": NSNull(),
             "manifest_sha256": digest, "export_id": export, "records": rows(manifest["records"] as? [[String: Any]] ?? []), "images": rows(images)]
@@ -679,7 +679,7 @@ final class NG2LoopDriver {
         let id = port.identifier(), deadline = port.now() + 120
         var told = NG2LoopState.Retention()
         func ask(_ action: String) -> String {
-            let (value, _) = query(id, "storage_retention", ["action": .string(action), "keep_run_id": .null])
+            let (value, _) = query(id, "storage_retention", ["action": .string(action)])
             func number(_ key: String) -> Int { value?[key]?.intValue ?? 0 }
             told = NG2LoopState.Retention(state: value?["state"]?.stringValue ?? "none", phase: value?["phase"]?.stringValue ?? "",
                 reason: value?["reason"]?.stringValue ?? "", asks: told.asks + 1,

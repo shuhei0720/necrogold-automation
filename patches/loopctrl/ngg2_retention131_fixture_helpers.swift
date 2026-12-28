@@ -2,6 +2,9 @@
 import Foundation
 import CryptoKit
 
+/// Who wrote the made-up runs; the checks of the Runtime name the app here.
+var t131Owner = "fixture-owner"
+
 func t131Check(_ value: Bool, _ label: String) {
     if !value { print("FAIL retention131_" + label); exit(1) }
 }
@@ -52,7 +55,7 @@ func t131Publish(_ store: NG2CycleSpool, exportID: String, diagnostic: Bool = fa
 func t131Create(_ root: URL, id: String, published: Bool = true, diagnostic: Bool = false,
                 converted: Bool = true) throws -> RetentionFixture131 {
     NG2CycleSpoolTestHooks.availableBytes = 4 * 1024 * 1024 * 1024
-    let store = try NG2CycleSpool.testCreate(rootURL: root, runID: id, owner: "fixture-owner",
+    let store = try NG2CycleSpool.testCreate(rootURL: root, runID: id, owner: t131Owner,
         provenance: ["native_profile": "normal-1-1-irregular-v1", "clock_id": t131ID(7000 + Int(id.suffix(4), radix: 16)!)])
     _ = try store.commitFrame(captureID: 1, rgba: raw116, metadata: ["generation": 1, "stable_prefix": true])
     _ = try store.commitRecord(kind: "terminal", cycle: 0,
