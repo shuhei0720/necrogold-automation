@@ -3377,7 +3377,7 @@ static int irregular_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         if(now>p->command.deadline_ns)irregular_hold(p,now,NG2_IRREGULAR_DEADLINE);
         return 0;
     }
-    if(!p->irregular.durable_ns||!fresh(p,now)||p->s.restarts>=restart_budget(p)||p->s.inputs>=16)return 0;
+    if(!fresh(p,now))return 0;
     kind=p->irregular.stage==NG2_IRREGULAR_PAUSE?NG2_ACTION_PAUSE:
         p->irregular.stage==NG2_IRREGULAR_DEATH_CONTINUE?NG2_ACTION_DEATH_CONTINUE:
         p->irregular.stage==NG2_IRREGULAR_RESTART_READY?NG2_ACTION_RESTART:0;

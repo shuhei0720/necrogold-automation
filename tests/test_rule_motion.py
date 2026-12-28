@@ -108,6 +108,17 @@ class MotionTests(unittest.TestCase):
             with self.subTest(share=share):
                 self.assertEqual(MOVED if known else NOT_KNOWN, self.motion(before, moved, LEFT)[0])
 
+    def test_a_ground_that_is_only_a_little_alike_is_not_known(self):
+        for own, known in ((.35, False), (.8, True)):
+            before, after = self.pictures(LEFT)
+            _, other = self.pictures(LEFT, seed=8)
+            for scene in (before, after):
+                scene.tiles[:] = [0] * len(scene.tiles)
+                scene.tiles[index(0, 0)] = scene.tiles[index(-1, 0)] = 1
+            after.signature[:] = bytes(int(own * a + (1 - own) * b) for a, b in zip(after.signature, other.signature))
+            with self.subTest(own=own):
+                self.assertEqual(MOVED if known else NOT_KNOWN, self.motion(before, after, LEFT)[0])
+
     def test_a_step_beside_goods_is_never_the_step(self):
         before, after = self.pictures(LEFT)
         self.assertEqual(MOVED, self.motion(before, after, LEFT)[0])

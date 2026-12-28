@@ -6,10 +6,12 @@ restarts; goods that cannot be judged are never an absence; no item is bought.
 """
 import ctypes as C
 import unittest
+from unittest import mock
 
 from tests import native_core as core
 from tests import native_levels as levels
-from tests.native_world import CANDIDATE, MOVE, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, UNKNOWN, WHOLE, Game, Level, judged, readable
+from tests.native_world import (CANDIDATE, LEFT, MOVE, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, UNKNOWN, UP, WHOLE, Game,
+                                Level, judged, readable)
 
 
 class GoodsTests(unittest.TestCase):
@@ -43,6 +45,42 @@ class GoodsTests(unittest.TestCase):
         self.assertEqual({UNKNOWN}, set(game.judgements))
         self.assertLessEqual(len(game.judgements), 3)
         self.assertEqual((0, True), (game.restarts, game.paused))
+
+    def test_goods_on_the_floor_the_series_starts_on_are_judged_before_its_restart(self):
+        """The game may stand before a shop when the user presses the start."""
+        def alike(result):  # nothing decided, but one of the goods looks like the ring
+            result.row_count, result.rows[0].word_slot = 1, -1
+            for number, slot in enumerate(result.rows[0].slots):
+                slot.slot = number
+            result.rows[0].slots[0].icon_score = result.rows[0].slots[0].icon_upper_bound = .85
+        for name, outcome, hint, held in (('the ring', TARGET, None, True), ('perhaps the ring', CANDIDATE, None, True),
+                                          ('like the ring', UNKNOWN, alike, True), ('nothing like it', UNKNOWN, None, False)):
+            shop = Level(levels.SIGHT['left'])
+            for direction in (UP, LEFT, LEFT, LEFT):  # its door was opened by hand
+                shop.press(direction)
+            self.assertEqual(WHOLE, shop.scene(SECOND).goods)
+            game = Game(self, shop, Level(levels.SIGHT['left'], seed=9), first=True, judge=lambda scene, g: outcome)
+            game.paused = False
+
+            def told(scene, started, answer, hint=hint, plain=judged):
+                value = plain(scene, started, answer)
+                if hint:
+                    hint(value)
+                return value
+            with self.subTest(name), mock.patch('tests.native_world.judged', told):
+                game.play(until=lambda g: g.number or g.end, seconds=30)
+                self.assertGreater(len(game.judgements), 0)
+                self.assertEqual((0, 1) if held else (1, 0), (game.restarts, game.cycle().candidate_latched))
+
+    def test_an_absence_counts_as_on_disk_only_from_the_pause_screen(self):
+        game = self.game()
+        save, game.lib = game.lib.ng2_controller_cycle_durable, _Deaf(game.lib, 'ng2_controller_cycle_durable')
+        game.play(until=lambda g: g.cycle().pause_capture_id)
+        game.paused = False  # somebody goes on with the game
+        game.play(until=lambda g, since=game.serial: g.serial > since + 2)
+        now = game.cycle()
+        self.assertEqual(0, save(game.engine, now.job_id, now.capture_id, now.prefix, game.now))
+        self.assertEqual(0, game.restarts)
 
     def test_an_absence_restarts_once_and_only_from_the_pause_screen(self):
         game = self.game().play(seconds=60)

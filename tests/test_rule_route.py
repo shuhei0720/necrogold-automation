@@ -174,6 +174,11 @@ class ChoiceTests(RouteCase):
                 self.assertEqual(LEFT, out.direction)
         self.assertEqual([LEFT] * 3, [direction for direction, _ in self.walk(level)])
 
+    def test_a_door_that_was_not_yet_passed_is_no_door_step(self):
+        scene = self.picture(levels.SIGHT['left'])
+        self.assertNotEqual(0, self.choose(scene, entrance=core.Entrance(1, 1, 0, LEFT)).direction)
+        self.assertEqual((0, 4), (lambda out: (out.direction, out.reason))(self.choose(scene, entrance=core.Entrance(1, -1, 0, LEFT))))
+
     def test_the_answer_does_not_change_the_picture_and_needs_a_sound_one(self):
         scene, visits, out = self.picture(levels.SIGHT['left']), (C.c_uint16 * 1089)(), core.Decision()
         before = bytes(scene)

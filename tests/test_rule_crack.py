@@ -65,6 +65,15 @@ class CrackTests(unittest.TestCase):
         self.assertEqual([NEGATIVE], game.judgements)
         self.assertTrue(game.qualified)
 
+    def test_a_series_that_may_restart_no_more_plays_the_level(self):
+        """Forty-eight restarts are the most of a run; the level after them is walked, cracked or not."""
+        game = Game(self, *(Level(levels.CLOSED, seed=30 + n) for n in range(48)), Level(levels.SIGHT['left'], seed=9), first=False,
+                     crack=lambda scene, g: (DIRT, *wall_of(scene)) if g.number >= 48 and scene.state == 2 and not g.paused else None)
+        game.play(seconds=170)
+        self.assertEqual(48, game.restarts)
+        self.assertEqual([], game.cracks)
+        self.assertEqual([NEGATIVE], game.judgements)
+
     def test_goods_in_sight_are_judged_first(self):
         """The ring may lie in the shop of a level with a cracked wall."""
         game = Game(self, Level(levels.SIGHT['left'], ring=True), Level(levels.SIGHT['left'], seed=9), first=False,

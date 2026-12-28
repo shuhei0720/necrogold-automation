@@ -1033,6 +1033,23 @@ class NativeIrregular110Tests(unittest.TestCase):
             'an unchanged current-level fingerprint cannot earn a second restart credit')
         self.assertEqual(0, self.h.tick()[0])
 
+    def test_a_run_without_a_restart_left_presses_nothing_after_a_death(self):
+        for number in range(12):
+            _, _, restart = self.restart_from_menu()
+            self.h.ack(restart)
+            self.advance(210_000_000)
+            scene = self.h.scene(2, 2, native.textured(), beat=True)
+            scene.fingerprint[:] = bytes([80 + 60 * (number % 2)]) * 48
+            self.observe(scene, none())
+            floor = self.irregular()
+            self.assertEqual(1, self.lib.ng2_controller_irregular_outcome_commit(self.h.engine,
+                floor.episode_id, 3, restart.id, floor.next_floor_capture_id, self.h.prefix, self.h.now))
+        self.assertEqual(12, self.h.status().restarts)
+        self.death_trigger()
+        self.assertEqual((9, 9), (self.irregular().stage, self.irregular().held_reason))
+        self.advance()
+        self.assertEqual(0, self.h.tick()[0])
+
     def test_restart_initial_sync_epoch_stays_at_first_floor_without_rewinding_current_unknown(self):
         initial, continued, restart = self.restart_from_menu()
         floor = self.new_floor(restart, goods=0)

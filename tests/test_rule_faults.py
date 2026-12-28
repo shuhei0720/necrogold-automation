@@ -92,6 +92,24 @@ FAULTS = {
         CONTROLLER, 'if(!reason&&p->command.kind==NG2_ACTION_RESTART&&!restart_ui_ready(p,now))reason=NG2_REASON_SCREEN;', '', 'test_rule_limits'),
     'a finished run is handed over on an old picture': (
         CONTROLLER, '||!ng2_controller_restart_yield_ready(p,now)||p->s.input_state', '||p->s.input_state', 'test_rule_limits'),
+    'something like the ring on the floor of the start is restarted away': (
+        CONTROLLER, '    if(hint){\n        initial->stage=NG2_INITIAL_HELD;restart_yield_invalidate(p);',
+        '    if(hint&&0){\n        initial->stage=NG2_INITIAL_HELD;restart_yield_invalidate(p);', 'test_rule_goods'),
+    'an absence is on disk without the pause screen': (
+        CONTROLLER, '||p->s.input_state||p->scene.state!=NG2_PAUSE||!fresh(p,now)\n        ||p->last_observed_prefix!=p->s.last_completed_id)return 0;\n'
+                    '    p->last_now=now;p->cycle.durable_ns=now;',
+        '||p->s.input_state||!fresh(p,now)\n        ||p->last_observed_prefix!=p->s.last_completed_id)return 0;\n'
+        '    p->last_now=now;p->cycle.durable_ns=now;', 'test_rule_goods'),
+    'a cracked wall takes a restart that is not there': (
+        CONTROLLER, 'if(p->s.restarts>=restart_budget(p))return 0;\n    taken=', 'taken=', 'test_rule_crack'),
+    'a door that was not passed counts as passed': (
+        WALK, 'rx*ddx[d]+ry*ddy[d]>0) { out->reason=4;return 0; }', '0) { out->reason=4;return 0; }', 'test_rule_route'),
+    'a ground that is only a little alike is the same ground': (
+        WALK, '25*cov*cov>=9*va*vb', '25*cov*cov>=1*va*vb', 'test_rule_motion'),
+    'the goods are looked at again without end': (
+        CONTROLLER, '||p->cycle_looks>=2||now>', '||now>', 'test_rule_pause'),
+    'a death is followed by a restart that is not there': (
+        CONTROLLER, 'else if(p->s.restarts>=restart_budget(p)||p->s.inputs>=16||episodes>12||now>=parent)', 'else if(0)', 'test_native_irregular110'),
     'two movements in one picture are one step': (
         WALK, 'votes[best]<2*other || ', '', 'test_rule_motion'),
     'a step into a protected cell is a step': (

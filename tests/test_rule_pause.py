@@ -10,7 +10,7 @@ waits, but never past the run's own limits.
 import unittest
 
 from tests import native_levels as levels
-from tests.native_world import MOVE, MS, PAUSE, RESTART, RESUME, SECOND, WIDTH, Game, Level
+from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, RESUME, SECOND, TARGET, UNKNOWN, WIDTH, Game, Level
 
 SETTLED = 200 * MS
 
@@ -55,6 +55,21 @@ class PauseTests(unittest.TestCase):
                             seen += 1
                             self.assertGreaterEqual(after.command.source_start_ns - before.end_ns, SETTLED)
         self.assertGreater(seen, 7)
+
+    def test_undecided_goods_are_looked_at_three_times_at_most_from_one_place_while_the_pause_waits(self):
+        for answers in ([UNKNOWN] * 99, [UNKNOWN, NEGATIVE], [UNKNOWN, TARGET]):
+            given, places = iter(answers), []
+
+            def judge(scene, game, given=given, places=places):
+                places.append(game.level.player)
+                return next(given)
+            game = Game(self, Level(levels.SIGHT['left'], ring=answers[1] == TARGET), Level(levels.SIGHT['left'], seed=9), first=False,
+                        see=between(bar, 0, 99), judge=judge).play(until=lambda g: g.number or g.end)
+            with self.subTest(answers=answers[:2]):
+                self.assertEqual(answers[:len(places)], game.judgements)
+                self.assertEqual(int(answers[1] == NEGATIVE), game.restarts)
+                if answers[1] == UNKNOWN:
+                    self.assertEqual(3, max(places.count(place) for place in places))
 
     def test_nothing_is_pressed_while_a_sheet_lies_over_the_button(self):
         covered = between(lambda scene: setattr(scene, 'state', 0), 0, 2.3)
