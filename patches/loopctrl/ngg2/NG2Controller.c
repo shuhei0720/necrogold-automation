@@ -2867,10 +2867,9 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     if(stable)ground_note(p,scene);
     if(p->restart_yield.s.enabled&&!p->restart_yield.s.initial_pause_seen){
         if(!stable||prefix||p->s.input_state){++p->s.discarded_frames;return 0;}
-        int required=p->campaign.successor_floor?NG2_FLOOR:NG2_PAUSE;
-        int initial_floor=p->initial_restart.configured&&p->initial_restart.stage==NG2_INITIAL_SOURCE
-            &&!p->campaign.successor_floor&&scene->state==NG2_FLOOR;
-        if((scene->state==required||initial_floor)&&restart_yield_ui_source(p,id,start,commit,1))p->restart_yield.s.initial_pause_seen=1;
+        /* A run begins on a floor. One that restarts first may also find a pause. */
+        int begins=scene->state==NG2_FLOOR||(scene->state==NG2_PAUSE&&initial_restart_active(p));
+        if(begins&&restart_yield_ui_source(p,id,start,commit,1))p->restart_yield.s.initial_pause_seen=1;
         else{
             cycle_scene(p,scene,id,start,end,prefix);
             if(scene->state!=NG2_UNKNOWN||!restart_yield_ui_source(p,id,start,commit,1))terminal(p,commit,NG2_REASON_SCREEN);

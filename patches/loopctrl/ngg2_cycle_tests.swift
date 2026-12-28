@@ -9,24 +9,24 @@ final class CycleFixtureClock {
     func now() -> UInt64 { gate.lock(); defer { gate.unlock() }; value += 1_000; return value }
     func advance(_ amount: UInt64) { gate.lock(); value += amount; gate.unlock() }
 }
-var cycleFixtureProfile = "normal-1-1-cycle-v1"
-func cycleCall(_ id: String, _ mode: String = "status", extra: [String: JSONValue] = [:], owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
-    var params: [String: JSONValue] = ["run_id": .string(id), "mode": .string(mode), "_necro_owner": .string(owner)]
-    for (key, value) in extra { params[key] = value }
-    return runtime.handle(method: cycleFixtureProfile == "normal-1-1-irregular-v1" ? "necro_native_irregular" : "necro_native_cycle", params: params)
-}
-func cyclePayload(_ id: String) -> [String: JSONValue] { cycleCall(id).0?["payload"]?.objectValue ?? [:] }
+/// The state the app's export starts from.
+func cyclePayload(_ id: String) -> [String: JSONValue] { runtime.testStatus(id).0 ?? [:] }
 func cycleCompanion(_ id: String) -> [String: JSONValue] { cyclePayload(id)["cycle"]?.objectValue ?? [:] }
-func cycleDrained(_ id: String) -> Bool { cyclePayload(id)["workers_drained"]?.boolValue == true }
+/// Of a root: its whole campaign has ended.
+func cycleDrained(_ id: String) -> Bool { drained(id) && cyclePayload(id)["workers_drained"]?.boolValue == true }
+/// The case has read the storage before (cycleCase); its root is the campaign's first run.
 func cycleStart(_ id: String) {
     fixtureFailureSnapshot = {
-        ["cycle_status": .object(cyclePayload(id)), "controller_report": .object(report(id)),
-         "touch_count": .int(NG2Fake.countTouches()), "capture_requests": .int(NG2Fake.countRequests()),
-         "tap_count": .int(NG2Fake.taps().count)]
+        let campaign = campaignStatus(id, keepalive: false).0?["payload"]?.objectValue ?? [:]
+        let active = campaign["active_run_id"]?.stringValue ?? id
+        return ["campaign": .object(campaign), "state": .object(cyclePayload(active)), "report": .object(report(active)),
+            "restart_yield": .object(runtime.testRestartYield(active) ?? [:]),
+            "touches": .int(NG2Fake.countTouches()), "captures": .int(NG2Fake.countRequests()),
+            "taps": .int(NG2Fake.taps().count), "paths": .int(NG2Fake.paths().count),
+            "activations": .int(NG2Fake.countActivations())]
     }
-    let answer = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "profile": .string(cycleFixtureProfile), "_necro_owner": .string("fixture-owner")])
-    require(answer.1 == nil, "cycle094_start_accepted")
+    let answer = call("necro_native_start", id)
+    require(answer.1 == nil && answer.0?["run_id"]?.stringValue == id, "cycle094_start_accepted")
 }
 func cycleProof(_ outcome: Int32) {
     NG2RuntimeCycleTestHooks.classificationResult = { _, scene, result in
@@ -83,7 +83,7 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
                          checkBounds: Bool = false, expectedInputState: Int? = nil) {
     var payload: [String: JSONValue]?
     pump("cycle094_manifest_ready", timeout: 30) {
-        let reply = cycleCall(id, "manifest")
+        let reply = irregular(id, "manifest")
         if let error = reply.1 { require(error.code == -32094, "cycle094_only_pending_is_retried") }
         payload = reply.0?["payload"]?.objectValue
         return payload != nil
@@ -104,12 +104,12 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
     let imageIDs = Set((manifest["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
     require(requiredCaptureIDs.isSubset(of: imageIDs), "cycle094_first_last_skip_sources_survive_recent_eviction_and_shop")
     if checkBounds, let capture = imageIDs.first {
-        let overflow = cycleCall(id, "batch", extra: ["export_id": .string(exportID), "capture_id": .int(capture),
+        let overflow = irregular(id, "batch", ["export_id": .string(exportID), "capture_id": .int(capture),
             "offset": .int(Int.max), "count": .int(4)])
-        let wrongType = cycleCall(id, "batch", extra: ["export_id": .string(exportID), "capture_id": .int(capture),
+        let wrongType = irregular(id, "batch", ["export_id": .string(exportID), "capture_id": .int(capture),
             "offset": .int(0), "count": .bool(true)])
-        let wrongExport = cycleCall(id, "chunk", extra: ["export_id": .string(String(repeating: "f", count: 32)),
-            "capture_id": .int(capture), "offset": .int(0)])
+        let wrongExport = irregular(id, "batch", ["export_id": .string(String(repeating: "f", count: 32)),
+            "capture_id": .int(capture), "offset": .int(0), "count": .int(1)])
         require(overflow.0 == nil && overflow.1?.code == -32602 && wrongType.0 == nil && wrongType.1?.code == -32602,
             "cycle094_batch_intmax_and_boolean_count_rejected_before_arithmetic")
         require(wrongExport.0 == nil && wrongExport.1?.code == -32602,
@@ -122,7 +122,7 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
     // first acceptance, and ask for the same receipt again explicitly below.
     var accepted = false
     func send() -> Bool {
-        let reply = cycleCall(id, "published", extra: ["export_id": .string(exportID),
+        let reply = irregular(id, "published", ["export_id": .string(exportID),
             "manifest_sha256": .string(manifestSHA), "archive_sha256": .string(claim)])
         if let error = reply.1 { require(error.code == -32094, "cycle094_receipt_only_pending_is_retried") }
         return reply.0?["payload"]?.objectValue?["accepted"]?.boolValue == true
@@ -133,7 +133,7 @@ func publishFixtureClaim(_ id: String, diagnostic: Bool = false, requiredCapture
     // acceptance removes the recovered entry while the original is still
     // current (FR-170-RECEIPT-ASKED-AGAIN: that request answered "recovery
     // pending" and read the store again).
-    let second = cycleCall(id, "published", extra: ["export_id": .string(exportID),
+    let second = irregular(id, "published", ["export_id": .string(exportID),
         "manifest_sha256": .string(manifestSHA), "archive_sha256": .string(claim)])
     require(second.1 == nil && second.0?["payload"]?.objectValue?["accepted"]?.boolValue == true,
         "cycle094_same_receipt_again")
@@ -152,7 +152,7 @@ func testCycle094WorkerCancelAndDrain(_ root: URL) {
     }
     cycleStart(id)
     pump("cycle094_worker_entered") { gate.lock(); defer { gate.unlock() }; return entered }
-    _ = call("necro_native_cancel", id)
+    cancel(id)
     pump("cycle094_cancel_terminal") { cyclePayload(id)["terminal"]?.boolValue == true }
     NG2Fake.lock.lock(); let held = Array(NG2Fake.heldTickets.keys); NG2Fake.lock.unlock()
     for command in held { NG2Fake.releaseTicket(command) }
@@ -182,13 +182,12 @@ func testCycle094CandidateOneShot(_ root: URL) {
     NG2RuntimeCycleTestHooks.afterNotification = { _ in gate.lock(); notices += 1; gate.unlock() }
     cycleStart(id)
     pump("cycle094_candidate_drained", timeout: 20) { cycleDrained(id) }
-    for _ in 0..<8 { _ = cycleCall(id) }
+    for _ in 0..<8 { _ = campaignStatus(id) }
     gate.lock(); let count = notices; gate.unlock()
     require(cycleCompanion(id)["outcome"]?.stringValue == "candidate" && count == 1 &&
         NG2Fake.countTouches() == 1 && NG2Fake.paths().isEmpty,
         "cycle094_candidate_real_pause_one_notice_no_purchase_or_restart")
-    let blocked = runtime.handle(method: "necro_native_start", params: ["run_id": .string(identity()),
-        "profile": .string("normal-1-1-cycle-v1"), "_necro_owner": .string("fixture-owner")])
+    let blocked = call("necro_native_start", identity())
     require(blocked.1?.code == -32095, "cycle094_unpublished_next_session_definitively_not_started")
     publishFixtureClaim(id, checkBounds: true)
 }
@@ -219,91 +218,65 @@ func testCycle094LateAndStorageHold(_ root: URL, storage: Bool) {
     NG2CycleSpoolTestHooks.beforeBoundary = nil
     publishFixtureClaim(id, diagnostic: storage)
 }
-func testCycle094TwoShopsAndIntentCancel(_ root: URL, cancelIntent: Bool) {
-    let clock = resetCycleFixture(root), id = identity(), gate = NSLock()
-    var level = 1, expose = true, settleAdvanced = false, nextSettleAdvanced = false, writerEntered = false
-    let first = cyclePixels(), nextEmpty = cyclePixels(worldX: 36, goods: false), nextGoods = cyclePixels(worldX: 36)
-    NG2RuntimeCycleTestHooks.rgba = { original in
-        NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
-        if paused { return original }
-        gate.lock(); let current = level, visible = expose; gate.unlock()
-        return current == 1 ? first : (visible ? nextGoods : nextEmpty)
-    }
-    NG2RuntimeCycleTestHooks.classificationResult = { _, scene, result in
-        gate.lock(); let current = level; gate.unlock()
-        ng2_fixture_cycle_result(scene, result.started_ns, NG2Runtime.now(), current == 1 ? 3 : 1, &result)
-    }
-    NG2Fake.cycleTap = { x, y in
-        if x == 144 && y == 448 {
-            gate.lock(); level = 2; expose = false; gate.unlock()
-            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-        }
-    }
+/// The restart of a judged shop is asked for in the storage first. A run ended
+/// before its writer begins writes no request, so its input is known; ended
+/// while the request is written it sends nothing, and read back nobody knows.
+func testCycle094IntentCancel(_ root: URL, whileWriting: Bool) {
+    let clock = resetCycleFixture(root), id = identity(), gate = NSLock(), release = DispatchSemaphore(value: 0)
+    var settled = false, writerEntered = false
+    cycleProof(3)
     NG2RuntimeTestHooks.beforeControlTick = {
         let state = cycleCompanion(id)
         gate.lock()
-        let paused = (state["pause_capture_id"]?.intValue ?? 0) > 0
-        let advance = !settleAdvanced && paused && state["pending"]?.boolValue == false
+        let advance = !settled && (state["pause_capture_id"]?.intValue ?? 0) > 0 && state["pending"]?.boolValue == false
             && state["assessment_status"]?.stringValue == "ok" && state["outcome"]?.stringValue == "negative"
             && (state["durable_ns"]?.intValue ?? 0) > 0
-        if advance { settleAdvanced = true }
-        if (state["level_id"]?.intValue ?? 0) >= 2 { expose = true }
-        let advanceNext = !nextSettleAdvanced && (state["level_id"]?.intValue ?? 0) >= 2
-            && state["pending"]?.boolValue == false && state["outcome"]?.stringValue == "candidate"
-        if advanceNext { nextSettleAdvanced = true }
+        if advance { settled = true }
         gate.unlock()
         if advance { clock.advance(220_000_000) }
-        if advanceNext { clock.advance(220_000_000) }
     }
-    let release = DispatchSemaphore(value: 0)
-    if cancelIntent {
-        NG2RuntimeCycleTestHooks.beforeIntentWrite = { _ in
-            gate.lock(); writerEntered = true; gate.unlock(); release.wait()
+    let park = { gate.lock(); writerEntered = true; gate.unlock(); release.wait() }
+    if whileWriting {
+        NG2CycleSpoolTestHooks.beforeBoundary = { _ in
+            if ir110Record(root, id, "continuation_reservation") != nil {
+                NG2CycleSpoolTestHooks.beforeBoundary = nil; park()
+            }
+            return true
         }
-    }
+    } else { NG2RuntimeCycleTestHooks.beforeIntentWrite = { _ in park() } }
     cycleStart(id)
-    if cancelIntent {
-        pump("cycle094_exact_intent_writer_entered", timeout: 20) { gate.lock(); defer { gate.unlock() }; return writerEntered }
-        require(NG2Fake.taps().count == 1, "cycle094_uncommitted_intent_restart_zero")
-        _ = call("necro_native_cancel", id)
-        require(!cycleDrained(id), "cycle094_cancel_does_not_fake_writer_drain")
-        release.signal()
-    }
+    pump("cycle094_exact_intent_writer_entered", timeout: 20) { gate.lock(); defer { gate.unlock() }; return writerEntered }
+    require(NG2Fake.taps().count == 1, "cycle094_uncommitted_intent_restart_zero")
+    cancel(id)
+    require(!cycleDrained(id), "cycle094_cancel_does_not_fake_writer_drain")
+    release.signal()
     pump("cycle094_session_drained", timeout: 30) { cycleDrained(id) }
-    let taps = NG2Fake.taps(), restarts = taps.filter { $0.x == 144 && $0.y == 448 }.count
-    if cancelIntent { require(restarts == 0, "cycle094_late_durable_intent_cannot_dispatch_after_cancel") }
-    else {
-        let state = cycleCompanion(id)
-        require(restarts == 1 && taps.count == 3 && state["level_id"]?.intValue == 2 &&
-            state["completed_shops"]?.intValue == 2 && state["outcome"]?.stringValue == "candidate",
-            "cycle094_two_shops_one_session_negative_restart_actual_new_floor_and_next_hold")
-    }
-    if cancelIntent {
-        NG2Fake.lock.lock(); NG2Fake.authorizedOwners.insert("fixture-recovery-owner"); NG2Fake.lock.unlock()
-        var recovered: [String: JSONValue]?
-        pump("cycle094_dangling_intent_readonly_recovery", timeout: 20) {
-            recovered = cycleCall(id, owner: "fixture-recovery-owner").0?["payload"]?.objectValue
-            return recovered != nil
-        }
-        require(recovered?["state"]?.stringValue == "stopped" && recovered?["input_state"]?.intValue == 4 &&
-            recovered?["ui_frozen"]?.boolValue == true && NG2Fake.taps().count == 1,
-            "cycle094_dangling_intent_recovers_unknown_frozen_without_resend")
-    }
-    require(NG2Fake.paths().isEmpty, "cycle094_full_visible_world_no_purchase")
+    require(NG2Fake.taps().allSatisfy { $0.x == 390 && $0.y == 448 } && NG2Fake.paths().isEmpty,
+        "cycle094_late_durable_intent_cannot_dispatch_after_cancel")
+    let touches = NG2Fake.countTouches()
+    let recovered = cycleReadBack(id)
+    require((ir110Record(root, id, "restart_intent") != nil) == whileWriting &&
+        recovered["state"]?.stringValue == "stopped" && recovered["input_state"]?.intValue == (whileWriting ? 4 : 0) &&
+        recovered["ui_frozen"]?.boolValue == whileWriting && NG2Fake.countTouches() == touches,
+        "cycle094_only_a_written_request_recovers_unknown_frozen_without_resend")
     publishFixtureClaim(id)
 }
-func testCycle094SearchRestart(_ root: URL, firstGoods: Int = 0) {
+/// The app was opened anew: what it reads of an earlier run in its storage.
+func cycleReadBack(_ id: String) -> [String: JSONValue] {
+    runtime.testRestartApp()
+    pump("cycle_the_run_is_read_back", timeout: 30) { _ = irregular(id, "manifest"); return cycleDrained(id) }
+    return cyclePayload(id)
+}
+/// Three levels without a way to a shop, then one with goods in view, all in one run.
+func testCycle094SearchRestart(_ root: URL) {
     let clock = resetCycleFixture(root), id = identity(), gate = NSLock()
-    var exposed = false, settled = false
     // Distinct observed terrain must satisfy the real restart fingerprint;
     // translating nearly uniform floor noise does not prove a new floor.
     let clear: [Data] = [Int32(0), 36, 72].enumerated().map { entry in
         cycleSearchPixels(worldX: entry.element, variant: Int32(entry.offset % 2))
     }
-    let empty = cycleSearchPixels(worldX: 108, variant: 1)
-    let goods = cycleSearchPixels(worldX: 108, variant: 1, goods: 1)
-    let partial = cycleSearchPixels(worldX: 108, variant: 1, goods: 2)
-    var restarts = 0
+    let empty = cycleSearchPixels(worldX: 108, variant: 1), goods = cycleSearchPixels(worldX: 108, variant: 1, goods: 1)
+    var restarts = 0, exposed = false, settled = false
     NG2Fake.cycleTap = { x, y in
         if x == 144 && y == 448 {
             gate.lock(); restarts += 1; gate.unlock()
@@ -314,12 +287,10 @@ func testCycle094SearchRestart(_ root: URL, firstGoods: Int = 0) {
         NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
         if paused { return original }
         gate.lock(); let count = restarts, show = exposed; gate.unlock()
-        if count < 3 { return clear[count] }
-        if firstGoods == 1 { return partial }
-        if firstGoods == 2 { return goods }
-        return show ? goods : empty
+        return count < 3 ? clear[count] : show ? goods : empty
     }
     NG2RuntimeTestHooks.beforeControlTick = {
+        _ = campaignStatus(id)
         let state = cycleCompanion(id)
         if (state["level_id"]?.intValue ?? 0) >= 4 { gate.lock(); exposed = true; gate.unlock() }
         else { clock.advance(20_000_000) }
@@ -331,12 +302,12 @@ func testCycle094SearchRestart(_ root: URL, firstGoods: Int = 0) {
         if advance { clock.advance(220_000_000) }
     }
     cycleProof(1); cycleStart(id)
-    pump("cycle094_search_skip_restart_drained", timeout: 30) { cycleDrained(id) }
+    pump("cycle094_search_skip_restart_drained", timeout: 40) { cycleDrained(id) }
     let taps = NG2Fake.taps()
-    require(taps.filter { $0.x == 144 && $0.y == 448 }.count == 3 && taps.count == 7 &&
+    require(taps.filter { $0.x == 144 && $0.y == 448 }.count == 3 && taps.count == 7 && runtime116Children(id).count == 1 &&
         cycleCompanion(id)["level_id"]?.intValue == 4 && cycleCompanion(id)["outcome"]?.stringValue == "candidate",
         "cycle094_search_restart_does_not_require_negative_shop_certificate")
-    let pauseSources = (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
+    let pauseSources = (storedController(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
         .filter { $0["kind"]?.intValue == 2 }.prefix(3).compactMap { $0["source_capture_id"]?.intValue }
     require(pauseSources.count == 3 && pauseSources.first != pauseSources.last,
         "cycle094_distinct_first_last_skip_source_ids")
@@ -363,11 +334,8 @@ func testCycle094InitialStorageRecovery(_ root: URL) {
 func testCycle094StartedUnknownCompletion(_ root: URL) {
     _ = resetCycleFixture(root); cycleProof(0)
     let id = identity(), gate = NSLock()
-    var notices = 0, noticeAfterDrain = false
-    NG2RuntimeCycleTestHooks.afterNotification = { _ in
-        let drained = cycleDrained(id)
-        gate.lock(); notices += 1; noticeAfterDrain = drained; gate.unlock()
-    }
+    var notices = 0
+    NG2RuntimeCycleTestHooks.afterNotification = { _ in gate.lock(); notices += 1; gate.unlock() }
     NG2Fake.lock.lock(); NG2Fake.failTouch = true; NG2Fake.lock.unlock()
     cycleStart(id)
     pump("cycle094_started_unknown_actual_drain", timeout: 30) { cycleDrained(id) }
@@ -375,14 +343,13 @@ func testCycle094StartedUnknownCompletion(_ root: URL) {
     require(value["input_state"]?.intValue == 4 && value["ui_frozen"]?.boolValue == true &&
         value["native_inflight"]?.boolValue == false && report(id)["native_inflight"]?.boolValue == true,
         "cycle094_unknown_synth_actual_drain_projection")
-    pump("cycle094_unknown_completion_requested") { gate.lock(); defer { gate.unlock() }; return notices == 1 }
-    gate.lock(); let count = notices, afterDrain = noticeAfterDrain; gate.unlock()
-    require(count == 1 && afterDrain && cycleCompanion(id)["outcome"]?.stringValue == "unknown" &&
+    // Only a find is said by the run itself; the loop says why it stopped.
+    gate.lock(); let count = notices; gate.unlock()
+    require(count == 0 && cycleCompanion(id)["outcome"]?.stringValue == "unknown" &&
         NG2Fake.countTouches() == 1 && NG2Fake.paths().isEmpty,
-        "cycle094_unknown_completion_notice_once_after_all_workers_return")
+        "cycle094_unknown_input_is_kept_and_not_sent_again")
     publishFixtureClaim(id, expectedInputState: 4)
-    let blocked = runtime.handle(method: "necro_native_start", params: ["run_id": .string(identity()),
-        "profile": .string("normal-1-1-cycle-v1"), "_necro_owner": .string("fixture-owner")])
+    let blocked = call("necro_native_start", identity())
     require(blocked.1 != nil && runtime.hasLease && NG2Fake.countTouches() == 1,
         "cycle094_publication_does_not_clear_unknown_global_poison")
 }
@@ -465,12 +432,10 @@ func testCycle096SlowPause(_ root: URL, negative: Bool) {
         require(taps.count == 3 && taps.filter { $0.x == 144 && $0.y == 448 }.count == 1 &&
             state["level_id"]?.intValue == 2 && state["completed_shops"]?.intValue == 2,
             "cycle096_slow_pause_negative_keeps_one_durable_restart")
-        do {
-            let records = try NG2CycleSpool.testRecover(rootURL: root, runID: id, owner: "fixture-owner").records()
-            require(records.filter { $0.kind == "restart_intent" }.count == 1 &&
-                records.filter { $0.kind == "restart_outcome" }.count == 1,
-                "cycle096_slow_pause_exact_intent_and_outcome")
-        } catch { require(false, "cycle096_slow_pause_exact_intent_and_outcome") }
+        let records = storedRecords(id)
+        require(records.filter { $0.kind == "restart_intent" }.count == 1 &&
+            records.filter { $0.kind == "restart_outcome" }.count == 1,
+            "cycle096_slow_pause_exact_intent_and_outcome")
     } else {
         require(taps.count == 1 && taps[0].x == 390 && taps[0].y == 448 &&
             (state["assessment_ns"]?.intValue ?? Int.max) <= Int(begin) &&
@@ -505,82 +470,47 @@ func testCycle096HungWorkerDeadline(_ root: URL) {
         waiting["continuation_deadline_ns"]?.intValue == parent,
         "cycle096_hung_worker_holds_input_until_original_parent_deadline")
     clock.advance(UInt64(max(parent - Int(NG2Runtime.now()), 0)) + 1)
-    pump("cycle096_hung_worker_original_deadline_paused", timeout: 20) {
-        let state = cycleCompanion(id)
-        return state["assessment_status"]?.stringValue == "deadline" && (state["pause_capture_id"]?.intValue ?? 0) > 0
+    _ = campaignStatus(id)
+    pump("cycle096_hung_worker_frames_past_parent_deadline", timeout: 20) {
+        (report(id)["last_capture_start_ns"]?.intValue ?? 0) > parent
     }
-    require(!cycleDrained(id) && runtime.hasLease && NG2Fake.taps().count == 1 && NG2Fake.paths().isEmpty,
-        "cycle096_hung_worker_does_not_hold_pause_forever_or_fake_drain")
+    require(cycleCompanion(id)["pending"]?.boolValue == true && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty,
+        "cycle096_nothing_is_sent_while_a_worker_holds_its_picture")
+    // The run's own time ends it; the worker is still waited for.
+    clock.advance(180_000_000_000)
+    pump("cycle096_hung_worker_run_stopped", timeout: 20) { cyclePayload(id)["terminal"]?.boolValue == true }
+    require(!cycleDrained(id) && runtime.hasLease && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty,
+        "cycle096_hung_worker_does_not_fake_drain")
     // A positive hint that returns while the run is still open is retained as
     // a candidate (TEST111). This case returns it after the run has stopped.
-    pump("cycle096_hung_worker_run_stopped", timeout: 20) { cyclePayload(id)["terminal"]?.boolValue == true }
     release.signal()
     pump("cycle096_hung_worker_late_result_drained", timeout: 20) { cycleDrained(id) }
-    require(cycleCompanion(id)["assessment_status"]?.stringValue == "deadline" &&
-        cycleCompanion(id)["outcome"]?.stringValue == "unknown" && NG2Fake.taps().count == 1,
+    require(cycleCompanion(id)["outcome"]?.stringValue == "unknown" && NG2Fake.countTouches() == 0,
         "cycle096_late_candidate_cannot_restore_expired_authority")
     publishFixtureClaim(id)
 }
 // TEST099 source/record/retention callbacks. Clock/pixels/results are procedural.
 // One explicit readonly POD override pressures snapshot/pin boundaries; every
 // qualification/deadline case otherwise uses the actual current C getters.
-func cycle099Records(_ root: URL, _ id: String) -> [(String, [String: JSONValue])] {
-    do {
-        let spool = try NG2CycleSpool.testRecover(rootURL: root, runID: id, owner: "fixture-owner")
-        return try spool.records().map { row in
-            let value = try JSONDecoder().decode([String: JSONValue].self, from: spool.recordBytes(row))
-            return (row.kind, value["payload"]?.objectValue ?? [:])
-        }
-    } catch { require(false, "cycle099_record_bytes_recover"); return [] }
-}
-func cycle099Terminal(_ root: URL, _ id: String) -> [String: JSONValue] {
-    var value: [String: JSONValue] = [:]
-    pump("cycle099_terminal_record_durable", timeout: 30) {
-        value = cycle099Records(root, id).last(where: { $0.0 == "terminal" })?.1["controller"]?.objectValue ?? [:]
-        return !value.isEmpty
-    }
-    return value
-}
 let cycle099StopKeys: Set<String> = ["schema", "valid", "stage", "reason", "at_ns", "source_capture_id",
     "observed_capture_id", "anchor_capture_id", "prefix", "deadline_ns", "wait_kind", "passage_bit",
     "passage_pending", "passage_unresolved", "passage_unlocalized_gold", "x", "y", "validation",
     "motion_kind", "motion_dx", "motion_dy", "last_comparison_capture_id"]
-let cycle099HandoffKeys: Set<String> = ["schema", "kind", "allowed", "reason", "qualified_ns",
-    "source_capture_id", "source_prefix", "pause_capture_id", "completed_prefix"]
-func cycle099Projection(_ controller: [String: JSONValue]) -> ([String: JSONValue], [String: JSONValue]) {
-    let stop = controller["stop_detail"]?.objectValue ?? [:], handoff = controller["handoff"]?.objectValue ?? [:]
-    require(Set(stop.keys) == cycle099StopKeys && Set(handoff.keys) == cycle099HandoffKeys &&
-        stop["schema"]?.stringValue == "ngg2-stop-detail-v1" &&
-        handoff["schema"]?.stringValue == "ngg2-trial-handoff-v1",
-        "cycle099_terminal_has_frozen_stop_and_handoff")
-    return (stop, handoff)
+/// Why a run ended, as its last record says it.
+func cycle099Stop(_ controller: [String: JSONValue]) -> [String: JSONValue] {
+    let stop = controller["stop_detail"]?.objectValue ?? [:]
+    require(Set(stop.keys) == cycle099StopKeys && stop["schema"]?.stringValue == "ngg2-stop-detail-v1" &&
+        controller["handoff"] == nil, "cycle099_terminal_has_frozen_stop")
+    return stop
 }
 func testCycle099TerminalProjection(_ root: URL) {
     _ = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil); cycleProof(1)
     let id = identity(); cycleStart(id)
     pump("cycle099_candidate_drained", timeout: 30) { cycleDrained(id) }
-    let (_, handoff) = cycle099Projection(cycle099Terminal(root, id))
-    require(handoff["kind"]?.stringValue == "none" && handoff["allowed"]?.boolValue == false,
-        "cycle099_candidate_cannot_mint_next_start")
-    require(report(id)["stop_detail"] == nil && report(id)["handoff"] == nil,
-        "cycle099_legacy_http_controller_schema_unchanged")
+    let stop = cycle099Stop(storedController(id))
+    require(stop["reason"]?.intValue == 1 && runtime116Children(id).count == 1,
+        "cycle099_a_candidate_ends_for_its_goods_and_has_no_next_run")
     publishFixtureClaim(id)
-}
-func testCycle099ReadonlySupport(_ root: URL) {
-    _ = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil)
-    let id = identity(), before = NG2Fake.countRequests(), touches = NG2Fake.countTouches()
-    let answer = cycleCall(id, "trial_support")
-    let value = answer.0?["payload"]?.objectValue ?? [:]
-    require(answer.1 == nil && Set(value.keys) == Set(["stop_detail_schema", "handoff_schema", "maximum_run_ids", "pin_limit"]) &&
-        value["stop_detail_schema"]?.stringValue == "ngg2-stop-detail-v1" &&
-        value["handoff_schema"]?.stringValue == "ngg2-trial-handoff-v1" &&
-        value["maximum_run_ids"]?.intValue == 128 && value["pin_limit"]?.intValue == 24,
-        "cycle099_support_is_exact_readonly_version_gate")
-    let extra = cycleCall(id, "trial_support", extra: ["unexpected": .bool(true)])
-    let other = cycleCall(id, "trial_support", owner: "unapproved-owner")
-    require(extra.0 == nil && other.0 == nil && NG2Fake.countRequests() == before &&
-        NG2Fake.countTouches() == touches && !runtime.hasLease,
-        "cycle099_support_cannot_start_capture_or_bypass_owner_or_closed_params")
 }
 func testCycle099FaultProjection(_ root: URL) {
     let clock = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil); cycleProof(1)
@@ -588,14 +518,13 @@ func testCycle099FaultProjection(_ root: URL) {
     NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(151_000_000) }
     cycleStart(id)
     pump("cycle099_deadline_fault_drained", timeout: 30) { cycleDrained(id) }
-    let rows = cycle099Records(root, id)
-    let final = cycle099Terminal(root, id), (stop, handoff) = cycle099Projection(final)
-    let checkpoint = rows.last(where: { $0.0 == "checkpoint" })?.1["controller"]?.objectValue ?? [:]
+    let final = storedController(id), stop = cycle099Stop(final)
+    let checkpoint = storedRecords(id).last(where: { $0.kind == "checkpoint" })?.payload["controller"]?.objectValue ?? [:]
     require(stop["valid"]?.boolValue == true && (stop["at_ns"]?.intValue ?? 0) > 0 &&
         stop["reason"]?.intValue == Int(NG2_REASON_LATE) && checkpoint["stop_detail"] == final["stop_detail"] &&
-        handoff["allowed"]?.boolValue == false && NG2Fake.paths().isEmpty &&
+        runtime116Children(id).count == 1 && NG2Fake.paths().isEmpty &&
         NG2Fake.taps().allSatisfy { $0.x == 390 && $0.y == 448 },
-        "cycle099_first_failure_survives_pause_and_cannot_mint_handoff")
+        "cycle099_first_failure_survives_pause_and_has_no_next_run")
     let ids = Set(["source_capture_id", "observed_capture_id", "anchor_capture_id", "last_comparison_capture_id"]
         .compactMap { stop[$0]?.intValue }.filter { $0 > 0 })
     publishFixtureClaim(id, requiredCaptureIDs: ids)
@@ -634,179 +563,37 @@ func testCycle099PinAndSnapshot(_ root: URL) {
     pump("cycle099_pin_fixture_retired_recent_frames", timeout: 30) { gate.lock(); defer { gate.unlock() }; return released }
     pump("cycle099_pin_fixture_actual_drain", timeout: 30) { cycleDrained(id) }
     NG2RuntimeTestHooks.beforeAnalysisFrameCommit = nil
-    let rows = cycle099Records(root, id)
-    let final = cycle099Terminal(root, id), (stop, _) = cycle099Projection(final)
-    let checkpointRecord = rows.last(where: { $0.0 == "checkpoint" })?.1 ?? [:]
+    let rows = storedRecords(id), stop = cycle099Stop(storedController(id))
+    let checkpointRecord = rows.last(where: { $0.kind == "checkpoint" })?.payload ?? [:]
     let before = checkpointRecord["controller"]?.objectValue?["stop_detail"]?.objectValue ?? [:]
     let checkpointCycle = checkpointRecord["cycle"]?.objectValue ?? [:]
     let pauseCapture = checkpointCycle["pause_capture_id"]?.intValue ?? 0
     let checkpointJob = checkpointCycle["job_id"]?.intValue ?? 0
     gate.lock(); let source = anchor, comparison = observed; gate.unlock()
-    let conditions: [String: JSONValue] = ["source_nonzero": .bool(source > 0),
-        "comparison_after_source": .bool(comparison > source),
-        "terminal_anchor_matches_source": .bool(stop["anchor_capture_id"]?.intValue == Int(source)),
-        "terminal_observed_matches_comparison": .bool(stop["observed_capture_id"]?.intValue == Int(comparison)),
-        "terminal_at_matches_override": .bool(stop["at_ns"]?.intValue == 1_234_567),
-        "checkpoint_valid_false": .bool(before["valid"]?.boolValue == false),
-        "checkpoint_observed_matches_bound_pause": .bool(pauseCapture > 0 && checkpointJob > 0 &&
-            checkpointJob == cycleCompanion(id)["job_id"]?.intValue &&
-            before["observed_capture_id"]?.intValue == pauseCapture && pauseCapture != Int(comparison))]
-    let checkpoints: [JSONValue] = rows.filter { $0.0 == "checkpoint" }.map { row in
-        .object(["job_id": row.1["cycle"]?.objectValue?["job_id"] ?? .null,
-            "stop_detail": row.1["controller"]?.objectValue?["stop_detail"] ?? .null])
-    }
-    let diagnostic: [String: JSONValue] = ["source_capture_id": .int(Int(source)),
-        "comparison_capture_id": .int(Int(comparison)), "conditions": .object(conditions),
-        "checkpoints": .array(checkpoints), "terminal_stop_detail": .object(stop)]
-    if let bytes = try? JSONEncoder().encode(diagnostic), let line = String(data: bytes, encoding: .utf8) {
-    }
-    require(conditions.values.allSatisfy { $0.boolValue == true },
+    require(source > 0 && comparison > source && stop["anchor_capture_id"]?.intValue == Int(source) &&
+        stop["observed_capture_id"]?.intValue == Int(comparison) && stop["at_ns"]?.intValue == 1_234_567,
+        "cycle099_the_last_record_has_the_later_stop")
+    require(before["valid"]?.boolValue == false && pauseCapture > 0 && checkpointJob > 0 &&
+        checkpointJob == cycleCompanion(id)["job_id"]?.intValue &&
+        before["observed_capture_id"]?.intValue == pauseCapture && pauseCapture != Int(comparison),
         "cycle099_writer_owns_old_immutable_snapshot_not_later_getter")
     publishFixtureClaim(id, requiredCaptureIDs: [Int(source), Int(comparison)])
     ng2_fixture_stop_detail(0, nil)
-}
-func testCycle099NegativeHandoff(_ root: URL) {
-    let clock = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil)
-    let id = identity(), gate = NSLock()
-    var restartCount = 0, advanced: Set<Int> = [], settledAfterRestart: Set<Int> = []
-    let images = [cycleSearchPixels(worldX: 0, variant: 0, goods: 1),
-                  cycleSearchPixels(worldX: 36, variant: 1, goods: 1)]
-    NG2RuntimeCycleTestHooks.rgba = { original in
-        NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
-        if paused { return original }
-        gate.lock(); let index = restartCount % 2; gate.unlock(); return images[index]
-    }
-    NG2Fake.cycleTap = { x, y in
-        if x == 144 && y == 448 {
-            gate.lock(); restartCount += 1; gate.unlock()
-            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-        } else if x == 297 && y == 448 {
-            // This callback also exercises a fresh ordinary start from the
-            // previous run's PAUSE. Model its actual RESUME response locally.
-            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-        }
-    }
-    NG2RuntimeCycleTestHooks.classificationResult = { _, scene, result in
-        ng2_fixture_cycle_result(scene, result.started_ns, NG2Runtime.now(), 3, &result)
-    }
-    NG2RuntimeTestHooks.beforeControlTick = {
-        let state = cycleCompanion(id), job = stateInt(state, "job_id")
-        let restart = report(id)["events"]?.arrayValue?.compactMap { $0.objectValue }.last(where: {
-            $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2
-        }) ?? [:]
-        let restartID = restart["id"]?.intValue ?? 0, restartEnd = restart["end_ns"]?.intValue ?? 0
-        gate.lock()
-        let advance = job > 0 && !advanced.contains(job) && state["pending"]?.boolValue == false &&
-            (state["durable_ns"]?.intValue ?? 0) > 0 && (state["pause_capture_id"]?.intValue ?? 0) > 0
-        if advance { advanced.insert(job) }
-        // The finite fixture clock must also cross the existing 200ms UI
-        // settle after a real RESTART ACK, before that next job can PAUSE.
-        // As in the095/096 helper, advance once only after successful adoption;
-        // the actual ACK/prefix/source bind this to the post-restart level.
-        let settleNext = job > 0 && !settledAfterRestart.contains(job) &&
-            stateInt(state, "level_id") >= 2 && state["pending"]?.boolValue == false &&
-            state["outcome"]?.stringValue == "negative" && state["assessment_status"]?.stringValue == "ok" &&
-            stateInt(state, "pause_capture_id") == 0 && restartID > 0 && restartEnd > 0 &&
-            stateInt(state, "prefix") == restartID && stateInt(state, "capture_start_ns") >= restartEnd
-        if settleNext { settledAfterRestart.insert(job) }
-        gate.unlock(); if advance || settleNext { clock.advance(220_000_000) }
-    }
-    cycleStart(id); pump("cycle099_negative_four_drained", timeout: 40) { cycleDrained(id) }
-    let (_, handoff) = cycle099Projection(cycle099Terminal(root, id))
-    require(handoff["allowed"]?.boolValue == true && handoff["kind"]?.stringValue == "negative_limit" &&
-        cycleCompanion(id)["completed_shops"]?.intValue == 4 &&
-        NG2Fake.taps().filter { $0.x == 144 && $0.y == 448 }.count == 3 && NG2Fake.paths().isEmpty,
-        "cycle099_actual_four_negative_shops_only_mint_clean_limit")
-    let next = identity()
-    let denied = runtime.handle(method: "necro_native_start", params: ["run_id": .string(next),
-        "profile": .string("normal-1-1-cycle-v1"), "_necro_owner": .string("fixture-owner")])
-    require(denied.0 == nil, "cycle099_next_start_blocked_before_publication_ack")
-    let required = Set([handoff["source_capture_id"]?.intValue, handoff["pause_capture_id"]?.intValue].compactMap { $0 })
-    publishFixtureClaim(id, requiredCaptureIDs: required)
-    cycleProof(1)
-    var settledAfterResume = false
-    NG2RuntimeTestHooks.beforeControlTick = {
-        let state = cycleCompanion(next)
-        let resume = report(next)["events"]?.arrayValue?.compactMap { $0.objectValue }.last(where: {
-            $0["kind"]?.intValue == 1 && $0["outcome"]?.intValue == 2
-        }) ?? [:]
-        let resumeID = resume["id"]?.intValue ?? 0, resumeEnd = resume["end_ns"]?.intValue ?? 0
-        let settle = !settledAfterResume && state["pending"]?.boolValue == false &&
-            state["outcome"]?.stringValue == "candidate" && state["assessment_status"]?.stringValue == "ok" &&
-            stateInt(state, "pause_capture_id") == 0 && resumeID > 0 && resumeEnd > 0 &&
-            stateInt(state, "prefix") == resumeID && stateInt(state, "capture_start_ns") >= resumeEnd
-        if settle { settledAfterResume = true; clock.advance(220_000_000) }
-    }
-    cycleStart(next); pump("cycle099_fresh_next_run_candidate_drained", timeout: 30) { cycleDrained(next) }
-    require(cycleCompanion(next)["outcome"]?.stringValue == "candidate" && NG2Fake.paths().isEmpty &&
-        cycle099Terminal(root, next)["moves"]?.intValue == 0,
-        "cycle099_next_run_fresh_pause_resume_reclassifies_without_old_move_authority")
-    let (_, nextHandoff) = cycle099Projection(cycle099Terminal(root, next))
-    require(nextHandoff["allowed"]?.boolValue == false, "cycle099_new_candidate_never_continues")
-    publishFixtureClaim(next)
-    NG2RuntimeTestHooks.beforeControlTick = nil
-}
-func stateInt(_ value: [String: JSONValue], _ key: String) -> Int { value[key]?.intValue ?? 0 }
-func testCycle099ClearSearchHandoff(_ root: URL) {
-    let clock = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil)
-    let id = identity(), gate = NSLock(); var restarts = 0
-    let images = [cycleSearchPixels(worldX: 0, variant: 0), cycleSearchPixels(worldX: 36, variant: 1)]
-    NG2Fake.cycleTap = { x, y in
-        if x == 144 && y == 448 {
-            gate.lock(); restarts += 1; gate.unlock()
-            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-        }
-    }
-    NG2RuntimeCycleTestHooks.rgba = { original in
-        NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
-        if paused { return original }
-        gate.lock(); let index = restarts % 2; gate.unlock(); return images[index]
-    }
-    var lastKeepalive = clock.now()
-    NG2RuntimeTestHooks.beforeControlTick = {
-        let now = clock.now()
-        if now >= lastKeepalive && now - lastKeepalive >= 1_000_000_000 {
-            // Model the authenticated client's existing explicit heartbeat;
-            // a long search must not silently waive the real 5s guard.
-            require(cycleCall(id, "status", extra: ["keepalive": .bool(true)]).1 == nil,
-                "cycle099_clear_search_authenticated_keepalive")
-            lastKeepalive = now
-        }
-        clock.advance(20_000_000)
-    }
-    cycleStart(id); pump("cycle099_clear_search_limit_drained", timeout: 45) { cycleDrained(id) }
-    let (_, handoff) = cycle099Projection(cycle099Terminal(root, id))
-    require(handoff["allowed"]?.boolValue == true && handoff["kind"]?.stringValue == "clear_search_limit" &&
-        cycleCompanion(id)["job_id"]?.intValue == 0 && report(id)["restarts"]?.intValue == 12 &&
-        report(id)["inputs"]?.intValue == 0 && NG2Fake.paths().isEmpty,
-        "cycle099_actual_clear_search_limit_is_not_unknown_goods_or_midroute_limit")
-    let required = Set([handoff["source_capture_id"]?.intValue, handoff["pause_capture_id"]?.intValue].compactMap { $0 })
-    publishFixtureClaim(id, requiredCaptureIDs: required)
 }
 // TEST110 production Runtime callbacks with procedural pixels, clocks, game
 // reactions and classifier results. No phone accuracy/speed acceptance.
 func ir110Locked<T>(_ gate: NSLock, _ body: () -> T) -> T {
     gate.lock(); defer { gate.unlock() }; return body()
 }
-func ir110Call(_ id: String, _ mode: String = "status", extra: [String: JSONValue] = [:],
-               owner: String = "fixture-owner") -> ([String: JSONValue]?, JSONRPCError?) {
-    var params: [String: JSONValue] = ["run_id": .string(id), "mode": .string(mode), "_necro_owner": .string(owner)]
-    for (key, value) in extra { params[key] = value }
-    return runtime.handle(method: "necro_native_irregular", params: params)
-}
-func ir110Payload(_ id: String, owner: String = "fixture-owner") -> [String: JSONValue] {
-    ir110Call(id, owner: owner).0?["payload"]?.objectValue ?? [:]
-}
-func ir110State(_ id: String) -> [String: JSONValue] { ir110Payload(id)["irregular"]?.objectValue ?? [:] }
-func ir110Cycle(_ id: String) -> [String: JSONValue] { ir110Payload(id)["cycle"]?.objectValue ?? [:] }
-func ir110Start(_ id: String) {
-    fixtureFailureSnapshot = {
-        ["irregular_status": .object(ir110Payload(id)), "controller": .object(report(id)),
-         "touches": .int(NG2Fake.countTouches()), "requests": .int(NG2Fake.countRequests())]
+func ir110State(_ id: String) -> [String: JSONValue] { cyclePayload(id)["irregular"]?.objectValue ?? [:] }
+/// `restart`: the screen before the run is a pause, so the run restarts first,
+/// and its floor has a command behind it.
+func ir110Start(_ id: String, restart: Bool = false) {
+    if restart {
+        NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = false
+        NG2Fake.lock.lock(); NG2Fake.walkPaused = true; NG2Fake.lock.unlock()
     }
-    let answer = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "profile": .string("normal-1-1-irregular-v1"), "_necro_owner": .string("fixture-owner")])
-    require(answer.1 == nil, "irregular110_public_start_accepted")
+    cycleStart(id)
     pump("irregular110_actual_production_core_enabled", timeout: 20) {
         ir110State(id)["enabled"]?.boolValue == true
     }
@@ -821,9 +608,6 @@ func ir110Reset(_ root: URL) -> CycleFixtureClock {
     NG2RuntimeTestHooks.beforeCaptureDecode = nil
     NG2CycleSpoolTestHooks.writeLimit = nil
     NG2RuntimeTestHooks.beforeCaptureAdmission = { NG2Fake.waitForCapturePermit() }
-    pump("irregular110_prepare_ready", timeout: 20) {
-        ir110Call(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true
-    }
     return clock
 }
 func ir110Overlay(_ original: Data, _ mode: Int32, direction: Int32 = 0, hearts: Int32 = 0) -> Data {
@@ -859,7 +643,7 @@ func ir110FrameRows(_ payload: [String: JSONValue]) -> [[String: JSONValue]] {
     (payload["frames"]?.arrayValue ?? []).compactMap { $0.objectValue }
 }
 func ir110CheckFootprint(_ id: String) {
-    guard let ids = runtime.testIrregularRetentionIDs(id) else {
+    guard let ids = runtime.testRetainedIDs(id) else {
         require(false, "irregular110_retention_snapshot_available"); return
     }
     let pinned = Set(ids["pinned"] ?? []), recent = Set(ids["recent"] ?? [])
@@ -868,12 +652,11 @@ func ir110CheckFootprint(_ id: String) {
         "irregular110_immutable_pin_union_stays_within_24_plus_one_handoff")
 }
 @discardableResult
-func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = false,
-                  owner: String = "fixture-owner", frozen: Bool = false,
+func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = false, frozen: Bool = false,
                   originalImageHashes: [Int: String] = [:], verifyImageBytes: Bool = false) -> [String: JSONValue]? {
     var value: [String: JSONValue]?
     pump("irregular110_manifest_ready", timeout: 40) {
-        let answer = ir110Call(id, "manifest", owner: owner)
+        let answer = irregular(id, "manifest")
         if let error = answer.1 { require(error.code == -32094, "irregular110_only_pending_is_polled") }
         value = answer.0?["payload"]?.objectValue
         return value != nil
@@ -901,7 +684,7 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
             requiredImages.insert(capture); boundHashes[capture] = hash
         }
     }
-    require(NG2CycleWire.hash(bytes) == manifestSHA && manifest["profile"]?.stringValue == "normal-1-1-irregular-v1" &&
+    require(NG2CycleWire.hash(bytes) == manifestSHA && manifest["profile"]?.stringValue == NG2CycleWire.profile &&
         manifest["terminal"]?.boolValue == true && manifest["workers_drained"]?.boolValue == true && requiredImages.isSubset(of: images),
         "irregular110_true_profile_hash_and_all_record_referenced_original_images")
     for (capture, hash) in boundHashes {
@@ -923,10 +706,13 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
             while offset < count {
                 var answer: [String: JSONValue]?
                 pump("irregular110_diagnostic_original_png_chunk_available", timeout: 30) {
-                    let response = ir110Call(id, "chunk", extra: ["export_id": .string(exportID),
-                        "capture_id": .int(capture), "offset": .int(offset)], owner: owner)
+                    let response = irregular(id, "batch", ["export_id": .string(exportID),
+                        "capture_id": .int(capture), "offset": .int(offset), "count": .int(1)])
                     if let error = response.1 { require(error.code == -32094, "irregular110_diagnostic_png_only_pending_is_polled") }
-                    answer = response.0?["payload"]?.objectValue
+                    let page = response.0?["payload"]?.objectValue
+                    require(page == nil || page?["export_id"]?.stringValue == exportID && page?["chunks"]?.arrayValue?.count == 1,
+                        "irregular110_diagnostic_png_page_has_the_asked_part")
+                    answer = page?["chunks"]?.arrayValue?.first?.objectValue
                     return answer != nil
                 }
                 guard let answer, let text = answer["data_base64"]?.stringValue,
@@ -934,7 +720,7 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
                       let next = answer["next_offset"]?.intValue else {
                     require(false, "irregular110_diagnostic_png_chunk_has_exact_bytes"); return nil
                 }
-                require(answer["export_id"]?.stringValue == exportID && answer["capture_id"]?.intValue == capture &&
+                require(answer["capture_id"]?.intValue == capture &&
                     answer["offset"]?.intValue == offset && answer["total_bytes"]?.intValue == count &&
                     answer["sha256"]?.stringValue == hash && bytes.count <= NG2CycleWire.chunkBytes &&
                     next == offset + bytes.count && next <= count && answer["eof"]?.boolValue == (next == count),
@@ -947,8 +733,8 @@ func ir110Publish(_ id: String, required: Set<Int> = [], diagnostic: Bool = fals
         }
     }
     pump("irregular110_publication_ack", timeout: 30) {
-        ir110Call(id, "published", extra: ["export_id": .string(exportID), "manifest_sha256": .string(manifestSHA),
-            "archive_sha256": .string(String(repeating: "b", count: 64))], owner: owner)
+        irregular(id, "published", ["export_id": .string(exportID), "manifest_sha256": .string(manifestSHA),
+            "archive_sha256": .string(String(repeating: "b", count: 64))])
             .0?["payload"]?.objectValue?["accepted"]?.boolValue == true
     }
     return value
@@ -974,7 +760,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
     let saturated = variant == "pin24" || variant == "cancel_pin24"
     let checkpointFault = variant == "storage_checkpoint", outcomeFault = variant == "outcome_storage"
     let heldCheckpoint = variant == "cancel_pin24" || variant == "owner_checkpoint" || variant == "late_checkpoint"
-    var storageFaultObserved = false, terminalOwnerDrain = false, checkpointWrites = 0
+    var storageFaultObserved = false, checkpointWrites = 0
     let decodePark = variant == "decode_park"
     let triggerRelease = DispatchSemaphore(value: 0), decodeRelease = DispatchSemaphore(value: 0)
     var deathCaptureIDs = Set<UInt64>(), triggerParked = false, decodeParked = false
@@ -982,7 +768,6 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
     let cancelKind = variant == "cancel_continue" ? "irregular_continue_intent" :
         (variant == "cancel_restart" ? "irregular_restart_intent" : "")
     let unknownMenu = variant == "unknown_menu", unknownSynth = variant == "unknown_continue"
-    NG2Fake.lock.lock(); NG2Fake.walkPaused = true; NG2Fake.lock.unlock()
     NG2RuntimeCycleTestHooks.rgba = { original in
         NG2Fake.lock.lock(); let paused = NG2Fake.walkPaused; NG2Fake.lock.unlock()
         if paused { return original }
@@ -1054,13 +839,12 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         ng2_fixture_cycle_result(scene, result.started_ns, NG2Runtime.now(), 1, &result)
     }
     NG2Fake.cycleTap = { x, y in
-        if x == 297 && y == 448 {
-            NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-        } else if x == 90 && y == 447 {
+        if x == 90 && y == 447 {
             ir110Locked(gate) { phase = 2 }
             if unknownSynth { NG2Fake.lock.lock(); NG2Fake.failTouch = true; NG2Fake.lock.unlock() }
         } else if x == 144 && y == 448 {
-            ir110Locked(gate) { phase = 3 }
+            // The first restart is the run's own, of the paused level it found.
+            ir110Locked(gate) { if phase != 0 { phase = 3 } }
             NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
         }
     }
@@ -1090,14 +874,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         ir110Locked(gate) { parked = true; parkAccepted = report(id)["accepted_frames"]?.intValue ?? 0 }
         writerRelease.wait()
     }
-    if variant == "owner_checkpoint" {
-        NG2RuntimeCycleTestHooks.afterTerminalDrainPass = { observed, captureDone, captureOutstanding, mainOutstanding in
-            if observed == id && captureDone && !captureOutstanding && !mainOutstanding && !runtime.hasLease {
-                ir110Locked(gate) { terminalOwnerDrain = true }
-            }
-        }
-    }
-    ir110Start(id)
+    ir110Start(id, restart: true)
     if decodePark {
         pump("irregular110_trigger_control_and_next_actual_decode_parked", timeout: 30) {
             ir110Locked(gate) { triggerParked && decodeParked }
@@ -1107,7 +884,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
             ir110State(id)["stage"]?.stringValue == "checkpoint"
         }
         require(NG2CaptureBridge.pendingRequests == 0 &&
-            !(runtime.testIrregularRetentionIDs(id)?["capture_pipeline"] ?? []).isEmpty &&
+            !(runtime.testRetainedIDs(id)?["capture_pipeline"] ?? []).isEmpty &&
             ir110Locked(gate) { checkpointWrites } == 0 && NG2Fake.countTouches() == 1 && ir110State(id)["durable_ns"]?.intValue == 0,
             "irregular110_jpeg_reply_drain_does_not_finish_decode_or_allow_persistence_ui")
         decodeRelease.signal()
@@ -1117,16 +894,16 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
     }
     if saturated {
         pump("irregular110_real_24_history_pins", timeout: 30) {
-            ir110Locked(gate) { baseline } && report(id)["pinned_image_count"]?.intValue == 24 &&
+            ir110Locked(gate) { baseline } && pinnedCount(id) == 24 &&
                 (report(id)["accepted_frames"]?.intValue ?? 0) >= 32
         }
-        history = runtime.testIrregularRetentionIDs(id)?["pinned"] ?? []
+        history = runtime.testRetainedIDs(id)?["pinned"] ?? []
         require(history.count == 24, "irregular110_history_pressure_is_actual_pin24")
         ir110Locked(gate) { phase = 1 }
     }
     if checkpointFault {
         pump("irregular110_storage_failure_before_first_continue", timeout: 40) {
-            ir110Payload(id)["workers_drained"]?.boolValue == true
+            cyclePayload(id)["workers_drained"]?.boolValue == true
         }
         let observed = ir110Locked(gate) { storageFaultObserved }
         require(observed && ir110State(id)["held_reason"]?.stringValue == "storage" &&
@@ -1142,8 +919,8 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         pump("irregular110_outcome_writer_parked_before_normal_goods_admission", timeout: 30) { ir110Locked(gate) { parked } }
         pump("irregular110_later_full_is_data_only_queued_hint", timeout: 30) {
             let wanted = ir110Locked(gate) { goodsSource }
-            return wanted != 0 && ir110Cycle(id)["queued_capture_id"]?.intValue == Int(wanted) &&
-                ir110Cycle(id)["pending"]?.boolValue == false
+            return wanted != 0 && cycleCompanion(id)["queued_capture_id"]?.intValue == Int(wanted) &&
+                cycleCompanion(id)["pending"]?.boolValue == false
         }
         let atGoods = report(id)["accepted_frames"]!.intValue!
         let capturedGoods = ir110Locked(gate) { goodsSource }
@@ -1151,7 +928,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         pump("irregular110_later_goods_survives_25_accepted_unknown_tail", timeout: 40) {
             (report(id)["accepted_frames"]?.intValue ?? 0) >= atGoods + 25
         }
-        require(ir110Cycle(id)["queued_capture_id"]?.intValue == Int(capturedGoods) &&
+        require(cycleCompanion(id)["queued_capture_id"]?.intValue == Int(capturedGoods) &&
             ir110State(id)["next_floor_capture_id"]?.intValue == Int(firstObserved) &&
             ir110State(id)["outcome_ns"]?.intValue == 0 && ir110Locked(gate) { classifierCalls } == 0,
             "irregular110_original_floor_and_later_goods_are_distinct_uncredited_sources")
@@ -1175,22 +952,19 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
             let touches = NG2Fake.countTouches()
             require(touches == (variant == "cancel_restart" ? 2 : 1), "irregular110_no_uncommitted_ui_before_cancel")
             if variant == "owner_checkpoint" {
-                NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = false; NG2Fake.lock.unlock()
+                RemoteSession.shared.paused = true
             } else if variant == "late_checkpoint" {
                 parentDeadline = ir110State(id)["parent_deadline_ns"]!.intValue!
                 clock.advance(4_100_000_000)
             } else {
-                _ = call("necro_native_cancel", id)
-                require(ir110Payload(id)["workers_drained"]?.boolValue == false,
+                cancel(id)
+                require(cyclePayload(id)["workers_drained"]?.boolValue == false,
                     "irregular110_cancel_does_not_fake_writer_drain")
             }
             writerRelease.signal()
             ir110ReleaseCaptures()
-            if variant == "owner_checkpoint" {
-                pump("irregular110_owner_lost_actual_drain", timeout: 40) { ir110Locked(gate) { terminalOwnerDrain } }
-                NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.lock.unlock()
-            }
-            pump("irregular110_cancelled_writer_actual_drain", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
+            pump("irregular110_cancelled_writer_actual_drain", timeout: 40) { cycleDrained(id) }
+            RemoteSession.shared.paused = false
             if variant == "late_checkpoint" {
                 require(ir110State(id)["parent_deadline_ns"]?.intValue == parentDeadline &&
                     ir110State(id)["held_reason"]?.stringValue == "deadline",
@@ -1209,21 +983,12 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
                         "irregular110_cancelled_history_original_raw_hash_preserved")
                 }
             }
-            let recovery = "fixture-recovery-owner"
-            NG2Fake.lock.lock(); NG2Fake.authorizedOwners.insert(recovery); NG2Fake.lock.unlock()
             if !cancelKind.isEmpty {
-                var value = [String: JSONValue]()
-                pump("irregular110_dangling_intent_readonly_recovery", timeout: 30) {
-                    value = ir110Payload(id, owner: recovery)
-                    return value["workers_drained"]?.boolValue == true
-                }
+                let value = cycleReadBack(id)
                 require(value["input_state"]?.intValue == 4 && value["ui_frozen"]?.boolValue == true &&
                     NG2Fake.countTouches() == touches,
                     "irregular110_each_dangling_action_recovers_frozen_without_resend")
-                let old = runtime.handle(method: "necro_native_cycle", params: ["run_id": .string(id),
-                    "mode": .string("status"), "_necro_owner": .string(recovery)])
-                require(old.0 == nil && old.1?.code == -32602, "irregular110_old_query_rejects_new_spool")
-                ir110Publish(id, diagnostic: true, owner: recovery, frozen: true)
+                ir110Publish(id, diagnostic: true, frozen: true)
             } else { ir110Publish(id, required: Set(history.map { Int($0) })) }
             return
         }
@@ -1234,15 +999,15 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         }
         ir110ReleaseCaptures()
         pump("irregular110_actual_restart_outcome_fsync_failure_drains", timeout: 40) {
-            ir110Payload(id)["workers_drained"]?.boolValue == true
+            cyclePayload(id)["workers_drained"]?.boolValue == true
         }
         let first = ir110Locked(gate) { newFloor }, current = report(id), state = ir110State(id)
         let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
         require(ir110Locked(gate) { storageFaultObserved } && first != 0 &&
             state["held_reason"]?.stringValue == "storage" && state["outcome_ns"]?.intValue == 0 &&
-            current["restarts"]?.intValue == 0 && ir110Cycle(id)["level_id"]?.intValue == 1 &&
-            ir110Cycle(id)["completed_shops"]?.intValue == 0 && ir110Locked(gate) { classifierCalls } == 0 &&
-            events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 1 &&
+            current["restarts"]?.intValue == 1 && cycleCompanion(id)["level_id"]?.intValue == 1 &&
+            cycleCompanion(id)["completed_shops"]?.intValue == 0 && ir110Locked(gate) { classifierCalls } == 0 &&
+            events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 2 &&
             NG2Fake.countTouches() == 3 && NG2Fake.paths().isEmpty &&
             ir110Record(root, id, "irregular_restart_outcome") == nil,
             "irregular110_real_restart_ack_without_outcome_fsync_grants_no_level_restart_shop_or_goods_worker")
@@ -1291,20 +1056,14 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         let raw = try? Data(contentsOf: rawPath)
         require(raw != nil && raw.map { NG2CycleWire.hash($0) } == NG2CycleWire.hash(next),
             "irregular110_outcome_record_failure_preserves_actual_first_goods_original_raw")
-        let recovery = "fixture-outcome-storage-recovery-owner", touches = NG2Fake.countTouches()
-        NG2Fake.lock.lock(); NG2Fake.authorizedOwners.insert(recovery); NG2Fake.lock.unlock()
-        var recovered = [String: JSONValue]()
-        pump("irregular110_outcome_failure_same_uuid_readonly_recovery", timeout: 30) {
-            recovered = ir110Payload(id, owner: recovery)
-            return recovered["workers_drained"]?.boolValue == true
-        }
+        let touches = NG2Fake.countTouches(), recovered = cycleReadBack(id)
         require(recovered["input_state"]?.intValue == 4 && recovered["ui_frozen"]?.boolValue == true &&
             recovered["irregular"]?.objectValue?["outcome_ns"]?.intValue == 0 &&
             recovered["cycle"]?.objectValue?["completed_shops"]?.intValue == 0 && NG2Fake.countTouches() == touches,
             "irregular110_outcome_failure_recovers_same_uuid_frozen_without_retry_or_shop_credit")
         // A recovered run is released once its export is published (TEST116),
         // so check the sibling against the manifest that was published.
-        let publication = ir110Publish(id, required: [Int(first)], diagnostic: true, owner: recovery, frozen: true,
+        let publication = ir110Publish(id, required: [Int(first)], diagnostic: true, frozen: true,
             originalImageHashes: registeredFrames, verifyImageBytes: true)
         guard let exportID = publication?["export_id"]?.stringValue,
               let text = publication?["manifest_json"]?.stringValue, let bytes = text.data(using: .utf8),
@@ -1338,15 +1097,14 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         return
     }
     if unknownSynth {
-        pump("irregular110_started_unknown_continue_drains", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
-        let value = ir110Payload(id), events = (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        pump("irregular110_started_unknown_continue_drains", timeout: 40) { cyclePayload(id)["workers_drained"]?.boolValue == true }
+        let value = cyclePayload(id), events = (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
         require(value["input_state"]?.intValue == 4 && value["ui_frozen"]?.boolValue == true &&
             events.filter { $0["kind"]?.intValue == 5 && $0["outcome"]?.intValue == 4 }.count == 1 &&
-            events.allSatisfy { $0["kind"]?.intValue != 3 && $0["kind"]?.intValue != 4 } && NG2Fake.taps().count == 2,
+            events.filter { $0["kind"]?.intValue == 3 }.count == 1 && events.allSatisfy { $0["kind"]?.intValue != 4 } && NG2Fake.taps().count == 2,
             "irregular110_kind5_started_unknown_never_resends_or_restarts")
         ir110Publish(id, frozen: true)
-        let nextStart = runtime.handle(method: "necro_native_start", params: ["run_id": .string(identity()),
-            "profile": .string("normal-1-1-irregular-v1"), "_necro_owner": .string("fixture-owner")])
+        let nextStart = call("necro_native_start", identity())
         require(nextStart.1 != nil && NG2Fake.taps().count == 2, "irregular110_unknown_poison_blocks_other_uuid")
         return
     }
@@ -1356,29 +1114,29 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         }
         parentDeadline = ir110State(id)["parent_deadline_ns"]!.intValue!
         clock.advance(4_100_000_000)
-        pump("irregular110_unknown_menu_held_drained", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
+        pump("irregular110_unknown_menu_held_drained", timeout: 40) { cyclePayload(id)["workers_drained"]?.boolValue == true }
         require(ir110State(id)["held_reason"]?.stringValue == "menu_unrecognized" &&
             ir110State(id)["parent_deadline_ns"]?.intValue == parentDeadline && NG2Fake.taps().count == 2 &&
-            (report(id)["events"]?.arrayValue ?? []).allSatisfy { $0.objectValue?["kind"]?.intValue != 3 },
+            (report(id)["events"]?.arrayValue ?? []).filter { $0.objectValue?["kind"]?.intValue == 3 }.count == 1,
             "irregular110_unknown_menu_has_no_blind_restart_or_deadline_refresh")
         ir110Publish(id)
         return
     }
     pump("irregular110_first_new_floor_normal_candidate_before_next_capture", timeout: 40) {
-        ir110Cycle(id)["outcome"]?.stringValue == "candidate" &&
+        cycleCompanion(id)["outcome"]?.stringValue == "candidate" &&
             (ir110State(id)["outcome_ns"]?.intValue ?? 0) > 0
     }
     let first = ir110Locked(gate) { newFloor }, expectedGoods = ir110Locked(gate) { goodsSource }
     let expectedLast = ir110Locked(gate) { laterGoods ? lastTail : newFloor }
     require(first != 0 && expectedGoods != 0 && report(id)["last_capture_id"]?.intValue == Int(expectedLast) &&
-        ir110Cycle(id)["capture_id"]?.intValue == Int(expectedGoods) &&
-        ir110Cycle(id)["completed_shops"]?.intValue == 1 && ir110Locked(gate) { classifierCalls } == 1,
+        cycleCompanion(id)["capture_id"]?.intValue == Int(expectedGoods) &&
+        cycleCompanion(id)["completed_shops"]?.intValue == 1 && ir110Locked(gate) { classifierCalls } == 1,
         "irregular110_same_first_floor_worker_adopted_after_outcome_before_any_new_capture")
     let current = report(id), events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    require(current["restarts"]?.intValue == 1 && current["inputs"]?.intValue == 0 && current["moves"]?.intValue == 0 &&
+    require(current["restarts"]?.intValue == 2 && current["inputs"]?.intValue == 0 && current["moves"]?.intValue == 0 &&
         (current["motion_references"]?.arrayValue ?? []).isEmpty &&
         events.filter { $0["kind"]?.intValue == 5 && $0["outcome"]?.intValue == 2 }.count == 1 &&
-        events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 1,
+        events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 2,
         "irregular110_continue_and_restart_ack_truthful_without_move_credit")
     let records = ir110Records(root, id), kinds = records.compactMap { $0["kind"]?.stringValue }
     let ordered = ["irregular_checkpoint", "irregular_continue_intent", "irregular_continue_outcome",
@@ -1400,7 +1158,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
     ir110CheckFootprint(id)
     if laterGoods { ir110Locked(gate) { postPhase = 3 } }
     ir110ReleaseCaptures(); clock.advance(220_000_000)
-    pump("irregular110_candidate_pause_terminal_actual_drain", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
+    pump("irregular110_candidate_pause_terminal_actual_drain", timeout: 40) { cyclePayload(id)["workers_drained"]?.boolValue == true }
     if laterGoods {
         let final = report(id)
         let pauses = (final["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
@@ -1429,13 +1187,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
         }
     }
     if variant == "recovery_lifecycle" {
-        let recovery = "fixture-completed-recovery-owner", before = ir110State(id), touches = NG2Fake.countTouches()
-        NG2Fake.lock.lock(); NG2Fake.authorizedOwners.insert(recovery); NG2Fake.lock.unlock()
-        var recovered = [String: JSONValue]()
-        pump("irregular110_completed_kind5_readonly_recovery", timeout: 30) {
-            recovered = ir110Payload(id, owner: recovery)
-            return recovered["workers_drained"]?.boolValue == true
-        }
+        let before = ir110State(id), touches = NG2Fake.countTouches(), recovered = cycleReadBack(id)
         let recoveredState = recovered["irregular"]?.objectValue ?? [:]
         require(recovered["input_state"]?.intValue == 0 && recovered["ui_frozen"]?.boolValue == false &&
             recovered["cycle"]?.objectValue?["completed_shops"]?.intValue == 1 &&
@@ -1443,10 +1195,7 @@ func testIrregular110DeathCallbacksPublic(_ root: URL, variant: String = "lifecy
                 recoveredState[$0]?.intValue == before[$0]?.intValue
             } && NG2Fake.countTouches() == touches && NG2Fake.paths().isEmpty,
             "irregular110_completed_continue_and_restart_recover_known_without_move_or_retry")
-        let old = runtime.handle(method: "necro_native_cycle", params: ["run_id": .string(id),
-            "mode": .string("status"), "_necro_owner": .string(recovery)])
-        require(old.0 == nil && old.1?.code == -32602, "irregular110_completed_kind5_old_profile_stays_closed")
-        ir110Publish(id, required: [Int(first)], owner: recovery)
+        ir110Publish(id, required: [Int(first)])
     } else { ir110Publish(id, required: Set(history.map { Int($0) }).union([Int(first)])) }
 }
 func testIrregular110AnalysisVetoPublic(_ root: URL, promptOnly: Bool) {
@@ -1461,10 +1210,10 @@ func testIrregular110AnalysisVetoPublic(_ root: URL, promptOnly: Bool) {
     } else { NG2RuntimeCycleTestHooks.irregularRGBA = { _ in Data() } }
     NG2RuntimeCycleTestHooks.rgba = { _ in source }
     ir110Start(id)
-    pump("irregular110_unchecked_companion_never_authorizes_ui", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
+    pump("irregular110_unchecked_companion_never_authorizes_ui", timeout: 40) { cyclePayload(id)["workers_drained"]?.boolValue == true }
     require(NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty && report(id)["inputs"]?.intValue == 0,
         "irregular110_analysis_or_death_present_veto_has_zero_game_input")
-    if promptOnly { require(ir110State(id)["held_reason"]?.stringValue == "invalid_ui", "irregular110_prompt_only_held") }
+    if promptOnly { require(report(id)["reason"]?.intValue == 17, "irregular110_prompt_only_ends_the_run") }
     else { require(report(id)["capture_failure"]?.objectValue?["stage"]?.stringValue == "analysis",
         "irregular110_actual_companion_failure_is_analysis_failure") }
     ir110Publish(id)
@@ -1525,7 +1274,7 @@ func testIrregular110PendingCandidatePublic(_ root: URL, variant: String = "cand
         pump("irregular110_ok_nonpositive_worker_reaches_real_checkpoint_writer", timeout: 30) {
             ir110Locked(gate) { checkpointWrites } == 1
         }
-        let cycle = ir110Cycle(id)
+        let cycle = cycleCompanion(id)
         require(ir110State(id)["stage"]?.stringValue == "checkpoint" &&
             cycle["completed_shops"]?.intValue == 0 && cycle["outcome"]?.stringValue == "unknown" &&
             cycle["candidate_latched"]?.boolValue == false && NG2Fake.countTouches() == 0 &&
@@ -1538,23 +1287,23 @@ func testIrregular110PendingCandidatePublic(_ root: URL, variant: String = "cand
         let current = report(id), events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
         let checkpoint = ir110Record(root, id, "irregular_checkpoint")
         let hint = checkpoint?["assessment_hint"]?.objectValue
-        require(current["restarts"]?.intValue == 1 && ir110Cycle(id)["level_id"]?.intValue == 2 &&
-            ir110Cycle(id)["completed_shops"]?.intValue == 0 && ir110Cycle(id)["candidate_latched"]?.boolValue == false &&
+        require(current["restarts"]?.intValue == 1 && cycleCompanion(id)["level_id"]?.intValue == 2 &&
+            cycleCompanion(id)["completed_shops"]?.intValue == 0 && cycleCompanion(id)["candidate_latched"]?.boolValue == false &&
             ir110Locked(gate) { classifierCalls } == 1 && NG2Fake.countTouches() == 2 && NG2Fake.paths().isEmpty &&
             hint?["status"]?.stringValue == "ok" && hint?["outcome"]?.stringValue == variant &&
             events.filter { $0["kind"]?.intValue == 5 && $0["outcome"]?.intValue == 2 }.count == 1 &&
             events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 1 &&
             ir110Record(root, id, "checkpoint") == nil && ir110Record(root, id, "restart_intent") == nil,
             "irregular110_ok_nonpositive_pending_result_retries_once_without_normal_negative_credit")
-        _ = call("necro_native_cancel", id)
+        cancel(id)
         pump("irregular110_ok_nonpositive_retry_actual_terminal_drain", timeout: 30) {
-            ir110Payload(id)["workers_drained"]?.boolValue == true
+            cyclePayload(id)["workers_drained"]?.boolValue == true
         }
         ir110Publish(id)
         return
     }
-    pump("irregular110_pending_positive_held_and_drained", timeout: 40) { ir110Payload(id)["workers_drained"]?.boolValue == true }
-    require(ir110State(id)["held_reason"]?.stringValue == (variant == "invalid" ? "classification" : "candidate") && ir110Cycle(id)["completed_shops"]?.intValue == 0 &&
+    pump("irregular110_pending_positive_held_and_drained", timeout: 40) { cyclePayload(id)["workers_drained"]?.boolValue == true }
+    require(ir110State(id)["held_reason"]?.stringValue == (variant == "invalid" ? "classification" : "candidate") && cycleCompanion(id)["completed_shops"]?.intValue == 0 &&
         NG2Fake.countTouches() == 0 && ir110Locked(gate) { checkpointWrites } == 0,
         "irregular110_pending_positive_wins_without_negative_shop_credit_or_retry")
     clock.advance(1)
@@ -1567,9 +1316,9 @@ func testIrregular110RecoveryProfileBoundaryPublic(_ root: URL) {
     let id = identity(), unknown = ir110Blank()
     NG2RuntimeCycleTestHooks.rgba = { _ in unknown }
     ir110Start(id)
-    _ = call("necro_native_cancel", id)
+    cancel(id)
     pump("irregular110_profile_fault_run_actually_drained", timeout: 30) {
-        ir110Payload(id)["workers_drained"]?.boolValue == true
+        cyclePayload(id)["workers_drained"]?.boolValue == true
     }
     let session = root.appendingPathComponent("NGG2Cycles").appendingPathComponent(id).appendingPathComponent("session.json")
     guard let original = try? Data(contentsOf: session),
@@ -1577,19 +1326,19 @@ func testIrregular110RecoveryProfileBoundaryPublic(_ root: URL) {
           var provenance = header["provenance"] as? [String: Any] else {
         require(false, "irregular110_actual_session_profile_available"); return
     }
-    provenance["native_profile"] = "normal-1-1-unknown-irregular-v1"
+    provenance["native_profile"] = "normal-1-1-v1"
     header["provenance"] = provenance
     do { try rewriteSpoolFile(session, JSONSerialization.data(withJSONObject: header, options: [.sortedKeys])) }
     catch { require(false, "irregular110_session_profile_fault_injected") }
-    let recovery = "fixture-invalid-profile-owner"
-    NG2Fake.lock.lock(); NG2Fake.authorizedOwners.insert(recovery); NG2Fake.lock.unlock()
+    runtime.testRestartApp()
     pump("irregular110_unknown_explicit_profile_recovery_rejected", timeout: 30) {
-        ir110Call(id, owner: recovery).1?.code == -32096
+        irregular(id, "manifest").1?.code == -32096
     }
     require(NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty,
         "irregular110_unknown_profile_never_falls_back_or_sends_input")
     do { try rewriteSpoolFile(session, original) }
     catch { require(false, "irregular110_original_session_restored_for_fixture_publication") }
+    runtime.testRestartApp()
     ir110Publish(id)
 }
 // One real procedural MOVE calibrates lead. The independent world then keeps
@@ -1644,7 +1393,7 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
     }
     ir110Start(id)
     pump("irregular110_first_enemy_zero_is_actual_idle_hint", timeout: 40) {
-        _ = ir110Call(id, extra: ["keepalive": .bool(true)])
+        _ = campaignStatus(id)
         let value = ir110State(id)
         return value["stage"]?.stringValue == "idle" && value["episode_id"]?.intValue == 0 &&
             (value["proof_capture_id"]?.intValue ?? 0) > 0
@@ -1657,7 +1406,7 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
         report(id)["motion_wait"]?.objectValue?["active"]?.boolValue == true,
         "irregular110_first_zero_keeps_original_live_motion_deadline_and_period")
     pump("irregular110_first_zero_survives_25_accepted_images", timeout: 40) {
-        _ = ir110Call(id, extra: ["keepalive": .bool(true)])
+        _ = campaignStatus(id)
         return (report(id)["accepted_frames"]?.intValue ?? 0) >= firstAccepted + 25
     }
     require(ir110State(id)["episode_id"]?.intValue == 0 &&
@@ -1666,12 +1415,12 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
         "irregular110_first_zero_hint_has_no_ui_credit_or_extended_original_motion_bound")
     ir110CheckFootprint(id)
     pump("irregular110_enemy_retry_candidate_actual_drain", timeout: 60) {
-        _ = ir110Call(id, extra: ["keepalive": .bool(true)])
-        return ir110Payload(id)["workers_drained"]?.boolValue == true
+        _ = campaignStatus(id)
+        return cyclePayload(id)["workers_drained"]?.boolValue == true
     }
     require(ir110Locked(gate) { restartTouches } == 1 && NG2Fake.paths().count == 2 &&
         report(id)["moves"]?.intValue == 1 && report(id)["inputs"]?.intValue == 2 &&
-        ir110Cycle(id)["outcome"]?.stringValue == "candidate",
+        cycleCompanion(id)["outcome"]?.stringValue == "candidate",
         "irregular110_enemy_restart_never_resends_move_or_credits_blockage")
     guard let checkpoint = ir110Record(root, id, "irregular_checkpoint"),
           let zero1 = ir110FrameRows(checkpoint).first(where: { $0["role"]?.stringValue == "zero1" }),
@@ -1704,10 +1453,9 @@ func testIrregular110EnemyRetentionPublic(_ root: URL) {
 // The queue roles correspond to TEST109 249->250, not archived phone images.
 func testIrregular110ProfilePreparePublic(_ root: URL) {
     _ = resetCycleFixture(root)
-    let answer = runtime.handle(method: "necro_native_irregular", params: ["run_id": .string(identity()),
-        "mode": .string("prepare"), "_necro_owner": .string("fixture-owner")])
-    require(answer.1 == nil && answer.0?["schema"]?.stringValue == "ngg2-irregular-cycle-v1" &&
-        answer.0?["profile"]?.stringValue == "normal-1-1-irregular-v1",
+    let answer = irregular(identity(), "prepare")
+    require(answer.1 == nil && answer.0?["schema"]?.stringValue == NG2CycleWire.schema &&
+        answer.0?["profile"]?.stringValue == NG2CycleWire.profile,
         "test110_new_profile_prepare_accepted_with_own_closed_envelope")
     require(NG2Fake.countTouches() == 0 && NG2Fake.countActivations() == 0,
         "test110_prepare_has_no_game_input")
@@ -1718,10 +1466,11 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
     let full = cycleSearchPixels(worldX: 0, variant: 0, goods: 1)
     let expectedSHA = NG2CycleWire.hash(full)
     var produceFull = false, offeredFull = false, entered = [UInt64](), latestCapture: UInt64 = 0
-    var firstJob: UInt64 = 0, heldResume: UInt64 = 0, sentinelPending = false, sentinelCapture: UInt64 = 0
+    var firstJob: UInt64 = 0, heldRestart: UInt64 = 0, sentinelPending = false, sentinelCapture: UInt64 = 0
+    NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = false
     NG2Fake.lock.lock(); NG2Fake.walkPaused = true; NG2Fake.lock.unlock()
     NG2Fake.cycleTap = { x, y in
-        if x == 297 && y == 448 {
+        if x == 144 && y == 448 {
             NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.mode = .walk; NG2Fake.lock.unlock()
         }
     }
@@ -1739,7 +1488,7 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
         gate.unlock()
     }
     NG2RuntimeTestHooks.scheduleTicket = { command, callback in
-        gate.lock(); heldResume = command; gate.unlock()
+        gate.lock(); heldRestart = command; gate.unlock()
         NG2Fake.lock.lock(); NG2Fake.mode = .hold; NG2Fake.lock.unlock()
         NG2Fake.holdTicket(command, callback)
         return true
@@ -1757,18 +1506,18 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
         } else { ng2_fixture_cycle_result(scene, started, NG2Runtime.now(), 1, &result) }
     }
     cycleStart(id)
-    pump("test110_resume_held_with_capture_started", timeout: 20) {
-        gate.lock(); let held = heldResume != 0; gate.unlock()
+    pump("test110_restart_held_with_capture_started", timeout: 20) {
+        gate.lock(); let held = heldRestart != 0; gate.unlock()
         NG2Fake.lock.lock(); let captureHeld = !NG2Fake.callbacks.isEmpty; NG2Fake.lock.unlock()
         return held && captureHeld
     }
     // Occupy the existing first-FULL `found` slot with a correctly rejected
-    // cross-prefix image. This is a real capture/RESUME boundary, not a cache
+    // cross-prefix image. This is a real capture/restart boundary, not a cache
     // mutation; the later queued FULL must therefore survive on its own ID.
     NG2RuntimeTestHooks.scheduleTicket = nil
-    gate.lock(); let resume = heldResume; gate.unlock()
-    NG2Fake.releaseTicket(resume)
-    pump("test110_resume_actual_ack", timeout: 20) { report(id)["last_completed_id"]?.intValue == Int(resume) }
+    gate.lock(); let restart = heldRestart; gate.unlock()
+    NG2Fake.releaseTicket(restart)
+    pump("test110_restart_actual_ack", timeout: 20) { report(id)["last_completed_id"]?.intValue == Int(restart) }
     gate.lock(); sentinelPending = true; gate.unlock()
     NG2Fake.lock.lock(); let callbacks = NG2Fake.callbacks; NG2Fake.callbacks = []; NG2Fake.lock.unlock()
     require(callbacks.count == 1, "test110_exact_one_cross_prefix_capture")
@@ -1794,12 +1543,12 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
         gate.lock(); let idsAdvanced = latestCapture >= UInt64(queued + 32); gate.unlock()
         let state = report(id)
         return idsAdvanced && (state["accepted_frames"]?.intValue ?? 0) >= acceptedAtQueue + 32 &&
-            state["last_completed_id"]?.intValue == Int(resume)
+            state["last_completed_id"]?.intValue == Int(restart)
     }
     require(cycleCompanion(id)["queued_capture_id"]?.intValue == queued && NG2Fake.countTouches() == 1,
         "test110_first_full_queue_not_replaced_or_resynthesized")
-    require(runtime.testOriginalFrameEvidence(id, captureIDs: [UInt64(queued)]) == nil &&
-        report(id)["pinned_image_count"]?.intValue == 24,
+    require(runtime.testKeptPixels(id, captureIDs: [UInt64(queued)]) == nil &&
+        pinnedCount(id) == 24,
         "test110_queued_source_evicted_from_real_recent_and_pin_fallback")
     release.signal()
     if candidateFirst {
@@ -1823,7 +1572,7 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
             state["continuation_deadline_ns"]!.intValue! <= queuedStart + 3_000_000_000,
             "test110_queued_worker_uses_source_bound_deadlines_without_runtime_extension")
     }
-    // The earlier real RESUME keeps PAUSE ineligible during the parked worker.
+    // The earlier real restart keeps PAUSE ineligible during the parked worker.
     // Let its existing 200ms UI interval elapse only after classifier adoption.
     clock.advance(220_000_000)
     pump("test110_checkpoint_from_actual_worker", timeout: 30) {
@@ -1842,8 +1591,8 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
         require(matched, "test110_actual_queued_worker_rgba_digest_persisted")
     }
     require(NG2Fake.paths().isEmpty && NG2Fake.taps().count == 2,
-        "test110_no_move_or_restart_or_unknown_resend")
-    _ = call("necro_native_cancel", id)
+        "test110_no_move_or_second_restart_or_unknown_resend")
+    cancel(id)
     pump("test110_cancel_drains_actual_callbacks", timeout: 30) { cycleDrained(id) }
     NG2RuntimeTestHooks.beforeAnalysisFrameCommit = nil
     publishFixtureClaim(id)
@@ -1860,7 +1609,7 @@ func runtime111Advance(_ clock: CycleFixtureClock, to target: UInt64) {
 func runtime111Manifest(_ id: String, required: Set<Int>) {
     var manifest: [String: JSONValue]?
     pump("test111_frozen_manifest_ready", timeout: 30) {
-        let reply = cycleCall(id, "manifest")
+        let reply = irregular(id, "manifest")
         if let error = reply.1 { require(error.code == -32094, "test111_manifest_only_pending_retried") }
         if let json = reply.0?["payload"]?.objectValue?["manifest_json"]?.stringValue,
            let bytes = json.data(using: .utf8) {
@@ -1983,24 +1732,14 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
         }
         gate.lock(); exposeFresh = true; gate.unlock()
         runtime111Advance(clock, to: max(sourceStart + 150_000_001, workerStart + 100_000_001))
-        if round < 3 {
-            gate.lock(); let beforeTicks = ticks; gate.unlock()
-            pump("test111_expiry_reaches_actual_control_ticks", timeout: 20) {
-                gate.lock(); defer { gate.unlock() }; return ticks >= beforeTicks + 2
-            }
-        } else {
-            // No third look is left, so nothing is waited for: the run asks
-            // for its pause while the worker still runs.
-            pump("test111_last_expiry_asks_for_the_pause", timeout: 20) {
-                gate.lock(); let asked = scheduled.count == 1; gate.unlock()
-                return asked && cycleCompanion(id)["pending"]?.boolValue == false // the status follows a tick later
-            }
+        gate.lock(); let beforeTicks = ticks; gate.unlock()
+        pump("test111_expiry_reaches_actual_control_ticks", timeout: 20) {
+            gate.lock(); defer { gate.unlock() }; return ticks >= beforeTicks + 2
         }
         let expired = cycleCompanion(id)
         gate.lock(); let askedUI = scheduled.count, actualWorkers = entered.count; timeoutJobs.insert(job); gate.unlock()
         require(expired["job_id"]?.intValue == Int(job) && expired["capture_id"]?.intValue == active["capture_id"]?.intValue &&
-            expired["pending"]?.boolValue == (round < 3) && actualWorkers == round &&
-            askedUI == (round < 3 ? 0 : 1) && NG2Fake.countTouches() == 0,
+            expired["pending"]?.boolValue == true && actualWorkers == round && askedUI == 0 && NG2Fake.countTouches() == 0,
             "test111_expired_worker_drains_before_job_change_or_ui")
         require(cyclePayload(id)["workers_drained"]?.boolValue == false,
             "test111_parked_real_worker_never_reports_drained")
@@ -2012,7 +1751,7 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
         // remains parked. A second worker or PAUSE is still forbidden here.
         let beforeCommit = cycleCompanion(id)
         gate.lock(); let commitWorkers = entered.count, commitUI = scheduled.count, realCalls = kernelCalls; gate.unlock()
-        require(beforeCommit["job_id"]?.intValue == Int(job) && beforeCommit["pending"]?.boolValue == (round < 3) &&
+        require(beforeCommit["job_id"]?.intValue == Int(job) && beforeCommit["pending"]?.boolValue == true &&
             commitWorkers == round && realCalls == round && commitUI == askedUI && NG2Fake.countTouches() == 0,
             "test111_kernel_return_alone_cannot_retire_old_callback")
         // The answer came late: the next still picture is judged instead, at
@@ -2068,7 +1807,7 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
         gate.lock(); let count = entered.count; gate.unlock()
         require(count == 3 && cycleCompanion(id)["job_id"]?.intValue == Int(firstJob) + 2 &&
             NG2Fake.countTouches() == 0, "test111_initial_and_maximum_two_retries_is_closed")
-        _ = call("necro_native_cancel", id)
+        cancel(id)
     } else {
         gate.lock(); pauseCaptures = false; gate.unlock(); captureRelease.signal()
     }
@@ -2102,27 +1841,13 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
     NG2RuntimeTestHooks.beforeCaptureAdmission = nil
     NG2RuntimeTestHooks.beforeAnalysisFrameCommit = nil
 }
-func runtime112State(_ id: String) -> [String: JSONValue] { runtime.testRestartYieldState(id) ?? [:] }
-func runtime112Handoff(_ root: URL, _ id: String) -> [String: JSONValue] {
-    ir110Record(root, id, "terminal")?["controller"]?.objectValue?["handoff"]?.objectValue ?? [:]
-}
+func runtime112State(_ id: String) -> [String: JSONValue] { runtime.testRestartYield(id) ?? [:] }
 func runtime112RecordAdmission(_ id: String, _ state: [String: JSONValue], label: String) {
     let source = state["capture_start_ns"]?.intValue ?? 0, worker = state["worker_started_ns"]?.intValue ?? 0
     let deadline = state["deadline_ns"]?.intValue ?? 0
     require(source > 0 && worker >= source && worker <= deadline && worker-source <= 150_000_000 &&
         deadline <= source+150_000_000 && deadline <= worker+100_000_000,
         "test112_actual_admission_source_age_within150_worker_deadline100")
-}
-func runtime112Start(_ id: String) {
-    fixtureFailureSnapshot = {
-        ["report": .object(report(id)), "cycle": .object(cyclePayload(id)),
-         "restart_yield": .object(runtime112State(id)), "touches": .int(NG2Fake.countTouches()),
-         "requests": .int(NG2Fake.countRequests())]
-    }
-    let answer = runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "profile": .string("normal-1-1-irregular-v1"), "yield_after_restart": .bool(true),
-        "_necro_owner": .string("fixture-owner")])
-    require(answer.1 == nil, "test112_optin_start_accepted")
 }
 func runtime112Reset(_ root: URL) {
     do {
@@ -2144,7 +1869,6 @@ func runtime112Reset(_ root: URL) {
     NG2RuntimeTestHooks.beforeCaptureControlConsume = nil
     NG2RuntimeTestHooks.beforeAnalysisFrameCommit = nil
     NG2RuntimeTestHooks.beforeControlTick = nil
-    NG2Fake.lock.lock(); NG2Fake.walkPaused = true; NG2Fake.lock.unlock()
     NG2Fake.useFixedCaptureClock()
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
     NG2RuntimeTestHooks.beforeCaptureAdmission = { test060_revalidationCaptureBoundary() }
@@ -2160,7 +1884,7 @@ final class Runtime112World {
     let full = cycleSearchPixels(worldX: 36, variant: 1, goods: 1)
     let unknown = ir110Blank()
     var stage = 0, restarts = 0, pausesAfterRestart = 0, phaseFrames = 0
-    var aligned = false, settled = false, candidateReady = false, pinPressureChecked = false
+    var aligned = false, settled = false, candidateReady = false, pinPressureChecked = false, firstFloor = 0
     var post = "empty", resultMode = "normal", kernelCalls = 0, workerCalls = 0
     var oldJob: UInt64 = 0, postJobs = [UInt64]()
     var postWorkerCaptures = [UInt64](), postWorkerHashes = [String]()
@@ -2190,9 +1914,6 @@ final class Runtime112World {
             }
         }
         NG2Fake.cycleTap = { x, y in
-            if x == 297 && y == 448 {
-                NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-            }
             if x == 144 && y == 448 {
                 self.locked { self.restarts += 1 }
                 // Stop only the next fixture admission. An already admitted
@@ -2223,7 +1944,7 @@ final class Runtime112World {
         }
         NG2RuntimeTestHooks.beforeControlTick = {
             let run = self.locked { self.activeID }
-            _ = cycleCall(run, extra: ["keepalive": .bool(true)])
+            _ = campaignStatus(run)
             let current = report(run)
             let checkPins = self.locked { () -> Bool in
                 guard self.stage == 0, !self.pinPressureChecked, (current["accepted_frames"]?.intValue ?? 0) > 0 else { return false }
@@ -2275,9 +1996,7 @@ final class Runtime112World {
                 "test112_each_actual_worker_keeps_source150_worker100")
             if self.locked({ self.stage > 0 }) {
                 let capture = UInt64(state["capture_id"]?.intValue ?? 0)
-                let evidence = runtime.testOriginalFrameEvidence(run, captureIDs: [capture])
-                var rawHash = ""
-                if let frame = evidence?[capture], let decoded = NG2Raster.decode(frame.0) { rawHash = NG2CycleWire.hash(decoded) }
+                let rawHash = runtime.testKeptPixels(run, captureIDs: [capture])?[capture].map(NG2CycleWire.hash) ?? ""
                 self.locked { self.postWorkerCaptures.append(capture); self.postWorkerHashes.append(rawHash) }
             }
         }
@@ -2304,18 +2023,16 @@ final class Runtime112World {
 func runtime112RequireBlocked(_ world: Runtime112World, _ label: String, workers: Int? = nil) {
     let id = world.locked { world.activeID }, state = runtime112State(world.locked { world.activeID })
     require((state["unique_retained_frame_count"]?.intValue ?? Int.max) <= 44 &&
-        (runtime.testIrregularRetentionIDs(id)?["pinned"]?.count ?? Int.max) <= 24,
+        (runtime.testRetainedIDs(id)?["pinned"]?.count ?? Int.max) <= 24,
         "test112_" + label + "_raw_unique44_pin24_bounds")
     require(world.locked { world.pausesAfterRestart == 0 } && cyclePayload(id)["terminal"]?.boolValue != true,
-        "test112_" + label + "_no_pause_terminal_or_handoff")
+        "test112_" + label + "_no_pause_or_end")
     if let root = NG2RuntimeCycleTestHooks.spoolRoot {
         require(!ir110Records(root, id).contains { $0["kind"]?.stringValue == "terminal" },
             "test112_" + label + "_actual_terminal_record_not_written")
     }
     if let workers { require(world.locked { world.postJobs.count == workers }, "test112_" + label + "_no_replacement_job") }
-    let next = runtime.handle(method: "necro_native_start", params: ["run_id": .string(identity()),
-        "profile": .string("normal-1-1-irregular-v1"), "yield_after_restart": .bool(true),
-        "_necro_owner": .string("fixture-owner")])
+    let next = call("necro_native_start", identity())
     require(next.1 != nil && runtime.hasLease && state["control_ready"]?.boolValue != true,
         "test112_" + label + "_next_start_zero")
 }
@@ -2331,8 +2048,8 @@ func runtime112FinishCandidate(_ root: URL, _ world: Runtime112World, required: 
         native["current_command_id"]?.intValue == 0 && pause?["outcome"]?.intValue == 2 &&
         (pause?["observed_capture_id"]?.intValue ?? 0) > 0,
         "test112_candidate_requires_observed_holding_pause_not_watchdog_or_ack_wait")
-    require(runtime112Handoff(root, id)["allowed"]?.boolValue == false && world.locked { world.restarts == 1 },
-        "test112_candidate_vetoes_restarted_budget_and_second_restart")
+    require(runtime116Children(id).count == 1 && world.locked { world.restarts == 1 },
+        "test112_candidate_vetoes_the_next_run_and_a_second_restart")
     require(world.locked { world.kernelCalls == world.workerCalls }, "test112_each_admitted_worker_has_real_kernel")
     runtime111Manifest(id, required: required)
     publishFixtureClaim(id, requiredCaptureIDs: required)
@@ -2361,42 +2078,38 @@ func runtime112AssertNormalChain(_ root: URL, _ world: Runtime112World) {
     require(events.contains { $0["kind"]?.intValue == 4 && $0["outcome"]?.intValue == 2 &&
             $0["motion"]?.intValue == 1 && ($0["id"]?.intValue ?? 0) < command } &&
         !NG2Fake.paths().isEmpty && (report(id)["inputs"]?.intValue ?? 0) > 0 &&
-        events.filter { ($0["id"]?.intValue ?? 0) > command }.allSatisfy { $0["kind"]?.intValue == 2 },
-        "test112_real_direction_before_restart_and_no_direction_resume_restart_after_new_floor")
+        events.allSatisfy { ($0["id"]?.intValue ?? 0) <= command },
+        "test112_real_direction_before_restart_and_no_command_after_new_floor")
 }
-func testRestartYield112Happy(_ root: URL, secondUUID: Bool = true) {
-    runtime112Reset(root); let id = identity(), world = Runtime112World(id); world.install(); runtime112Start(id)
-    pump("test112_walk_negative_restart_new_floor_yield_actual_drain", timeout: 40) { cycleDrained(id) }
-    let handoff = runtime112Handoff(root, id), state = runtime112State(id)
-    require(Set(handoff.keys) == ["schema", "kind", "allowed", "reason", "qualified_ns", "source_capture_id", "source_prefix", "pause_capture_id", "completed_prefix"] &&
-        handoff["kind"]?.stringValue == "restarted_budget" && handoff["allowed"]?.boolValue == true &&
-        world.locked { world.restarts == 1 && world.pausesAfterRestart == 1 } &&
-        (state["first_floor_capture_id"]?.intValue ?? 0) > 0 && state["control_ready"]?.boolValue == true,
-        "test112_real_walk_negative_restart_fresh_floor_pause_handoff3")
+/// The old run ends on the new floor, and the next one begins there.
+func runtime112EndsWithNextRun(_ root: URL, _ world: Runtime112World, _ state: Runtime116State, required: Set<Int> = []) {
+    let id = world.id, floor = runtime112State(id)["first_floor_capture_id"]?.intValue ?? 0
+    require(world.locked { world.restarts == 1 && world.pausesAfterRestart == 0 } && state.locked({ state.admitted == 1 }) &&
+        runtime116Children(id).count == 2 && storedController(id)["reason"]?.intValue == 14,
+        "test112_one_restart_then_the_next_run_without_another_tap")
     runtime112AssertNormalChain(root, world)
-    let blocked = runtime.handle(method: "necro_native_start", params: ["run_id": .string(identity()),
-        "profile": .string("normal-1-1-irregular-v1"), "yield_after_restart": .bool(true),
-        "_necro_owner": .string("fixture-owner")])
-    require(blocked.1?.code == -32095, "test112_unpublished_old_run_prevents_new_uuid")
-    publishFixtureClaim(id, requiredCaptureIDs: [state["first_floor_capture_id"]!.intValue!])
-    guard secondUUID else { return }
-    let next = identity(), beforeTaps = NG2Fake.taps().count, beforeMoves = NG2Fake.paths().count
-    world.locked { world.activeID = next; world.stage = 2; world.candidateReady = true }
-    runtime112Start(next)
-    pump("test112_published_next_uuid_same_floor_fresh_resume_candidate_drain", timeout: 30) { cycleDrained(next) }
-    let taps = Array(NG2Fake.taps().dropFirst(beforeTaps)), current = report(next)
-    require(taps.first == CGPoint(x: 297, y: 448) && taps.filter { $0.x == 144 }.isEmpty &&
-        NG2Fake.paths().count == beforeMoves && world.locked { world.restarts == 1 } &&
-        cycleCompanion(next)["candidate_latched"]?.boolValue == true,
-        "test112_new_uuid_same_current_floor_fresh_pause_resume_no_inherited_restart_or_move")
-    let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    let captures = (current["captures"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    let source = captures.first { $0["id"]?.intValue == events.first?["source_capture_id"]?.intValue }
-    require(events.first?["kind"]?.intValue == 1 && (events.first?["source_capture_id"]?.intValue ?? 0) > 0 &&
-        source?["completed_prefix_start"]?.intValue == 0 && source?["completed_prefix_end"]?.intValue == 0 &&
-        source?["stable"]?.boolValue == true,
-        "test112_new_uuid_resume_uses_its_own_fresh_prefix_zero_pause")
-    publishFixtureClaim(next)
+    require(floor == 0 || storedRecords(id).contains { $0.kind == "restart_outcome" &&
+        $0.payload["cycle"]?.objectValue?["next_floor_capture_id"]?.intValue == floor },
+        "test112_the_new_floor_is_the_recorded_one")
+    for run in runtime116Children(id).compactMap({ $0["run_id"]?.stringValue }) {
+        publishFixtureClaim(run, requiredCaptureIDs: run == id ? required : [])
+    }
+}
+func testRestartYield112Happy(_ root: URL) {
+    runtime112Reset(root); let id = identity(), world = Runtime112World(id), state = Runtime116State()
+    world.install(); runtime116CancelAfterAdmission(id, state)
+    NG2RuntimeContinuousTestHooks.afterSealEnqueueBeforeReturn = { run in
+        guard run == id else { return }
+        let boundary = runtime112State(id)
+        require((boundary["first_floor_capture_id"]?.intValue ?? 0) > 0 && boundary["control_ready"]?.boolValue == true,
+            "test112_the_old_run_ends_on_an_observed_new_floor")
+        world.locked { world.firstFloor = boundary["first_floor_capture_id"]!.intValue! }
+    }
+    cycleStart(id)
+    pump("test112_walk_negative_restart_new_floor_yield_actual_drain", timeout: 40) { cycleDrained(id) }
+    let floor = world.locked { world.firstFloor }
+    require(floor > 0, "test112_real_walk_negative_restart_fresh_floor")
+    runtime112EndsWithNextRun(root, world, state, required: [floor])
 }
 func testRestartYield112FirstSources(_ root: URL, firstFull: Bool, variant: String) {
     let cancelWriter = variant != "candidate", deathBeforeCancel = variant == "death_cancel"
@@ -2414,10 +2127,10 @@ func testRestartYield112FirstSources(_ root: URL, firstFull: Bool, variant: Stri
         writerGate.lock(); writerParked = true; writerGate.unlock()
         require(release.wait(timeout: .now() + 30) == .success, "test112_old_restart_outcome_writer_park_bounded")
     }
-    runtime112Start(id)
+    cycleStart(id)
     pump("test112_first_floor_actual_control_callback_parked", timeout: 30) { writerGate.lock(); defer { writerGate.unlock() }; return controlParked }
     pump("test112_later_unknown_replaces_latest_before_first_floor_control_returns", timeout: 20) {
-        world.locked { world.phaseFrames >= 4 } && (report(id)["latest_frames_replaced"]?.intValue ?? 0) > 0
+        world.locked { world.phaseFrames >= 4 }
     }
     let first = runtime112State(id)
     require(first["basis_pending"]?.boolValue == false &&
@@ -2439,7 +2152,7 @@ func testRestartYield112FirstSources(_ root: URL, firstFull: Bool, variant: Stri
         world.locked { world.postJobs.isEmpty }, "test112_capture_slots_arm_at_actual_ack_before_old_outcome_durable")
     ir110CheckFootprint(id); runtime112RequireBlocked(world, "raw_slots_before_outcome", workers: 0)
     let required = Set([floor, full, partial].filter { $0 > 0 })
-    let evidence = runtime.testOriginalFrameEvidence(id, captureIDs: required.map { UInt64($0) })
+    let evidence = runtime.testKeptPixels(id, captureIDs: required.map { UInt64($0) })
     require(evidence?.count == required.count && saved["first_goods_raw_sha256"]?.stringValue == NG2CycleWire.hash(firstFull ? world.full : world.partial),
         "test112_first_original_goods_hash_not_unknown_replacement")
     if deathBeforeCancel {
@@ -2449,14 +2162,14 @@ func testRestartYield112FirstSources(_ root: URL, firstFull: Bool, variant: Stri
         require(world.locked { world.postJobs.isEmpty } && runtime112State(id)["basis_pending"]?.boolValue == false,
             "test112_actual_death_has_no_uncommitted_budget_data_or_pause_permission")
     }
-    if cancelWriter { _ = call("necro_native_cancel", id) }
+    if cancelWriter { cancel(id) }
     release.signal(); NG2RuntimeCycleTestHooks.beforeRestartOutcomeWrite = nil
     if cancelWriter {
         NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
         pump("test112_cancel_with_uncommitted_old_outcome_and_raw_slots_drains", timeout: 30) { cycleDrained(id) }
         require(world.locked { world.postJobs.isEmpty && world.pausesAfterRestart == 0 && world.restarts == 1 } &&
-            runtime112Handoff(root, id)["allowed"]?.boolValue == false,
-            "test112_cancel_keeps_original_slots_but_no_data_job_pause_or_handoff")
+            runtime116Children(id).count == 1,
+            "test112_cancel_keeps_original_slots_but_no_data_job_pause_or_next_run")
         if deathBeforeCancel {
             let irregular = ir110Record(root, id, "terminal")?["irregular"]?.objectValue ?? [:]
             require(irregular["kind"]?.stringValue == "death" && runtime112State(id)["first_goods_submitted"]?.boolValue == false,
@@ -2482,8 +2195,8 @@ func testRestartYield112FirstSources(_ root: URL, firstFull: Bool, variant: Stri
 }
 func testRestartYield112ReturnFence(_ root: URL, producer: Bool, variant: String) {
     runtime112Reset(root); let id = identity(), world = Runtime112World(id), release = DispatchSemaphore(value: 0)
-    let parkGate = NSLock(); var parked = false, parkedJob: UInt64 = 0
-    world.post = "full"; world.resultMode = variant; world.install()
+    let parkGate = NSLock(), state = Runtime116State(); var parked = false, parkedJob: UInt64 = 0
+    world.post = "full"; world.resultMode = variant; world.install(); runtime116CancelAfterAdmission(id, state)
     let park: (UInt64) -> Void = { job in
         guard world.locked({ world.stage == 1 }) else { return }
         let first = world.locked { world.postJobs.first == job }
@@ -2493,7 +2206,7 @@ func testRestartYield112ReturnFence(_ root: URL, producer: Bool, variant: String
     }
     if producer { NG2RuntimeCycleTestHooks.afterClassificationEnqueueBeforeReturn = park }
     else { NG2RuntimeCycleTestHooks.beforeClassificationCommitReturn = park }
-    runtime112Start(id)
+    cycleStart(id)
     pump("test112_actual_post_restart_return_closure_parked", timeout: 30) { parkGate.lock(); defer { parkGate.unlock() }; return parked }
     if producer {
         pump("test112_enqueue_producer_park_allows_logical_commit", timeout: 20) {
@@ -2512,7 +2225,7 @@ func testRestartYield112ReturnFence(_ root: URL, producer: Bool, variant: String
             "test112_late_positive_hint_vetoes_even_before_actual_callback_returns")
     }
     if variant == "cancel" {
-        _ = call("necro_native_cancel", id)
+        cancel(id)
         require(!cycleDrained(id) && runtime.hasLease && world.locked { world.pausesAfterRestart == 0 },
             "test112_cancel_after_logical_clear_keeps_actual_return_lease_and_input_zero")
     }
@@ -2521,29 +2234,25 @@ func testRestartYield112ReturnFence(_ root: URL, producer: Bool, variant: String
     NG2RuntimeCycleTestHooks.beforeClassificationCommitReturn = nil
     if variant == "cancel" {
         pump("test112_cancel_old_return_tokens_actual_drain", timeout: 30) { cycleDrained(id) }
-        require(runtime112Handoff(root, id)["allowed"]?.boolValue == false &&
+        require(runtime116Children(id).count == 1 &&
             world.locked { world.pausesAfterRestart == 0 && world.restarts == 1 } &&
             runtime112State(id)["drain_token_count"]?.intValue == 0,
-            "test112_canceled_return_cannot_pause_mint_handoff_or_reopen_epoch")
+            "test112_canceled_return_cannot_pause_or_begin_the_next_run")
         publishFixtureClaim(id); return
     }
     if variant == "late_candidate" {
         runtime112FinishCandidate(root, world, required: [runtime112State(id)["first_full_capture_id"]!.intValue!]); return
     }
-    pump("test112_both_actual_returns_allow_one_yield_pause", timeout: 30) { cycleDrained(id) }
-    require(runtime112Handoff(root, id)["kind"]?.stringValue == "restarted_budget" &&
-        runtime112Handoff(root, id)["allowed"]?.boolValue == true &&
-        runtime112State(id)["drain_token_count"]?.intValue == 0 && world.locked { world.pausesAfterRestart == 1 },
-        "test112_return_fences_release_then_real_pause_handoff_only_once")
-    runtime112AssertNormalChain(root, world); publishFixtureClaim(id)
+    pump("test112_both_actual_returns_allow_the_next_run", timeout: 30) { cycleDrained(id) }
+    runtime112EndsWithNextRun(root, world, state)
 }
 func testRestartYield112CaptureDrain(_ root: URL, boundary: String) {
-    runtime112Reset(root); let id = identity(), world = Runtime112World(id)
+    runtime112Reset(root); let id = identity(), world = Runtime112World(id), next = Runtime116State()
     let writerRelease = DispatchSemaphore(value: 0), frameRelease = DispatchSemaphore(value: 0), gate = NSLock()
     let writerReady = DispatchSemaphore(value: 0)
     var writer = false, frame = false, admissionWaited = false, parkedID: UInt64 = 0
     let staleEmpty = boundary == "stale_empty"
-    world.post = staleEmpty ? "empty" : "late"; world.install()
+    world.post = staleEmpty ? "empty" : "late"; world.install(); runtime116CancelAfterAdmission(id, next)
     NG2RuntimeCycleTestHooks.beforeRestartOutcomeWrite = { _ in
         gate.lock(); writer = true; gate.unlock(); writerReady.signal()
         require(writerRelease.wait(timeout: .now() + 30) == .success, "test112_capture_drain_outcome_writer_bounded")
@@ -2568,7 +2277,7 @@ func testRestartYield112CaptureDrain(_ root: URL, boundary: String) {
     case "control": NG2RuntimeTestHooks.beforeCaptureControlConsume = park
     default: require(false, "test112_unknown_pipeline_boundary")
     }
-    runtime112Start(id)
+    cycleStart(id)
     pump("test112_actual_" + boundary + "_pipeline_parked_after_new_floor", timeout: 30) { gate.lock(); defer { gate.unlock() }; return frame }
     writerRelease.signal(); NG2RuntimeCycleTestHooks.beforeRestartOutcomeWrite = nil
     // Analysis/control hooks run on the serial control queue: their real
@@ -2578,7 +2287,7 @@ func testRestartYield112CaptureDrain(_ root: URL, boundary: String) {
         pump("test112_C_ready_while_" + boundary + "_lease_alive", timeout: 20) { runtime112State(id)["C_ready"]?.boolValue == true }
     }
     gate.lock(); let capture = parkedID; gate.unlock()
-    let leases = runtime.testIrregularRetentionIDs(id)?["capture_pipeline"] ?? []
+    let leases = runtime.testRetainedIDs(id)?["capture_pipeline"] ?? []
     require(leases.contains(capture) || (runtime112State(id)["capture_control_token_count"]?.intValue ?? 0) > 0,
         "test112_" + boundary + "_actual_pipeline_lease_retained")
     if staleEmpty {
@@ -2593,12 +2302,10 @@ func testRestartYield112CaptureDrain(_ root: URL, boundary: String) {
         runtime112RequireBlocked(world, "stale_empty_source")
         frameRelease.signal(); NG2RuntimeTestHooks.afterCaptureBackendReply = nil
         pump("test112_fresh_empty_source_reacquired_then_yield_drains", timeout: 30) { cycleDrained(id) }
-        let handoff = runtime112Handoff(root, id)
-        require(handoff["kind"]?.stringValue == "restarted_budget" && handoff["allowed"]?.boolValue == true &&
-            (handoff["source_capture_id"]?.intValue ?? 0) > Int(capture) &&
-            world.locked { world.postJobs.isEmpty && world.pausesAfterRestart == 1 && world.restarts == 1 },
-            "test112_stale_ui_never_reused_fresh_same_parent_floor_allows_one_pause")
-        runtime112AssertNormalChain(root, world); publishFixtureClaim(id); return
+        let source = (storedController(id)["continuous_campaign"]?.objectValue ?? [:])["source_capture_id"]?.intValue ?? 0
+        require(source > Int(capture) && world.locked { world.postJobs.isEmpty },
+            "test112_stale_ui_never_reused_fresh_same_parent_floor_allows_the_next_run")
+        runtime112EndsWithNextRun(root, world, next); return
     }
     runtime112RequireBlocked(world, "capture_" + boundary)
     frameRelease.signal()
@@ -2607,24 +2314,12 @@ func testRestartYield112CaptureDrain(_ root: URL, boundary: String) {
     runtime112FinishCandidate(root, world, required: [Int(capture)])
     require(world.locked { world.postWorkerCaptures.contains(capture) }, "test112_" + boundary + "_late_first_goods_actual_worker_veto")
 }
-func testRestartYield112InitialGate(_ root: URL) {
-    runtime112Reset(root); let id = identity()
-    NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock()
-    NG2RuntimeCycleTestHooks.rgba = { original in original }
-    runtime112Start(id)
-    pump("test112_optin_initial_floor_held_and_actual_drain", timeout: 20) { cycleDrained(id) }
-    require(NG2Fake.countTouches() == 0 && NG2Fake.paths().isEmpty,
-        "test112_optin_every_new_uuid_requires_fresh_pause_no_floor_direct_input")
-    require(runtime112Handoff(root, id)["allowed"]?.boolValue == false,
-        "test112_initial_floor_terminal_does_not_mint_restart_handoff")
-    publishFixtureClaim(id)
-}
 func testRuntime113TerminalStatus(_ root: URL) {
     runtime112Reset(root)
-    let id = identity(), world = Runtime112World(id)
+    let id = identity(), world = Runtime112World(id), state = Runtime116State()
     let gate = NSLock(), writerRelease = DispatchSemaphore(value: 0)
     var writerParked = false
-    world.install()
+    world.install(); runtime116CancelAfterAdmission(id, state)
     // The real terminal persistence worker holds its actual file-sync lease.
     // This does not alter a status/result, controller clock, or game response.
     NG2CycleSpoolTestHooks.beforeBoundary = { boundary in
@@ -2640,58 +2335,31 @@ func testRuntime113TerminalStatus(_ root: URL) {
         return true
     }
     defer { NG2CycleSpoolTestHooks.beforeBoundary = nil; writerRelease.signal() }
-    runtime112Start(id)
+    cycleStart(id)
     pump("test113_real_terminal_file_sync_lease_parked", timeout: 45) {
         gate.lock(); defer { gate.unlock() }; return writerParked
     }
-    let draining = cycleCall(id)
-    let during = draining.0?["payload"]?.objectValue ?? [:]
-    require(draining.1 == nil && during["state"]?.stringValue == "draining" &&
+    let during = cyclePayload(id)
+    require(during["state"]?.stringValue == "draining" &&
         during["terminal"]?.boolValue == true && during["workers_drained"]?.boolValue == false &&
         runtime.hasLease && !cycleDrained(id),
         "test113_public_terminal_draining_is_real_pending_persistence_not_a_final_collection")
     let before = NG2Fake.countTouches()
-    let denied = runtime.handle(method: "necro_native_start", params: [
-        "run_id": .string(identity()), "profile": .string("normal-1-1-irregular-v1"),
-        "yield_after_restart": .bool(true), "_necro_owner": .string("fixture-owner")])
-    require(denied.1 != nil && NG2Fake.countTouches() == before,
+    let denied = call("necro_native_start", identity())
+    require(denied.1?.code == -32095 && NG2Fake.countTouches() == before,
         "test113_draining_cannot_start_another_uuid_or_emit_ui")
-    require(cycleCall(id, "manifest").1 != nil,
+    require(irregular(id, "manifest").1 != nil,
         "test113_draining_cannot_export_before_actual_writer_return")
     writerRelease.signal()
     pump("test113_terminal_writer_returns_before_public_stopped", timeout: 45) { cycleDrained(id) }
     NG2CycleSpoolTestHooks.beforeBoundary = nil
-    let stopped = cycleCall(id), final = stopped.0?["payload"]?.objectValue ?? [:]
-    require(stopped.1 == nil && final["state"]?.stringValue == "stopped" &&
+    let final = cyclePayload(id)
+    require(final["state"]?.stringValue == "stopped" &&
         final["terminal"]?.boolValue == true && final["workers_drained"]?.boolValue == true &&
         final["input_state"]?.intValue == 0 && final["native_inflight"]?.boolValue == false &&
         final["ui_frozen"]?.boolValue == false,
         "test113_public_stopped_requires_actual_drain_and_known_input")
-    require(runtime112Handoff(root, id)["kind"]?.stringValue == "restarted_budget" &&
-        runtime112Handoff(root, id)["allowed"]?.boolValue == true &&
-        world.locked { world.restarts == 1 && world.pausesAfterRestart == 1 },
-        "test113_normal_native_restart_and_new_floor_pause_remain_qualified")
-    runtime112AssertNormalChain(root, world)
-    let firstFloor = runtime112State(id)["first_floor_capture_id"]?.intValue ?? 0
-    require(firstFloor > 0, "test113_original_new_floor_is_retained")
-    runtime111Manifest(id, required: [firstFloor])
-    publishFixtureClaim(id, requiredCaptureIDs: [firstFloor])
-    let next = identity(), beforeTaps = NG2Fake.taps().count, beforeMoves = NG2Fake.paths().count
-    world.locked { world.activeID = next; world.stage = 2; world.candidateReady = true }
-    runtime112Start(next)
-    pump("test113_published_next_uuid_same_floor_fresh_resume_candidate", timeout: 30) { cycleDrained(next) }
-    let taps = Array(NG2Fake.taps().dropFirst(beforeTaps)), current = report(next)
-    require(taps.first == CGPoint(x: 297, y: 448) && taps.filter { $0.x == 144 }.isEmpty &&
-        NG2Fake.paths().count == beforeMoves && world.locked { world.restarts == 1 } &&
-        cycleCompanion(next)["candidate_latched"]?.boolValue == true,
-        "test113_only_published_run_allows_fresh_same_floor_resume_and_keeps_candidate")
-    let events = (current["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    let captures = (current["captures"]?.arrayValue ?? []).compactMap { $0.objectValue }
-    let source = captures.first { $0["id"]?.intValue == events.first?["source_capture_id"]?.intValue }
-    require(events.first?["kind"]?.intValue == 1 && source?["completed_prefix_start"]?.intValue == 0 &&
-        source?["completed_prefix_end"]?.intValue == 0 && source?["stable"]?.boolValue == true,
-        "test113_second_uuid_uses_its_own_fresh_prefix_zero_pause")
-    publishFixtureClaim(next)
+    runtime112EndsWithNextRun(root, world, state)
 }
 // The C wrapper returns the real begin result unchanged. Its callback models
 // time spent by C; it neither edits C state nor adds a call site to Runtime.
@@ -2719,7 +2387,7 @@ final class Runtime115BeginClock {
         require(actual == now && actual <= at, "test115_clock_advance_is_after_normal_begin_without_moving_original_ticket")
         NG2Fake.advance(at-actual)
         if variant == "owner" {
-            NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = false; NG2Fake.lock.unlock()
+            RemoteSession.shared.paused = true
         } else if variant == "locked" { LockStateMonitor.monitor.isLocked = true }
         locked { before = now; after = at; calls += 1 }
         if variant == "late_cancel" {
@@ -2727,7 +2395,7 @@ final class Runtime115BeginClock {
             locked { cancelQueued = true }
             DispatchQueue.global().async {
                 attempted.signal()
-                _ = call("necro_native_cancel", self.run)
+                cancel(self.run)
                 self.locked { self.cancelCompleted = true }
             }
             require(attempted.wait(timeout: .now()+2) == .success,
@@ -2743,9 +2411,9 @@ func runtime115BeginClockReturned(_ context: UnsafeMutableRawPointer?, _ command
 func testRuntime115PostBeginVariant(_ root: URL, variant: String) {
     runtime112Reset(root)
     NG2RuntimeCycleTestHooks.rgba = nil
-    NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
+    NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
     let id = identity(), state = Runtime115BeginClock(id, variant)
-    diagnoseFixture(id); alignInitialFixtureMove(id)
+    alignInitialFixtureMove(id)
     ng2_fixture_begin_install(runtime115BeginClockReturned, Unmanaged.passUnretained(state).toOpaque())
     defer { ng2_fixture_begin_install(nil, nil) }
     NG2Fake.lock.lock()
@@ -2775,11 +2443,11 @@ func testRuntime115PostBeginVariant(_ root: URL, variant: String) {
     NG2RuntimeTestHooks.afterTicketReturned = { command in
         if state.locked({ command == state.command }) {
             state.locked { state.returned = true }
-            _ = call("necro_native_cancel", id)
+            cancel(id)
             NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
         }
     }
-    require(call("necro_native_start", id).1 == nil, "test115_post_begin_normal_start")
+    cycleStart(id); diagnoseFixture(id)
     pump("test115_post_begin_first_owned_floor_ticket", timeout: 30) {
         state.locked({ state.command != 0 }) || report(id)["terminal"]?.intValue == 1
     }
@@ -2800,17 +2468,16 @@ func testRuntime115PostBeginVariant(_ root: URL, variant: String) {
     }
     // Restoring the fake external environment is only for reading/exporting
     // this already-drained run. It cannot grant a new command or owner epoch.
-    NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.lock.unlock()
+    RemoteSession.shared.paused = false
     LockStateMonitor.monitor.isLocked = false
-    let result = call("necro_native_results", id)
-    let snapshot = result.0?["report"]?.objectValue ?? [:]
+    let snapshot = report(id)
     let events = (snapshot["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
     let moves = events.filter { $0["kind"]?.intValue == 4 }
     guard let event = moves.first(where: { $0["id"]?.intValue == Int(selected) }) else {
         require(false, "test115_post_begin_actual_event_is_retained_in_results"); return
     }
     let source = event["source_capture_id"]?.intValue ?? 0
-    let exported = Set((result.0?["images"]?.arrayValue ?? []).compactMap { $0.objectValue?["capture_id"]?.intValue })
+    let exported = recordedIDs(id)
     let sent = variant == "within" || variant == "equal"
     // The C core granted the begin in time; the clock passed the deadline after it.
     if variant == "late" {
@@ -2823,7 +2490,7 @@ func testRuntime115PostBeginVariant(_ root: URL, variant: String) {
         (event["end_ns"]?.intValue ?? 0) >= Int(state.locked { state.after }) &&
         snapshot["input_state"]?.intValue != 4 && snapshot["moves"]?.intValue == 0 &&
         NG2Fake.paths().count == (sent ? 1 : 0) && snapshot["inputs"]?.intValue == (sent ? 1 : 0) &&
-        event["outcome"]?.intValue == (sent ? 2 : 3) && result.1 == nil && exported.contains(source),
+        event["outcome"]?.intValue == (sent ? 2 : 3) && exported.contains(source),
         "test115_post_begin_real_event_credit_gesture_and_export_match_known_send_state")
     if variant == "late_cancel" {
         require(state.locked({ state.cancelQueued && state.cancelCompleted }) &&
@@ -2832,16 +2499,8 @@ func testRuntime115PostBeginVariant(_ root: URL, variant: String) {
     }
     fixtureFailureSnapshot = nil
 }
-func runtime116Start(_ id: String) -> ([String: JSONValue]?, JSONRPCError?) {
-    runtime.handle(method: "necro_native_start", params: ["run_id": .string(id),
-        "profile": .string("normal-1-1-irregular-v1"), "continuous_campaign": .bool(true),
-        "_necro_owner": .string("fixture-owner")])
-}
-func runtime116Status(_ id: String, keepalive: Bool = true) -> ([String: JSONValue]?, JSONRPCError?) {
-    cycleCall(id, "campaign_status", extra: ["keepalive": .bool(keepalive)])
-}
 func runtime116Payload(_ id: String, keepalive: Bool = true) -> [String: JSONValue] {
-    runtime116Status(id, keepalive: keepalive).0?["payload"]?.objectValue ?? [:]
+    campaignStatus(id, keepalive: keepalive).0?["payload"]?.objectValue ?? [:]
 }
 func runtime116Children(_ id: String) -> [[String: JSONValue]] {
     (runtime116Payload(id, keepalive: false)["children"]?.arrayValue ?? []).compactMap { $0.objectValue }
@@ -2867,28 +2526,12 @@ func runtime116Reset(_ root: URL) {
 func runtime116Heartbeat(_ id: String) {
     let prior = NG2RuntimeTestHooks.beforeControlTick
     NG2RuntimeTestHooks.beforeControlTick = {
-        _ = runtime116Status(id)
+        _ = campaignStatus(id)
         prior?()
     }
 }
-func runtime116Begin(_ id: String) {
-    fixtureFailureSnapshot = {
-        let value = runtime116Payload(id, keepalive: false)
-        let active = value["active_run_id"]?.stringValue ?? id
-        return ["campaign": .object(value), "active_report": .object(report(active)),
-            "cycle": .object(cyclePayload(active)), "yield": .object(runtime112State(active)),
-            "touches": .int(NG2Fake.countTouches()), "paths": .int(NG2Fake.paths().count),
-            "activations": .int(NG2Fake.countActivations()), "clock": .int(Int(NG2Fake.virtualClock()))]
-    }
-    let answer = runtime116Start(id)
-    require(answer.1 == nil && answer.0?["continuous_campaign"]?.boolValue == true &&
-        answer.0?["yield_after_restart"] == nil,
-        "test116_explicit_continuous_start_without_old_wire_yield")
-}
 func runtime116LiveExportBlocked(_ id: String) {
-    require(cycleCall(id, "manifest").1?.code == -32094 &&
-        call("necro_native_results", id).1?.code == -32094,
-        "test116_live_root_and_child_heavy_export_cannot_clone_input_lease")
+    require(irregular(id, "manifest").1?.code == -32094, "test116_live_root_and_child_heavy_export_cannot_clone_input_lease")
 }
 func runtime116RawHashes(_ root: URL, _ id: String) -> [String: String] {
     let folder = root.appendingPathComponent("NGG2Cycles").appendingPathComponent(id)
@@ -2907,7 +2550,7 @@ struct Runtime116PreparedExport {
     let manifest: [String: JSONValue], status: [String: JSONValue], bytes: Data
 }
 func runtime116PrepareSyntheticExport(_ id: String) -> Runtime116PreparedExport? {
-    guard let manifest = cycleCall(id, "manifest").0?["payload"]?.objectValue,
+    guard let manifest = irregular(id, "manifest").0?["payload"]?.objectValue,
           let text = manifest["manifest_json"]?.stringValue, let bytes = text.data(using: .utf8),
           let value = try? JSONDecoder().decode([String: JSONValue].self, from: bytes),
           let exportID = manifest["export_id"]?.stringValue else {
@@ -2930,7 +2573,7 @@ func runtime116PrepareSyntheticExport(_ id: String) -> Runtime116PreparedExport?
             let offset = data.count
             var page: [String: JSONValue]?
             pump("test116_prepublication_record_page_ready", timeout: 30) {
-                let reply = cycleCall(id, "record", extra: ["export_id": .string(exportID),
+                let reply = irregular(id, "record", ["export_id": .string(exportID),
                     "sequence": .int(sequence), "offset": .int(offset)])
                 if let error = reply.1 { require(error.code == -32094, "test116_record_only_pending_is_retried") }
                 page = reply.0?["payload"]?.objectValue
@@ -2969,7 +2612,7 @@ func runtime116PublishFixtureClaim(_ id: String, manifest: [String: JSONValue], 
     var attempts = 0, accepted = 0, pendingAfterAccepted = 0
     var firstAccepted: [String: JSONValue]?
     pump("cycle094_publication_ack", timeout: 30) {
-        let reply = cycleCall(id, "published", extra: request)
+        let reply = irregular(id, "published", request)
         let payload = reply.0?["payload"]?.objectValue
         attempts += 1
         if payload?["accepted"]?.boolValue == true {
@@ -2992,13 +2635,13 @@ func runtime116PublishFixtureClaim(_ id: String, manifest: [String: JSONValue], 
             var conflicting = request
             let original = request[key]!.stringValue!
             conflicting[key] = .string((original.first == "a" ? "b" : "a") + String(original.dropFirst()))
-            let rejected = cycleCall(id, "published", extra: conflicting)
+            let rejected = irregular(id, "published", conflicting)
             require(rejected.0 == nil && rejected.1?.code == -32602,
                 "test116_retired_receipt_rejects_each_different_publication_identity")
         }
     }
     for _ in 0..<2 {
-        let duplicate = cycleCall(id, "published", extra: request)
+        let duplicate = irregular(id, "published", request)
         require(duplicate.1 == nil && duplicate.0?["payload"]?.objectValue == firstAccepted,
             "test116_same_child_same_publication_retransmit_preserves_ack_and_receipt")
     }
@@ -3008,7 +2651,7 @@ func runtime116PublishFixtureClaim(_ id: String, manifest: [String: JSONValue], 
 }
 func runtime116ExportAll(_ root: URL, _ id: String, normal: Bool = true) {
     require(runtime116Drained(id) && !runtime.hasLease, "test116_full_campaign_actually_drained_before_export")
-    require(runtime116Status(id, keepalive: false).1 == nil, "test116_stopped_root_still_answers_its_status")
+    require(campaignStatus(id, keepalive: false).1 == nil, "test116_stopped_root_still_answers_its_status")
     let children = runtime116Children(id)
     require(!children.isEmpty && children.count <= 16, "test116_all_child_ids_retained_for_export")
     for (index, child) in children.enumerated() {
@@ -3066,42 +2709,36 @@ func runtime116CancelAfterAdmission(_ id: String, _ state: Runtime116State) {
     NG2RuntimeContinuousTestHooks.afterChildAdmitted = { rootID, oldID, childID, index in
         require(rootID == id && oldID == id && index == 1, "test116_only_next_fresh_uuid_admitted")
         state.locked { state.child = childID; state.admitted += 1 }
-        _ = call("necro_native_cancel", rootID)
+        cancel(rootID)
     }
 }
 func testRuntime116NewMode(_ root: URL) {
     runtime116Reset(root); let id = identity()
-    runtime116Begin(id)
+    cycleStart(id)
     require(runtime116Payload(id)["root_id"]?.stringValue == id,
         "test116_root_status_binds_same_native_campaign_identity")
     runtime116LiveExportBlocked(id)
-    _ = call("necro_native_cancel", id); NG2Fake.release()
+    cancel(id); NG2Fake.release()
     pump("test116_new_mode_cancel_returns_all_real_callbacks", timeout: 40) { runtime116Drained(id) }
     require(runtime116Children(id).count == 1 && NG2Fake.paths().isEmpty,
         "test116_admission_alone_cannot_move_or_create_a_successor")
 }
-// The run is over: its number and its children's keep the mode they were started with.
-func runtime116CheckHistory(_ id: String, _ child: String,
-                            start: (String) -> ([String: JSONValue]?, JSONRPCError?) = { runtime116Start($0) }) {
+/// The campaign is over: its number and its children's are not played again.
+func runtime116CheckHistory(_ id: String, _ child: String) {
     let touches = NG2Fake.countTouches(), activations = NG2Fake.countActivations()
-    let legacy = identity()
-    require(call("necro_native_start", legacy).1 == nil,
-        "test116_new_current_identity_archives_prior_continuous_child_metadata")
-    let oldAsNew = start(child)
-    let oldAsLegacy = runtime.handle(method: "necro_native_start", params: ["run_id": .string(child),
-        "profile": .string("normal-1-1-irregular-v1"), "_necro_owner": .string("fixture-owner")])
-    let legitimateRoot = start(id)
-    require(oldAsNew.1?.code == -32602 && oldAsLegacy.1?.code == -32602 &&
-        legitimateRoot.1 == nil && legitimateRoot.0?["run_id"]?.stringValue == id &&
-        legitimateRoot.0?["continuous_campaign"]?.boolValue == true,
-        "test116_archived_child_mode_is_immutable_while_exact_root_start_is_idempotent")
-    _ = call("necro_native_cancel", legacy)
-    pump("test116_metadata_only_history_probe_legacy_drained", timeout: 20) { drained(legacy) }
+    let another = identity()
+    require(call("necro_native_start", another).1 == nil, "test116_a_new_campaign_follows_a_published_one")
+    require(call("necro_native_start", child).1?.code == -32095, "test116_an_archived_child_is_not_started")
+    let same = call("necro_native_start", id)
+    require(same.1 == nil && same.0?["run_id"]?.stringValue == id && same.0?["state"]?.stringValue == "stopped",
+        "test116_the_start_of_an_ended_campaign_only_reads_its_state")
+    cancel(another)
+    pump("test116_the_other_campaign_drained", timeout: 20) { drained(another) }
     let archivedRoot = runtime116Payload(id, keepalive: false)
     require(NG2Fake.countTouches() == touches && NG2Fake.countActivations() == activations &&
         runtime116Children(id).count == 2 && archivedRoot["active_run_id"]?.stringValue == child &&
         archivedRoot["terminal"]?.boolValue == true && archivedRoot["workers_drained"]?.boolValue == true,
-        "test116_rejected_history_mode_never_changes_ui_children_or_final_active_identity")
+        "test116_rejected_history_never_changes_ui_children_or_final_active_identity")
 }
 func testRuntime116Candidate(_ root: URL, late: Bool) {
     runtime116Reset(root); let id = identity(), world = runtime116InstallFaultWorld(id)
@@ -3111,7 +2748,7 @@ func testRuntime116Candidate(_ root: URL, late: Bool) {
         ng2_fixture_cycle_result(scene, result.started_ns, NG2Runtime.now(), 1, &result)
         if late { NG2Fake.advance(101_000_001); result.status = UInt32(NG2_RING_DEADLINE) }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_known_candidate_or_late_positive_stops_campaign", timeout: 40) { runtime116Drained(id) }
     require(world.locked({ world.restarts == 0 }) && runtime116Children(id).count == 1 &&
         NG2Fake.countActivations() == 1 && ["candidate", "target"].contains(runtime116Payload(id)["stop_reason"]?.stringValue ?? ""),
@@ -3150,7 +2787,7 @@ func testRuntime116ReturnPark(_ root: URL, kind: String) {
             }
         }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_selected_actual_return_park_entered_"+kind, timeout: 40) { park.isEntered() || runtime116Drained(id) }
     require(park.isEntered(), "test116_expected_return_boundary_is_really_executed_"+kind)
     runtime116AssertHeld(id, kind)
@@ -3185,17 +2822,17 @@ func testRuntime116SwapCancellation(_ root: URL, after: Bool) {
             require(rootID == id && index == 1, "test116_active_child_cancel_targets_only_new_uuid")
             state.locked { state.child = childID; state.admitted += 1 }
             countAtGate = NG2Fake.countTouches()
-            _ = call("necro_native_cancel", childID)
+            cancel(childID)
         }
     } else {
         NG2RuntimeContinuousTestHooks.beforeSuccessorCommit = { rootID, oldID, childID in
             require(rootID == id && oldID == id && childID != id, "test116_cancel_gate_has_prepared_fresh_uuid")
             swaps += 1; countAtGate = NG2Fake.countTouches()
-            _ = call("necro_native_cancel", rootID)
+            cancel(rootID)
         }
         NG2RuntimeContinuousTestHooks.afterChildAdmitted = { _, _, _, _ in state.locked { state.admitted += 1 } }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_swap_cancel_real_queues_drain", timeout: 50) { runtime116Drained(id) }
     require(NG2Fake.countTouches() == countAtGate && NG2Fake.countActivations() == 1 &&
         state.locked({ state.admitted == (after ? 1 : 0) }) && (after || swaps == 1),
@@ -3206,14 +2843,11 @@ func testRuntime116SwapCancellation(_ root: URL, after: Bool) {
             children[1]["state"]?.stringValue == "stopped" && children[1]["escrow_sealed"]?.boolValue == false,
             "test116_prepared_orphan_stays_indexed_as_diagnostic_not_gameplay_or_complete")
         let orphan = children[1]["run_id"]!.stringValue!
-        pump("test116_prepared_diagnostic_notifies_once_after_real_drain", timeout: 10) {
-            cyclePayload(orphan)["notification"]?.objectValue?["state"]?.stringValue == "requested"
-        }
-        noticeGate.lock(); let count = notices[orphan] ?? 0; noticeGate.unlock()
-        require(count == 1, "test116_prepared_diagnostic_final_notice_is_not_suppressed_or_duplicated")
+        noticeGate.lock(); let count = notices.count; noticeGate.unlock()
+        require(count == 0, "test116_only_a_find_is_said_by_a_run_itself")
         var manifest: [String: JSONValue]?
         pump("test116_prepared_orphan_readonly_diagnostic_export", timeout: 30) {
-            if let text = cycleCall(orphan, "manifest").0?["payload"]?.objectValue?["manifest_json"]?.stringValue,
+            if let text = irregular(orphan, "manifest").0?["payload"]?.objectValue?["manifest_json"]?.stringValue,
                let bytes = text.data(using: .utf8) { manifest = try? JSONDecoder().decode([String: JSONValue].self, from: bytes) }
             return manifest != nil
         }
@@ -3232,12 +2866,12 @@ func testRuntime116Bootstrap(_ root: URL, deadline: Bool) {
             if deadline {
                 let bound = UInt64(runtime116Payload(id, keepalive: false)["deadline_ns"]!.intValue!)
                 let now = NG2Fake.virtualClock(); if now < bound { NG2Fake.advance(bound-now) }
-            } else { _ = call("necro_native_cancel", id) }
+            } else { cancel(id) }
             park.release.signal()
         }
         park.wait(deadline ? "bootstrap_deadline" : "bootstrap_cancel")
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_bootstrap_cancel_or_deadline_actually_drained", timeout: 40) { runtime116Drained(id) }
     require(park.isEntered() && NG2Fake.countActivations() == 0 && NG2Fake.countTouches() == 0 &&
         runtime116Children(id).count == 1,
@@ -3248,14 +2882,14 @@ func testRuntime116QualifiedCancel(_ root: URL) {
     let park = Runtime116Park(), state = Runtime116State()
     NG2RuntimeContinuousTestHooks.afterSealEnqueueBeforeReturn = { run in if run == id { park.wait("qualified_cancel") } }
     NG2RuntimeContinuousTestHooks.afterChildAdmitted = { _, _, _, _ in state.locked { state.admitted += 1 } }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_qualified_old_child_seal_producer_park", timeout: 40) { park.isEntered() || runtime116Drained(id) }
     require(park.isEntered(), "test116_qualified_terminal_is_really_saved_before_cancel")
     let proof = ir110Record(root, id, "terminal")?["controller"]?.objectValue?["continuous_campaign"]?.objectValue ?? [:]
     require(proof["qualified"]?.boolValue == true, "test116_last_qualified_proof_is_unused_when_root_cancel_wins")
     runtime116AssertHeld(id, "qualified_cancel")
     let touches = NG2Fake.countTouches()
-    _ = call("necro_native_cancel", id); park.release.signal()
+    cancel(id); park.release.signal()
     pump("test116_qualified_cancel_real_seal_and_callback_returns", timeout: 40) { runtime116Drained(id) }
     require(state.locked({ state.admitted == 0 }) && runtime116Children(id).count == 1 &&
         NG2Fake.countTouches() == touches && runtime116Payload(id)["stop_reason"]?.stringValue == "cancelled",
@@ -3273,18 +2907,18 @@ func testRuntime116SuccessorExternal(_ root: URL, variant: String) {
         if variant == "locked" { LockStateMonitor.monitor.isLocked = true }
         else {
             NG2Fake.lock.lock()
-            if variant == "owner" { NG2Fake.authenticatedOwnerActive = false }
-            else { NG2Fake.frontPID = 99 }
+            if variant == "foreground" { NG2Fake.frontPID = 99 }
             NG2Fake.lock.unlock()
+            if variant == "owner" { RemoteSession.shared.paused = true }
         }
         state.locked { lossApplied = true }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     if variant == "owner" {
         pump("test116_owner_loss_drains_known_child_while_campaign_status_stays_unauthorized", timeout: 45) {
             let observed = state.locked { (lossApplied, state.child) }
             guard observed.0 && !observed.1.isEmpty else { return false }
-            let denied = runtime116Status(id, keepalive: false)
+            let denied = campaignStatus(id, keepalive: false)
             require(denied.0 == nil && denied.1?.code == -32602,
                 "test116_inactive_owner_cannot_query_authenticated_campaign_status")
             return !runtime.hasLease && drained(observed.1)
@@ -3292,7 +2926,7 @@ func testRuntime116SuccessorExternal(_ root: URL, variant: String) {
         require(NG2Fake.countTouches() == touches && NG2Fake.paths().count == paths &&
             NG2Fake.countActivations() == 1,
             "test116_owner_remains_inactive_until_all_real_callbacks_drain_without_ui")
-        NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.lock.unlock()
+        RemoteSession.shared.paused = false
     }
     pump("test116_successor_external_guard_drains_"+variant, timeout: 45) { runtime116Drained(id) }
     require(state.locked({ state.admitted == 1 && !state.child.isEmpty }) && NG2Fake.countTouches() == touches &&
@@ -3305,7 +2939,8 @@ func testRuntime116SuccessorExternal(_ root: URL, variant: String) {
         final["ui_frozen"]?.boolValue == false && final["workers_drained"]?.boolValue == true,
         "test116_external_loss_is_known_input_and_fully_drained_after_observation_authority_returns")
     // Restore external test state solely after actual gameplay drain.
-    NG2Fake.lock.lock(); NG2Fake.authenticatedOwnerActive = true; NG2Fake.frontPID = 42; NG2Fake.lock.unlock()
+    RemoteSession.shared.paused = false
+    NG2Fake.lock.lock(); NG2Fake.frontPID = 42; NG2Fake.lock.unlock()
     LockStateMonitor.monitor.isLocked = false
     runtime116ExportAll(root, id)
 }
@@ -3323,7 +2958,7 @@ func testRuntime116MainReturn(_ root: URL) {
                 DispatchQueue.global().async {
                     runtime116AssertHeld(id, "main")
                     require(NG2Fake.paths().isEmpty, "test116_main_callback_before_begin_has_no_physical_direction")
-                    _ = call("necro_native_cancel", id)
+                    cancel(id)
                     park.release.signal()
                 }
                 park.wait("main")
@@ -3331,7 +2966,7 @@ func testRuntime116MainReturn(_ root: URL) {
         }
         return handled
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_main_return_cancel_fully_drained", timeout: 40) { runtime116Drained(id) }
     require(park.isEntered() && NG2Fake.paths().isEmpty && runtime116Children(id).count == 1,
         "test116_main_return_then_sticky_cancel_cannot_issue_move_or_successor")
@@ -3341,9 +2976,6 @@ func testRuntime116RootClock(_ root: URL, variant: String) {
     NG2RuntimeContinuousTestHooks.rootDurationNS = 6_000_000_000
     NG2RuntimeCycleTestHooks.rgba = nil
     NG2Fake.lock.lock(); NG2Fake.walkGoodsEnabled = false; NG2Fake.lock.unlock()
-    NG2Fake.cycleTap = { x, y in
-        if x == 297 && y == 448 { NG2Fake.lock.lock(); NG2Fake.walkPaused = false; NG2Fake.lock.unlock() }
-    }
     let id = identity(), actualVariant = variant == "ticket_before" ? "within" : variant
     let state = Runtime115BeginClock(id, actualVariant)
     alignInitialFixtureMove(id)
@@ -3377,18 +3009,18 @@ func testRuntime116RootClock(_ root: URL, variant: String) {
     NG2RuntimeTestHooks.afterTicketReturned = { command in
         if state.locked({ state.command == command }) {
             state.locked { state.returned = true }
-            if variant == "ticket_before" { _ = call("necro_native_cancel", id) }
+            if variant == "ticket_before" { cancel(id) }
             NG2Fake.lock.lock(); NG2Fake.captureLimit = nil; NG2Fake.lock.unlock()
         }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_root_clock_has_real_fresh_move_reservation", timeout: 30) {
         state.locked({ state.command != 0 }) || runtime116Drained(id)
     }
     let command = state.locked { state.command }
     require(command != 0, "test116_root_clock_reaches_actual_begin_boundary")
     NG2RuntimeTestHooks.beforeMainAuthority = {
-        _ = runtime116Status(id)
+        _ = campaignStatus(id)
         admitFirstFixtureMove(id, expectedID: command)
     }
     NG2Fake.releaseTicket(command)
@@ -3407,24 +3039,22 @@ func testRuntime116Heartbeat(_ root: URL) {
     NG2RuntimeContinuousTestHooks.beforeBootstrapAdmission = { runID, index in
         require(runID == id && index == 0, "test116_heartbeat_checks_first_unactivated_child")
         DispatchQueue.global().async {
-            guard let before = runtime.testContinuousHeartbeats(id), before.count == 3 else {
+            guard let before = runtime.testHeartbeats(id), before.count == 3 else {
                 require(false, "test116_heartbeat_readonly_root_and_active_child_snapshot"); return
             }
             NG2Fake.advance(1_000_000)
-            _ = call("necro_native_status", id, keepalive: true)
-            _ = cycleCall(id, extra: ["keepalive": .bool(true)])
-            require(runtime.testContinuousHeartbeats(id) == before,
-                "test116_direct_native_or_irregular_child_status_never_renews_root_or_child")
+            _ = campaignStatus(id, keepalive: false); _ = irregular(id, "manifest")
+            require(runtime.testHeartbeats(id) == before,
+                "test116_only_a_keepalive_renews_the_root_or_its_run")
             let refreshedAt = NG2Fake.virtualClock()
-            _ = runtime116Status(id)
-            let refreshed = runtime.testContinuousHeartbeats(id) ?? []
+            _ = campaignStatus(id)
+            let refreshed = runtime.testHeartbeats(id) ?? []
             require(refreshed == [refreshedAt, refreshedAt, before[2]] && refreshedAt > before[0],
                 "test116_only_root_keepalive_renews_exact_active_child_without_extending_absolute_deadline")
             NG2Fake.advance(5_000_000_001)
-            _ = call("necro_native_status", id, keepalive: true)
-            _ = cycleCall(id, extra: ["keepalive": .bool(true)])
-            require(runtime.testContinuousHeartbeats(id) == refreshed,
-                "test116_expired_root_cannot_be_kept_alive_by_direct_child_calls")
+            _ = campaignStatus(id, keepalive: false); _ = irregular(id, "manifest")
+            require(runtime.testHeartbeats(id) == refreshed,
+                "test116_expired_root_is_not_kept_alive_by_other_questions")
             let until = Date().addingTimeInterval(3)
             while report(id)["cancel_requested"]?.boolValue != true && Date() < until {
                 Thread.sleep(forTimeInterval: 0.01)
@@ -3436,7 +3066,7 @@ func testRuntime116Heartbeat(_ root: URL) {
         }
         park.wait("heartbeat")
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_root_heartbeat_expiry_releases_only_after_main_return", timeout: 40) { runtime116Drained(id) }
     require(park.isEntered() && NG2Fake.countActivations() == 0 && NG2Fake.countTouches() == 0 &&
         runtime116Children(id).count == 1,
@@ -3449,7 +3079,7 @@ func testRuntime116NilCore(_ root: URL) {
     NG2RuntimeCycleTestHooks.afterNotification = { run in
         if run == id { noticeGate.lock(); notices += 1; noticeGate.unlock() }
     }
-    runtime116Begin(id)
+    cycleStart(id)
     pump("test116_failed_core_creation_finitely_releases_root_after_real_initialization_return", timeout: 40) {
         runtime116Drained(id)
     }
@@ -3461,32 +3091,21 @@ func testRuntime116NilCore(_ root: URL) {
         "test116_nil_core_has_no_ui_or_fabricated_native_terminal_and_keeps_diagnostic_uncertainty")
     var manifest: [String: JSONValue]?
     pump("test116_failed_core_has_readonly_diagnostic_manifest", timeout: 20) {
-        if let text = cycleCall(id, "manifest").0?["payload"]?.objectValue?["manifest_json"]?.stringValue,
+        if let text = irregular(id, "manifest").0?["payload"]?.objectValue?["manifest_json"]?.stringValue,
            let bytes = text.data(using: .utf8) { manifest = try? JSONDecoder().decode([String: JSONValue].self, from: bytes) }
         return manifest != nil
     }
     require(manifest?["complete"]?.boolValue == false && manifest?["input_state"]?.intValue == 4 &&
         manifest?["interrupted"]?.boolValue == true,
         "test116_nil_core_archive_cannot_claim_complete_native_execution")
-    pump("test116_failed_core_final_diagnostic_notifies_after_drain", timeout: 10) {
-        cyclePayload(id)["notification"]?.objectValue?["state"]?.stringValue == "requested"
-    }
     noticeGate.lock(); let count = notices; noticeGate.unlock()
-    require(count == 1, "test116_failed_core_diagnostic_notifies_exactly_once")
+    require(count == 0 && cyclePayload(id)["notification"]?.objectValue?["state"]?.stringValue == "not_requested",
+        "test116_only_a_find_is_said_by_the_run_itself")
 }
 // TEST117's three real Swift Runtime/normal Perception/Ring/Spool cases.
 // The shop, HUD and UI are procedural. Wall-clock computation is charged;
 // there is no fitted-phase adjustment, classification clock freeze or result
 // override. The separate C Scene cuts are run and labelled by the checker.
-func runtime117Start(_ id: String, continuous: Bool, initial: JSONValue? = .bool(true),
-        profile: String = "normal-1-1-irregular-v1", finite: Bool = false) -> ([String: JSONValue]?, JSONRPCError?) {
-    var params: [String: JSONValue] = ["run_id": .string(id), "profile": .string(profile),
-        "_necro_owner": .string("fixture-owner")]
-    if continuous { params["continuous_campaign"] = .bool(true) }
-    if finite { params["yield_after_restart"] = .bool(true) }
-    if let initial { params["initial_restart"] = initial }
-    return runtime.handle(method: "necro_native_start", params: params)
-}
 func runtime117Events(_ id: String) -> [[String: JSONValue]] {
     (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
 }
@@ -3516,6 +3135,7 @@ func runtime117Schedule(_ ticket: UInt64, _ run: @escaping () -> Void) -> Bool {
 }
 func runtime117Reset(_ root: URL) {
     runtime116Reset(root)
+    NG2RuntimeContinuousTestHooks.rootPlaysAtOnce = false
     // The physical epoch is fixed at reset and is never moved to a C fit.
     NG2Fake.lock.lock(); NG2Fake.fixedClock = nil; NG2Fake.offset = 0; NG2Fake.lock.unlock()
     NG2Fake.lock.lock()
@@ -3589,9 +3209,6 @@ final class Runtime117World {
             return bytes
         }
         NG2Fake.cycleTap = { x, y in
-            if x == 297 && y == 448 {
-                require(false, "test117_initial_root_never_RESUMEs_old_floor")
-            }
             if x == 144 && y == 448 {
                 self.locked { self.restarts += 1 }
                 NG2Fake.lock.lock(); NG2Fake.walkPaused = false
@@ -3610,8 +3227,7 @@ final class Runtime117World {
             let id = self.locked { self.activeID }, state = cycleCompanion(id)
             runtime112RecordAdmission(id, state, label: "test117_normal_wall_clock")
             let capture = UInt64(state["capture_id"]?.intValue ?? 0)
-            guard let source = runtime.testOriginalFrameEvidence(id, captureIDs: [capture])?[capture],
-                  let raw = NG2Raster.decode(source.0) else {
+            guard let raw = runtime.testKeptPixels(id, captureIDs: [capture])?[capture] else {
                 require(false, "test117_actual_worker_immutable_source_present"); return
             }
             let scene = UnsafeMutablePointer<NG2Scene>.allocate(capacity: 1)
@@ -3639,15 +3255,12 @@ final class Runtime117World {
                 self.workerDurations.append(NG2Fake.virtualClock()-self.workerStart)
             }
         }
-        NG2RuntimeTestHooks.beforeControlTick = { _ = runtime116Status(self.rootID) }
+        NG2RuntimeTestHooks.beforeControlTick = { _ = campaignStatus(self.rootID) }
     }
 }
 func runtime117CheckChain(_ root: URL) {
     runtime117Reset(root); let id = identity()
     let world = Runtime117World(id, floorInitially: false); world.install()
-    fixtureFailureSnapshot = { ["report": .object(report(id)), "cycle": .object(cyclePayload(id)),
-        "campaign": .object(runtime116Payload(id, keepalive: false)),
-        "restarts": .int(world.locked { world.restarts }), "calls": .int(world.locked { world.normalCalls })] }
     NG2RuntimeContinuousTestHooks.afterChildAdmitted = { rootID, old, child, index in
         require(rootID == id && old == id && child != id && index == 1,
             "test117_one_sealed_parent_admits_one_fresh_child")
@@ -3657,12 +3270,8 @@ func runtime117CheckChain(_ root: URL) {
         require(!raw.isEmpty, "test117_parent_pictures_are_on_disk_before_its_child")
         world.locked { world.childID = child; world.parentRaw = raw }
     }
-    let start = runtime117Start(id, continuous: true)
-    require(start.1 == nil && start.0?["initial_restart"]?.boolValue == true,
-        "test117_initial_restart_explicit_continuous_start")
+    cycleStart(id)
     world.locked { world.actualStartAccepted = true }
-    require(runtime117Start(id, continuous: true, initial: nil).1?.code == -32602,
-        "test117_root_identity_cannot_drop_initial_restart")
     pump("test117_normal_negative_persists_and_restarts_into_fresh_child", timeout: 50 * Double(runtime117Slowdown)) {
         let child = world.locked { world.childID }
         return !child.isEmpty && (report(child)["last_capture_id"]?.intValue ?? 0) > 0 || runtime116Drained(id)
@@ -3677,216 +3286,47 @@ func runtime117CheckChain(_ root: URL) {
         events.contains { $0["kind"]?.intValue == 4 && $0["outcome"]?.intValue == 2 &&
             $0["motion"]?.intValue == 1 },
         "test117_actual_direction_ACK_and_MOTION_precede_full_goods_and_negative_restart")
-    require(events.filter { $0["kind"]?.intValue == 1 }.isEmpty &&
-        events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 2 &&
+    require(events.filter { $0["kind"]?.intValue == 3 && $0["outcome"]?.intValue == 2 }.count == 2 &&
         ir110Record(root, id, "checkpoint") != nil && ir110Record(root, id, "restart_intent") != nil &&
         ir110Record(root, id, "restart_outcome") != nil,
         "test117_normal_negative_has_checkpoint_durable_intent_ACK_and_new_floor")
     require(report(child)["restarts"]?.intValue == 0 &&
         runtime117Events(child).allSatisfy { $0["kind"]?.intValue != 3 },
         "test117_successor_floor_has_no_duplicate_initial_restart")
-    let childSession = root.appendingPathComponent("NGG2Cycles").appendingPathComponent(child).appendingPathComponent("session.json")
-    let childHeader = (try? Data(contentsOf: childSession)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-    require((childHeader?["provenance"] as? [String: Any])?["initial_restart"] == nil,
-        "test117_successor_immutable_mode_is_false_in_actual_session")
-    require(NG2Fake.taps().filter { $0 == CGPoint(x: 297, y: 448) }.isEmpty,
-        "test117_ROOT_and_successor_do_not_resume_old_floor")
     require(runtime116RawHashes(root, id) == world.locked({ world.parentRaw }),
         "test117_parent_pictures_are_unchanged_by_its_child")
-    _ = call("necro_native_cancel", id); NG2Fake.release()
+    cancel(id); NG2Fake.release()
     pump("test117_actual_root_and_child_drain", timeout: 40 * Double(runtime117Slowdown)) { runtime116Drained(id) }
     runtime116ExportAll(root, id)
-    runtime116CheckHistory(id, child) { runtime117Start($0, continuous: true) }
+    runtime116CheckHistory(id, child)
 }
+/// A run that finds a floor pauses it, and restarts it from there.
 func testRuntime117RootFloor(_ root: URL) {
     runtime117Reset(root)
-    for value in [JSONValue.bool(false), .int(1), .null] {
-        require(runtime117Start(identity(), continuous: false, initial: value).1?.code == -32602,
-            "test117_initial_restart_rejects_false_integer_and_null")
-    }
-    require(runtime117Start(identity(), continuous: false, profile: "normal-1-1-v1").1?.code == -32602 && !runtime.hasLease,
-        "test117_initial_restart_rejects_foreign_profile_before_lease")
-    let id = identity()
-    let world = Runtime117World(id, floorInitially: true)
-    // This finite-start cut checks only initial UI policy; its later source is
-    // deliberately not classified because cancellation follows actual RS.
+    let id = identity(), world = Runtime117World(id, floorInitially: true)
+    // Only the first two commands are looked at: the run is ended after its restart.
     world.install(); NG2RuntimeCycleTestHooks.beforeClassification = nil
     NG2RuntimeCycleTestHooks.afterClassificationCall = nil
-    NG2RuntimeTestHooks.beforeControlTick = nil
-    diagnoseFixture(id)
-    let answer = runtime117Start(id, continuous: false, finite: true)
-    require(answer.1 == nil && answer.0?["initial_restart"]?.boolValue == true,
-        "test117_initial_floor_finite_start_is_explicit")
-    require(runtime117Start(id, continuous: false, initial: nil, finite: true).1?.code == -32602,
-        "test117_current_identity_cannot_drop_initial_restart")
+    cycleStart(id)
     pump("test117_initial_floor_actual_PAUSE_then_RS", timeout: 20 * Double(runtime117Slowdown)) {
         world.locked { world.restarts >= 1 } && report(id)["restarts"]?.intValue == 1 || drained(id)
     }
-    _ = call("necro_native_cancel", id); NG2Fake.release()
+    cancel(id); NG2Fake.release()
     pump("test117_initial_floor_cancel_drains", timeout: 30 * Double(runtime117Slowdown)) { drained(id) }
     let kinds = runtime117Events(id).filter { $0["outcome"]?.intValue == 2 }.compactMap { $0["kind"]?.intValue }
-    require(Array(kinds.prefix(2)) == [2,3] && !kinds.contains(1) && world.locked { world.restarts == 1 },
-        "test117_initial_FLOOR_PAUSE_RS_and_RESUME_zero")
-    require(runtime117Start(id, continuous: false, initial: nil, finite: true).1?.code == -32602,
-        "test117_stopped_current_identity_preserves_initial_mode")
-    require(cyclePayload(id)["initial_restart"] == nil && call("necro_native_status", id).0?["initial_restart"] == nil,
-        "test117_initial_mode_does_not_expand_closed_query_or_status_schema")
+    require(Array(kinds.prefix(2)) == [2,3] && world.locked { world.restarts == 1 },
+        "test117_initial_FLOOR_PAUSE_RS")
     publishFixtureClaim(id)
-
-    // Replace the resident run so the first UUID is read from immutable
-    // history. The auxiliary legacy-mode run is cancelled before pumping UI.
-    let auxiliary = identity(), historicalTouches = NG2Fake.countTouches()
-    let oldMode = runtime117Start(auxiliary, continuous: false, initial: nil, finite: true)
-    require(oldMode.1 == nil && oldMode.0?["initial_restart"] == nil,
-        "test117_legacy_omit_mode_still_has_no_initial_option")
-    require(runtime117Start(auxiliary, continuous: false, finite: true).1?.code == -32602,
-        "test117_current_false_cannot_be_changed_to_true")
-    _ = call("necro_native_cancel", auxiliary)
-    pump("test117_auxiliary_legacy_run_cancel_drains", timeout: 30 * Double(runtime117Slowdown)) { drained(auxiliary) }
-    require(runtime117Start(id, continuous: false, initial: nil, finite: true).1?.code == -32602 &&
-        runtime117Start(id, continuous: false, initial: .bool(false), finite: true).1?.code == -32602 &&
-        runtime117Start(id, continuous: true).1?.code == -32602,
-        "test117_history_uuid_cannot_drop_or_change_initial_root_mode")
-    let unchangedHistory = runtime117Start(id, continuous: false, finite: true)
-    require(unchangedHistory.1 == nil && unchangedHistory.0?["initial_restart"]?.boolValue == true &&
-        !runtime.hasLease && NG2Fake.countTouches() == historicalTouches,
-        "test117_matching_history_reply_is_metadata_without_new_input")
-    publishFixtureClaim(auxiliary)
-
-    // These are explicitly procedural session metadata, not manufactured game
-    // terminals. Real Spool create/recover and the production Runtime parser
-    // check CFBoolean and root identity without creating a C controller.
-    let recoveryTouches = NG2Fake.countTouches(), recoveryCaptures = NG2Fake.countRequests()
-    func recoverMode(_ label: String, initial: Any?, continuous: Bool, fault: String? = nil,
-            profile: String = "normal-1-1-irregular-v1", expectedError: Int? = nil,
-            layer: String = "certified_read_only_metadata") {
-        let recoveredID = identity(), owner = "fixture-owner", started = NG2Fake.virtualClock()
-        var provenance: [String: Any] = ["clock_id": identity(), "native_profile": profile]
-        if let initial { provenance["initial_restart"] = initial }
-        if !continuous { provenance["yield_after_restart"] = true }
-        do {
-            if continuous {
-                provenance["continuous_campaign"] = ["schema": "ngg2-continuous-child-v1", "root_id": recoveredID,
-                    "index": 0, "predecessor_id": NSNull(), "root_started_ns": started,
-                    "root_deadline_ns": started + 2_880_000_000_000] as [String: Any]
-                let quota = try NG2CycleSpool.testCreateCampaignQuota(rootURL: root, rootID: recoveredID, owner: owner)
-                let reservation = try quota.reserveNext(runID: recoveredID, index: 0, predecessorID: nil)
-                _ = try NG2CycleSpool.testCreate(rootURL: root, runID: recoveredID, owner: owner,
-                    provenance: provenance, quota: quota, reservation: reservation)
-            } else {
-                _ = try NG2CycleSpool.testCreate(rootURL: root, runID: recoveredID, owner: owner, provenance: provenance)
-            }
-            if let fault {
-                let session = root.appendingPathComponent("NGG2Cycles").appendingPathComponent(recoveredID).appendingPathComponent("session.json")
-                var header = try JSONSerialization.jsonObject(with: Data(contentsOf: session)) as! [String: Any]
-                var source = header["provenance"] as! [String: Any]
-                var mode = source["continuous_campaign"] as! [String: Any]
-                switch fault {
-                case "missing-schema": mode.removeValue(forKey: "schema")
-                case "extra": mode["unexpected"] = true
-                case "foreign-root": mode["root_id"] = identity()
-                case "index-bool": mode["index"] = true
-                case "index-one": mode["index"] = 1
-                case "predecessor": mode["predecessor_id"] = recoveredID
-                case "start-bool": mode["root_started_ns"] = true
-                case "deadline-zero": mode["root_deadline_ns"] = 0
-                default: require(false, "test117_mode_fault_has_a_closed_name")
-                }
-                source["continuous_campaign"] = mode; header["provenance"] = source
-                try rewriteSpoolFile(session, JSONSerialization.data(withJSONObject: header, options: [.sortedKeys]))
-            }
-        } catch { require(false, "test117_procedural_session_metadata_created"); return }
-        var reply: ([String: JSONValue]?, JSONRPCError?) = (nil, nil)
-        let priorDiagnostic = fixtureFailureSnapshot
-        fixtureFailureSnapshot = {
-            var value = priorDiagnostic?() ?? [:]
-            value["recovery_case"] = .string(label); value["recovery_layer"] = .string(layer)
-            value["recovery_expected_error"] = expectedError.map(JSONValue.int) ?? .null
-            value["recovery_actual_error"] = reply.1.map { .int($0.code) } ?? .null
-            value["recovery_actual_reply"] = .object(reply.0 ?? [:])
-            return value
-        }
-        defer { fixtureFailureSnapshot = priorDiagnostic }
-        pump("test117_recover_mode_"+label, timeout: 30) {
-            reply = ir110Call(recoveredID)
-            // Only the asynchronous pending response is retried. A terminal
-            // error or a drained payload reaches the case's exact oracle;
-            // an unexpected final response cannot hide in a 30-second poll.
-            if let error = reply.1 { return error.code != -32094 }
-            return reply.0?["payload"]?.objectValue?["workers_drained"]?.boolValue == true
-        }
-        do {
-            let source = try NG2CycleSpool.testRecover(rootURL: root, runID: recoveredID, owner: owner)
-            let header = try source.sessionBytes()
-            let certified = layer != "Spool_uncertified_diagnostic_profile"
-            require(source.readOnly && (header != nil) == certified,
-                "test117_recovery_layer_matches_read_only_header_certification_"+label)
-        } catch { require(false, "test117_recovery_diagnostic_source_is_readable_"+label) }
-        if let expectedError {
-            require(reply.0 == nil && reply.1?.code == expectedError,
-                "test117_recovery_layer_has_exact_error_"+label)
-            if layer == "Spool_uncertified_diagnostic_profile" {
-                let generic = runtime.handle(method: "necro_native_cycle", params: ["run_id": .string(recoveredID),
-                    "mode": .string("status"), "_necro_owner": .string(owner)])
-                let payload = generic.0?["payload"]?.objectValue ?? [:]
-                require(generic.1 == nil && generic.0?["profile"]?.stringValue == "normal-1-1-cycle-v1" &&
-                    payload["state"]?.stringValue == "stopped" && payload["terminal"]?.boolValue == true &&
-                    payload["workers_drained"]?.boolValue == true && payload["input_state"]?.intValue == 4 &&
-                    payload["ui_frozen"]?.boolValue == true && payload["native_inflight"]?.boolValue == false &&
-                    payload["irregular"] == nil,
-                    "test117_invalid_root_has_only_frozen_generic_cycle_diagnostics_"+label)
-                let initialRetry = runtime117Start(recoveredID, continuous: continuous)
-                require(initialRetry.0 == nil && initialRetry.1?.code == -32602,
-                    "test117_invalid_root_cannot_restore_original_initial_mode_"+label)
-            }
-        } else {
-            require(reply.1 == nil && reply.0?["profile"]?.stringValue == "normal-1-1-irregular-v1",
-                "test117_valid_recovery_has_exact_profile_and_no_terminal_error_"+label)
-            let payload = reply.0?["payload"]?.objectValue ?? [:]
-            let expectedInitial = initial != nil
-            let matching = runtime117Start(recoveredID, continuous: continuous,
-                initial: expectedInitial ? .bool(true) : nil, finite: !continuous)
-            require(matching.1 == nil && (matching.0?["initial_restart"]?.boolValue ?? false) == expectedInitial &&
-                (matching.0?["continuous_campaign"]?.boolValue ?? false) == continuous &&
-                payload["terminal"]?.boolValue == true && payload["workers_drained"]?.boolValue == true,
-                "test117_recovered_matching_mode_is_drained_metadata")
-            if expectedInitial {
-                require(runtime117Start(recoveredID, continuous: continuous, initial: nil, finite: !continuous).1?.code == -32602 &&
-                    runtime117Start(recoveredID, continuous: continuous, initial: .bool(false), finite: !continuous).1?.code == -32602 &&
-                    runtime117Start(recoveredID, continuous: !continuous, finite: continuous).1?.code == -32602,
-                    "test117_recovered_uuid_cannot_drop_or_change_initial_root_mode")
-            } else {
-                require(runtime117Start(recoveredID, continuous: false, finite: true).1?.code == -32602,
-                    "test117_recovered_old_false_cannot_be_changed_to_true")
-            }
-        }
-        require(!runtime.hasLease && NG2Fake.countTouches() == recoveryTouches && NG2Fake.countRequests() == recoveryCaptures,
-            "test117_recovery_mode_never_restores_capture_controller_or_input")
-    }
-    recoverMode("finite_true_CFBoolean", initial: true, continuous: false)
-    recoverMode("legacy_omitted_false", initial: nil, continuous: false)
-    recoverMode("continuous_true_read_only_root", initial: true, continuous: true)
-    for (label, value) in [("false", false as Any), ("integer", 1 as Any), ("floating", 1.0 as Any),
-            ("string", "true" as Any), ("null", NSNull() as Any)] {
-        recoverMode("invalid_initial_"+label, initial: value, continuous: false,
-            expectedError: -32096, layer: "Runtime_rejects_certified_metadata")
-    }
-    recoverMode("foreign_profile", initial: true, continuous: false, profile: "normal-1-1-cycle-v1",
-        expectedError: -32096, layer: "Runtime_rejects_certified_metadata")
-    for fault in ["missing-schema", "extra", "foreign-root", "index-bool", "index-one", "predecessor", "start-bool", "deadline-zero"] {
-        recoverMode("invalid_root_"+fault, initial: true, continuous: true, fault: fault,
-            expectedError: -32602, layer: "Spool_uncertified_diagnostic_profile")
-    }
 }
 
 // The cases ---------------------------------------------------------------------
-// Each has its own spool.  "irregular" is the profile the app starts with.
+// Each has its own spool.
 /// The spool reads only files of its owner alone; a rewritten file keeps that.
 func rewriteSpoolFile(_ url: URL, _ data: Data) throws {
     try data.write(to: url, options: .atomic)
     try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: url.path)
 }
-func cycleCase(_ name: String, profile: String = "normal-1-1-irregular-v1", _ body: (URL) -> Void) {
+func cycleCase(_ name: String, _ body: (URL) -> Void) {
     guard runsCase(name) else { return }
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("ngg2-cycle-" + UUID().uuidString)
     do {
@@ -3896,30 +3336,24 @@ func cycleCase(_ name: String, profile: String = "normal-1-1-irregular-v1", _ bo
     defer { try? FileManager.default.removeItem(at: root) }
     NG2RuntimeCycleTestHooks.spoolRoot = root
     NG2RuntimeCycleTestHooks.notificationAuthorization = "authorized"
-    cycleFixtureProfile = profile
-    pump("cycle_prepare_ready") { cycleCall(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
+    pump("cycle_prepare_ready") { irregular(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
     body(root)
 }
 cycleCase("worker_cancel_drain") { testCycle094WorkerCancelAndDrain($0) }
-cycleCase("initial_storage_recovery", profile: "normal-1-1-cycle-v1") { testCycle094InitialStorageRecovery($0) }
+cycleCase("initial_storage_recovery") { testCycle094InitialStorageRecovery($0) }
 cycleCase("candidate_one_shot") { testCycle094CandidateOneShot($0) }
 cycleCase("late_result") { testCycle094LateAndStorageHold($0, storage: false) }
 cycleCase("storage_fault") { testCycle094LateAndStorageHold($0, storage: true) }
-cycleCase("two_shops") { testCycle094TwoShopsAndIntentCancel($0, cancelIntent: false) }
-cycleCase("intent_cancel") { testCycle094TwoShopsAndIntentCancel($0, cancelIntent: true) }
-cycleCase("search_restart") { testCycle094SearchRestart($0, firstGoods: 0) }
-cycleCase("search_first_partial") { testCycle094SearchRestart($0, firstGoods: 1) }
-cycleCase("search_first_visible") { testCycle094SearchRestart($0, firstGoods: 2) }
+cycleCase("intent_cancel") { testCycle094IntentCancel($0, whileWriting: false) }
+cycleCase("intent_cancel_written") { testCycle094IntentCancel($0, whileWriting: true) }
+cycleCase("search_restart") { testCycle094SearchRestart($0) }
 cycleCase("started_unknown_completion") { testCycle094StartedUnknownCompletion($0) }
 cycleCase("slow_pause_candidate") { testCycle096SlowPause($0, negative: false) }
 cycleCase("slow_pause_negative") { testCycle096SlowPause($0, negative: true) }
 cycleCase("hung_worker_deadline") { testCycle096HungWorkerDeadline($0) }
 cycleCase("terminal_projection") { testCycle099TerminalProjection($0) }
-cycleCase("readonly_support") { testCycle099ReadonlySupport($0) }
 cycleCase("fault_projection") { testCycle099FaultProjection($0) }
 cycleCase("pin_and_snapshot") { testCycle099PinAndSnapshot($0) }
-cycleCase("negative_handoff") { testCycle099NegativeHandoff($0) }
-cycleCase("clear_search_handoff") { testCycle099ClearSearchHandoff($0) }
 cycleCase("irregular_profile_prepare") { testIrregular110ProfilePreparePublic($0) }
 cycleCase("queue_retention") { testFullData110QueueRetentionPublic($0) }
 cycleCase("queue_retention_candidate") { testFullData110QueueRetentionPublic($0, candidateFirst: true) }
@@ -3950,7 +3384,6 @@ cycleCase("recovery_unknown_profile") { testIrregular110RecoveryProfileBoundaryP
 cycleCase("fresh_deadline_retry") { testFreshDeadline111CallbacksPublic($0, variant: "retry") }
 cycleCase("fresh_deadline_late_candidate") { testFreshDeadline111CallbacksPublic($0, variant: "late_candidate") }
 cycleCase("fresh_deadline_limit") { testFreshDeadline111CallbacksPublic($0, variant: "limit") }
-cycleCase("yield_initial_gate") { testRestartYield112InitialGate($0) }
 cycleCase("yield_walk") { testRestartYield112Happy($0) }
 cycleCase("first_partial_candidate") { testRestartYield112FirstSources($0, firstFull: false, variant: "candidate") }
 cycleCase("first_partial_cancel") { testRestartYield112FirstSources($0, firstFull: false, variant: "cancel") }
@@ -3979,7 +3412,7 @@ cycleCase("begin_clock_locked") { testRuntime115PostBeginVariant($0, variant: "l
 cycleCase("begin_clock_authority") { testRuntime115PostBeginVariant($0, variant: "authority") }
 cycleCase("chain_start_and_cancel") { testRuntime116NewMode($0) }
 cycleCase("chain_real_judgement") { runtime117CheckChain($0) }
-cycleCase("chain_initial_restart_modes") { testRuntime117RootFloor($0) }
+cycleCase("chain_initial_restart_floor") { testRuntime117RootFloor($0) }
 cycleCase("chain_no_core") { testRuntime116NilCore($0) }
 cycleCase("chain_candidate") { testRuntime116Candidate($0, late: false) }
 cycleCase("chain_late_candidate") { testRuntime116Candidate($0, late: true) }

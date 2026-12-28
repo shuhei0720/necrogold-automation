@@ -38,7 +38,6 @@ struct ShopWorldOperation {
 struct ShopWorldSnapshot {
     let player: ShopWorldPoint
     let paused: Bool
-    let resumes: Int
     let pauses: Int
     let moves: Int
     let doors: Int
@@ -56,8 +55,8 @@ final class SmallShopWorld {
     private let lock = NSLock()
     private var tiles = [UInt8](repeating: 3, count: 33*33)
     private var player = ShopWorldPoint(x: 0, y: 0)
-    private var paused = true
-    private var resumes = 0, pauses = 0, moves = 0, doors = 0, digs = 0
+    private var paused = false
+    private var pauses = 0, moves = 0, doors = 0, digs = 0
     private var lastBeat: UInt64?
     private var operations: [ShopWorldOperation] = []
     static func vector(_ direction: Int32) -> ShopWorldPoint {
@@ -106,13 +105,12 @@ final class SmallShopWorld {
     }
     private func set(_ point: ShopWorldPoint, _ tile: UInt8) { if let i = index(point) { tiles[i] = tile } }
     func snapshot() -> ShopWorldSnapshot {
-        lock.fixtureLocked { ShopWorldSnapshot(player: player, paused: paused, resumes: resumes, pauses: pauses,
+        lock.fixtureLocked { ShopWorldSnapshot(player: player, paused: paused, pauses: pauses,
             moves: moves, doors: doors, digs: digs, operations: operations) }
     }
     func tap(x: Double, y: Double) {
         lock.fixtureLocked {
-            if x == 297 && y == 448 && paused { paused = false; resumes += 1 }
-            else if x == 390 && y == 448 && !paused { paused = true; pauses += 1 }
+            if x == 390 && y == 448 && !paused { paused = true; pauses += 1 }
         }
     }
     @discardableResult

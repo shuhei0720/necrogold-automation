@@ -24,6 +24,7 @@ extension NG2Runtime {
                 .object(["id": number(frame.id), "start_ns": number(frame.start), "end_ns": number(frame.end),
                     "analysis_end_ns": number(frame.analysisEnd), "completed_prefix_start": number(frame.startPrefix),
                     "completed_prefix_end": number(frame.prefix), "stable": .bool(frame.stable),
+                    "inflight_start": .bool(frame.startInFlight), "inflight_end": .bool(frame.endInFlight),
                     "source_width": .int(frame.rasterTrace.sourceWidth), "source_height": .int(frame.rasterTrace.sourceHeight),
                     "orientation": .int(Int(frame.rasterTrace.orientation))])
             })
@@ -175,6 +176,7 @@ extension NG2Runtime {
             let protected = protectAll ? before.union([source.id]) : Set([source.id])
             let accepted = reserveRestartYieldPinLocked(run, frame: source, protected: protected)
             return ["accepted": .bool(accepted), "pin_count": .int(run.pinned.count),
+                    "evicted": .int(before.subtracting(run.pinned.keys).count),
                     "protected_preserved": .bool(protected.subtracting([source.id]).isSubset(of: Set(run.pinned.keys))),
                     "incoming_retained": .bool(run.pinned[source.id] != nil)]
         }

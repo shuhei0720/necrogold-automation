@@ -32,11 +32,16 @@ func save166Answer(_ label: String, _ work: () -> ([String: JSONValue]?, String?
     }
     return answer ?? [:]
 }
+/// One part of a picture, as the app asks for it.
+func save166Part(_ exporter: NG2CycleExport, _ capture: UInt64, _ offset: Int) -> ([String: JSONValue]?, String?) {
+    let answer = exporter.batch(requests: [(captureID: capture, offset: offset)])
+    return (answer.0?["chunks"]?.arrayValue?.first?.objectValue, answer.1)
+}
 func save166Picture(_ exporter: NG2CycleExport, _ row: [String: Any]) -> Data {
     let id = (row["capture_id"] as! NSNumber).uint64Value, total = row["bytes"] as! Int
     var bytes = Data()
     while bytes.count < total {
-        let part = save166Answer("save166_picture_part") { exporter.chunk(captureID: id, offset: bytes.count) }
+        let part = save166Answer("save166_picture_part") { save166Part(exporter, id, bytes.count) }
         bytes.append(Data(base64Encoded: part["data_base64"]!.stringValue!)!)
         require(part["next_offset"]?.intValue == bytes.count, "save166_picture_part_follows")
     }
@@ -44,7 +49,7 @@ func save166Picture(_ exporter: NG2CycleExport, _ row: [String: Any]) -> Data {
     return bytes
 }
 func save166Spool(_ folder: URL, _ frames: Int) throws -> NG2CycleSpool {
-    let spool = try NG2CycleSpool.testCreate(rootURL: folder, runID: identity(), owner: "fixture-owner")
+    let spool = try NG2CycleSpool.testCreate(rootURL: folder, runID: identity(), owner: owner)
     for index in 1...frames {
         _ = try spool.commitFrame(captureID: UInt64(index), rgba: save166Pixels(index), metadata: ["index": index])
     }
@@ -67,7 +72,7 @@ func testSave166Alpha(_ folder: URL) throws {
         var bytes = save166Pixels(3)
         bytes[place] = 254
         var refused = false
-        let spool = try NG2CycleSpool.testCreate(rootURL: folder, runID: identity(), owner: "fixture-owner")
+        let spool = try NG2CycleSpool.testCreate(rootURL: folder, runID: identity(), owner: owner)
         do { _ = try spool.commitFrame(captureID: 1, rgba: bytes, metadata: [:]) }
         catch NG2CycleSpool.Failure.invalid(let reason) { refused = reason == "raster-alpha" }
         require(refused, "save166_a_transparent_pixel_is_refused_at_" + String(place))
@@ -77,7 +82,7 @@ func testSave166Alpha(_ folder: URL) throws {
 /// One picture is converted and listed; every frame stays in the records.
 func testSave166Limited(_ folder: URL) throws {
     let spool = try save166Spool(folder, 6)
-    let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: "fixture-owner", pictures: [4])
+    let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: owner, pictures: [4])
     exporter.prepare()
     let payload = save166Answer("save166_limited_manifest") { exporter.manifest() }
     let manifest = save166Object(payload["manifest_json"])
@@ -91,7 +96,7 @@ func testSave166Limited(_ folder: URL) throws {
     let files = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("NGG2Cycles/" + spool.runID).path)
     require(files.filter({ $0.hasSuffix(".png") }).count == 1 && files.filter({ $0.hasSuffix(".rgba") }).count == 6,
         "save166_no_picture_is_converted_for_nothing_and_no_original_is_removed")
-    require(exporter.chunk(captureID: 5, offset: 0).1 == "invalid_cycle_export_range", "save166_a_picture_left_out_is_no_picture_of_it")
+    require(save166Part(exporter, 5, 0).1 == "invalid_cycle_export_range", "save166_a_picture_left_out_is_no_picture_of_it")
     // The same manifest after the app was started again, by any reader.
     let reopened = try NG2CycleSpool.testRecover(rootURL: folder, runID: spool.runID, owner: "another-owner")
     let again = NG2CycleExport(spool: reopened, status: save166Status, recovered: true, owner: "another-owner")
@@ -108,7 +113,7 @@ func testSave170CrackPictures(_ folder: URL) throws {
     require(NG2CycleExport.ordinaryPictures(shop: 6, cracks: [1, 2, 3, 4, 5], stored: stored) == [1, 2, 3, 4, 5, 6], "save170_every_judged_picture")
     require(NG2CycleExport.ordinaryPictures(shop: 4, cracks: [4, 4], stored: stored) == [4], "save170_a_judgement_on_the_shop_picture_is_one_picture")
     let spool = try save166Spool(folder, 6)
-    let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: "fixture-owner",
+    let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: owner,
         pictures: NG2CycleExport.ordinaryPictures(shop: 4, cracks: [2, 5], stored: stored))
     exporter.prepare()
     let manifest = save166Object(save166Answer("save170_manifest") { exporter.manifest() }["manifest_json"])
@@ -128,7 +133,7 @@ func testSave166Parallel(_ folder: URL) throws {
     var hashes: [[String]] = []
     for quiet in [true, false] {
         let spool = try save166Spool(folder, 7)
-        let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: "fixture-owner", quiet: quiet)
+        let exporter = NG2CycleExport(spool: spool, status: save166Status, recovered: false, owner: owner, quiet: quiet)
         exporter.prepare()
         let manifest = save166Object(save166Answer("save166_manifest_of_all") { exporter.manifest() }["manifest_json"])
         let images = manifest["images"] as? [[String: Any]] ?? []
@@ -151,7 +156,7 @@ func save166Campaign(_ root: URL) -> (String, Runtime116State) {
         world.locked { world.activeID = childID }
         state.locked { state.child = childID; state.admitted += 1 }
     }
-    require(runtime117Start(id, continuous: true).1 == nil, "save166_the_campaign_starts")
+    cycleStart(id)
     return (id, state)
 }
 /// While the next run plays, the finished one gives its records and the one
@@ -160,7 +165,7 @@ func testSave166DuringPlay(_ root: URL) {
     let (id, state) = save166Campaign(root)
     func moves(_ run: String) -> Int { report(run)["moves"]?.intValue ?? 0 }
     pump("save166_the_next_run_plays", timeout: 50) {
-        _ = runtime116Status(id)
+        _ = campaignStatus(id)
         let child = state.locked { state.child }
         return !child.isEmpty && moves(child) >= 1 || runtime116Drained(id)
     }
@@ -168,12 +173,12 @@ func testSave166DuringPlay(_ root: URL) {
     require(!child.isEmpty && runtime.hasLease && !runtime116Drained(id), "save166_the_campaign_is_being_played")
     let originals = runtime116RawHashes(root, id)
     require(originals.count > 1, "save166_the_finished_run_has_more_than_one_picture")
-    let bad = cycleCall(id, "manifest", extra: ["images": .string("all")])
+    let bad = irregular(id, "manifest", ["images": .string("all")])
     require(bad.1?.code == -32602, "save166_only_the_known_choice_of_pictures_is_taken")
     var ready = false
     pump("save166_a_finished_run_is_readable_during_play", timeout: 12) {
-        _ = runtime116Status(id)
-        let answer = cycleCall(id, "manifest", extra: ["images": .string("shop")])
+        _ = campaignStatus(id)
+        let answer = irregular(id, "manifest", ["images": .string("shop")])
         if let error = answer.1 { require(error.code == -32094, "save166_the_manifest_only_waits") }
         ready = answer.0 != nil
         return ready
@@ -193,7 +198,7 @@ func testSave166DuringPlay(_ root: URL) {
     require(runtime116RawHashes(root, id) == originals, "save166_nothing_is_removed_while_the_campaign_plays")
     runtime116LiveExportBlocked(child)
     pump("save166_the_player_goes_on", timeout: 50) {
-        _ = runtime116Status(id)
+        _ = campaignStatus(id)
         let playing = state.locked { state.child }
         return moves(playing) > (playing == child ? before : 0) || runtime116Drained(id)
     }
@@ -201,7 +206,7 @@ func testSave166DuringPlay(_ root: URL) {
         "save166_the_input_of_the_next_run_was_not_held_back")
     require(runtime116Payload(id, keepalive: false)["stop_reason"]?.stringValue ?? "none" == "none",
         "save166_saving_is_no_reason_to_stop")
-    _ = call("necro_native_cancel", id); NG2Fake.release()
+    cancel(id); NG2Fake.release()
     pump("save166_the_campaign_ends", timeout: 50) { runtime116Drained(id) }
     let children = runtime116Children(id)
     guard let last = children.last?["run_id"]?.stringValue else { require(false, "save166_the_last_run_is_listed"); return }
@@ -211,7 +216,7 @@ func testSave166DuringPlay(_ root: URL) {
     let outcome = cyclePayload(last)["cycle"]?.objectValue?["outcome"]?.stringValue
     require(outcome != "negative" && all.count > 1, "save166_the_last_run_is_not_an_ordinary_one_" + (outcome ?? "none") + "_" + String(all.count))
     pump("save166_the_manifest_of_a_run_that_is_not_ordinary", timeout: 30) {
-        let answer = cycleCall(last, "manifest", extra: ["images": .string("shop")])
+        let answer = irregular(last, "manifest", ["images": .string("shop")])
         if let error = answer.1 { require(error.code == -32094, "save166_the_manifest_only_waits") }
         return answer.0 != nil
     }
@@ -228,7 +233,7 @@ func testSave166Refused(_ root: URL) {
     let (id, state) = save166Campaign(root)
     // Room for what this run may still write, not for one more.
     NG2RuntimeCycleTestHooks.beforeIntentWrite = { _ in NG2CycleSpoolTestHooks.availableBytes = 300 * 1024 * 1024 }
-    pump("save166_a_campaign_without_room_ends", timeout: 50) { _ = runtime116Status(id); return runtime116Drained(id) }
+    pump("save166_a_campaign_without_room_ends", timeout: 50) { _ = campaignStatus(id); return runtime116Drained(id) }
     let payload = runtime116Payload(id, keepalive: false)
     require(payload["stop_reason"]?.stringValue == "escrow_quota" && state.locked({ state.admitted == 0 }),
         "save166_no_run_is_started_without_room")
@@ -243,7 +248,7 @@ final class Save166Port: NG2LoopPort {
     var refused: [String] = [], quietNow = false, loud = 0
     func call(_ method: String, _ params: [String: JSONValue]) -> ([String: JSONValue]?, JSONRPCError?) {
         var owned = params
-        owned["_necro_owner"] = .string("fixture-owner")
+        owned[NG2Runtime.ownerParam] = .string(owner)
         if method == "necro_native_start" {
             ready?(params["run_id"]!.stringValue!)
         }

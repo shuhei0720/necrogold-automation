@@ -2554,8 +2554,7 @@ final class NG2Runtime {
         if let root = run.campaign, run.campaignContinuation.qualified == 1,
            root.permits(Self.now()), root.gate.ng2Locked({ !root.stopped }) { return }
         let outcome: Int32? = run.lock.ng2Locked {
-            let preparedDiagnostic = run.campaign != nil && cycle.terminalRecord == nil
-            guard (!cycle.recovered || preparedDiagnostic), !cycle.notificationRequested, ownerActive(run) else { return nil }
+            guard !cycle.recovered, !cycle.notificationRequested, ownerActive(run) else { return nil }
             let positive = run.controllerSnapshot?.status.paused == 1 && run.cancelReason == 0
                 && (cycle.companion.outcome == 1 || cycle.companion.outcome == 2)
             let hintHeld = run.irregular.companion.stage == 9 && run.irregular.companion.held_reason == 4
@@ -3283,10 +3282,9 @@ final class NG2Runtime {
         run.core = core
         // The root restarts the level it finds; a successor plays the level
         // its predecessor's restart has already opened.
-        let fromRestart = Self.beginsWithRestart(run)
         guard ng2_controller_enable_irregular(core) == 1,
-              ng2_controller_enable_continuous(core, fromRestart ? 0 : 1, root.deadline) == 1,
-              !fromRestart || ng2_controller_enable_initial_restart(core) == 1 else {
+              ng2_controller_enable_continuous(core, run.campaignIndex == 0 ? 0 : 1, root.deadline) == 1,
+              !Self.beginsWithRestart(run) || ng2_controller_enable_initial_restart(core) == 1 else {
             run.cancel(17)
             run.lock.ng2Locked { run.captureWorkerDone = true }
             ng2_controller_cancel(core, Self.now(), 17); self.cycle(run); return
