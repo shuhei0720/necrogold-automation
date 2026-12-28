@@ -15,7 +15,7 @@ int ng2_fixture_cycle_search_rgba(uint8_t *out, size_t length, int32_t world_x,
     int32_t variant, int32_t goods);
 void ng2_fixture_partial_unknown110(const NG2Scene *, uint64_t, uint64_t, NG2RingResult *);
 int ng2_fixture_irregular110(uint8_t *, size_t, int, int, int);
-int ng2_fixture_shop117_rgba(uint8_t *, size_t, int, int, int, double);
+int ng2_fixture_drawn_shop_rgba(uint8_t *, size_t, int, int, double);
 typedef void (*NG2FixtureBegin)(void *, uint64_t, uint64_t, int32_t);
 void ng2_fixture_begin_install(NG2FixtureBegin, void *);
 uint64_t ng2_fixture_not_before(uint64_t);

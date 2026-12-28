@@ -108,7 +108,7 @@ def consumer_library(directory):
     source.write_text('#include "' + str(CORE / 'NG2Controller.c') + '"\n'
                       'int goods147_consumer(const NG2Scene*s,const NG2RingResult*r){\n'
                       ' NG2Controller p={0};p.cycle.full_seen=1;p.cycle_anchor=*s;\n'
-                      ' return cycle_negative_witness(&p,r);}\n')
+                      ' return cycle_visible_witness147(&p,r);}\n')
     objects = []
     for path in (source, CORE / 'NG2Beat.c', CORE / 'NG2Navigation.c', CORE / 'NG2Perception.c'):
         target = directory / (path.stem + '.o')

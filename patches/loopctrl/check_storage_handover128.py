@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-import check_runtime_cycle094 as shared
+import check_ngg2 as shared
 
 HERE = Path(__file__).resolve().parent
 BASELINE = {
@@ -78,7 +78,7 @@ void ng2_test_pause(uint8_t *out,size_t length) {
 }
 ''')
         objects = []
-        c_sources = [native/name for name in shared.NATIVE]+[HERE/'ngg2_runtime_scene_fixtures.c', stage/'pause.c']
+        c_sources = [native/name for name in shared.CORE]+[HERE/'ngg2_runtime_scene_fixtures.c', stage/'pause.c']
         for index, path in enumerate(c_sources):
             obj = stage/('native-'+str(index)+'.o')
             flags = ['-O0'] if path.name in ('NG2Controller.c', 'NG2Beat.c') else ['-O2', '-fno-fast-math', '-ffp-contract=off']

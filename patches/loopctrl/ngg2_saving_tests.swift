@@ -1,4 +1,4 @@
-// TEST166: a finished run is read and published while the next one is played.
+// Saving: a finished run is read and published while the next one is played.
 // The pixels, the UI and the clock are procedural; Ring, controller, Runtime,
 // Spool and exporter are the production ones.  No phone and no game.
 func save166Pixels(_ seed: Int) -> Data {
@@ -144,16 +144,14 @@ func testSave166Parallel(_ folder: URL) throws {
 
 /// The campaign of the TEST116 world, with a new made-up floor for every run.
 func save166Campaign(_ root: URL) -> (String, Runtime116State) {
-    runtime116Reset(root)
+    runtime117Reset(root)
     let id = identity(), state = Runtime116State()
-    let first = Runtime112UpperWorld(id, mirrored: false, cancelPartial: false)
-    state.worlds.append(first); first.install(); runtime116Heartbeat(id)
+    let world = Runtime117World(id, floorInitially: false, endless: true); world.install()
     NG2RuntimeContinuousTestHooks.afterChildAdmitted = { _, _, childID, _ in
-        let next = Runtime112UpperWorld(childID, mirrored: false, cancelPartial: false)
-        state.locked { state.child = childID; state.admitted += 1; state.worlds.append(next) }
-        next.install(); runtime116Heartbeat(id)
+        world.locked { world.activeID = childID }
+        state.locked { state.child = childID; state.admitted += 1 }
     }
-    runtime116Begin(id)
+    require(runtime117Start(id, continuous: true).1 == nil, "save166_the_campaign_starts")
     return (id, state)
 }
 /// While the next run plays, the finished one gives its records and the one
@@ -246,8 +244,7 @@ final class Save166Port: NG2LoopPort {
         var owned = params
         owned["_necro_owner"] = .string("fixture-owner")
         if method == "necro_native_start" {
-            // This world begins on the floor, not on the pause screen.
-            owned["initial_restart"] = nil; ready?(params["run_id"]!.stringValue!)
+            ready?(params["run_id"]!.stringValue!)
         }
         if params["mode"]?.stringValue == "campaign_status", quietNow { loud += 1 }
         let answer = runtime.handle(method: method, params: owned)
@@ -267,17 +264,17 @@ final class Save166Port: NG2LoopPort {
     var build: String { "5051" }
 }
 func testSave166Loop(_ root: URL) throws {
-    runtime116Reset(root)
-    let state = Runtime116State(), port = Save166Port()
-    func world(_ id: String, _ campaign: String) {
-        let next = Runtime112UpperWorld(id, mirrored: false, cancelPartial: false)
-        state.locked { state.child = id; state.admitted += 1; state.worlds.append(next) }
-        next.install(); runtime116Heartbeat(campaign)
+    runtime117Reset(root)
+    let state = Runtime116State(), port = Save166Port(); var world: Runtime117World?
+    port.ready = { id in
+        world = Runtime117World(id, floorInitially: false, endless: true); world!.install()
+        state.locked { state.child = id; state.admitted += 1 }
     }
-    port.ready = { world($0, $0) }
-    NG2RuntimeContinuousTestHooks.afterChildAdmitted = { campaign, _, child, _ in world(child, campaign) }
-    let output = CommandLine.arguments.count > 2 ? URL(fileURLWithPath: CommandLine.arguments[1]) : root
-    let store = try NG2LoopStore(root: output.appendingPathComponent("NecroLoop"))
+    NG2RuntimeContinuousTestHooks.afterChildAdmitted = { _, _, child, _ in
+        world!.locked { world!.activeID = child }
+        state.locked { state.child = child; state.admitted += 1 }
+    }
+    let store = try NG2LoopStore(root: root.appendingPathComponent("NecroLoop"))
     let driver = NG2LoopDriver(port: port, store: store, resume: false)
     let gate = NSLock(); var done = false
     let thread = Thread { driver.run(); gate.lock(); done = true; gate.unlock() }
@@ -301,28 +298,16 @@ func testSave166Loop(_ root: URL) throws {
     require(share.runIDs.count == runs.count && share.left == 0, "save166_every_run_can_be_sent")
 }
 
-let root166 = FileManager.default.temporaryDirectory.appendingPathComponent("save166-" + UUID().uuidString)
-try FileManager.default.createDirectory(at: root166, withIntermediateDirectories: true,
-    attributes: [.posixPermissions: NSNumber(value: 0o700)])
-let case166 = CommandLine.arguments.last ?? ""
-let folder166 = try save166Folder(root166, "case")
-switch case166 {
-case "quota": try testSave166Quota(folder166)
-case "alpha": try testSave166Alpha(folder166)
-case "limited": try testSave166Limited(folder166)
-case "parallel": try testSave166Parallel(folder166)
-case "crack_pictures": try testSave170CrackPictures(folder166)
-case "during_play", "refused_next", "loop":
-    NG2RuntimeCycleTestHooks.spoolRoot = root166
-    NG2RuntimeCycleTestHooks.notificationAuthorization = "authorized"
-    cycleFixtureProfile = "normal-1-1-irregular-v1"
-    pump("save166_prepare_ready") { cycleCall(identity(), "prepare").0?["payload"]?.objectValue?["ready"]?.boolValue == true }
-    switch case166 {
-    case "during_play": testSave166DuringPlay(folder166)
-    case "refused_next": testSave166Refused(folder166)
-    default: try testSave166Loop(folder166)
+func savingCase(_ name: String, _ body: (URL) throws -> Void) {
+    cycleCase(name) { root in
+        do { try body(try save166Folder(root, "case")) } catch { require(false, "save166_no_error") }
     }
-default: require(false, "save166_unknown_case")
 }
-try? FileManager.default.removeItem(at: root166)
-print("PASS save166 " + case166)
+savingCase("saving_quota") { try testSave166Quota($0) }
+savingCase("saving_alpha") { try testSave166Alpha($0) }
+savingCase("saving_limited") { try testSave166Limited($0) }
+savingCase("saving_parallel") { try testSave166Parallel($0) }
+savingCase("saving_crack_pictures") { try testSave170CrackPictures($0) }
+savingCase("saving_during_play") { testSave166DuringPlay($0) }
+savingCase("saving_refused_next") { testSave166Refused($0) }
+savingCase("saving_loop") { try testSave166Loop($0) }

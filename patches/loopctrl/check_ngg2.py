@@ -32,13 +32,15 @@ import shutil
 import subprocess
 import sys
 
-import generate_shop117_pixels as drawn_shop
+import generate_drawn_shop as drawn_shop
 
 HERE = Path(__file__).resolve().parent
 PARTS = ('ticket', 'api', 'raster', 'perception', 'runtime', 'capture')
 STRICT_FP = ['-fno-fast-math', '-ffp-contract=off']
+# The files of the core, and the readers of the ring's picture in NG2RingKernel/.
 NATIVE = ('NG2Beat.c', 'NG2Controller.c', 'NG2Navigation.c', 'NG2Perception.c', 'NG2Ring.c')
 KERNEL = ('observe.c', 'icon.c', 'word.c')
+CORE = (*NATIVE, *('NG2RingKernel/' + name for name in KERNEL))
 RUNTIME_PASS = ('PASS production Runtime public API/capture/raster/real C/main-input/watchdog/drain integration; '
                 'UIKit/XCTest/daemon faked')
 SLOW_HOST = 'slow-host'
@@ -239,7 +241,8 @@ def perception(upstream, output):
 
 # runtime ---------------------------------------------------------------------------------------
 
-RUNTIME_TESTS = ('ngg2_runtime_support.swift', 'ngg2_runtime_tests.swift', 'ngg2_startup_tests.swift', 'ngg2_cycle_tests.swift')
+RUNTIME_TESTS = ('ngg2_runtime_support.swift', 'ngg2_runtime_tests.swift', 'ngg2_startup_tests.swift', 'ngg2_cycle_tests.swift',
+                 'ngg2_saving_tests.swift')
 # The C fixture stands between the Runtime and these three functions of the core.
 WATCHED = ('ng2_controller_begin', 'ng2_controller_tick', 'ng2_controller_stop_detail')
 
@@ -257,11 +260,11 @@ def perception_masks(source):
 
 
 def runtime_case_names(tests):
-    """Every case has one guard: runsCase("name") or cycleCase("name")."""
+    """Every case has one guard with its name: runsCase, cycleCase or savingCase."""
     code = re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', lambda found: found.group(1) or '', tests, flags=re.S)
-    names = tuple(dict.fromkeys(re.findall(r'\b(?:runsCase|cycleCase)\("(\w+)"', code)))
-    calls = len(re.findall(r'(?<!func )\b(?:runsCase|cycleCase)\((?!name\))', code))
-    if not names or calls != len(re.findall(r'\b(?:runsCase|cycleCase)\("\w+"', code)):
+    names = tuple(dict.fromkeys(re.findall(r'\b(?:runsCase|cycleCase|savingCase)\("(\w+)"', code)))
+    calls = len(re.findall(r'(?<!func )\b(?:runsCase|cycleCase|savingCase)\((?!name\))', code))
+    if not names or calls != len(re.findall(r'\b(?:runsCase|cycleCase|savingCase)\("\w+"', code)):
         raise SystemExit('a case of the Runtime is not named by a literal')
     return names
 
@@ -278,7 +281,7 @@ def slow_host_cases(tests):
             inside = started.group(1) in helpers
         if line.startswith('final class '):
             names = ()
-        names = tuple(re.findall(r'\b(?:runsCase|cycleCase)\("(\w+)"', line)) or names
+        names = tuple(re.findall(r'\b(?:runsCase|cycleCase|savingCase)\("(\w+)"', line)) or names
         if not inside and admits.search(line):
             found.update(names)
         if line == '}':
@@ -466,6 +469,11 @@ FAULTS = {
     'export-retired-raw-storage': (R, 'old.images.removeAll(); old.pinned.removeAll()\n                        '
                                    'old.initial = nil; old.found = nil; old.latest = nil', '',
                                    PAGED, 'paged_replacement_retires_previous_raw_and_encoded_storage'),
+    # a run of several shops lets go only when its judgement and its writer have returned
+    'cycle-drain': (R, '                    && !(run.cycle?.workerBusy ?? false) && (run.cycle == nil || run.cycle!.terminalPersisted)', '',
+                    'worker_cancel_drain', 'cycle094_cancel_holds_lease_until_worker_and_main_return'),
+    'cycle-unknown-projection': (R, '"native_inflight": .bool(run.inFlight && !drained)', '"native_inflight": .bool(run.inFlight)',
+                                 'started_unknown_completion', 'cycle094_unknown_synth_actual_drain_projection'),
 }
 
 
@@ -512,7 +520,8 @@ def runtime(upstream, output, cases=None, faults=None):
             linked[C] = folder / 'changed.o'
             controller(folder / C, linked[C], 'runtime-%s-c' % label)
         build(['swiftc', stage / 'RPCTypes.swift', native / 'NG2Ticket.swift', native / 'NG2Raster.swift', native / 'NG2CycleWire.swift',
-               native / 'NG2CycleSpool.swift', native / 'NG2CycleExport.swift', folder / R, HERE / 'ngg2_runtime_fakes.swift', stage / 'main.swift',
+               native / 'NG2CycleSpool.swift', native / 'NG2CycleExport.swift', upstream / 'LoopCtrlKit/NG2LoopStore.swift',
+               native / 'NG2LoopDriver.swift', folder / R, HERE / 'ngg2_runtime_fakes.swift', stage / 'main.swift',
                '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native), '-Xcc', '-I' + str(HERE), '-import-objc-header', stage / 'Bridge.h',
                *linked.values(), *stage.glob('ngg2_*.o'), '-o', folder / 'tests'], output, 'runtime-' + label, 900)
         return folder / 'tests'

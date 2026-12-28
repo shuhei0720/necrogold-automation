@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       earlier_only:
-        description: Names of the earlier checkers to run alone, separated by spaces (empty runs them all)
+        description: Names of the checkers of run_earlier_checkers.py to run alone, separated by spaces (empty runs them all)
         required: false
         default: ''
   workflow_call:
@@ -93,11 +93,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 driver/patches/loopctrl/check_loop165.py upstream "$RUNNER_TEMP/test165-loop" 2>&1 | tee "$RUNNER_TEMP/swift/loop165.txt"
-      - name: 'Swift: a finished run is written down while the next one is played'
-        if: ${{ !cancelled() && steps.sources.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          python3 driver/patches/loopctrl/check_save166.py upstream "$RUNNER_TEMP/test166-save" 2>&1 | tee "$RUNNER_TEMP/swift/save166.txt"
       - name: Every Swift checker ran exactly its declared cases
         working-directory: driver
         run: |
@@ -108,12 +103,11 @@ jobs:
           python3 tools/release.py mac-cases check_handover_spool128.py "$RUNNER_TEMP/test128-handover-spool"
           python3 tools/release.py mac-cases check_handover_runtime128.py "$RUNNER_TEMP/test128-handover-runtime"
           python3 tools/release.py mac-cases check_loop165.py "$RUNNER_TEMP/test165-loop"
-          python3 tools/release.py mac-cases check_save166.py "$RUNNER_TEMP/test166-save"
       - name: List the result files
         if: ${{ !cancelled() }}
         working-directory: driver
         run: |
-          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* "$RUNNER_TEMP"/test165-* "$RUNNER_TEMP"/test166-* \
+          python3 tools/release.py inventory "$RUNNER_TEMP/swift" "$RUNNER_TEMP"/test131-* "$RUNNER_TEMP"/test128-* "$RUNNER_TEMP"/test165-* \
             --artifact swift --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/swift/artifact-files.json"
       - name: Keep the Swift results
         if: ${{ !cancelled() }}
@@ -129,14 +123,13 @@ jobs:
             ${{ runner.temp }}/test128-handover-spool/
             ${{ runner.temp }}/test128-handover-runtime/
             ${{ runner.temp }}/test165-loop/
-            ${{ runner.temp }}/test166-save/
           if-no-files-found: error
           retention-days: 30
 
   earlier:
-    # The checkers of earlier versions (patches/loopctrl/run_earlier_checkers.py),
-    # all but check_ngg2, which the job below runs.
-    name: Swift checkers of earlier versions
+    # The checkers of patches/loopctrl/run_earlier_checkers.py, all but
+    # check_ngg2, which the job below runs.
+    name: Swift checkers of the patches, the spool and the handover
     if: ${{ inputs.earlier_only != 'check_ngg2' }}
     runs-on: macos-26
     timeout-minutes: 90
@@ -185,11 +178,11 @@ jobs:
           python3 driver/patches/loopctrl/apply_ngg2.py upstream 2>&1 | tee "$RUNNER_TEMP/earlier/g2-applied.txt"
           cd driver
           python3 tools/release.py verify-sources ../upstream
-      - name: 'Swift: every other checker of an earlier version, one after the other'
+      - name: 'Swift: every other checker of the list, one after the other'
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/venv/bin/python" driver/patches/loopctrl/run_earlier_checkers.py upstream "$RUNNER_TEMP/earlier/out" --stage g2 ${EARLIER_ONLY:+--only $EARLIER_ONLY} --without check_ngg2 2>&1 | tee -a "$RUNNER_TEMP/earlier/earlier.txt"
-      - name: Every earlier checker ran and passed
+      - name: Every checker of the list ran and passed
         if: ${{ inputs.earlier_only == '' }}
         working-directory: driver
         run: |
@@ -211,7 +204,7 @@ jobs:
           retention-days: 30
 
   contract:
-    # check_ngg2: the contract cases of the Runtime, then 59 deliberate faults,
+    # check_ngg2: the contract cases of the Runtime, then its deliberate faults,
     # each of which has to fail on its own named line.  Every fault is a whole
     # build of the Runtime, so the checker runs in a job of its own, beside the
     # others.

@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import zipfile
 
-import check_runtime_cycle094 as shared
+import check_ngg2 as shared
 
 HERE = Path(__file__).resolve().parent
 RUNTIME_CASES = ('goes_on_until_the_guard', 'a_pause_that_did_nothing', 'returns_after_the_own_pause',
@@ -98,7 +98,7 @@ def main():
             '#include "ngg2_runtime_scene_fixtures.h"\nvoid ng2_test_pause(uint8_t *,size_t);\n'
             'void ng2_test_pause_restart(uint8_t *,size_t);\n')
         (whole / 'pause.c').write_text(PAUSE)
-        sources = [native / name for name in shared.NATIVE] + [HERE / 'ngg2_runtime_scene_fixtures.c', whole / 'pause.c']
+        sources = [native / name for name in shared.CORE] + [HERE / 'ngg2_runtime_scene_fixtures.c', whole / 'pause.c']
         objects = [whole / ('native-%d.o' % index) for index in range(len(sources))]
         with ThreadPoolExecutor(3) as pool:
             jobs = [pool.submit(compile_or_exit, ['swiftc', '-O', '-swift-version', '5', stage / 'RPCTypes.swift',
