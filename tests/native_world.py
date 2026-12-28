@@ -15,7 +15,9 @@ A level is a list of rows.  One character is one cell::
 
 ``Game`` plays the levels one after the other.  ``see`` may change every
 picture before the Controller gets it (``see(scene, game)``), ``touch`` what a
-tap does (``touch(kind, direction, game)``; return False and nothing happens).
+tap does (``touch(kind, direction, game)``; return False and nothing happens),
+``crack`` the cracked wall the picture reading reports (``crack(scene, game)``:
+kind, x, y or None).
 """
 import ctypes as C
 import random
@@ -34,6 +36,7 @@ UNKNOWN, CANDIDATE, TARGET, NEGATIVE = 0, 1, 2, 3
 VECTORS = {LEFT: (-1, 0), RIGHT: (1, 0), UP: (0, -1), DOWN: (0, 1)}
 TILES = {'@': FLOOR, '.': FLOOR, ',': FLOOR, '#': STONE, 'd': DIRT, 'G': GOLD, 'g': GOLD, 'D': DOOR, 'I': ITEM}
 HIDDEN = ',Ig'
+GREYS = bytes(20 + value % 80 for value in range(256))
 WIDTH, HEIGHT, CELL = 224, 104, 9
 REASONS = {0: 'none', 1: 'goods', 2: 'cancelled', 3: 'foreground', 4: 'locked', 5: 'owner', 6: 'capture', 7: 'stale', 8: 'beat',
            9: 'late', 10: 'movement', 11: 'unknown input', 12: 'no path', 13: 'partial goods', 14: 'limit', 15: 'session',
@@ -57,7 +60,7 @@ class Level:
         noise = random.Random(seed)
         self.margin = 20 * CELL
         self.stride = WIDTH + 2 * self.margin
-        self.texture = bytes(noise.randrange(20, 100) for _ in range(self.stride * (HEIGHT + 2 * self.margin)))
+        self.texture = noise.randbytes(self.stride * (HEIGHT + 2 * self.margin)).translate(GREYS)
         self.fingerprint = bytes(noise.randrange(256) for _ in range(48))
         self.bought = False
 
@@ -132,13 +135,13 @@ class Game:
     """One run of the app: the pictures, the taps and the judgement of the goods."""
     PICTURE_EVERY, PICTURE_TAKES, TAP_TAKES, TAP_ANSWER, JUDGE_TAKES = 40 * MS, 25 * MS, 30 * MS, 75 * MS, 50 * MS
 
-    def __init__(self, test, *levels, first=True, see=None, touch=None, judge=None):
+    def __init__(self, test, *levels, first=True, see=None, touch=None, judge=None, crack=None):
         """The app's run.  The first of a series restarts the level it finds before
         anything else (``first``); each later one begins on the level the last shop left."""
         self.test = test
         self.lib = getattr(test, 'lib', None) or core.library()  # test.lib: a core broken on purpose
         self.levels, self.number = list(levels), 0
-        self.see, self.touch, self.judge = see, touch, judge
+        self.see, self.touch, self.judge, self.crack = see, touch, judge, crack
         self.now = self.started = 100 * SECOND
         self.paused = first
         self.engine = self.lib.ng2_controller_create_cycle(self.now)
@@ -151,7 +154,7 @@ class Game:
         self.prefix = self.serial = 0
         self.next_picture, self.taking, self.pictures = self.now, None, {}
         self.command = self.tap = self.worker = None
-        self.log, self.judgements, self.taps = [], [], []
+        self.log, self.judgements, self.taps, self.cracks = [], [], [], []
         self.foreground, self.locked, self.owner, self.answer = 1, 0, 1, 1  # what the app tells with every call
 
     @property
@@ -205,6 +208,9 @@ class Game:
             seen.hud_mask = 15
         self.lib.ng2_controller_observe_irregular_at(self.engine, C.byref(scene), C.byref(seen), self.serial, start,
                                                      start + self.PICTURE_TAKES, self.prefix, steady, self.now)
+        found = self.crack(scene, self) if self.crack else None
+        if found and self.lib.ng2_controller_crack_at(self.engine, self.serial, self.prefix, *found, 900, self.now):
+            self.cracks.append((self.number, *found))
 
     def act(self, kind, direction):
         if self.touch and self.touch(kind, direction, self) is False:

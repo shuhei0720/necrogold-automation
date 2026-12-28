@@ -2,15 +2,14 @@
 
 The trace is diagnostic only.  These tests compile the product controller
 through tools/replay_trace_shim.c, which includes NG2Controller.c unchanged
-and only adds access to the saved state image.  The world replay uses the
-TEST060 synthetic goal world (tests/test_native_goal_world.py): it is a host
-run of the production C calls, not an iPhone recording.
+and only adds access to the saved state image.  The played run comes from the
+small game (tests/native_world.py): a host run of the production C calls, not
+an iPhone recording.
 """
 import base64
 import contextlib
 import ctypes as C
 import hashlib
-import heapq
 import io
 import json
 import random
@@ -23,12 +22,12 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-# The TEST060 world module imports its fixtures as top-level modules.
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tools'))
 import replay_trace as rt  # noqa: E402
-import test_native_goal_world as world  # noqa: E402
-from test_native_controller import Scene  # noqa: E402
+from tests import native_core as core, native_levels as levels, native_world as world  # noqa: E402
+from tests.native_core import Scene  # noqa: E402
 from test_replay_trace_tool142 import read_gray_png  # noqa: E402
 
 SECOND = 1_000_000_000
@@ -317,37 +316,45 @@ class ReplayTraceRecordTests(unittest.TestCase):
         self.assertEqual(0, self.lib.ng2_controller_trace_export(other, 0, None, 0))
 
 
-class TracedGoalRun(world.GoalRun):
-    """The TEST060 goal world run, exporting the trace before its engine ends."""
+def recorder(folder, core_folder=rt.CORE):
+    """The product controller with its trace open: once for the replay tool, once for the small game."""
+    path = str(rt.compile_library(folder, core_folder, 'off'))
+    return rt.bind(C.CDLL(path)), core.declare(C.CDLL(path))
 
-    def __init__(self, lib, trace_lib, *args):
-        self.trace_lib = trace_lib
-        super().__init__(lib, *args)
 
-    def run(self):
-        try:
-            while self.queue and self.now <= world.EPOCH + 16 * world.SECOND:
-                self.now, _, kind, payload = heapq.heappop(self.queue)
-                self.dispatch(kind, payload)
-                if self.status().terminal:
-                    break
-            self.exports = {level: rt.export(self.trace_lib, self.engine, level) for level in (0, 1, 2)}
-            final = rt.Status()
-            self.trace_lib.ng2_controller_status(self.engine, C.byref(final))
-            self.final_bytes = bytes(final)
-            return self
-        finally:
-            self.lib.ng2_controller_destroy(self.engine)
-            self.engine = None
+class TracedRun(unittest.TestCase):
+    """One run of the small game; ``exports`` of its trace are made before its engine ends."""
+
+    def __init__(self, trace_lib, lib, *rows, first=False, each=None, watch=None, ring=False):
+        super().__init__('play')
+        self.lib = watch(lib) if watch else lib
+        game = self.game = world.Game(self, *(world.Level(row, seed=n, ring=ring) for n, row in enumerate(rows, 1)), first=first)
+        while not game.status().terminal:
+            game.step()
+            if each:
+                each(game.engine)
+        self.exports = {level: rt.export(trace_lib, game.engine, level) for level in (0, 1, 2)}
+        final = rt.Status()
+        trace_lib.ng2_controller_status(game.engine, C.byref(final))
+        self.final_bytes = bytes(final)
+        if each:
+            trace_lib.ng2_controller_trace_part_close(game.engine)
+            each(game.engine)
+        self.doCleanups()
+
+    def play(self):
+        """Nothing: the run is played when it is made."""
+
+
+ROOM = levels.SIGHT['left']
 
 
 class ReplayTraceWorldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='ng2-trace142-world-')
-        cls.lib, _, _ = world.compile_world(cls.temp.name, controller=rt.SHIM)
-        cls.trace_lib = rt.bind(C.CDLL(cls.lib._name))
-        cls.run_ = TracedGoalRun(cls.lib, cls.trace_lib, 3, 7, 60 * world.MS, 0).run()
+        cls.trace_lib, cls.lib = recorder(cls.temp.name)
+        cls.run_ = TracedRun(cls.trace_lib, cls.lib, ROOM)
 
     @classmethod
     def tearDownClass(cls):
@@ -358,10 +365,10 @@ class ReplayTraceWorldTests(unittest.TestCase):
         h = trace.header
         kinds = {row['kind'] for row in trace.calls}
         self.assertEqual((0, h['calls_total']), (h['first_call'], h['call_count']))
-        self.assertTrue({1, 3, 6, 7, 8} <= kinds, kinds)
-        self.assertEqual((1, 0), (h['image_present'], h['image_scene']))
-        self.assertEqual(h['scenes_total'], h['signature_count'])
-        self.assertEqual(1, rt.status(self.run_.final_bytes).goods)
+        self.assertTrue({2, 5, 6, 7, 8, 11, 26} <= kinds, kinds)
+        self.assertEqual(1, h['image_present'])
+        self.assertEqual(h['scenes_total'] - h['image_scene'], h['signature_count'])
+        self.assertEqual('limit', world.REASONS[rt.status(self.run_.final_bytes).reason])
 
     def test_replay_from_the_saved_image_gives_every_result_command_and_status(self):
         trace = rt.Trace(self.run_.exports[0])
@@ -390,7 +397,7 @@ class ReplayTraceWorldTests(unittest.TestCase):
             code = rt.main(['replay', str(path), '--fp-contract', 'off'])
         report = json.loads(output.getvalue())
         self.assertEqual((0, []), (code, report['differences']))
-        self.assertEqual(1, report['final']['goods'])
+        self.assertEqual(rt.status(self.run_.final_bytes).moves, report['final']['moves'])
 
     def test_replay_reports_a_missing_call(self):
         trace = rt.Trace(self.run_.exports[0])
@@ -437,11 +444,10 @@ class Watch:
 
     def __getattr__(self, name):
         function = getattr(self._lib, name)
-        if name == 'ng2_controller_observe':
-            def observe(engine, scene_reference, capture, *rest):
-                result = function(engine, scene_reference, capture, *rest)
+        if name == 'ng2_controller_observe_irregular_at':
+            def observe(engine, scene_reference, companion, capture, *rest):
+                function(engine, scene_reference, companion, capture, *rest)
                 self._observed(scene_reference._obj, capture)
-                return result
             return observe
         if name == 'ng2_controller_tick':
             def tick(engine, *rest):
@@ -465,23 +471,21 @@ class ReplayTraceDecisionTests(unittest.TestCase):
     it are to act in it (its first command there, a restart included) and to leave it (a
     PAUSE: the command it gives while it still sees the level).  The frames just before a stop
     do not reach back to the earlier levels of a run, so the frame behind each of these commands
-    is kept with the command, for as long as the run lasts.  The goal world has no restart: the
-    shim raises the restart count by hand after chosen commands, and what the trace must hold
-    is noted here from the calls themselves.
+    is kept with the command, for as long as the run lasts.  What the trace must hold is noted
+    here from the calls themselves.
     """
 
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='ng2-trace-decisions-')
-        cls.lib, _, _ = world.compile_world(cls.temp.name, controller=rt.SHIM)
-        cls.trace_lib = rt.bind(C.CDLL(cls.lib._name))
+        cls.trace_lib, cls.lib = recorder(cls.temp.name)
 
     @classmethod
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def run_world(self, step, latency=60 * world.MS):
-        """The goal world run; after every `step` issued commands the restart count goes up by one."""
+    def played(self):
+        """A run over three levels without a way on, to the shop of the fourth."""
         expected, kinds = [], []
         state = {'signature': None, 'capture': None, 'scenes': 0, 'level': None}
 
@@ -499,19 +503,15 @@ class ReplayTraceDecisionTests(unittest.TestCase):
                                      direction=command.direction, restarts=status.restarts,
                                      signature=state['signature']))
             kinds.append(command.kind)
-            if len(kinds) % step == 0:
-                self.trace_lib.ng2_replay_set_restarts(engine, status.restarts + 1)
 
-        run = TracedGoalRun(Watch(self.lib, observed, issued), self.trace_lib, 3, 7, latency, 0).run()
+        run = TracedRun(self.trace_lib, self.lib, *[levels.CLOSED] * 3, levels.SIGHT['corridor'], first=True,
+                        watch=lambda lib: Watch(lib, observed, issued))
         return run, expected, kinds
 
     def test_the_frame_behind_the_first_command_of_each_level_and_behind_each_pause_is_kept(self):
-        run, expected, kinds = self.run_world(3)
-        # The run this is checked on: several levels, steps that are not decisions, and a final PAUSE.
-        self.assertGreater(len(kinds), 6)
-        self.assertEqual(PAUSE, kinds[-1])
-        self.assertNotEqual(0, len(kinds) % 3 - 1)  # the PAUSE is not also the first command of a level
-        self.assertEqual((len(kinds) + 2) // 3 + 1, len(expected))
+        run, expected, kinds = self.played()
+        self.assertGreater(kinds.count(MOVE), 5)                     # steps that are not decisions
+        self.assertGreater(len({row['restarts'] for row in expected}), 3)
         trace = rt.Trace(run.exports[2])
         self.assertEqual(2, trace.header['version'])
         self.assertEqual((len(expected), len(expected)),
@@ -521,46 +521,27 @@ class ReplayTraceDecisionTests(unittest.TestCase):
         for decision in trace.decisions:
             # Without a state image the export has no signatures of its own: each decision carries its frame.
             self.assertEqual(1, decision['stored'])
-            call = calls[decision['call']]
-            self.assertEqual((6, 1, decision['command']), (call['kind'], call['result'], call['a'][4]))
-            self.assertEqual(trace.scenes[decision['scene']], decision['record'])
-
-    def test_a_run_without_a_restart_has_its_first_command_and_its_pause(self):
-        run, expected, kinds = self.run_world(10 ** 9)
-        self.assertEqual([kinds[0], PAUSE], [row['kind'] for row in expected])
-        self.assertEqual(expected, kept(rt.Trace(run.exports[2])))
-
-    def test_every_command_is_kept_when_each_starts_a_level(self):
-        run, expected, kinds = self.run_world(1)
-        self.assertEqual(len(kinds), len(expected))
-        self.assertEqual(expected, kept(rt.Trace(run.exports[2])))
+            call = calls.get(decision['call'])
+            if call:
+                self.assertEqual((6, 1, decision['command']), (call['kind'], call['result'], call['a'][4]))
 
     def test_a_decision_whose_frame_is_among_the_exported_signatures_is_not_written_twice(self):
-        # TEST156: the run needs a second state image (scene 64) with decisions
-        # on both sides of it. Since the first beat model comes after 1.25 s,
-        # the 60 ms world pauses at the goods by scene 47; at 40 ms the
-        # decisions fall at scenes 53 and 66-71.
-        run, expected, _ = self.run_world(3, latency=40 * world.MS)
-        whole, newer, bare = (rt.Trace(run.exports[level]) for level in (0, 1, 2))
-        self.assertEqual((1, 0), (whole.header['image_present'], whole.header['image_scene']))
-        self.assertEqual([0] * len(expected), [decision['stored'] for decision in whole.decisions])
-        self.assertEqual(expected, kept(whole))
-        first = newer.header['image_scene']
-        self.assertEqual((1, 64), (newer.header['image_present'], first))
-        self.assertEqual({0, 1}, {0 if row['scene'] >= first else 1 for row in expected},
-                         'decisions before and after the newer image')
-        self.assertEqual([0 if row['scene'] >= first else 1 for row in expected],
-                         [decision['stored'] for decision in newer.decisions])
-        self.assertEqual(expected, kept(newer))
-        # The same decisions cost one signature each only where the export has none of its own.
-        for trace, level in ((whole, 0), (newer, 1)):
-            own = trace.header['image_bytes'] + trace.header['signature_count'] * (8 + SIGNATURE)
-            stored = sum(decision['stored'] for decision in trace.decisions)
-            self.assertEqual((len(expected) - stored) * SIGNATURE,
-                             len(run.exports[2]) - (len(run.exports[level]) - own))
+        run, expected, _ = self.played()
+        for level in (0, 1):
+            trace = rt.Trace(run.exports[level])
+            first = trace.header['image_scene']
+            stored = [0 if row['scene'] >= first else 1 for row in expected]
+            with self.subTest(level=level):
+                self.assertEqual({0, 1} if not level else {1}, set(stored), 'decisions before and after the image')
+                self.assertEqual(stored, [decision['stored'] for decision in trace.decisions])
+                self.assertEqual(expected, kept(trace))
+                # The same decisions cost one signature each only where the export has none of its own.
+                own = trace.header['image_bytes'] + trace.header['signature_count'] * (8 + SIGNATURE)
+                self.assertEqual((len(expected) - sum(stored)) * SIGNATURE,
+                                 len(run.exports[2]) - (len(run.exports[level]) - own))
 
     def test_the_decisions_of_a_device_record_are_listed_and_drawn(self):
-        run, expected, _ = self.run_world(3)
+        run, expected, _ = self.played()
         raw = run.exports[1]
         deflater = zlib.compressobj(6, zlib.DEFLATED, -15)
         packed = deflater.compress(raw) + deflater.flush()

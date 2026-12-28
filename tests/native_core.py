@@ -144,6 +144,14 @@ class Observation(C.Structure):
             'enemy_red_outside', 'enemy_heart_count', 'enemy_width', 'enemy_height')]
 
 
+class Entrance(C.Structure):
+    _fields_ = [(name, C.c_int32) for name in ('valid', 'x', 'y', 'direction')]
+
+
+class Decision(C.Structure):
+    _fields_ = [(name, C.c_int32) for name in ('direction', 'reason', 'target_x', 'target_y', 'obstacle')]
+
+
 class Motion(C.Structure):
     _fields_ = [(name, C.c_int32) for name in ('kind', 'dx', 'dy')]
 

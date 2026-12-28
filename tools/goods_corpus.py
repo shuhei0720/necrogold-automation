@@ -31,7 +31,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests'), str(ROOT)]
 import real_corpus as rc  # noqa: E402
-import test_native_ring094 as ring  # noqa: E402
+import native_core as ring  # noqa: E402
 
 LABELS = ROOT / 'tests/data/goods_view_labels.json'
 OUTCOMES = {0: 'unknown', 1: 'candidate', 2: 'target', 3: 'negative'}

@@ -3,9 +3,8 @@
 ``corpus`` replays every received trace with one core and gives, per run,
 ``same`` or the first call that differs.  ``explain`` names the lines of
 NG2Controller.c that one call executed, the lines that set the stop reason
-first.  The traces come from the TEST060 synthetic goal world
-(tests/test_native_goal_world.py) run through the product controller: a host
-run of the production C calls, not an iPhone recording.  The tools are run as
+first.  The traces come from the small game (tests/native_world.py) played by
+the product controller: a host run of the production C calls, not an iPhone recording.  The tools are run as
 the command line the developer uses.
 """
 import base64
@@ -26,8 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tools'))
 import replay_trace as rt  # noqa: E402
-import test_native_goal_world as world  # noqa: E402
-from test_native_replay_trace142 import TracedGoalRun  # noqa: E402
+from test_native_replay_trace142 import ROOM, TracedRun, recorder  # noqa: E402
 
 TOOL = ROOT / 'tools' / 'replay_trace.py'
 CONTROLLER = rt.CORE / 'NG2Controller.c'
@@ -82,8 +80,7 @@ class ReplayCorpusAndExplainTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix='ng2-trace143-')
         root = Path(cls.temp.name)
         (root / 'world').mkdir()
-        lib, _, _ = world.compile_world(root / 'world', controller=rt.SHIM)
-        run = TracedGoalRun(lib, rt.bind(C.CDLL(lib._name)), 3, 7, 60 * world.MS, 0).run()
+        run = TracedRun(*recorder(root / 'world'), ROOM, ring=True)
         cls.raw = run.exports[0]
         cls.trace = rt.Trace(cls.raw)
         cls.final = rt.status(run.final_bytes)
@@ -146,8 +143,7 @@ class ReplayCorpusAndExplainTests(unittest.TestCase):
         self.assertEqual('same 1', out.splitlines()[-1])
 
     def test_explain_gives_the_call_that_set_the_stop_reason_and_the_call_that_ended_the_run(self):
-        # The world run sees its goods (reason 1) on one call and ends on a
-        # later one, as the TEST143 device runs did with their reasons.
+        # The run sees its goods (reason 1) on one call and ends on a later one.
         self.assertEqual((1, 1), (self.final.terminal, self.final.reason))
         code, out, err = tool('explain', self.same)
         self.assertEqual(0, code, err)

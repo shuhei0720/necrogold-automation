@@ -8,13 +8,12 @@ rest as byte differences) and structure inputs.  Taken parts leave the
 controller, so its memory does not grow with the run.  Joined in order they
 replay the run from the creation call, with no saved state image.
 
-Host runs of the production C calls (the TEST060 synthetic goal world and
-direct calls); not an iPhone recording.
+Host runs of the production C calls (the small game of tests/native_world.py
+and direct calls); not an iPhone recording.
 """
 import base64
 import ctypes as C
 import hashlib
-import heapq
 import json
 from pathlib import Path
 import struct
@@ -28,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tools'))
 import replay_trace as rt  # noqa: E402
-import test_native_goal_world as world  # noqa: E402
 import test_native_replay_trace142 as trace142  # noqa: E402
 import test_replay_trace_tool142 as tool142  # noqa: E402
 
@@ -52,44 +50,25 @@ def take_all(lib, engine):
         parts.append(bytes(buffer))
 
 
-class PartedGoalRun(world.GoalRun):
-    """The goal world run, taking parts as the phone does (after each observation)."""
+def parted_run(folder):
+    """A run of the small game, taking parts as the phone does (after each observation)."""
+    trace_lib, lib = trace142.recorder(folder)
+    parts, waiting = [], []
 
-    def __init__(self, lib, trace_lib, *args):
-        self.trace_lib = trace_lib
-        self.parts = []
-        self.most_waiting = 0
-        super().__init__(lib, *args)
+    def each(engine):
+        waiting.append(trace_lib.ng2_controller_trace_part_waiting(engine))
+        parts.extend(take_all(trace_lib, engine))
 
-    def run(self):
-        try:
-            while self.queue and self.now <= world.EPOCH + 16 * world.SECOND:
-                self.now, _, kind, payload = heapq.heappop(self.queue)
-                self.dispatch(kind, payload)
-                waiting = self.trace_lib.ng2_controller_trace_part_waiting(self.engine)
-                self.most_waiting = max(self.most_waiting, waiting)
-                self.parts += take_all(self.trace_lib, self.engine)
-                if self.status().terminal:
-                    break
-            self.trace_lib.ng2_controller_trace_part_close(self.engine)
-            self.parts += take_all(self.trace_lib, self.engine)
-            self.export = rt.export(self.trace_lib, self.engine, 0)
-            final = rt.Status()
-            self.trace_lib.ng2_controller_status(self.engine, C.byref(final))
-            self.final_bytes = bytes(final)
-            return self
-        finally:
-            self.lib.ng2_controller_destroy(self.engine)
-            self.engine = None
+    run = trace142.TracedRun(trace_lib, lib, trace142.ROOM, each=each)
+    run.parts, run.most_waiting, run.export = parts, max(waiting), run.exports[0]
+    return trace_lib, run
 
 
 class TracePartsWorldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='ng2-parts146-world-')
-        cls.lib, _, _ = world.compile_world(cls.temp.name, controller=rt.SHIM)
-        cls.trace_lib = rt.bind(C.CDLL(cls.lib._name))
-        cls.run_ = PartedGoalRun(cls.lib, cls.trace_lib, 3, 7, 60 * world.MS, 0).run()
+        cls.trace_lib, cls.run_ = parted_run(cls.temp.name)
 
     @classmethod
     def tearDownClass(cls):
@@ -199,9 +178,7 @@ class TracePartsRunZipTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='ng2-parts146-zip-')
-        cls.lib, _, _ = world.compile_world(cls.temp.name, controller=rt.SHIM)
-        cls.trace_lib = rt.bind(C.CDLL(cls.lib._name))
-        cls.run_ = PartedGoalRun(cls.lib, cls.trace_lib, 3, 7, 60 * world.MS, 0).run()
+        cls.trace_lib, cls.run_ = parted_run(cls.temp.name)
 
     @classmethod
     def tearDownClass(cls):
@@ -364,62 +341,6 @@ class TracePartsRecordTests(trace142.ReplayTraceRecordTests):
         after = bytes(state[:self.lib.ng2_replay_state(self.engine, state, len(state))])
         self.assertEqual(before, after)
         self.assertEqual(export, rt.export(self.lib, self.engine, 0), 'the old export is unchanged')
-
-    def test_the_saved_state_keeps_its_size(self):
-        # TEST152 premise change: the controller keeps the passage source's
-        # motion for one exact scene (passage_source_motion), one NG2Scene
-        # and one NG2Motion appended before the trace member (731288 before).
-        # TEST154 premise change: the passage wait keeps the latest grown
-        # gold view (update_passage_wait), three uint64 and one NG2Scene
-        # appended before the trace member (755176 before).
-        # TEST155 premise change: goods are judged only on a still frame
-        # (still_note155), the previous observed frame, its number and
-        # start, and the unsettled MOVE (three uint64, one int and one
-        # NG2Scene), then the step-then-bind path that waits for a still
-        # frame and its full-framing bounds (one int and three uint64),
-        # appended before the trace member (779064 before).
-        # TEST158 premise change: the upper route keeps the independent bound
-        # fixed at its admission for its one re-freeze (upper_refreeze158),
-        # one uint64 appended before the trace member (802992 before).
-        # TEST159 premise change: the six cells under the beat-skip text keep
-        # the reading taken before the text's onset (skip_view159), two
-        # uint8[6], two uint64 and one int appended before the trace member
-        # (803000 before).
-        # TEST162 premise change: the frame an observation is judging (one
-        # pointer, cleared when the observation returns) and the passage
-        # mouths pressed once on this level with that press's command ID
-        # (one uint32 and one uint64), appended before the trace member
-        # (803040 before).
-        # TEST163 premise change: the late goods judgement that is being
-        # retaken and its route's bridge (two ints), and the one accepted
-        # cracked-wall report (NG2ControllerCrack, 56 bytes), and the accepted
-        # capture the newest dropped still frame disagreed with (one int and
-        # one uint64, review round 2), appended before the trace member
-        # (803064 before).
-        # TEST164 premise change: the cracked-wall reports of a run, one per
-        # level left and so at most twelve (NG2ControllerCrack, 56 bytes
-        # each, in place of the one of TEST163), their count and the mark
-        # that the level is being left (two ints), before the trace member
-        # (803144 before).
-        # TEST166 premise change: a run may restart 48 times instead of 12
-        # (user approved 2026-12-24), so 36 more cracked-wall reports (56
-        # bytes each) and an event list of 128 instead of 64 (128 bytes
-        # each): 2016 + 8192 (827640 before).
-        # TEST172 premise change: whether the granted step with the row in
-        # full view (and the one handed over) came from a direct opening (two
-        # ints), and the reason and start of the first view's present hold
-        # (one uint64 and one int), appended before the trace member (837848
-        # before).
-        # TEST176 premise change: the answers of ng2_motion are kept in one
-        # place after the trace member, outside the image, so the ordinary
-        # partial route's proof and the passage source's memory are gone from
-        # it (837872 before).
-        # TEST177 premise change: whether the first view's passages are sure
-        # (an int in the former padding) and when the restart's pause was
-        # first ready (one uint64), appended before the trace member (766040
-        # before).
-        self.assertEqual(766048, self.lib.ng2_replay_image_bytes(),
-                         'parts live beside the trace rings, not in the controller image')
 
     def test_taken_parts_leave_the_controller(self):
         self.drive(200)

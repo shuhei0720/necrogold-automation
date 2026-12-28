@@ -143,6 +143,18 @@ class PriceTests(unittest.TestCase):
             with self.subTest(price=place):
                 self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
 
+    def test_one_row_of_goods_is_one_row_however_its_two_signs_are_measured(self):
+        """The two signs of a shop measured up to two pixels apart are one place; further apart, two."""
+        for aside in range(-4, 5):
+            pixels = draw.shop(signs=())
+            draw.sign(pixels, LEFT, SY)
+            draw.sign(pixels, LEFT + 72 + aside, SY)
+            with self.subTest(aside=aside):
+                if abs(aside) <= 2:
+                    self.absent(pixels)
+                else:
+                    self.assertEqual(UNKNOWN, self.assess(pixels).outcome)
+
     def test_without_the_shop_itself_there_is_no_absence(self):
         self.assertNotEqual(NEGATIVE, self.assess(draw.shop(glyph=False, merchant=False)).outcome)
         pixels = draw.shop(merchant=False)

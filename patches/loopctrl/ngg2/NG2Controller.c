@@ -103,7 +103,7 @@ struct NG2Controller {
     int cycle_enabled,cycle_pause_attempted,cycle_storage_error,cycle_partial_credit;
     int cycle_queued_valid,cycle_choice_valid,cycle_rejection_recorded;
     uint64_t no_step_ns;                 /* since when no picture shows a step to plan */
-    int unreadable;                      /* the newest picture said nothing */
+    int unreadable,no_screen;            /* the newest picture: it said nothing; no known screen in it */
     int cycle_search_restart,cycle_restart_unproved;
     int cycle_late_worker,cycle_assessing;
     /* The second look (TEST178): one is asked for, and the looks of this level. */
@@ -506,6 +506,8 @@ static void drop_step_waits(NG2Controller *p){p->passage_release_proof_id=0;
 static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason);
 static void finish(NG2Controller *p,uint64_t now,int reason){
     if(unsent_withdraw162(p,now,reason))return;
+    /* The time ran out because nothing could be read any more. */
+    if(p->unreadable&&(reason==NG2_REASON_LATE||reason==NG2_REASON_STALE))reason=NG2_REASON_SCREEN;
     if(reason!=NG2_REASON_LIMIT||p->handoff.kind!=NG2_HANDOFF_RESTARTED_BUDGET)restart_yield_invalidate(p);
     if(!p->s.terminal&&(reason!=NG2_REASON_LIMIT||!p->handoff.kind))p->handoff_fault=1;
     if(!p->s.terminal&&!p->finish_requested){
@@ -532,11 +534,12 @@ static int fresh(const NG2Controller *p,uint64_t now){
         &&now-p->s.last_capture_start_ns<=FRESH;
 }
 /* A synth ACK is not proof that the game can accept its next UI action.
- * Require a current floor captured after the proposed UI settling interval.
+ * Require a current floor captured after the proposed UI settling interval,
+ * with no newer picture that shows no known screen: something lies over it.
  * Subtraction keeps both elapsed checks valid near the native clock limit. */
 static int pause_ui_ready(const NG2Controller *p,uint64_t now){
     size_t i;
-    if(!p->have_scene||p->scene.state!=NG2_FLOOR
+    if(!p->have_scene||p->scene.state!=NG2_FLOOR||p->no_screen
         ||p->last_observed_prefix!=p->s.last_completed_id)return 0;
     if(!p->finish_requested&&!cycle_holding(p)&&(p->initial_view_pending))return 0;
     for(i=p->event_count;i>0;--i){
@@ -3115,6 +3118,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         finish(p,end,NG2_REASON_PARTIAL_GOODS);p->need_fresh_cleanup=1;
     }
     if(view_late(p,prefix,stable)){++p->s.discarded_frames;return 0;}
+    p->no_screen=scene->state==NG2_UNKNOWN;
     if(says_nothing(p,scene)){p->unreadable=1;++p->s.discarded_frames;return 0;}
     p->unreadable=0;p->diagnostic_observed_id=id;
     revoke_clear_handoff(p,scene,commit);
@@ -3821,7 +3825,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
         return 0;
     }
     if(!p->have_scene){if(now-p->s.started_ns>=TRANSITION)terminal(p,now,NG2_REASON_CAPTURE);return 0;}
-    if(!fresh(p,now)){finish(p,now,p->unreadable?NG2_REASON_SCREEN:NG2_REASON_STALE);return 0;}
+    if(!fresh(p,now)){finish(p,now,NG2_REASON_STALE);return 0;}
     if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}
     if(p->s.phase==NG2_PHASE_SEARCH&&p->scene.state==NG2_PAUSE)return reserve(p,now,NG2_ACTION_RESUME,0,0,out);
     if(p->s.phase==NG2_PHASE_PAUSE){

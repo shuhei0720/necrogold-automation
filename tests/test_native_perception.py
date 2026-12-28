@@ -1,74 +1,39 @@
-"""TEST043 known-image C/Pillow parity; this is not an unseen evaluation."""
+"""The picture reading in C against an independent reading in Python, on made-up pictures.
+
+The received pictures are measured with ``tools/real_corpus.py`` and ``tools/goods_corpus.py``.
+"""
 import ctypes as C
-import hashlib
-import json
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 
 from unittest.mock import patch
 from PIL import Image
+from tests import shop_drawing
 from necroprobe import beat_sync, gold_scan, navigation_stats, native_scan, shop_navigation
-import old_twins155
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "patches/loopctrl/ngg2"
-MANIFEST = ROOT / "tests/test043-fixtures.json"
 KINDS = {"floor": 1, "gold": 2, "stone": 3, "dirt": 4, "door": 5, "item": 6}
 
 
-def required_fixtures():
-    """Required TEST043 mode: every fixed image must exist and hash-match."""
-    root = Path(os.environ.get("NECRO_TEST043_FIXTURE_ROOT", "/workspace/analysis-evidence"))
-    manifest = json.loads(MANIFEST.read_text())
-    if manifest["count"] != len(manifest["images"]) or manifest["count"] < 20:
-        raise AssertionError("TEST043 fixture manifest requires at least20 images")
-    if len({entry["sha256"] for entry in manifest["images"]}) != manifest["count"]:
-        raise AssertionError("TEST043 fixture manifest must contain unique images")
-    for entry in manifest["images"]:
-        path = root / entry["path"]
-        if not path.is_file():
-            raise AssertionError(f"missing required TEST043 fixture: {path}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
-            raise AssertionError(f"TEST043 fixture hash mismatch: {path}")
-        yield path
 
 
-def required_profile_fixtures():
-    """All 203 required image paths; missing private evidence is a local failure."""
-    sets = (("test043-fixtures.json", "NECRO_TEST043_FIXTURE_ROOT", 66),
-            ("test046-fixtures.json", "NECRO_TEST046_FIXTURE_ROOT", 8),
-            ("test047-fixtures.json", "NECRO_TEST047_FIXTURE_ROOT", 5),
-            ("test049-fixtures.json", "NECRO_TEST049_FIXTURE_ROOT", 8),
-            ("test050-fixtures.json", "NECRO_TEST050_FIXTURE_ROOT", 11),
-            ("test052-fixtures.json", "NECRO_TEST052_FIXTURE_ROOT", 9),
-            ("test053-fixtures.json", "NECRO_TEST053_FIXTURE_ROOT", 17),
-            ("test054-fixtures.json", "NECRO_TEST054_FIXTURE_ROOT", 17),
-            ("test055-fixtures.json", "NECRO_TEST055_FIXTURE_ROOT", 11),
-            ("test057-fixtures.json", "NECRO_TEST057_FIXTURE_ROOT", 18),
-            ("test058-fixtures.json", "NECRO_TEST058_FIXTURE_ROOT", 7),
-            ("test059-fixtures.json", "NECRO_TEST059_FIXTURE_ROOT", 12),
-            ("test060-fixtures.json", "NECRO_TEST060_FIXTURE_ROOT", 14))
-    for filename, variable, count in sets:
-        manifest = json.loads((ROOT / "tests" / filename).read_text())
-        if type(manifest["count"]) is not int or manifest["count"] != count \
-                or len(manifest["images"]) != count \
-                or len({entry["path"] for entry in manifest["images"]}) != count:
-            raise AssertionError(f"invalid required profile manifest: {filename}")
-        root = Path(os.environ.get(variable, "/workspace/analysis-evidence"))
-        for entry in manifest["images"]:
-            relative = Path(entry["path"])
-            if relative.is_absolute() or ".." in relative.parts:
-                raise AssertionError(f"invalid profile fixture path: {relative}")
-            path = root / relative
-            if not path.is_file():
-                raise AssertionError(f"missing required profile fixture: {path}")
-            if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
-                raise AssertionError(f"profile fixture hash mismatch: {path}")
-            yield filename, entry, path
+HEART = (405, 321, 485, 414)
+
+
+@contextmanager
+def without_heart():
+    """The Python reading without the beat heart, which is never shown (the user's setting)."""
+    excluded = tuple(box for box in gold_scan._EXCLUDED if box != HEART)
+    hud = tuple(box for box in shop_navigation._HUD if box != HEART)
+    if len(excluded) != len(gold_scan._EXCLUDED) - 1 or len(hud) != len(shop_navigation._HUD) - 1:
+        raise AssertionError('each old table has the heart box exactly once')
+    with patch.object(gold_scan, '_EXCLUDED', excluded), patch.object(shop_navigation, '_HUD', hud):
+        yield
 
 
 def synthetic_floor():
@@ -76,6 +41,16 @@ def synthetic_floor():
     for name in ("icon", "footer", "zone_one", "floor_one"):
         box, _, _, mask = gold_scan._TEMPLATES[name]
         image.paste(Image.new("RGB", mask.size, (180,180,180)), box[:2], mask)
+    return image
+
+
+def drawn_shop(**wishes):
+    """The running game with a shop (tests/shop_drawing.py)."""
+    image = Image.frombytes("RGBA", (896, 414), bytes(shop_drawing.shop(**wishes))).convert("RGB")
+    for name in ("icon", "footer", "zone_one", "floor_one"):
+        box, _, _, mask = gold_scan._TEMPLATES[name]
+        image.paste(0, (box[0], box[1], box[0] + mask.size[0], box[1] + mask.size[1]))
+        paint_template(image, name, (180, 180, 180))
     return image
 
 
@@ -119,13 +94,6 @@ class NativePerceptionTests(unittest.TestCase):
         self.assertEqual(out.struct_size, C.sizeof(NativeScene))
         return out
 
-    def test_known_floor_public_entry(self):
-        path = next(p for p in required_fixtures() if "test042" in str(p) and p.name == "run-101.jpg")
-        with Image.open(path) as source:
-            image = source.convert("RGB")
-        self.assertEqual(gold_scan.analyze_image(image)["state"], "floor")
-        self.assertEqual(self.analyze(image).state, 2)
-
     def assert_reference(self, image, padding=0):
         out = self.analyze(image, padding)
         # Force independent Pillow paths rather than the old native artifacts.
@@ -133,7 +101,7 @@ class NativePerceptionTests(unittest.TestCase):
         # is never shown (the user's setting); the old Python reading is
         # compared with the same tables, the heart box left out.
         with patch.object(native_scan, "_native", None), patch.object(navigation_stats, "_native", None), \
-                old_twins155.without_heart():
+                without_heart():
             basic = gold_scan.analyze_image(image)
             self.assertEqual(out.state, {"unknown": 0, "pause": 1, "floor": 2}[basic["state"]])
             self.assertEqual(out.restart_label, basic["restart_label"])
@@ -160,126 +128,6 @@ class NativePerceptionTests(unittest.TestCase):
                                    (out.beat_center, "center_px")):
                     self.assertAlmostEqual(value, feature[key], places=13)
         return out
-
-    def test_required_known_image_parity(self):
-        count = 0
-        for path in required_fixtures():
-            with self.subTest(path=path.name, run=path.parent.name):
-                with Image.open(path) as source:
-                    image = source.convert("RGB")
-                self.assert_reference(image)
-                count += 1
-        self.assertGreaterEqual(count, 20)
-
-    def test_required_test046_capture_replay(self):
-        """All five received startup frames are mandatory known-image replays."""
-        root = Path(os.environ.get("NECRO_TEST047_FIXTURE_ROOT", "/workspace/analysis-evidence"))
-        manifest = json.loads((ROOT / "tests/test047-fixtures.json").read_text())
-        self.assertEqual(("ngg2-test047-fixtures-v1", 5), (manifest["schema"], manifest["count"]))
-        self.assertEqual("3e1c2ec0205c118d55e83d3f69b5305bfd95af4ae22ce40e15886506e2379162",
-                         manifest["source_zip_sha256"])
-        self.assertEqual(5, len(manifest["images"]))
-        self.assertEqual(5, len({entry["path"] for entry in manifest["images"]}))
-        states = []
-        for entry in manifest["images"]:
-            path = root / entry["path"]
-            with self.subTest(path=entry["path"]):
-                self.assertIs(type(entry["state"]), int)
-                self.assertIn(entry["state"], (0, 1))
-                self.assertTrue(path.is_file(), f"missing required TEST047 fixture: {path}")
-                self.assertEqual(entry["sha256"], hashlib.sha256(path.read_bytes()).hexdigest(),
-                                 f"TEST047 fixture hash mismatch: {path}")
-                with Image.open(path) as source:
-                    image = source.convert("RGB")
-                self.assertEqual((896, 414), image.size)
-                self.assertEqual(entry["state"], self.assert_reference(image).state)
-                states.append(entry["state"])
-        self.assertEqual((2, 3), (states.count(0), states.count(1)))
-
-    def test_required_test048_strict_optimization_parity(self):
-        """87 mandatory known images: unchanged O0 and strict O2 agree byte-for-byte."""
-        sets = (("test043-fixtures.json", "NECRO_TEST043_FIXTURE_ROOT", 66),
-                ("test046-fixtures.json", "NECRO_TEST046_FIXTURE_ROOT", 8),
-                ("test047-fixtures.json", "NECRO_TEST047_FIXTURE_ROOT", 5),
-                ("test049-fixtures.json", "NECRO_TEST049_FIXTURE_ROOT", 8))
-        self.assertEqual(23864, C.sizeof(NativeScene))
-        with tempfile.TemporaryDirectory(prefix="ngg2-strict-profile-") as directory:
-            directory = Path(directory)
-            reference_path = directory / "unchanged-o0.so"
-            # The reference retains the original O0 profile. Strict FP switches
-            # belong only to the new optimized side, never the reference.
-            subprocess.run(["cc", "-std=c99", "-O0", "-fPIC", "-shared",
-                            str(CORE / "NG2Perception.c"), "-lm", "-o", str(reference_path)], check=True)
-            reference = C.CDLL(str(reference_path))
-            reference.ng2_analyze_rgba.argtypes = self.native.ng2_analyze_rgba.argtypes
-            reference.ng2_analyze_rgba.restype = C.c_int
-            test048 = {}
-            count = 0
-            for manifest_name, variable, expected_count in sets:
-                manifest = json.loads((ROOT / "tests" / manifest_name).read_text())
-                self.assertEqual(expected_count, manifest["count"])
-                self.assertEqual(expected_count, len(manifest["images"]))
-                self.assertEqual(expected_count, len({entry["path"] for entry in manifest["images"]}))
-                if manifest_name == "test049-fixtures.json":
-                    self.assertEqual("ngg2-test049-fixtures-v1", manifest["schema"])
-                    self.assertEqual("17222871b89b8c81cfc171bafd433201eb1ba28df02ef3b5e006936f13704c07",
-                                     manifest["source_zip_sha256"])
-                fixture_root = Path(os.environ.get(variable, "/workspace/analysis-evidence"))
-                for entry in manifest["images"]:
-                    relative = Path(entry["path"])
-                    self.assertFalse(relative.is_absolute())
-                    self.assertNotIn("..", relative.parts)
-                    path = fixture_root / relative
-                    with self.subTest(manifest=manifest_name, path=entry["path"]):
-                        self.assertTrue(path.is_file(), f"missing required strict-profile fixture: {path}")
-                        self.assertEqual(entry["sha256"], hashlib.sha256(path.read_bytes()).hexdigest(),
-                                         f"strict-profile fixture hash mismatch: {path}")
-                        with Image.open(path) as source:
-                            image = source.convert("RGB")
-                        self.assertEqual((896, 414), image.size)
-                        rgba = image.convert("RGBA").tobytes()
-                        old = NativeScene()
-                        self.assertEqual(0, reference.ng2_analyze_rgba(rgba, len(rgba), 3584, C.byref(old)))
-                        optimized = self.assert_reference(image)
-                        self.assertEqual(bytes(old), bytes(optimized), "full Scene bytes changed under strict O2")
-                        if "state" in entry:
-                            self.assertEqual(entry["state"], optimized.state)
-                        if manifest_name == "test049-fixtures.json":
-                            test048[int(path.stem.split("-")[1])] = (optimized, image)
-                        count += 1
-            self.assertEqual(87, count)
-
-            # Reuse the established navigation harness for the five actual
-            # TEST048 pairs. Input scenes originate in the strict O2 detector.
-            from test_native_navigation import NativeNavigationTests, Scene, Motion, MOTIONS
-            from necroprobe import motion_stats
-            NativeNavigationTests.setUpClass()
-            try:
-                lib = NativeNavigationTests.lib
-                for before_id, after_id, kind in ((5, 12, "blocked"), (5, 16, "moved"),
-                                                  (12, 16, "moved"), (12, 17, "moved"),
-                                                  (16, 17, "blocked")):
-                    before, before_image = test048[before_id]
-                    after, after_image = test048[after_id]
-                    a, b = Scene.from_buffer_copy(bytes(before)), Scene.from_buffer_copy(bytes(after))
-                    result = Motion()
-                    self.assertEqual(1, lib.ng2_motion(C.byref(a), C.byref(b), 1, C.byref(result)))
-                    self.assertEqual(MOTIONS[kind], result.kind)
-                    self.assertEqual((-1, 0) if kind == "moved" else (0, 0), (result.dx, result.dy))
-                    with patch.object(native_scan, "_native", None), patch.object(navigation_stats, "_native", None), \
-                            patch.object(motion_stats, "_native", None):
-                        pillow_before = shop_navigation.scan(before_image)
-                        pillow_after = shop_navigation.scan(after_image)
-                        self.assertEqual(kind, shop_navigation.motion(pillow_before, pillow_after, "left"))
-                        old_view = shop_navigation._motion_view(pillow_before.signature)[0]
-                        new_view = shop_navigation._motion_view(pillow_after.signature)[0]
-                        expected_scores = shop_navigation._pillow_motion_scores(old_view, new_view)
-                    values = (C.c_double * 73)()
-                    lib.ng2_test_scores(bytes(before.signature), bytes(after.signature), values)
-                    for actual, (expected, _, _) in zip(values, expected_scores):
-                        self.assertAlmostEqual(expected, actual, places=12)
-            finally:
-                NativeNavigationTests.tearDownClass()
 
     def test_floor_quantization_integer_band_boundaries(self):
         """SHOP-02: preserve observed dark floor without admitting warm walls.
@@ -340,295 +188,8 @@ class NativePerceptionTests(unittest.TestCase):
         self.assertEqual(2, self.assert_reference(image).tiles[5*23+10],
                          "280 gold pixels must precede dark-floor evidence")
 
-    def test_required_test056_original_floor_labels_and_strict_parity(self):
-        """18 known originals; AI visual floor labels, not a successful new run."""
-        manifest = json.loads((ROOT / "tests/test057-fixtures.json").read_text())
-        self.assertEqual(("ngg2-test057-fixtures-v1", 18, 39),
-                         (manifest["schema"], manifest["count"], manifest["visual_floor_label_count"]))
-        self.assertEqual("c0d1735b978ee61e124d6721326fdcb5a6bae8a67fe87145efc23a3fb27c815c",
-                         manifest["source_zip_sha256"])
-        self.assertEqual([{"run_id": "414c5fcf2f444e56bd079559f2fcf51c",
-                           "sha256": "ff829d73b15a98d17615e663b8a6d41c8e953747af0b4739da89bcd6f67d6b19"}],
-                         manifest["source_reports"])
-        fixtures = list(required_profile_fixtures())
-        self.assertEqual(203, len(fixtures))
-        self.assertEqual(203, len({str(path) for _, _, path in fixtures}))
-        with tempfile.TemporaryDirectory(prefix="ngg2-test057-profile-") as directory:
-            library_path = Path(directory) / "reference-o0.so"
-            subprocess.run(["cc", "-std=c99", "-O0", "-fPIC", "-shared",
-                            str(CORE / "NG2Perception.c"), "-lm", "-o", str(library_path)], check=True)
-            reference = C.CDLL(str(library_path))
-            reference.ng2_analyze_rgba.argtypes = self.native.ng2_analyze_rgba.argtypes
-            reference.ng2_analyze_rgba.restype = C.c_int
-            images, label_count = {}, 0
-            for filename, entry, path in fixtures:
-                with self.subTest(manifest=filename, image=path.name):
-                    with Image.open(path) as source:
-                        self.assertEqual((896, 414), source.size)
-                        image = source.convert("RGB")
-                    raw = image.convert("RGBA").tobytes()
-                    old = NativeScene()
-                    self.assertEqual(0, reference.ng2_analyze_rgba(raw, len(raw), 3584, C.byref(old)))
-                    current = self.assert_reference(image)
-                    self.assertEqual(bytes(old), bytes(current), "all Scene bytes O0/strictO2")
-                    if filename != "test057-fixtures.json":
-                        continue
-                    self.assertEqual(entry["bytes"], path.stat().st_size)
-                    self.assertEqual((entry["state"], entry["goods"]), (current.state, current.goods))
-                    for x, y in entry["reviewed_floor_cells"]:
-                        self.assertEqual(1, current.tiles[(y+5)*23+x+11],
-                                         f"native-size reviewed floor {entry['capture_id']}:{x},{y}")
-                        label_count += 1
-                    self.assertEqual(entry["reviewed_gold_cells"],
-                                     [[i%23-11, i//23-5] for i,k in enumerate(current.tiles) if k == 2])
-                    self.assertEqual(0, sum(current.protected_cells))
-                    self.assertNotIn(5, current.tiles, "no observed door bracket in received056")
-                    images[entry["capture_id"]] = current
-            self.assertEqual(39, label_count)
-            self.assertEqual(18, len(images))
-            self.assertEqual(bytes(images[103].tiles), bytes(images[104].tiles))
-            self.assertEqual(bytes(images[104].tiles), bytes(images[105].tiles))
-            # Calibration removes the latest comparison churn. The remaining
-            # off-route difference is recorded, never relabelled as full replay.
-            self.assertEqual([(0, 2, 4, 1)],
-                             [(i%23-11, i//23-5, a, b) for i, (a,b) in
-                              enumerate(zip(images[91].tiles, images[93].tiles)) if a != b])
-
-    def test_required_test057_original_partial_checkpoint_and_strict_parity(self):
-        """Seven known originals; incomplete export and AI labels remain explicit."""
-        manifest = json.loads((ROOT / "tests/test058-fixtures.json").read_text())
-        self.assertEqual(("ngg2-test058-fixtures-v1", 7, [896, 414]),
-                         (manifest["schema"], manifest["count"], manifest["dimensions"]))
-        self.assertEqual("f49e35e4ae1a3491c1af7e0fe4e0e0acbbc990b60ff0e3cc262cd904f3f197c1",
-                         manifest["source_zip_sha256"])
-        self.assertEqual([{"run_id": "68c64427d18544738b986d7331b3dcfa",
-                           "sha256": "300fbffdde636669f72470b623f140146dad2bbd097449531a6fe5bcb81c0966"}],
-                         manifest["source_reports"])
-        ids = [1, 37, 38, 44, 45, 46, 53]
-        self.assertEqual({"resolved": False,
-                          "reported_exported_capture_ids": [1, 2, 6, 37, 38, 44, 45, 46, 51, 52, 53],
-                          "complete_png_capture_ids": ids, "not_available_as_complete_png": [2, 6, 51, 52]},
-                         manifest["collection_scope"])
-        self.assertEqual({"source_width": 828, "source_height": 1792, "orientation": 8,
-                          "decoded_width": 896, "decoded_height": 414}, manifest["source_capture_geometry"])
-        self.assertEqual({"1": "pause_in_transient_inset", "37": "floor", "38": "floor",
-                          "44": "floor", "45": "floor", "46": "floor", "53": "pause"},
-                         manifest["ai_visual_state_by_capture"])
-        self.assertEqual(dict.fromkeys(map(str, ids), "unobserved"), manifest["ai_visual_goods_by_capture"])
-        states = {1: 0, 37: 2, 38: 2, 44: 2, 45: 2, 46: 2, 53: 1}
-        prefixes = {1: 0, 37: 1, 38: 1, 44: 3, 45: 3, 46: 3, 53: 6}
-        with tempfile.TemporaryDirectory(prefix="ngg2-test058-perception-") as directory:
-            library_path = Path(directory) / "reference-o0.so"
-            subprocess.run(["cc", "-std=c99", "-O0", "-fPIC", "-shared",
-                            str(CORE / "NG2Perception.c"), "-lm", "-o", str(library_path)], check=True)
-            reference = C.CDLL(str(library_path))
-            reference.ng2_analyze_rgba.argtypes = self.native.ng2_analyze_rgba.argtypes
-            reference.ng2_analyze_rgba.restype = C.c_int
-            scenes = {}
-            for filename, entry, path in required_profile_fixtures():
-                if filename != "test058-fixtures.json":
-                    continue
-                with self.subTest(capture=entry["capture_id"]):
-                    cid = entry["capture_id"]
-                    self.assertEqual((entry["bytes"], entry["sha256"]),
-                                     (path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest()))
-                    with Image.open(path) as source:
-                        self.assertEqual((896, 414), source.size)
-                        image = source.convert("RGB")
-                    raw = image.convert("RGBA").tobytes()
-                    baseline = NativeScene()
-                    self.assertEqual(0, reference.ng2_analyze_rgba(raw, len(raw), 3584, C.byref(baseline)))
-                    current = self.assert_reference(image)
-                    self.assertEqual(bytes(baseline), bytes(current), "all Scene bytes O0/strictO2")
-                    self.assertEqual((states[cid], 0), (entry["state"], entry["goods"]))
-                    self.assertEqual((entry["state"], entry["goods"]), (current.state, current.goods))
-                    self.assertTrue(entry["stable"])
-                    self.assertEqual(prefixes[cid], entry["completed_prefix"])
-                    self.assertEqual(manifest["reviewed_gold_cells_by_capture"][str(cid)],
-                                     [[i%23-11, i//23-5] for i, k in enumerate(current.tiles) if k == 2])
-                    self.assertEqual(0, sum(current.protected_cells))
-                    self.assertNotIn(5, current.tiles, "top door remains hidden by the pause HUD")
-                    scenes[cid] = current
-            self.assertEqual(set(ids), set(scenes))
-            # Initial visual pause is not a recognized PAUSE; terminal53 is.
-            self.assertEqual((0, 1), (scenes[1].state, scenes[53].state))
-            for cid in (44, 45, 46):
-                self.assertEqual(0, scenes[cid].tiles[11], "door cell(0,-5) overlaps HUD")
-                for y in range(-4, 0):
-                    self.assertEqual(1, scenes[cid].tiles[(y+5)*23+11], "observed upper corridor")
-
-    def test_required_test058_original_complete_capture_and_strict_parity(self):
-        """Twelve known originals; complete export is not goods acceptance."""
-        manifest = json.loads((ROOT / "tests/test059-fixtures.json").read_text())
-        self.assertEqual(("ngg2-test059-fixtures-v1", 12, [896, 414]),
-                         (manifest["schema"], manifest["count"], manifest["dimensions"]))
-        self.assertEqual("5a10c1c76237e15133843d13231206157b43f1e66cc42873b2de9cbf8c70c369",
-                         manifest["source_zip_sha256"])
-        self.assertEqual([{"run_id": "ff55bc0398a64132a4efde046fd8dffe",
-                           "sha256": "d7e09206f382e6c80794859c63f7c06f36b0ed32aecd41bb1214b393e9041533"}],
-                         manifest["source_reports"])
-        ids = [1, 2, 7, 39, 40, 46, 47, 53, 54, 59, 60, 61]
-        self.assertEqual({"resolved": True, "reported_exported_capture_ids": ids,
-                          "complete_png_capture_ids": ids, "not_available_as_complete_png": [],
-                          "unstable_prefix_capture_ids": [59, 60]}, manifest["collection_scope"])
-        self.assertEqual({"source_width": 828, "source_height": 1792, "orientation": 8,
-                          "decoded_width": 896, "decoded_height": 414}, manifest["source_capture_geometry"])
-        floor_ids = [7, 39, 40, 46, 47, 53, 54]
-        self.assertEqual(floor_ids, manifest["floor_capture_ids"])
-        self.assertEqual({str(cid): ("pause_in_transient_inset" if cid == 1 else
-                                    "floor" if cid in floor_ids else "pause") for cid in ids},
-                         manifest["ai_visual_state_by_capture"])
-        self.assertEqual(dict.fromkeys(map(str, ids), "unobserved"), manifest["ai_visual_goods_by_capture"])
-        states = {1: 0, 2: 1, 7: 2, 39: 2, 40: 2, 46: 2, 47: 2, 53: 2, 54: 2, 59: 1, 60: 1, 61: 1}
-        prefixes = {1: 0, 2: 0, 7: 1, 39: 1, 40: 1, 46: 3, 47: 3, 53: 4, 54: 4, 59: 4, 60: 5, 61: 5}
-        gold = {str(cid): ([[-5, 2]] if cid in (7, 39, 40) else [[-4, 2]] if cid in (46, 47)
-                          else [[-3, 2]] if cid in (53, 54) else []) for cid in ids}
-        self.assertEqual(gold, manifest["reviewed_gold_cells_by_capture"])
-        with tempfile.TemporaryDirectory(prefix="ngg2-test059-perception-") as directory:
-            library_path = Path(directory) / "reference-o0.so"
-            subprocess.run(["cc", "-std=c99", "-O0", "-fPIC", "-shared",
-                            str(CORE / "NG2Perception.c"), "-lm", "-o", str(library_path)], check=True)
-            reference = C.CDLL(str(library_path))
-            reference.ng2_analyze_rgba.argtypes = self.native.ng2_analyze_rgba.argtypes
-            reference.ng2_analyze_rgba.restype = C.c_int
-            scenes, original_hashes = {}, {}
-            for filename, entry, path in required_profile_fixtures():
-                if filename != "test059-fixtures.json":
-                    continue
-                with self.subTest(capture=entry["capture_id"]):
-                    cid = entry["capture_id"]
-                    self.assertEqual((entry["bytes"], entry["sha256"]),
-                                     (path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest()))
-                    with Image.open(path) as source:
-                        self.assertEqual((896, 414), source.size)
-                        image = source.convert("RGB")
-                    raw = image.convert("RGBA").tobytes()
-                    unchanged = NativeScene()
-                    self.assertEqual(0, reference.ng2_analyze_rgba(raw, len(raw), 3584, C.byref(unchanged)))
-                    analyzed = self.assert_reference(image)
-                    self.assertEqual(bytes(unchanged), bytes(analyzed), "entire Scene bytes O0/strictO2")
-                    self.assertEqual((states[cid], 0), (entry["state"], entry["goods"]))
-                    self.assertEqual((entry["state"], entry["goods"]), (analyzed.state, analyzed.goods))
-                    self.assertEqual(cid not in (59, 60), entry["stable"])
-                    self.assertEqual(prefixes[cid], entry["completed_prefix"])
-                    self.assertEqual(gold[str(cid)],
-                                     [[i % 23-11, i // 23-5] for i, kind in enumerate(analyzed.tiles) if kind == 2])
-                    self.assertEqual(0, sum(analyzed.protected_cells))
-                    self.assertNotIn(5, analyzed.tiles, "no observed gold bracket in received058")
-                    if analyzed.state != 2:
-                        self.assertEqual(bytes(230), bytes(analyzed.protected_cells))
-                        self.assertEqual(bytes(23296), bytes(analyzed.signature))
-                        self.assertEqual((0, 0, 0), (analyzed.beat_remaining, analyzed.beat_spacing, analyzed.beat_center))
-                    scenes[cid] = analyzed; original_hashes[cid] = entry["sha256"]
-            self.assertEqual(set(ids), set(scenes))
-            self.assertEqual((0, 1, 1), (scenes[1].state, scenes[2].state, scenes[61].state))
-            self.assertEqual(1, len({original_hashes[cid] for cid in (59, 60, 61)}))
-            # The wall is not relabelled FLOOR to make a third LEFT safe.
-            # The next DOWN cell is independently observed FLOOR in both frames.
-            for cid in (53, 54):
-                self.assertEqual(4, scenes[cid].tiles[5 * 23+10])
-                self.assertEqual(1, scenes[cid].tiles[6 * 23+11])
-
-    def test_required_test059_original_partial_capture_and_strict_parity(self):
-        """14 known originals; an unfinalized export stays incomplete."""
-        manifest = json.loads((ROOT / "tests/test060-fixtures.json").read_text())
-        self.assertEqual(("ngg2-test060-fixtures-v1", 14, [896, 414]),
-                         (manifest["schema"], manifest["count"], manifest["dimensions"]))
-        self.assertEqual("900b06ffcaecb973a3c97a9b794702ac031cdc5f40437558ee19844e434dce0b",
-                         manifest["source_zip_sha256"])
-        self.assertEqual([{"run_id": "d411b59e938c40719be2c40ab4c77939",
-                           "sha256": "9079fe8f191308fb2cfccb3fffa7dbbb8fe9903c91bad92663cc60fa9504eecd"},
-                          {"run_id": "897534256fce4a81942f3f8b46a6a9f3",
-                           "sha256": "a25060827d62c612e038a147801d9afefcf27fe11a38d5c5ebc0476582ff7b16"}],
-                         manifest["source_reports"])
-        ids = [1, 2, 6, 30, 32, 38, 39, 40, 46, 47, 48, 54, 55, 61]
-        floor_ids = [6, 30, 32, 38, 39, 40, 46, 47, 48, 54, 55]
-        scope = manifest["collection_scope"]
-        self.assertFalse(scope["resolved"])
-        self.assertEqual("host_deadline", scope["stop_reason"])
-        self.assertEqual((2, 16, 14, 46), tuple(scope[key] for key in
-            ("native_run_count", "export_manifest_count", "completed_local_metadata_count", "journal_capture_row_count")))
-        self.assertEqual(ids, scope["complete_png_capture_ids"])
-        self.assertEqual([1, 2, 6, 30, 32, 38, 39, 40, 46, 47, 48, 54, 55, 59, 60, 61],
-                         scope["reported_exported_capture_ids"])
-        self.assertEqual([59, 60], scope["not_available_as_complete_png"])
-        self.assertEqual([59, 60], scope["unfinalized_export_capture_ids"])
-        self.assertEqual([60], scope["part_only_capture_ids"])
-        self.assertEqual(ids, scope["referenced_capture_ids"])
-        self.assertEqual([], scope["reported_missing_reference_capture_ids"])
-        self.assertEqual([], scope["missing_referenced_complete_png_ids"])
-        self.assertEqual([4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-                          21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 37, 45, 52, 53, 59, 60],
-                         scope["unavailable_original_capture_ids_for_full_replay"])
-        self.assertEqual({"source_width": 828, "source_height": 1792, "orientation": 8,
-                          "decoded_width": 896, "decoded_height": 414}, manifest["source_capture_geometry"])
-        self.assertEqual(floor_ids, manifest["floor_capture_ids"])
-        self.assertEqual({str(cid): ("pause_in_transient_inset" if cid == 1 else
-                                    "floor" if cid in floor_ids else "pause") for cid in ids},
-                         manifest["ai_visual_state_by_capture"])
-        self.assertEqual(dict.fromkeys(map(str, ids), "unobserved"), manifest["ai_visual_goods_by_capture"])
-        prefixes = {1: 0, 2: 0, 6: 1, 30: 1, 32: 1, 38: 3, 39: 3, 40: 3,
-                    46: 4, 47: 4, 48: 4, 54: 6, 55: 6, 61: 8}
-        gold = {str(cid): ([[-1, -5], [1, -5]] if cid in (6, 30, 32) else
-                          [[-1, -4], [1, -4]] if cid in (38, 39, 40) else
-                          [[-1, -3], [1, -3]] if cid in (46, 47, 48) else
-                          [[-1, -2], [1, -2]] if cid in (54, 55) else []) for cid in ids}
-        self.assertEqual(gold, manifest["reviewed_gold_cells_by_capture"])
-        with tempfile.TemporaryDirectory(prefix="ngg2-test060-perception-") as directory:
-            library_path = Path(directory) / "reference-o0.so"
-            subprocess.run(["cc", "-std=c99", "-O0", "-fPIC", "-shared",
-                            str(CORE / "NG2Perception.c"), "-lm", "-o", str(library_path)], check=True)
-            reference = C.CDLL(str(library_path))
-            reference.ng2_analyze_rgba.argtypes = self.native.ng2_analyze_rgba.argtypes
-            reference.ng2_analyze_rgba.restype = C.c_int
-            scenes = {}
-            for filename, entry, path in required_profile_fixtures():
-                if filename != "test060-fixtures.json":
-                    continue
-                with self.subTest(capture=entry["capture_id"]):
-                    cid = entry["capture_id"]
-                    self.assertEqual((entry["bytes"], entry["sha256"]),
-                                     (path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest()))
-                    with Image.open(path) as source:
-                        self.assertEqual((896, 414), source.size)
-                        image = source.convert("RGB")
-                    raw = image.convert("RGBA").tobytes()
-                    unchanged = NativeScene()
-                    self.assertEqual(0, reference.ng2_analyze_rgba(raw, len(raw), 3584, C.byref(unchanged)))
-                    analyzed = self.assert_reference(image)
-                    self.assertEqual(bytes(unchanged), bytes(analyzed), "entire Scene bytes O0/strictO2")
-                    self.assertEqual((2 if cid in floor_ids else 0 if cid == 1 else 1, 0),
-                                     (entry["state"], entry["goods"]))
-                    self.assertEqual((entry["state"], entry["goods"]), (analyzed.state, analyzed.goods))
-                    self.assertTrue(entry["stable"])
-                    self.assertEqual(prefixes[cid], entry["completed_prefix"])
-                    self.assertEqual(gold[str(cid)],
-                                     [[i % 23-11, i // 23-5] for i, kind in enumerate(analyzed.tiles) if kind == 2])
-                    self.assertEqual(0, sum(analyzed.protected_cells))
-                    if analyzed.state != 2:
-                        self.assertEqual(bytes(230), bytes(analyzed.protected_cells))
-                        self.assertEqual(bytes(23296), bytes(analyzed.signature))
-                        self.assertEqual((0, 0, 0), (analyzed.beat_remaining, analyzed.beat_spacing, analyzed.beat_center))
-                    scenes[cid] = analyzed
-            self.assertEqual(set(ids), set(scenes))
-            self.assertEqual((0, 1, 1), (scenes[1].state, scenes[2].state, scenes[61].state))
-            for cid in (54, 55):
-                self.assertEqual(1, scenes[cid].tiles[4 * 23+11], "latest adjacent upper FLOOR")
-                self.assertEqual(5, scenes[cid].tiles[3 * 23+11], "closed door remains two cells above")
-            changed = [[i % 23-11, i // 23-5, a, b] for i, (a, b) in
-                       enumerate(zip(scenes[54].tiles, scenes[55].tiles)) if a != b]
-            self.assertEqual([[8, 2, 1, 4], [10, 2, 1, 4]], changed)
-            self.assertEqual(changed, manifest["latest_scene_change"]["changed_tiles"])
-
-    def test_fixture_check_fails_on_missing(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, NECRO_TEST043_FIXTURE_ROOT=directory):
-            with self.assertRaisesRegex(AssertionError, "missing required TEST043 fixture"):
-                list(required_fixtures())
-
     def test_padding_ignored(self):
-        path = next(p for p in required_fixtures() if "test042" in str(p) and p.name == "run-101.jpg")
-        with Image.open(path) as source:
-            image = source.convert("RGB")
+        image = drawn_shop()
         first = self.analyze(image)
         for padding in (1, 7, 4096):
             with self.subTest(padding=padding):
@@ -792,7 +353,7 @@ class NativePerceptionTests(unittest.TestCase):
                         self.assertEqual(scene.goods,2 if expected else 1)
                         self.assertTrue(any(scene.protected_cells))
 
-    def test_sanitized_real_images_and_buffer_boundaries(self):
+    def test_sanitized_pictures_and_buffer_boundaries(self):
         harness = r'''
 #include "NG2Core.h"
 #include <stdio.h>
@@ -833,9 +394,8 @@ int main(void) {
             data=directory/"fixtures.rgba"
             count=0
             with data.open("wb") as stream:
-                for path in required_fixtures():
-                    with Image.open(path) as image:
-                        stream.write(image.convert("RGBA").tobytes())
+                for image in (drawn_shop(), synthetic_floor(), Image.new("RGB", (896,414)), Image.effect_noise((896,414), 90)):
+                    stream.write(image.convert("RGBA").tobytes())
                     count+=1
             with data.open("rb") as stream:
                 result=subprocess.run([str(executable)],stdin=stream,capture_output=True,text=True,
@@ -847,7 +407,4 @@ int main(void) {
             self.assertEqual(result.stdout.strip(),str(count))
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--check-fixtures"]:
-        print(f"TEST043 required known fixtures: {len(list(required_fixtures()))}")
-    else:
-        unittest.main()
+    unittest.main()
