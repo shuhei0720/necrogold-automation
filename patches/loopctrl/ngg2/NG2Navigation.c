@@ -409,14 +409,12 @@ static int still_kind(const NG2Scene *before,const NG2Scene *after,int direction
     return NG2_BLOCKED;
 }
 
-/* The camera made the step: may the player stand there?  A player never walks
- * into a wall, so a wall reading of that one cell was wrong where the whole
- * tile map agrees with the step (TEST165: a torch flame over a floor).  Gold,
- * goods and protected cells are never entered. */
-static int may_enter(const NG2Scene *before,int direction,int agreed) {
+/* The camera made the step: the player stands there, so whatever else that one
+ * cell was read as was wrong (TEST165: a torch flame over a floor).  Gold, goods
+ * and protected cells are never entered. */
+static int may_enter(const NG2Scene *before,int direction) {
     int dx=ddx[direction],dy=ddy[direction],kind=tile(before,dx,dy);
-    return !protected_at(before,dx,dy) &&
-        (kind==NG2_TILE_FLOOR || (agreed && kind!=NG2_TILE_GOLD && kind!=NG2_TILE_ITEM));
+    return !protected_at(before,dx,dy) && kind!=NG2_TILE_GOLD && kind!=NG2_TILE_ITEM;
 }
 
 int ng2_motion(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG2Motion *out) {
@@ -446,7 +444,7 @@ int ng2_motion(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG
     if (votes[best]<(agreed ? 2 : 4) || votes[best]<2*other || 2*votes[best]<half) return 1;
     if (!best) out->kind=still_kind(before,after,direction);
     else if (sx[best]==-TILE*ddx[direction] && sy[best]==-TILE*ddy[direction]) {
-        if (!may_enter(before,direction,agreed)) return 1;
+        if (!may_enter(before,direction)) return 1;
         out->kind=NG2_MOVED;out->dx=ddx[direction];out->dy=ddy[direction];
     } else if (agreed) {
         out->kind=NG2_UNEXPECTED;out->dx=-sx[best]/TILE;out->dy=-sy[best]/TILE;

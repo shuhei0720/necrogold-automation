@@ -233,8 +233,8 @@ def perception(upstream, output):
     scene = replaced(source, 'out->gold_peak=(int32_t)peak;', 'out->gold_peak=(int32_t)peak+1;', 'perception-scene')
     result['perception-scene'] = red(tests(scene, 'perception-scene'), 'perception-scene', 'strict_O2_and_unchanged_O0_entire_scene_bytes')
     # The known colours refuse a wrong floor boundary even when both builds agree on it.
-    head, marker, tiles = source.partition('static void ng2_tiles(')
-    floor = head + marker + replaced(tiles, '55*r<=100*b+155', '55*r<=100*b', 'perception-floor')
+    rule = replaced((native / 'NG2ShopPriceGeometry.h').read_text(), '55*r<=100*b+155', '55*r<=100*b', 'perception-floor')
+    floor = replaced(source, '#include "NG2ShopPriceGeometry.h"\n', rule, 'perception-floor')
     result['perception-floor'] = red(tests(floor, 'perception-floor', floor), 'perception-floor', 'profile_floor_quantization_known_tile')
     return result
 

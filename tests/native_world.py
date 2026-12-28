@@ -135,9 +135,10 @@ class Game:
     """One run of the app: the pictures, the taps and the judgement of the goods."""
     PICTURE_EVERY, PICTURE_TAKES, TAP_TAKES, TAP_ANSWER, JUDGE_TAKES = 40 * MS, 25 * MS, 30 * MS, 75 * MS, 50 * MS
 
-    def __init__(self, test, *levels, first=True, see=None, touch=None, judge=None, crack=None):
+    def __init__(self, test, *levels, first=True, see=None, touch=None, judge=None, crack=None, lasts=2000 * SECOND):
         """The app's run.  The first of a series restarts the level it finds before
-        anything else (``first``); each later one begins on the level the last shop left."""
+        anything else (``first``); each later one begins on the level the last shop left.
+        The series ends after ``lasts``."""
         self.test = test
         self.lib = getattr(test, 'lib', None) or core.library()  # test.lib: a core broken on purpose
         self.levels, self.number = list(levels), 0
@@ -148,7 +149,7 @@ class Game:
         test.assertTrue(self.engine)
         test.addCleanup(self.lib.ng2_controller_destroy, self.engine)
         test.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.engine))
-        test.assertEqual(1, self.lib.ng2_controller_enable_continuous(self.engine, int(not first), self.now + 2000 * SECOND))
+        test.assertEqual(1, self.lib.ng2_controller_enable_continuous(self.engine, int(not first), self.now + lasts))
         if first:
             test.assertEqual(1, self.lib.ng2_controller_enable_initial_restart(self.engine))
         self.prefix = self.serial = 0
@@ -246,6 +247,15 @@ class Game:
             source = (status.last_capture_id, status.last_capture_start_ns, self.prefix, self.now)
             if self.lib.ng2_controller_restart_yield_permit(self.engine, *source):
                 self.lib.ng2_controller_continuous_finish(self.engine, *source)
+
+    def show(self, scene, start, end, steady=1, number=None):
+        """One picture by hand; whether the Controller took it."""
+        seen, before = core.none(), self.status().accepted_frames
+        seen.hud_mask = 15 if scene.state == 2 else 0
+        self.serial += 1
+        self.lib.ng2_controller_observe_irregular_at(self.engine, C.byref(scene), C.byref(seen), number or self.serial,
+                                                     start, end, self.prefix, steady, self.now)
+        return self.status().accepted_frames > before
 
     def step(self):
         """Five milliseconds."""

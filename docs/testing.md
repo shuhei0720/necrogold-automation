@@ -15,10 +15,10 @@
 | ビルドと配布物 | `patches/loopctrl/test_*.py`・`check_perception_build.py`・`verify_package.py`・`tools/release.py` | 封印・実際のコンパイルの引数・IPAの中身・来歴。ゲームが入力を受けた証明ではない |
 | 実機 | [README](../README.md)の手順 | 実画面で、店へ行って3品を判定できた割合。これだけが成功の主指標 |
 
-Pythonの全試験はpushごとに[CI](../.github/workflows/ci.yml)が `tests/baseline.json` と比べる。Swiftの検査と実際のビルドは[配布のworkflow](../.github/workflows/release.yml)の試し運転で全部動く。
+Pythonの全試験はpushごとに[CI](../.github/workflows/ci.yml)が走らせ、全部の合格と、試験の一覧が `tests/baseline.json` と同じことを見る。Swiftの検査と実際のビルドは[配布のworkflow](../.github/workflows/release.yml)の試し運転で全部動く。
 
 ```sh
-python3 tools/regress.py --since main                       # 変えた所に関係する試験を基準と比べる
+python3 tools/regress.py --since main                       # 変えた所に関係する試験
 python3 -m unittest discover -s patches/loopctrl -p 'test_*.py'
 ```
 

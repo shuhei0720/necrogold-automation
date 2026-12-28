@@ -1,9 +1,8 @@
-# Every test module against tests/baseline.json, on every push.
+# Every test of every module passes, on every push (tests/baseline.json: the list of the tests).
 #
 # The run is split over four machines (host) and judged once (verdict).  The
-# verdict is strict: a test that stopped passing, a test that started passing
-# without the baseline being updated, a removed or renamed test and a missing
-# part all fail it.  release.yml calls this workflow before it publishes.
+# verdict is strict: a test that does not pass or is skipped, a removed or
+# renamed test and a missing part all fail it.  release.yml calls this workflow before it publishes.
 name: CI
 
 on:
@@ -83,7 +82,7 @@ jobs:
         with:
           pattern: regress-*
           path: ${{ runner.temp }}/parts
-      - name: Every test against the baseline (the four parts must cover every module once)
+      - name: Every test passes and none has gone (the four parts must cover every module once)
         working-directory: driver
         run: python3 tools/regress.py --compare "$RUNNER_TEMP"/parts/regress-* --strict
       - name: The release request is consistent with the repository

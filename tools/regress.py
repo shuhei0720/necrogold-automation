@@ -1,27 +1,20 @@
-"""Run test modules in parallel and compare every test with the recorded baseline.
+"""Run test modules in parallel: every test passes, and none has gone.
 
-Why: this repository keeps every per-TEST module ever written.  Some no longer
-pass (they pin a frozen past state, need device recordings that stay outside
-Git, or a later general rule replaced what they pinned), and CI used to run a
-hand-picked subset.  "Did my change break anything that passed before?" was a
-hand comparison of failing sets.  This tool records the outcome of every test
-method (and failing subTest) of every module in ``tests/baseline.json`` and
-reports only what differs:
+The rule is one sentence: every test of every module passes.  A failure, an
+error, a skip and an expected failure are all "not passing", and none can be
+recorded as accepted.  ``tests/baseline.json`` holds only the list of tests, so
+that a test that was removed, renamed or never loaded shows up as well:
 
-    NEW        not passing now, passing in the baseline
-    FIXED      passing now, not passing in the baseline
+    FAILED     a test (or a whole module) that did not pass
     INVENTORY  the module's set of tests changed (added, removed or renamed)
     MISSING    a module of the baseline has no file any more
     UNLISTED   a module file has no row in the baseline
-
     UNSTEADY   not passing in the full run, passing alone, not a listed timed test
     INTERPRETER  a side ran on another interpreter than the baseline was recorded with
 
-Any of these (FIXED and INTERPRETER only with --strict) makes the exit status
-1.  The baseline is not a skip list: every test still runs, and a change in
-either direction must be recorded with --update-baseline in the same commit,
-where the diff of the baseline shows it to the reviewer.  Removing or skipping
-a test therefore always shows up as INVENTORY or as a new row.
+Any of these (INTERPRETER only with --strict) makes the exit status 1.  A
+changed set of tests is recorded with --update-baseline in the same commit,
+where the diff of the baseline shows it to the reviewer.
 
 Usage (see tools/dev_setup.sh for the interpreters):
 
@@ -49,8 +42,8 @@ removed, as in CI.
 The iPhone, the IPA build and the macOS Swift tests are not covered.
 
 A few tests measure real time (a 0.75 s budget against a 0.4 s sleep) and can
-fail while every core is busy.  A module with a result worse than its baseline
-row is therefore run once more alone; what still fails is NEW.  What passes
+fail while every core is busy.  A module that does not pass is therefore run
+once more alone; what still fails is FAILED.  What passes
 alone is forgiven (FLAKY, reported) only for the tests the baseline lists
 under "timed" with the reason; for any other test it is UNSTEADY and fails
 the run, because a test that depends on what runs beside it hides regressions.
@@ -76,12 +69,11 @@ import tempfile
 import time
 import unittest
 
-# REGRESS_ROOT points the tool at another checkout of this repository
-# (tools/first_bad.py runs an old commit with today's runner).
+# REGRESS_ROOT points the tool at another checkout of this repository.
 ROOT = Path(os.environ.get('REGRESS_ROOT') or Path(__file__).resolve().parents[1]).resolve()
 BASELINE = ROOT / 'tests/baseline.json'
 DEV = ROOT / '.dev'
-SCHEMA = 'regress-baseline-v3'
+SCHEMA = 'regress-baseline-v4'
 RESULTS = 'regress-results-v2'
 # directory, module prefix, interpreter role
 GROUPS = (('tests', 'tests.', 'target'), ('patches/loopctrl', '', 'tool'))
@@ -353,65 +345,29 @@ def ids_digest(tests):
     return hashlib.sha256('\n'.join(sorted(tests)).encode()).hexdigest()[:12]
 
 
-def row_of(result, previous=None):
-    """The baseline row of one module result (kind and note are kept)."""
-    row = {'tests': len(result['tests']), 'ids': ids_digest(result['tests'])}
-    if result['run'] != 'ran':
-        row['run'] = result['run']
-    for key in ('kind', 'note'):
-        if previous and previous.get(key):
-            row[key] = previous[key]
-    bad = {name: value for name, value in result['tests'].items() if value['outcome'] != 'ok'}
-    if bad:
-        row['not_passing'] = {name: bad[name] for name in sorted(bad)}
-    return row
+def row_of(result):
+    """The baseline row of one module result: its list of tests."""
+    return {'tests': len(result['tests']), 'ids': ids_digest(result['tests'])}
 
 
-def is_clean(result):
-    return result['run'] == 'ran' and all(value['outcome'] == 'ok' for value in result['tests'].values())
+def not_passing(result):
+    """Every reason why this module does not pass, as text that begins with the test id."""
+    rows = [] if result['run'] == 'ran' else ['run: %s' % result['run']]
+    for name, row in sorted(result['tests'].items()):
+        if row['outcome'] != 'ok':
+            rows.append(' '.join(['%s: %s' % (name, row['outcome'])] + row['subtests']))
+    return rows
 
 
 def compare(results, modules):
-    """Differences of the modules that ran from their baseline rows."""
-    new, fixed, inventory = [], [], []
+    """What does not pass, and the modules whose set of tests is not the recorded one."""
+    failed, inventory = [], []
     for module in sorted(results):
         result, expect = results[module], modules.get(module)
-        if expect is None:
-            continue  # reported as UNLISTED
-        was_run = expect.get('run', 'ran')
-        if result['run'] != was_run:
-            (new if result['run'] != 'ran' else fixed).append((module, 'run: %s -> %s' % (was_run, result['run'])))
-        old = expect.get('not_passing', {})
-        for name, row in sorted(result['tests'].items()):
-            before = old.get(name)
-            if row['outcome'] == 'ok':
-                if before is not None:
-                    fixed.append((module, name))
-                continue
-            if before is None:
-                new.append((module, '%s: %s' % (name, row['outcome'])))
-                continue
-            added = sorted(set(row['subtests']) - set(before['subtests']))
-            gone = sorted(set(before['subtests']) - set(row['subtests']))
-            if row['outcome'] != before['outcome']:
-                better = RANK[row['outcome']] < RANK[before['outcome']]
-                (fixed if better and not added else new).append(
-                    (module, '%s: %s -> %s' % (name, before['outcome'], row['outcome'])))
-            elif added:
-                new.append((module, '%s: more failing subTests: %s' % (name, '; '.join(added))))
-            elif gone:
-                fixed.append((module, '%s: subTests pass now: %s' % (name, '; '.join(gone))))
-        if result['run'] == 'ran' and was_run == 'ran' and ids_digest(result['tests']) != expect.get('ids'):
-            gone = sorted(set(old) - set(result['tests']))
-            inventory.append((module, 'tests %s -> %d%s' % (expect.get('tests'), len(result['tests']),
-                              ('; gone: ' + '; '.join(gone)) if gone else '')))
-    return new, fixed, inventory
-
-
-def worse_than_baseline(result, modules):
-    """What is not passing now and was passing in the baseline (a module without a row: all passing)."""
-    module = result['module']
-    return set(compare({module: result}, {module: modules.get(module) or {}})[0])
+        failed += [(module, text) for text in not_passing(result)]
+        if expect is not None and result['run'] == 'ran' and ids_digest(result['tests']) != expect.get('ids'):
+            inventory.append((module, 'tests %s -> %d' % (expect.get('tests'), len(result['tests']))))
+    return failed, inventory
 
 
 def execute(selected, args, stored):
@@ -466,16 +422,14 @@ def execute(selected, args, stored):
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
             result = future.result()
             results[result['module']] = result
-            clean = is_clean(result)
-            if not clean or index % 25 == 0 or index == len(selected):
-                bad = sum(1 for value in result['tests'].values() if value['outcome'] != 'ok')
+            bad = not_passing(result)
+            if bad or index % 25 == 0 or index == len(selected):
                 print('[%3d/%3d] %-52s %s' % (index, len(selected), result['module'],
-                      'ok' if clean else '%s, %d not passing' % (result['run'], bad)), flush=True)
+                      '%s, %d not passing' % (result['run'], len(bad)) if bad else 'ok'), flush=True)
     flaky, unsteady = {}, {}
-    modules = stored.get('modules', {})
     timed = timed_tests(stored)
     for module in sorted(results) if not args.no_retry else ():
-        first = worse_than_baseline(results[module], modules)
+        first = set(not_passing(results[module]))
         if not first:
             continue
         for name in (module + '.json', module + '.log', module + '.failures.txt'):
@@ -483,9 +437,9 @@ def execute(selected, args, stored):
                 (directory / name).replace(directory / ('first-run.' + name))
         role = module_group(module)[1]
         again = run_module(pythons[role], module, directory, envs[role], args.timeout)
-        second = worse_than_baseline(again, modules)
+        second = set(not_passing(again))
         if second < first:  # something passes alone and nothing else stopped passing
-            alone = sorted(text for _, text in first - second)
+            alone = sorted(first - second)
             forgiven = [text for text in alone if text.split(': ', 1)[0] in timed]
             if forgiven:
                 flaky[module] = forgiven
@@ -500,14 +454,14 @@ def execute(selected, args, stored):
     return results, versions, flaky, unsteady, directory, holder
 
 
-def show_tracebacks(new, directories, limit=600):
-    """Print what a person needs to judge each NEW row: its traceback, or the end of the log.
+def show_tracebacks(failed, directories, limit=600):
+    """Print what a person needs to judge each FAILED row: its traceback, or the end of the log.
 
     A CI run may be readable only through its job log, so this goes to stdout.
     """
     printed = 0
-    for module in sorted({module for module, _ in new}):
-        names = [text.split(': ', 1)[0] for owner, text in new if owner == module]
+    for module in sorted({module for module, _ in failed}):
+        names = [text.split(': ', 1)[0] for owner, text in failed if owner == module]
         found = [Path(directory) / (module + suffix) for directory in directories
                  for suffix in ('.failures.txt', '.log') if (Path(directory) / (module + suffix)).exists()]
         blocks = []
@@ -576,15 +530,15 @@ def main():
                         'every module file must have a result')
     parser.add_argument('--baseline', type=Path, default=BASELINE)
     parser.add_argument('--update-baseline', action='store_true',
-                        help='rewrite the baseline rows of the modules that ran (kind and note are kept)')
+                        help='record the set of tests of the modules that ran; every one of them must pass')
     parser.add_argument('--accept-interpreter', action='store_true',
                         help='with --update-baseline: record a side on another interpreter than before; '
                         'every module of that side must be in the run')
-    parser.add_argument('--strict', action='store_true', help='FIXED rows also fail (CI: the baseline must be exact)')
+    parser.add_argument('--strict', action='store_true', help='another interpreter than the recorded one fails (CI)')
     parser.add_argument('--out', type=Path, help='keep logs, outcomes and tracebacks in this directory')
     parser.add_argument('--no-ccache', action='store_true', help='do not route compilers through ccache')
     parser.add_argument('--no-retry', action='store_true',
-                        help='do not run a module that is worse than its baseline row once more alone')
+                        help='do not run a module that does not pass once more alone')
     args = parser.parse_args()
 
     if args.compare and (args.modules or args.related or args.since or args.shard or args.results_only):
@@ -632,7 +586,7 @@ def main():
     ran = sum(len(r['tests']) for r in results.values())
     passing = sum(1 for r in results.values() for value in r['tests'].values() if value['outcome'] == 'ok')
     print('\n%d module(s), %d test(s), %d passing, %d module(s) not fully passing, %.0fs'
-          % (len(results), ran, passing, sum(1 for r in results.values() if not is_clean(r)),
+          % (len(results), ran, passing, sum(1 for r in results.values() if not_passing(r)),
              time.monotonic() - started))
     for title, rows in (('FLAKY (a timed test not passing while the machine was busy, passing alone)', flaky),
                         ('UNSTEADY (not passing in the full run, passing alone, not listed as timed)', unsteady)):
@@ -645,7 +599,7 @@ def main():
         print('results kept in %s' % args.out)
         return 0
 
-    new, fixed, inventory = compare(results, modules)
+    failed, inventory = compare(results, modules)
     for test in sorted(timed):
         module = test.rsplit('.', 2)[0]
         if module in results and results[module]['run'] == 'ran' and test not in results[module]['tests']:
@@ -671,12 +625,14 @@ def main():
                              'sh tools/dev_setup.sh, or record every module of that side again with '
                              '--accept-interpreter%s'
                              % (role, recorded, used, (' (not in this run: %d)' % len(rest)) if rest else ''))
-        if unsteady:
-            print('\nnothing recorded: a result that passes only alone is neither a pass nor a failure. '
-                  'Run again, or list the test under "timed" in the baseline with the reason.')
+        if failed or unsteady:
+            print('\nnothing recorded: every test has to pass, also beside the others. A test that measures '
+                  'real time is listed under "timed" in the baseline with the reason.')
+            for module, text in failed:
+                print('  %s  %s' % (module, text))
             return 1
         for module in selected:
-            modules[module] = row_of(results[module], modules.get(module))
+            modules[module] = row_of(results[module])
         for module in missing:
             del modules[module]
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), text=True).strip()
@@ -685,19 +641,17 @@ def main():
             if any(module_group(m)[1] == role for m in selected):
                 recorded[role] = value
         payload = {'schema': SCHEMA, 'recorded_at_commit': commit, 'python': recorded}
-        for key in ('kinds', 'timed'):
-            if stored.get(key):
-                payload[key] = stored[key]
+        if timed:
+            payload['timed'] = timed
         payload['modules'] = {m: modules[m] for m in sorted(modules)}
         args.baseline.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + '\n')
-        rows = sum(1 for row in modules.values() if row.get('not_passing') or row.get('run'))
         total = sum(row['tests'] for row in modules.values())
         left = sorted(module for module in files if module not in modules)
-        print('\nbaseline updated: %d module(s), %d test(s), %d module(s) not fully passing%s'
-              % (len(modules), total, rows, ('; still unlisted: ' + ', '.join(left)) if left else ''))
+        print('\nbaseline updated: %d module(s), %d test(s)%s'
+              % (len(modules), total, ('; still unlisted: ' + ', '.join(left)) if left else ''))
         return 0
 
-    for title, rows in (('NEW (passing in the baseline)', new), ('FIXED (not passing in the baseline)', fixed),
+    for title, rows in (('FAILED', failed),
                         ('INVENTORY (the set of tests changed)', inventory),
                         ('MISSING (in the baseline, no file)', [(m, '') for m in missing]),
                         ('UNLISTED (no baseline row)', [(m, '') for m in unlisted]),
@@ -707,19 +661,15 @@ def main():
             print('\n%s: %d' % (title, len(rows)))
             for module, text in rows:
                 print('  %s  %s' % (module, text))
-    if new:
-        show_tracebacks(new, places)
-    failed = bool(new or inventory or missing or unlisted or not_run or stale or unsteady
-                  or ((fixed or interpreters) and args.strict))
-    if not failed:
-        if fixed:
-            print('\nonly improvements; record them with --update-baseline')
-        else:
-            print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
-    elif not (new or missing or not_run or stale or unsteady or interpreters):
+    show_tracebacks(failed, places)
+    wrong = bool(failed or inventory or missing or unlisted or not_run or stale or unsteady
+                 or (interpreters and args.strict))
+    if not wrong:
+        print('\nno difference from the baseline' + ('' if whole else ' in the modules that ran'))
+    elif not (failed or missing or not_run or stale or unsteady or interpreters):
         print('\nrecord the reviewed change with --update-baseline')
     del holder
-    return 1 if failed else 0
+    return 1 if wrong else 0
 
 
 if __name__ == '__main__':

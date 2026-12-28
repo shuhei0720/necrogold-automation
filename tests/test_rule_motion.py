@@ -94,6 +94,26 @@ class MotionTests(unittest.TestCase):
             _, after = self.pictures(direction, seed=4)
             self.assertNotIn(self.motion(before, after, direction)[0], (MOVED, BLOCKED))
 
+    def test_a_picture_of_two_movements_is_not_known(self):
+        """The larger part must be twice the other one."""
+        for share, known in ((.45, False), (.55, False), (.95, True)):
+            before, moved = self.pictures(LEFT)
+            _, other = self.pictures(LEFT, cells=0)
+            for scene in (before, moved):
+                scene.tiles[:] = [0] * len(scene.tiles)
+                scene.tiles[index(0, 0)] = scene.tiles[index(-1, 0)] = 1
+            edge = int(WIDTH * share)
+            for y in range(HEIGHT):
+                moved.signature[y * WIDTH + edge:(y + 1) * WIDTH] = other.signature[y * WIDTH + edge:(y + 1) * WIDTH]
+            with self.subTest(share=share):
+                self.assertEqual(MOVED if known else NOT_KNOWN, self.motion(before, moved, LEFT)[0])
+
+    def test_a_step_beside_goods_is_never_the_step(self):
+        before, after = self.pictures(LEFT)
+        self.assertEqual(MOVED, self.motion(before, after, LEFT)[0])
+        before.protected_cells[index(-1, 0)] = 1
+        self.assertEqual(NOT_KNOWN, self.motion(before, after, LEFT)[0])
+
     def test_a_few_things_that_stay_on_the_screen_are_no_same_place(self):
         """Parts drawn over the game stay where they are while the ground is another one."""
         for parts in range(1, 7):

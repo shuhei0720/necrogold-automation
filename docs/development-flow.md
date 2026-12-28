@@ -26,9 +26,9 @@
    - 店の画像の正解を `tests/data/goods_view_labels.json`、割れ目を `tests/data/crack_labels.json` へ足す。
    - **原因と対策が分かったら、直す前に必ずユーザーへ示して確認を得る**（2026-12-15）。示すのは、回ごとの原因と根拠、過去の対策、直す決まりと影響。利用者が対策を変えたら従う。
 2. **直す。** 先に落ちる試験→最小の実装→整理。計画は通常は短く、大きな契約・構造の変更は下の8項目。
-3. **手元で確かめる。** `python3 tools/regress.py --since <基点>`（NEW・FIXEDが無いこと）、制御なら全記録の再生、画像ならコーパス。回している間は対象のファイルを編集しない。試験を足した・消したモジュールは、同じcommitで `--update-baseline` を行う。Swiftの場合を足したら `patches/loopctrl/mac-cases.json` にも足す。
+3. **手元で確かめる。** `python3 tools/regress.py --since <基点>`（全部合格。不合格・飛ばしのまま認める試験は無い）、制御なら全記録の再生、画像ならコーパス。回している間は対象のファイルを編集しない。試験を足した・消したモジュールは、同じcommitで `--update-baseline` を行う。Swiftの場合を足したら `patches/loopctrl/mac-cases.json` にも足す。
 4. **独立レビュー**（[レビューの決まり](rules/review.md)）。指摘は1件ずつ採否を判断し、棄却した物と理由も利用者へ伝える。
-5. **pushする。** [CI](../.github/workflows/ci.yml)が全試験を基準と比べ、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を見る。落ちたcommitは `tools/first_bad.py` で探す。
+5. **pushする。** [CI](../.github/workflows/ci.yml)が全試験の合格と、試験の一覧が `tests/baseline.json` と同じことを見て、[文書の検査](../.github/workflows/docs.yml)がリンク・初期読込量・系統別索引を見る。
 6. **配布する。**
    1. ネイティブを変えたら封印（`patches/loopctrl/ngg2-manifest.json`）を更新してcommitする。
    2. `python3 tools/release.py prepare --test N --build B --previous-tag <前版のタグ>` → 版の説明 `release/notes/testN.md` → pushで[配布のworkflow](../.github/workflows/release.yml)が試し運転（全試験・Swiftの検査・実際のビルドと照合）。全部通るまで直す。

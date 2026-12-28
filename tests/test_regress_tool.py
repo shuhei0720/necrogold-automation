@@ -1,9 +1,9 @@
 """tools/regress.py against a small throwaway repository.
 
-The tool is the gate that says "nothing that passed before fails now", so its
+The tool is the gate that says "every test passes and none has gone", so its
 own verdicts are pinned here: every kind of difference, the split run, the
 isolation of modules from each other, and the rule that the baseline can only
-be changed by an explicit update that keeps the reviewer's notes.
+be changed by an explicit update of a run in which every test passed.
 """
 import json
 import os
@@ -25,17 +25,6 @@ class T(unittest.TestCase):
     def test_one(self): pass
     def test_two(self): pass
 '''
-MIXED = '''
-import unittest
-class T(unittest.TestCase):
-    def test_good(self): pass
-    def test_bad(self): self.assertEqual(1, 2)
-    def test_parts(self):
-        for value in (1, 2, 3):
-            with self.subTest(value=value):
-                self.assertNotEqual(value, 2)
-'''
-
 
 class RegressTool(unittest.TestCase):
     def setUp(self):
@@ -44,7 +33,7 @@ class RegressTool(unittest.TestCase):
         (self.root / 'tests').mkdir(parents=True)
         (self.root / 'patches/loopctrl').mkdir(parents=True)
         self.write('tests/test_alpha.py', PASSING)
-        self.write('tests/test_beta.py', MIXED)
+        self.write('tests/test_beta.py', PASSING)
         self.write('patches/loopctrl/test_gamma.py', PASSING)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
@@ -88,49 +77,34 @@ class RegressTool(unittest.TestCase):
         self.assertIn('UNLISTED (no baseline row): 3', done.stdout)
         self.assertFalse((self.root / 'tests/baseline.json').exists())
 
-    def test_recorded_baseline_keeps_only_what_does_not_pass(self):
+    def test_the_recorded_baseline_is_the_list_of_tests(self):
         self.record()
         rows = self.baseline()['modules']
         self.assertEqual({'tests.test_alpha', 'tests.test_beta', 'test_gamma'}, set(rows))
         self.assertEqual({'tests': 2, 'ids': rows['tests.test_alpha']['ids']}, rows['tests.test_alpha'])
-        bad = rows['tests.test_beta']['not_passing']
-        self.assertEqual({'tests.test_beta.T.test_bad', 'tests.test_beta.T.test_parts'}, set(bad))
-        self.assertEqual(['(value=2)'], bad['tests.test_beta.T.test_parts']['subtests'])
         self.assertIn('no difference from the baseline', self.run_tool(expect=0).stdout)
 
-    def test_a_test_that_stops_passing_is_new_and_fails(self):
+    def test_every_outcome_but_a_pass_fails_the_run_and_is_never_recorded(self):
         self.record()
-        self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass',
-                                                          'def test_two(self): self.fail("x")'))
-        done = self.run_tool(expect=1)
-        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
-        self.assertIn('tests.test_alpha.T.test_two: fail', done.stdout)
+        before = self.baseline()
+        for body, outcome in (('self.fail("x")', 'fail'), ('raise RuntimeError("x")', 'error'),
+                              ('self.skipTest("later")', 'skip')):
+            with self.subTest(outcome):
+                self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass',
+                                                                  'def test_two(self): ' + body))
+                done = self.run_tool(expect=1)
+                self.assertIn('FAILED: 1', done.stdout)
+                self.assertIn('tests.test_alpha.T.test_two: ' + outcome, done.stdout)
+                self.assertIn('nothing recorded', self.run_tool('--update-baseline', expect=1).stdout)
+                self.assertEqual(before, self.baseline())
 
-    def test_one_more_failing_subtest_of_a_known_failure_is_new(self):
+    def test_a_failing_subtest_is_named(self):
         self.record()
-        self.write('tests/test_beta.py', MIXED.replace('self.assertNotEqual(value, 2)', 'self.assertEqual(value, 1)'))
-        done = self.run_tool(expect=1)
-        self.assertIn('more failing subTests: (value=3)', done.stdout)
-
-    def test_a_failure_that_turns_into_an_error_is_new(self):
-        self.record()
-        self.write('tests/test_beta.py', MIXED.replace('self.assertEqual(1, 2)', 'raise RuntimeError("x")'))
-        done = self.run_tool(expect=1)
-        self.assertIn('tests.test_beta.T.test_bad: fail -> error', done.stdout)
-
-    def test_a_skip_in_place_of_a_pass_is_new(self):
-        self.record()
-        self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass',
-                                                          'def test_two(self): self.skipTest("later")'))
-        self.assertIn('tests.test_alpha.T.test_two: skip', self.run_tool(expect=1).stdout)
-
-    def test_a_fix_passes_until_strict_and_must_be_recorded(self):
-        self.record()
-        self.write('tests/test_beta.py', MIXED.replace('self.assertEqual(1, 2)', 'pass'))
-        done = self.run_tool(expect=0)
-        self.assertIn('FIXED (not passing in the baseline): 1', done.stdout)
-        self.assertIn('only improvements', done.stdout)
-        self.run_tool('--strict', expect=1)
+        self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass', '''def test_two(self):
+        for value in (1, 2, 3):
+            with self.subTest(value=value):
+                self.assertNotEqual(value, 2)'''))
+        self.assertIn('tests.test_alpha.T.test_two: fail (value=2)', self.run_tool(expect=1).stdout)
 
     def test_removed_renamed_and_added_tests_are_inventory(self):
         self.record()
@@ -139,8 +113,6 @@ class RegressTool(unittest.TestCase):
         self.assertIn('INVENTORY (the set of tests changed): 1', done.stdout)
         self.write('tests/test_alpha.py', PASSING + '    def test_three(self): pass\n')
         self.assertIn('tests 2 -> 3', self.run_tool(expect=1).stdout)
-        self.write('tests/test_beta.py', MIXED.replace('    def test_bad(self): self.assertEqual(1, 2)\n', ''))
-        self.assertIn('gone: tests.test_beta.T.test_bad', self.run_tool(expect=1).stdout)
 
     def test_deleted_and_new_module_files_are_missing_and_unlisted(self):
         self.record()
@@ -154,14 +126,11 @@ class RegressTool(unittest.TestCase):
         self.record()
         self.write('tests/test_alpha.py', 'import nothing_like_this\n')
         done = self.run_tool(expect=1)
-        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
+        self.assertIn('FAILED: 1', done.stdout)
         self.assertIn('_FailedTest.test_alpha: error', done.stdout)
         self.write('tests/test_alpha.py', 'import os\nos._exit(7)\n')
-        self.assertIn('run: ran -> crash(7)', self.run_tool(expect=1).stdout)
-        self.record()
-        self.assertEqual('crash(7)', self.baseline()['modules']['tests.test_alpha']['run'])
-        self.write('tests/test_alpha.py', PASSING)
-        self.assertIn('run: crash(7) -> ran', self.run_tool('--strict', expect=1).stdout)
+        self.assertIn('run: crash(7)', self.run_tool(expect=1).stdout)
+        self.assertIn('nothing recorded', self.run_tool('--update-baseline', expect=1).stdout)
 
     def test_a_kept_out_directory_does_not_hide_a_crash_behind_the_last_result(self):
         # Review of 2026-12-13: the child's file of the previous run was read
@@ -170,24 +139,16 @@ class RegressTool(unittest.TestCase):
         out = Path(self.holder.name) / 'out'
         self.run_tool('--out', str(out), expect=0)
         self.write('tests/test_alpha.py', 'import os\nos._exit(3)\n')
-        self.assertIn('run: ran -> crash(3)', self.run_tool('--out', str(out), expect=1).stdout)
+        self.assertIn('run: crash(3)', self.run_tool('--out', str(out), expect=1).stdout)
 
-    def test_update_keeps_kind_and_note_and_touches_only_the_modules_that_ran(self):
+    def test_an_update_touches_only_the_modules_that_ran(self):
         self.record()
-        data = self.baseline()
-        data['modules']['tests.test_beta'].update(kind='frozen', note='pins TEST001')
-        data['kinds'] = {'frozen': 'pins a past state'}
-        before_gamma = dict(data['modules']['test_gamma'])
-        (self.root / 'tests/baseline.json').write_text(json.dumps(data))
-        self.write('tests/test_beta.py', MIXED.replace('self.assertEqual(1, 2)', 'pass'))
-        self.write('patches/loopctrl/test_gamma.py', PASSING + '    def test_three(self): pass\n')
+        gamma = self.baseline()['modules']['test_gamma']
+        for name in ('tests/test_beta.py', 'patches/loopctrl/test_gamma.py'):
+            self.write(name, PASSING + '    def test_three(self): pass\n')
         self.run_tool('tests.test_beta', '--update-baseline', expect=0)
-        after = self.baseline()
-        self.assertEqual(('frozen', 'pins TEST001'), (after['modules']['tests.test_beta']['kind'],
-                                                       after['modules']['tests.test_beta']['note']))
-        self.assertNotIn('tests.test_beta.T.test_bad', after['modules']['tests.test_beta']['not_passing'])
-        self.assertEqual({'frozen': 'pins a past state'}, after['kinds'])
-        self.assertEqual(before_gamma, after['modules']['test_gamma'])
+        self.assertEqual(3, self.baseline()['modules']['tests.test_beta']['tests'])
+        self.assertEqual(gamma, self.baseline()['modules']['test_gamma'])
 
     def test_split_runs_cover_every_module_once_and_compare_like_one_run(self):
         self.record()
@@ -310,7 +271,7 @@ class RegressTool(unittest.TestCase):
         done = self.run_tool('--out', str(out), expect=1)
         self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
         self.assertIn('tests.test_alpha  tests.test_alpha.T.test_two: fail', done.stdout)
-        self.assertNotIn('NEW (', done.stdout)
+        self.assertNotIn('FAILED', done.stdout)
         self.assertNotIn('FLAKY', done.stdout)
         self.assertIn('the machine was busy', (out / 'first-run.tests.test_alpha.failures.txt').read_text())
         self.assertEqual({'tests.test_alpha': ['tests.test_alpha.T.test_two: fail']},
@@ -328,11 +289,11 @@ class RegressTool(unittest.TestCase):
         # The same module without the second chance.
         mark.unlink()
         done = self.run_tool('--no-retry', expect=1)
-        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
-        # A test that fails alone as well stays NEW, and the retry does not hide it.
+        self.assertIn('FAILED: 1', done.stdout)
+        # A test that fails alone as well stays FAILED, and the retry does not hide it.
         self.write('tests/test_alpha.py', PASSING.replace('def test_two(self): pass', 'def test_two(self): self.fail()'))
         done = self.run_tool(expect=1)
-        self.assertIn('NEW (passing in the baseline): 1', done.stdout)
+        self.assertIn('FAILED: 1', done.stdout)
         self.assertNotIn('FLAKY', done.stdout)
         self.assertNotIn('UNSTEADY', done.stdout)
 
@@ -359,7 +320,6 @@ class RegressTool(unittest.TestCase):
         done = self.run_tool(expect=1)
         self.assertIn("AssertionError: 'left' != 'right'", done.stdout)
         self.assertIn('last words', done.stdout)
-        self.assertNotIn('1 != 2', done.stdout)  # test_beta fails as recorded: not shown
         parts = []
         for index in (1, 2):
             parts.append(str(Path(self.holder.name) / ('trace%d' % index)))
@@ -371,12 +331,11 @@ class RegressTool(unittest.TestCase):
     def test_a_result_that_passes_only_alone_is_never_recorded_and_is_carried_through_a_split_run(self):
         self.write('tests/test_alpha.py', self.flaky_module())
         mark = Path(self.holder.name) / 'ran-once'
-        # The first, busy result is recorded neither as failing nor as passing.
+        # The first, busy result is not a pass.
         done = self.run_tool('--update-baseline', expect=1)
         self.assertIn('UNSTEADY', done.stdout)
         self.assertFalse((self.root / 'tests/baseline.json').exists())
         self.record()
-        self.assertNotIn('not_passing', self.baseline()['modules']['tests.test_alpha'])
         mark.unlink()
         done = self.run_tool('--compare', *self.split_run('unlisted'), '--strict', expect=1)
         self.assertIn('UNSTEADY (not passing in the full run, passing alone, not listed as timed): 1', done.stdout)
@@ -410,7 +369,7 @@ class RegressTool(unittest.TestCase):
         # A split run carries the interpreters of its parts to the comparison.
         done = self.run_tool('--compare', *self.split_run('interpreter'), '--strict', expect=1)
         self.assertIn('INTERPRETER (not the one the baseline was recorded with): 1', done.stdout)
-        self.assertNotIn('NEW (', done.stdout)
+        self.assertNotIn('FAILED', done.stdout)
 
     def test_the_baseline_takes_another_interpreter_only_with_the_whole_side_recorded_again(self):
         self.write('patches/loopctrl/test_delta.py', PASSING)

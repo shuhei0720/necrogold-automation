@@ -7,6 +7,7 @@ merchant), all three goods lit and not the ring, and their three prices in one
 row; what is not seen is unknown.
 """
 import ctypes as C
+import random
 import unittest
 
 from tests import native_core as core
@@ -83,6 +84,23 @@ class PriceTests(unittest.TestCase):
                 draw.sprite(pixels, LEFT + 36 * place - icon['width'] // 2, SY + draw.ITEM_TOP - lift, icon)
                 with self.subTest(place=place, lift=lift):
                     self.assertIn(self.assess(pixels).outcome, (CANDIDATE, TARGET))
+
+    def test_a_ring_behind_something_white_is_never_absent(self):
+        for wide, high, right, down in ((8, 6, 0, 0), (8, 6, -12, 12), (8, 10, -6, 6), (16, 14, 0, 6), (24, 18, 0, 0)):
+            pixels = draw.shop(items=(0, 'ring', 2))
+            draw.box(pixels, LEFT + 36 + right - wide // 2, SY + draw.ITEM_TOP + down, wide, high, WHITE)
+            with self.subTest(wide=wide, high=high, right=right, down=down):
+                self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+
+    def test_a_ring_that_is_only_much_alike_is_a_candidate(self):
+        for noise, outcome in ((20, TARGET), (40, CANDIDATE), (50, CANDIDATE)):
+            pixels, draws = draw.shop(items=(0, 'ring', 2)), random.Random(noise)
+            for y in range(SY + draw.ITEM_TOP, SY + draw.ITEM_TOP + 24):
+                for x in range(LEFT + 36 - 14, LEFT + 36 + 15):
+                    at = 4 * (y * draw.WIDTH + x)
+                    pixels[at:at + 3] = bytes(max(0, min(255, v + draws.randint(-noise, noise))) for v in pixels[at:at + 3])
+            with self.subTest(noise=noise):
+                self.assertEqual(outcome, self.assess(pixels).outcome)
 
     def test_the_ring_beside_the_row_is_not_overlooked(self):
         for place in (-1, 3):

@@ -50,6 +50,58 @@ FAULTS = {
         'test_rule_pause.PauseTests.test_the_pause_waits_for_the_volume_bar'),
     'a crack in a stone-mixed wall ends the level': (
         CONTROLLER, '||(kind!=NG2_CRACK_DIRT&&kind!=NG2_CRACK_BRICK)', '||(kind<NG2_CRACK_DIRT||kind>NG2_CRACK_COBBLE)', 'test_rule_crack'),
+    'a picture begun before the answer completes a menu tap': (
+        CONTROLLER, '}else if(start>=p->ack_ns){', '}else if(start){',
+        'test_rule_input.InputTests.test_a_menu_tap_is_done_only_on_a_picture_begun_after_its_answer'),
+    'pictures of before the last answer are taken': (
+        CONTROLLER, 'return !stable||prefix!=p->s.last_completed_id||', 'return !stable||(prefix&&!p)||',
+        'test_rule_input.InputTests.test_a_picture_of_before_the_answer_proves_no_step'),
+    'old pictures are taken': (
+        CONTROLLER, '(start<p->last_now&&p->last_now-start>FRESH)', '0',
+        'test_rule_input.InputTests.test_a_picture_that_is_old_or_was_taken_before_the_last_one_is_dropped'),
+    'a picture of the same time is taken again': (
+        CONTROLLER, '||(p->seen_id&&(start<=p->seen_start||end<=p->seen_end))', '',
+        'test_rule_input.InputTests.test_a_picture_that_is_old_or_was_taken_before_the_last_one_is_dropped'),
+    'a tap on its way counts as never sent when the run is cancelled': (
+        CONTROLLER, 'if(p->s.input_state==2){e=event(p);e->outcome=4;', 'if(0){e=event(p);e->outcome=4;',
+        'test_rule_input.InputTests.test_nothing_is_tapped_once_the_app_says_stop'),
+    'a refusal by the owner, the lock or the foreground does not end the run at once': (
+        CONTROLLER, 'if(guards(front,locked,owner))terminal(p,now,reason);\n        else finish', 'if(0)terminal(p,now,reason);\n        else finish',
+        'test_rule_input.InputTests.test_a_planned_tap_goes_out_once_and_only_in_its_time'),
+    'a player moved by hand is not noticed': (
+        CONTROLLER, '&&(seen.kind==NG2_MOVED||seen.dx||seen.dy);', '&&0;',
+        'test_rule_input.InputTests.test_a_player_moved_by_hand_is_never_somewhere_else_for_the_run'),
+    'the first step is tried with one lead only': (
+        CONTROLLER, 'if(p->lead_index>=6){', 'if(p->lead_index>=0){',
+        'test_rule_input.InputTests.test_the_first_steps_are_tried_with_another_lead_whatever_a_misread_picture_shows'),
+    'the series goes on after its end': (
+        CONTROLLER, 'return p->campaign.enabled?minimum(bound,p->campaign.root_deadline_ns):bound;', 'return bound;', 'test_rule_limits'),
+    'a walk goes on after its end': (CONTROLLER, 'p->s.walk_started_ns+45*SECOND', 'p->s.walk_started_ns+95*SECOND', 'test_rule_limits'),
+    'a dark screen after the pause ends nothing': (
+        CONTROLLER, 'if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}',
+        'if(p->scene.state==NG2_UNKNOWN)return 0;', 'test_rule_limits'),
+    'the judgement has no time limit of its own': (
+        CONTROLLER, '#define CYCLE_WORKER_BUDGET UINT64_C(100000000)', '#define CYCLE_WORKER_BUDGET UINT64_C(900000000)', 'test_rule_limits'),
+    'a restart that shows the same level counts': (
+        CONTROLLER, '&&scene->goods==NG2_GOODS_UNKNOWN\n                &&ng2_fingerprint_changed(p->restart_fingerprint,scene->fingerprint)){',
+        '&&scene->goods==NG2_GOODS_UNKNOWN){', 'test_rule_limits'),
+    'the restart does not look for its entry': (
+        CONTROLLER, 'return p->scene.state==NG2_PAUSE&&p->scene.restart_label&&fresh(p,now)', 'return p->scene.state==NG2_PAUSE&&fresh(p,now)',
+        'test_rule_limits'),
+    'a planned restart is pressed without another look': (
+        CONTROLLER, 'if(!reason&&p->command.kind==NG2_ACTION_RESTART&&!restart_ui_ready(p,now))reason=NG2_REASON_SCREEN;', '', 'test_rule_limits'),
+    'a finished run is handed over on an old picture': (
+        CONTROLLER, '||!ng2_controller_restart_yield_ready(p,now)||p->s.input_state', '||p->s.input_state', 'test_rule_limits'),
+    'two movements in one picture are one step': (
+        WALK, 'votes[best]<2*other || ', '', 'test_rule_motion'),
+    'a step into a protected cell is a step': (
+        WALK, 'return !protected_at(before,dx,dy) && kind!=NG2_TILE_GOLD', 'return kind!=NG2_TILE_GOLD', 'test_rule_motion'),
+    'a covered ring is absent': (
+        RING, 'if(visible_filled_bound152(rgba,cover,x0,y0,width,sp,x,y)>=.80)', 'if(visible_filled_bound152(rgba,cover,x0,y0,width,sp,x,y)>=80)',
+        'test_rule_price.PriceTests.test_a_ring_behind_something_white_is_never_absent'),
+    'something like the ring is called the ring': (
+        RING, '||ng2_ring_round9(slot->icon_score)<.94', '||ng2_ring_round9(slot->icon_score)<.80',
+        'test_rule_price.PriceTests.test_a_ring_that_is_only_much_alike_is_a_candidate'),
     'the way leads beside goods and prices': (
         WALK, 'if (next<0 || protected_at(s,x,y) ||', 'if (next<0 ||', 'test_rule_route'),
     'partly seen goods are approached only after a known door step': (
@@ -67,7 +119,8 @@ class FaultTests(unittest.TestCase):
         text = (copy / file).read_text()
         self.assertEqual(1, text.count(old), 'the line of %r is not in the source once' % name)
         (copy / file).write_text(text.replace(old, new))
-        return core.library(copy)
+        (Path(folder) / 'tools').symlink_to(core.ROOT / 'tools')
+        return core.library(copy, core.KERNEL)
 
     def test_each_fault_is_noticed(self):
         for name, (file, old, new, watcher) in FAULTS.items():

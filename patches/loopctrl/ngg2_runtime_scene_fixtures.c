@@ -62,7 +62,7 @@ int ng2_fixture_floor_pixels_rgba(uint8_t *out,size_t length,int32_t world_x,
         rectangle(out,190,90,211,111,200,190,10);
         for(k=0;k<3;++k){int cx=196+36*k;
             rectangle(out,cx-12,136,cx+12,137,56,56,56);
-            rectangle(out,cx-11,165,cx+7,166,141,141,141);
+            rectangle(out,cx-4,171,cx+5,179,141,141,141);
         }
     }
     return 1;
@@ -133,7 +133,7 @@ int ng2_fixture_shop_rgba(uint8_t *out,size_t length,int32_t player_x,
         rectangle(out,cx-42,sign_y-6,cx-21,sign_y+15,200,190,10);
         if(full)for(k=-1;k<=1;++k){int slot_x=cx+36*k;
             rectangle(out,slot_x-12,cy-8,slot_x+12,cy-7,56,56,56);
-            rectangle(out,slot_x-11,cy+21,slot_x+7,cy+22,141,141,141);
+            rectangle(out,slot_x-4,cy+27,slot_x+5,cy+35,141,141,141);
         }
     }
     return 1;

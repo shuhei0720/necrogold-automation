@@ -1,0 +1,136 @@
+"""The time limits of a run, and what a run does that nothing can be read in.
+
+Requirements (docs/contracts/native-control.md): a run ends after 180 seconds, a walk
+after 45, both without another step; the series ends all its runs; without a picture, or
+without a known screen, nothing is pressed and the run ends after four seconds; the
+judgement of the goods has a tenth of a second.
+"""
+import unittest
+
+from tests import native_levels as levels
+from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, Game, Level
+
+
+class LimitTests(unittest.TestCase):
+    def game(self, name='corridor', first=False, **wishes):
+        rows = levels.CLOSED if name == 'closed' else levels.SIGHT[name]
+        return Game(self, Level(rows), Level(levels.SIGHT['left'], seed=9), first=first, **wishes)
+
+    def lasted(self, game):
+        return (game.now - game.started) / SECOND
+
+    def test_the_end_of_the_series_ends_the_run_at_every_moment(self):
+        for lasts in (.02, .5, 1.5, 3, 4.5):
+            with self.subTest(lasts=lasts):
+                game = self.game(lasts=int(lasts * SECOND)).play()
+                self.assertIn(game.end, ('session', 'stale'))  # a step that would end after it is not planned
+                self.assertAlmostEqual(lasts, self.lasted(game), delta=.05 if game.end == 'session' else .6)
+                self.assertLess(self.lasted(game), lasts + .05)
+                self.assertTrue(all(tap.not_before_ns <= game.started + lasts * SECOND for tap in game.taps))
+
+    def test_without_any_picture_the_run_ends_after_four_seconds(self):
+        for first in (True, False):
+            with self.subTest(first=first):
+                game = self.game(first=first)
+                game.next_picture = game.now + 60 * SECOND
+                game.play()
+                self.assertEqual(('screen', []), (game.end, game.taps))
+                self.assertAlmostEqual(4, self.lasted(game), delta=.1)
+
+    def test_a_pause_screen_that_turns_dark_ends_the_run_after_four_seconds(self):
+        since = []
+
+        def see(scene, game):
+            if game.paused and not since:
+                since.append(game.now)
+            if since and game.now >= since[0] + 80 * MS:
+                scene.state = scene.restart_label = 0
+        game = self.game('closed', see=see).play()
+        self.assertEqual([PAUSE], [tap.kind for tap in game.taps])
+        self.assertEqual('screen', game.end)
+        self.assertLess((game.now - since[0]) / SECOND, 4.5)
+
+    def test_a_walk_ends_after_forty_five_seconds(self):
+        """An app that is slow to send: one step in ten seconds, the others are planned again."""
+        class Slow(Game):
+            def step(self):
+                if self.command and self.command.kind == MOVE and self.taps and self.now - self.taps[-1].target_ns < 10 * SECOND:
+                    self.command = None
+                super().step()
+        game = Slow(self, Level(levels.SIGHT['corridor']), first=False).play(seconds=100)
+        self.assertIn(game.end, ('limit', 'stale'))  # a step that would end after it is not planned
+        self.assertAlmostEqual(45, (game.now - game.status().walk_started_ns) / SECOND, delta=1)
+
+    def test_the_judgement_has_a_tenth_of_a_second(self):
+        for took, judged in ((95, True), (105, False), (300, False)):
+            with self.subTest(took=took):
+                game = self.game('left')
+                game.JUDGE_TAKES = took * MS
+                game.play()
+                self.assertEqual(judged, NEGATIVE in game.judgements and game.qualified)
+                self.assertEqual(judged, RESTART in [tap.kind for tap in game.taps])
+
+    def test_a_ring_that_is_seen_too_late_is_never_restarted_away(self):
+        for took in (105, 300, 900):  # the first answer comes just before the run gives the judgement up
+            with self.subTest(took=took):
+                game = Game(self, Level(levels.SIGHT['left'], ring=True), Level(levels.SIGHT['left'], seed=9), first=False)
+                game.JUDGE_TAKES = took * MS
+                game.play()
+                self.assertEqual(int(took == 105), game.cycle().candidate_latched)
+                self.assertNotIn(NEGATIVE, game.judgements)
+                self.assertNotIn(RESTART, [tap.kind for tap in game.taps])
+
+    def test_a_restart_that_shows_the_same_level_is_no_new_level(self):
+        """The menu may close without a restart: the same level is not walked as a new one."""
+        game = Game(self, Level(levels.CLOSED, seed=3), Level(levels.SIGHT['left'], seed=3), first=False).play()
+        self.assertEqual([PAUSE, RESTART], [tap.kind for tap in game.taps])
+        self.assertEqual('restart', game.end)
+
+    def test_only_the_restart_entry_of_the_pause_screen_is_pressed(self):
+        def see(scene, game):
+            if scene.state == 1:
+                scene.restart_label = 0
+        for name, first in (('closed', False), ('left', False), ('left', True)):
+            with self.subTest(level=name, first=first):
+                game = self.game(name, first=first, see=see).play(seconds=60)
+                self.assertNotIn(RESTART, [tap.kind for tap in game.taps])
+                self.assertIsNotNone(game.end)
+
+    def test_a_planned_restart_is_not_pressed_once_its_entry_is_gone(self):
+        for name, first in (('closed', False), ('left', False), ('left', True)):
+            entry = [1]
+
+            def see(scene, game, entry=entry):
+                if scene.state == 1:
+                    scene.restart_label = entry[0]
+            with self.subTest(level=name, first=first):
+                game = self.game(name, first=first, see=see).play(until=lambda g: g.command and g.command.kind == RESTART)
+                ticket, game.command, entry[0] = game.command, None, 0
+                game.play(until=lambda g, since=game.serial: g.serial >= since + 3)
+                game.lib.ng2_controller_cycle_intent_commit(game.engine, game.cycle().job_id, ticket.id, ticket.source_capture_id,
+                                                            game.prefix, game.now)
+                self.assertLess(game.now, ticket.deadline_ns)
+                self.assertNotEqual(1, game.lib.ng2_controller_begin(game.engine, ticket.id, game.now, 1, 0, 1))
+                self.assertNotIn(RESTART, [tap.kind for tap in game.play().taps])
+
+    def test_a_finished_run_is_not_handed_over_on_an_old_picture(self):
+        game = self.game('left')
+        finish, handed = game.lib.ng2_controller_continuous_finish, []
+        game.lib = _With(game.lib, ng2_controller_continuous_finish=lambda *source: handed.append(source) or 0)
+        game.play(until=lambda g: handed)
+        engine, capture, start, prefix, now = handed[0]
+        self.assertEqual(0, finish(engine, capture, start, prefix, now + 5 * SECOND))
+        self.assertFalse(game.qualified)
+
+
+class _With:
+    """The product library with some functions replaced."""
+    def __init__(self, lib, **functions):
+        self.__dict__.update(functions, _lib=lib)
+
+    def __getattr__(self, name):
+        return getattr(self._lib, name)
+
+
+if __name__ == '__main__':
+    unittest.main()
