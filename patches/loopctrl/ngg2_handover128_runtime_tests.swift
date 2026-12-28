@@ -1,5 +1,5 @@
 // Targeted public storage admission/drain; no phone or complete game replay.
-// Immutable TEST116 helpers and procedural full-byte fixture helpers precede it.
+// The helpers of ngg2_cycle_spool116_tests.swift and ngg2_handover128_fixture_helpers.swift precede it.
 func r128Check(_ value: Bool, _ label: String) {
     if !value { print("FAIL runtime_handover128_" + label); exit(1) }
 }
@@ -30,13 +30,6 @@ func r128Signaled(_ semaphore: DispatchSemaphore, timeout: Double = 10) -> Bool 
     } while Date() < end
     return false
 }
-#if NG2_HANDOVER_LEGACY_RED
-// Red-only compatibility seam models the old untracked legacy worker. It
-// supplies an unavailable signature, NEVER a Green result or production hook.
-extension NG2Runtime {
-    func registerLegacyStorageWork(_ item: DispatchWorkItem) -> Bool { true }
-}
-#endif
 func r128NoAuthority() {
     r128Check(NG2Fake.requests == 0 && NG2Fake.countTouches() == 0 && NG2Fake.countActivations() == 0
         && NG2Fake.paths().isEmpty, "zero_capture_activation_touch_or_gesture")
@@ -230,11 +223,9 @@ case "persistence_return":
     r128Check(r128Signaled(entered), "real_preview_writer_at_tail")
     r128Check(r128Payload(r128Call("status"), r128Operation)["state"] == .string("queued")
         && r128Runtime.hasLease && !r128Runtime.beginStreamCapture(), "writer_actual_return_owns_exclusion")
-    #if NG2_HANDOVER_LEGACY_CASES
     let lateLegacy = DispatchWorkItem { r128Check(false, "refused_legacy_body_must_not_execute") }
     r128Check(r128Runtime.storageMaintenanceBlocksLegacy && !r128Runtime.registerLegacyStorageWork(lateLegacy),
         "maintenance_refuses_legacy_before_perform_and_skips_keepawake")
-    #endif
     let start = r128Runtime.handle(method: "necro_native_start", params: ["run_id": .string(h128ID(2_000_002)),
         "profile": .string("normal-1-1-irregular-v1"), "continuous_campaign": .bool(true), "_necro_owner": .string("fixture-owner")])
     r128Check(start.1?.code == -32095, "late_fresh_start_cannot_pass_active_writer")
@@ -242,9 +233,7 @@ case "persistence_return":
     NG2RuntimeHandoverTestHooks.afterPersistenceEnqueueBeforeReturn = nil; release.signal()
     r128Wait("writer_tail_return_releases_exclusion") { r128Payload(r128Call("status"), r128Operation)["state"] == .string("ready") }
     r128Check(!r128Runtime.hasLease, "no_exclusion_after_actual_return"); r128NoAuthority()
-    #if NG2_HANDOVER_LEGACY_CASES
     r128Check(!r128Runtime.storageMaintenanceBlocksLegacy, "completed_maintenance_restores_ordinary_keepawake")
-    #endif
 case "resident_cancel_io":
     let id = h128ID(2_000_004), base: [String: JSONValue] = ["run_id": .string(h128ID(2_000_004)), "_necro_owner": .string("fixture-owner")]
     var start = base; start["profile"] = .string("normal-1-1-v1")
@@ -299,16 +288,13 @@ case "noncampaign_capture_return":
     let cached = r128Runtime.handle(method: "necro_native_status", params: base)
     r128Check(cached.0?["report"]?.objectValue?["workers_drained"] == .bool(false) && r128Runtime.hasLease,
         "noncampaign_done_flag_is_not_actual_thread_termination")
-    #if NG2_HANDOVER_LEGACY_CASES
     r128Check(!r128Runtime.storageMaintenanceBlocksLegacy, "ordinary_native_lease_does_not_disable_keepawake")
-    #endif
     r128Check(r128Payload(r128Call("preview"), r128Operation)["reason"] == .string("busy"), "live_noncampaign_thread_blocks_handover")
     NG2RuntimeHandoverTestHooks.afterCaptureThreadEnqueueBeforeReturn = nil; release.signal()
     r128Wait("noncampaign_thread_really_finished") {
         r128Runtime.handle(method: "necro_native_status", params: ["run_id": .string(id), "_necro_owner": .string("fixture-owner")]).0?["report"]?.objectValue?["workers_drained"] == .bool(true)
     }
     _ = r128Ready(); r128NoAuthority()
-#if NG2_HANDOVER_LEGACY_CASES
 case "legacy_sync_return":
     let entered = DispatchSemaphore(value: 0), releaseToMain = DispatchSemaphore(value: 0)
     let mainRan = DispatchSemaphore(value: 0), itemReturned = DispatchSemaphore(value: 0)
@@ -368,7 +354,6 @@ case "legacy_async_return":
     releaseTail.signal()
     r128Check(r128Signaled(complete), "legacy_dispatch_item_actual_completion")
     _ = r128Ready(); r128NoAuthority()
-#endif
 case "owner_loss", "deadline_before_worker":
     let before = try r128Snapshot(r128Root), entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
     let returned = DispatchSemaphore(value: 0), clockLock = NSLock()

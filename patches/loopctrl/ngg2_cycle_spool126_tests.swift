@@ -1,4 +1,4 @@
-// Appended to the unchanged TEST116 fixture helpers by check_cycle_spool126.py.
+// The helpers of ngg2_cycle_spool116_tests.swift precede this file (check_spool.py).
 // Actual Swift/filesystem discovery work and object lifetimes; no game input.
 // Counter code is injected into temporary copies of both measured sources.
 #if canImport(Darwin)

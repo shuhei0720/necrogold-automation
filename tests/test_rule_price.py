@@ -111,6 +111,20 @@ class PriceTests(unittest.TestCase):
             with self.subTest(hidden=place):
                 self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
 
+    def test_a_part_of_a_price_is_no_price(self):
+        """A price is one line of at least seven rows, for the certificate and for its own check."""
+        for rows in range(1, 7):
+            for top in (0, 8 - rows):
+                pixels = draw.shop()
+                for place in range(3):
+                    column = LEFT + 36 * place - 11
+                    draw.box(pixels, column, SY + draw.PRICE_TOP, 23, top, draw.FLOOR)
+                    draw.box(pixels, column, SY + draw.PRICE_TOP + top + rows, 23, 8 - rows - top, draw.FLOOR)
+                with self.subTest(rows=rows, first=top):
+                    value = self.assess(pixels)
+                    self.assertNotEqual(NEGATIVE, value.outcome)
+                    self.assertEqual(0, value.certificate.observed_prices)
+
     def test_prices_that_stand_in_no_row_are_not_absence(self):
         for shift in (-12, 12, 30):
             with self.subTest(shift):

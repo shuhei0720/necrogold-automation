@@ -233,10 +233,7 @@ static NG2MaterialSample ng2_material_sample(const unsigned char *rgba,size_t st
     out.r=med[0];out.g=med[1];out.b=med[2];return out;
 }
 static int ng2_material_floor(NG2MaterialSample a){
-    int r=a.r,g=a.g,b=a.b;
-    return r>=6&&g>=3&&a.spread&&((r<=38&&44*r<=100*b&&100*b<=90*r&&40*r<=100*g&&100*g<=90*r
-        &&abs(g-b)<=fmax(2,.18*r))||(38<r&&r<=52&&55*r<=100*b+155&&100*b<=70*r
-        &&45*r<=100*g&&100*g<=68*r&&abs(g-b)<=fmax(2,.12*r)));
+    return a.spread&&ng2_floor_colour(a.r,a.g,a.b);
 }
 static int ng2_material_stone(NG2MaterialSample a){
     return a.spread&&a.r>40&&100*a.b>53*a.r&&100*a.g>69*a.r;
@@ -310,7 +307,7 @@ static void ng2_separated_floor_bands(const unsigned char *rgba,size_t stride,NG
     }
 }
 
-/* Private calibration proposal: current positive floor patches around a
+/* Current positive floor patches around a
  * connected warm overlay rising from an independently observed gold rail. */
 static void ng2_torch_overlay_floor119(const unsigned char *rgba,size_t stride,NG2Scene *out){
     for(int j=-5;j<4;++j)for(int i=-10;i<11;++i){
@@ -374,9 +371,7 @@ static void ng2_tiles(const unsigned char *rgba,size_t stride,NG2Scene *out){
         for(c=0;c<3;++c){unsigned count=0;for(v=0;v<256;++v){count+=hist[c][v];if(count>312)break;}
             med[c]=v;if((uint64_t)625*squares[c]-(uint64_t)sum[c]*sum[c]>=(uint64_t)4*625*625)spread=1;}
         r=med[0];g=med[1];b=med[2];if(r<6||g<3)continue;
-        if(spread&&((r<=38&&44*r<=100*b&&100*b<=90*r&&40*r<=100*g&&100*g<=90*r
-                    &&abs(g-b)<=fmax(2,.18*r))||(38<r&&r<=52&&55*r<=100*b+155&&100*b<=70*r
-                    &&45*r<=100*g&&100*g<=68*r&&abs(g-b)<=fmax(2,.12*r))))out->tiles[idx]=NG2_TILE_FLOOR;
+        if(spread&&ng2_floor_colour(r,g,b))out->tiles[idx]=NG2_TILE_FLOOR;
         else if(r>40&&100*b>53*r&&100*g>69*r)out->tiles[idx]=NG2_TILE_STONE;
         else if(100*b<55*r&&100*g>42*r)out->tiles[idx]=NG2_TILE_DIRT;
         else if(35<=r&&r<=140&&g>=8&&18*r<=100*g&&100*g<=42*r&&100*b<=25*r&&spread)out->tiles[idx]=7; /* temporary wood */
@@ -448,12 +443,6 @@ static int ng2_even_round(double value){
     double lower=floor(value),fraction=value-lower;
     return (int)(lower+(fraction>.5||(fraction==.5&&fmod(lower,2)!=0)));
 }
-static int ng2_white(const unsigned char *rgba,size_t stride,int x,int y){
-    const unsigned char *p;int low,high;
-    if(x<0||x>=W||y<0||y>=H)return 0;
-    p=rgba+y*stride+4*x;low=ng2_min(p[0],ng2_min(p[1],p[2]));high=ng2_max(p[0],ng2_max(p[1],p[2]));
-    return low>140&&high-low<40;
-}
 static void ng2_protect(NG2Scene *out,const unsigned char *items){
     int x,y,d;static const int delta[5][2]={{0,0},{-1,0},{1,0},{0,-1},{0,1}};
     /* An item just outside the tile array can still protect an edge tile. */
@@ -474,21 +463,18 @@ static int ng2_merchandise(const unsigned char *rgba,size_t stride,const unsigne
         for(y=ng2_max(0,py-23);y<ng2_min(H,py+24);++y)for(x=ng2_max(0,px-23);x<ng2_min(W,px+24);++x)density[y*W+x]=0;
         for(offset=0;offset<=72;offset+=72){int left=px-offset;
             if(left<18||left+72>=878)continue;
-            for(dy=-4;dy<=6;dy+=2){int sy=py+dy,start=sy+69,prices[3][12]={{0}},item_count=0,price_count=0,slot,k;
+            for(dy=-4;dy<=6;dy+=2){int sy=py+dy,item_count=0,slot;
                 memset(visible,0,sizeof(visible));
                 for(slot=0;slot<3;++slot){int cx=left+36*slot;
                     int tx=ng2_even_round((cx-448)/36.0),ty=ng2_even_round((sy+48-207)/36.0);
                     if(tx>=-13&&tx<=13&&ty>=-6&&ty<=7){partial[(ty+6)*27+tx+13]=1;visible[(ty+6)*27+tx+13]=1;any=1;}
                 }
-                if(start<0||start+20>=H)continue;
                 for(slot=0;slot<3;++slot){int cx=left+36*slot,bright=0;
-                    for(k=0;k<12;++k)for(y=start+k;y<start+k+9;++y)for(x=cx-11;x<cx+12;++x)prices[slot][k]+=ng2_white(rgba,stride,x,y);
                     for(y=sy+24;y<sy+66;++y)for(x=cx-17;x<cx+18;++x)
                         if(x>=0&&x<W&&y>=0&&y<H&&gray[y*W+x]>55)++bright;
                     item_count+=bright>=24;
                 }
-                for(k=0;k<12;++k){int count=0;for(slot=0;slot<3;++slot)count+=prices[slot][k]>=18;if(count>price_count)price_count=count;}
-                if(item_count==3&&(price_count==3||ng2_goods_price_row(rgba,stride,left,sy))
+                if(item_count==3&&ng2_goods_price_row(rgba,stride,left,sy)
                     &&ng2_goods_row_seen(rgba,stride,left,sy)){
                     out->goods=NG2_GOODS_VISIBLE;ng2_protect(out,visible);return 0;}
             }

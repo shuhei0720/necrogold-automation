@@ -368,11 +368,7 @@ func s132StartupProbe() -> (pending: [String]?, rawReads: Int, pngReads: Int) {
         return true
     }
     defer { NG2CycleSpoolTestHooks.beforeContentRead = nil }
-    #if NG2_STARTUP_DISPOSITION132_GREEN
     let pending = try? NG2CycleSpool.testStartupUnpublishedRunIDs(rootURL: s131Root)
-    #else
-    let pending = try? NG2CycleSpool.testUnpublishedRunIDs(rootURL: s131Root)
-    #endif
     return (pending, rawReads, pngReads)
 }
 func s132RewriteJSON(_ path: URL, _ change: (inout [String: Any]) -> Void) throws {
@@ -510,7 +506,7 @@ func s133Resume(_ kind: String) throws {
     var blocked = false
     do { _ = try NG2CycleSpool.testCreate(rootURL: s131Root, runID: t131ID(55), owner: s131Owner) }
     catch { blocked = true }
-    if kind == "file_ctime" && !CommandLine.arguments.contains("--legacy-diagnostic") {
+    if kind == "file_ctime" {
         let journalPath = s131Root.appendingPathComponent("NGG2Retention/journal.json")
         let protected = expectation["keep_files"] as! [String: String]
         let keepPrefix = "NGG2Cycles/" + t131ID(2) + "/"

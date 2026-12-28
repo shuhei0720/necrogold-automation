@@ -27,7 +27,7 @@ def procedural_png(paused=False, goods=False):
         image.paste((200,190,10), (190,90,211,111))
         for x in (196,232,268):
             image.paste((56,)*3, (x-12,136,x+12,137))
-            image.paste((180,)*3, (x-11,165,x+7,166))
+            image.paste((180,)*3, (x-11,165,x+7,172))
     out = io.BytesIO()
     image.save(out, format='PNG')
     return out.getvalue()

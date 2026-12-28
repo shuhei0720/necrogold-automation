@@ -34,26 +34,18 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BOTH, OUTPUT, NOTHING = 'upstream and output', 'output', 'nothing'
+BOTH, OUTPUT = 'upstream and output', 'output'
 STAGES = ('unpatched', 'g1', 'g2')
 # name, what it is given, further arguments; the stage is 'g2' unless STAGE_OF names another
 CHECKERS = (
     ('check_baseline', BOTH, ()),
     ('check_cycle_api094', BOTH, ()),
     ('check_cycle_export094', BOTH, ()),
-    ('check_cycle_spool094', NOTHING, ()),
-    ('check_cycle_spool110', OUTPUT, ()),
-    ('check_cycle_spool116', OUTPUT, ()),
-    ('check_cycle_spool126', OUTPUT, ()),
     ('check_geometry', BOTH, ()),
-    ('check_handover_runtime130', BOTH, ()),
-    ('check_handover_runtime_gates130', BOTH, ()),
-    ('check_handover_spool130', BOTH, ()),
     ('check_legacy_dispatch128', BOTH, ()),
     ('check_ngg2', BOTH, ()),
     ('check_ngg2_rpc', BOTH, ()),
-    ('check_storage_admission127', BOTH, ()),
-    ('check_storage_handover128_green', BOTH, ()),
+    ('check_spool', OUTPUT, ()),
 )
 STAGE_OF = {'check_baseline': 'unpatched', 'check_geometry': 'g1'}
 LIMIT = 1500

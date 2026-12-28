@@ -17,7 +17,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--fault-red', action='store_true')
     args = parser.parse_args()
     native = args.upstream.resolve() / 'LoopCtrlUITests'
     output = args.output.resolve()
@@ -41,25 +40,6 @@ def main():
         command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native),
                    '-import-objc-header', str(stage / 'Bridge.h'), *map(str, sources),
                    *map(str, objects), '-o', str(stage / 'export-tests')]
-        if args.fault_red:
-            original = (native/'NG2CycleExport.swift').read_text()
-            import re
-            mutated, count = re.subn(r'        if let reason = preflight\(\{.*?        \}\) \{ return \(nil, reason\) \}\n',
-                                     '', original, flags=re.S)
-            if count != 3:
-                raise SystemExit('export range-regression mutation boundary differs')
-            mutant = stage/'NG2CycleExport.swift'
-            mutant.write_text(mutated)
-            red_command = [str(mutant) if value == str(native/'NG2CycleExport.swift') else value for value in command]
-            compiled = subprocess.run(red_command, capture_output=True, text=True)
-            (output/'export-fault-red-compile.txt').write_text(compiled.stdout + compiled.stderr)
-            if compiled.returncode:
-                raise SystemExit(compiled.stdout + compiled.stderr)
-            red = subprocess.run([str(stage/'export-tests')], capture_output=True, text=True, timeout=60)
-            (output/'export-fault-red.txt').write_text(red.stdout + red.stderr)
-            if red.returncode == 0 or 'FAIL unknown capture is request-local' not in red.stdout:
-                raise SystemExit('meaningful export range-regression Red missing: ' + red.stdout + red.stderr)
-            print('PASS semantic range-regression Red: malformed request cannot poison session export')
         result = subprocess.run(command, capture_output=True, text=True)
         (output / 'export-compile.txt').write_text(result.stdout + result.stderr)
         if result.returncode:

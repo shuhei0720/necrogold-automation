@@ -73,6 +73,31 @@ def _peaks(mask):
     return result
 
 
+def _price_line(white, cx, sign_y):
+    """The core's reading of one price (``ng2_goods_price_line``): the lowest line of white in the
+    band below the item, 7 rows or more without a gap and 18 pixels; ``(top, last)`` or ``None``."""
+    counts = [white.crop((cx - 11, y, cx + 12, y + 1)).histogram()[255] for y in range(sign_y + 69, sign_y + 92)]
+    last = max((k for k, count in enumerate(counts) if count), default=-1)
+    top = last
+    while top > 0 and counts[top - 1] and last - top < 7:
+        top -= 1
+    if last < 0 or last > 21 or last - top < 6 or sum(counts[top:last + 1]) < 18:
+        return None
+    return sign_y + 69 + top, sign_y + 69 + last
+
+
+def _one_row(prices, sign_y):
+    """The core's layout of three prices (``ng2_price_row_layout``): one row; a chest's price hangs lower."""
+    def band(lines):
+        return min(top for top, _ in lines) >= sign_y + 69 and max(last for _, last in lines) < min(
+            sign_y + 89, min(top for top, _ in lines) + 9)
+    if band(prices):
+        return True
+    return sum(sign_y + 82 <= top <= sign_y + 84 and sign_y + 88 <= last <= sign_y + 90
+               and band(prices[:k] + prices[k + 1:]) and last > max(row for _, row in prices[:k] + prices[k + 1:])
+               for k, (top, last) in enumerate(prices)) == 1
+
+
 def _merchandise(gray, channels):
     """看板候補と同一baselineの価格3列、各商品画素を別々に要求。"""
     sign_mask = _colour_mask(channels, sign=True)
@@ -97,22 +122,13 @@ def _merchandise(gray, channels):
                 # Protect both possible three-slot interpretations before the
                 # prices become readable; missing prices never permit a step.
                 partial.update(cells)
-                start = sign_y + 69
-                if start < 0 or start + 20 >= 414:
+                if sign_y < 0 or sign_y + 92 > 414:
                     continue
-                price_rows = []
-                item_count = 0
-                for cx in xs:
-                    crop = white.crop((cx - 11, start, cx + 12, start + 20))
-                    rows = [sum(crop.crop((0, row, 23, row + 9)).histogram()[255:]) for row in range(12)]
-                    price_rows.append(rows)
-                    item_box = (cx - 17, sign_y + 24, cx + 18, sign_y + 66)
-                    item_count += bright.crop(item_box).histogram()[255] >= 24
-                prices = max(sum(values[k] >= 18 for values in price_rows) for k in range(12))
-                if prices < 1 or item_count < 1:
-                    continue
-                full_box = (xs[0] - 18, sign_y + 24, xs[-1] + 18, start + 20)
-                if prices == 3 and item_count == 3 and not any(_overlap(full_box, box) for box in _HUD):
+                prices = [_price_line(white, cx, sign_y) for cx in xs]
+                items = [bright.crop((cx - 17, sign_y + 24, cx + 18, sign_y + 66)).histogram()[255] for cx in xs]
+                full_box = (xs[0] - 18, sign_y + 24, xs[-1] + 18, sign_y + 89)
+                if (all(prices) and min(items) >= 24 and _one_row(prices, sign_y)
+                        and not any(_overlap(full_box, box) for box in _HUD)):
                     return "visible", cells
     return ("partial", partial) if partial else ("unknown", set())
 

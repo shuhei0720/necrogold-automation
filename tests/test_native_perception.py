@@ -313,18 +313,18 @@ class NativePerceptionTests(unittest.TestCase):
                 image=synthetic_floor()
                 image.paste(color,(190,90,211,111))
                 self.assertEqual(self.assert_reference(image).goods,expected)
-        for price_pixels in (17,18,19):
+        for price_rows in (6,7,8):
             for item_pixels in (23,24,25):
                 for price_color in ((140,)*3,(141,)*3,(141,180,141),(141,181,141)):
-                    with self.subTest(price_pixels=price_pixels,item_pixels=item_pixels,color=price_color):
+                    with self.subTest(price_rows=price_rows,item_pixels=item_pixels,color=price_color):
                         image=synthetic_floor()
                         image.paste((200,190,10),(190,90,211,111))
                         # This21x21 sign gives the fixed first density peak196,96.
                         for x in (196,232,268):
                             image.paste((56,)*3,(x-12,136,x-12+item_pixels,137))
-                            image.paste(price_color,(x-11,165,x-11+price_pixels,166))
+                            image.paste(price_color,(x-11,165,x-7,165+price_rows))
                         scene=self.assert_reference(image)
-                        expected=(price_pixels>=18 and item_pixels>=24 and min(price_color)>140
+                        expected=(price_rows>=7 and item_pixels>=24 and min(price_color)>140
                                   and max(price_color)-min(price_color)<40)
                         self.assertEqual(scene.goods,2 if expected else 1)
                         self.assertTrue(any(scene.protected_cells))

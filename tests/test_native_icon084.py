@@ -56,7 +56,7 @@ def visible_merchandise(image):
     # The sign's fixed first21x21 density peak is196,96.
     for x in (196, 232, 268):
         image.paste((56,)*3, (x-12, 136, x+12, 137))
-        image.paste((180,)*3, (x-11, 165, x+7, 166))
+        image.paste((180,)*3, (x-11, 165, x+7, 173))  # a price is one line of 7 or 8 rows
     return image
 
 

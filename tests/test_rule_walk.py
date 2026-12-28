@@ -7,7 +7,7 @@ beat, no item ever bought, and one misread picture never ends a run (the user's
 import unittest
 
 from tests import native_levels as levels
-from tests.native_world import BEAT, DOWN, LEFT, MOVE, NEGATIVE, RIGHT, SECOND, UP, Game, Level
+from tests.native_world import BEAT, DOWN, LEFT, MOVE, MS, NEGATIVE, RIGHT, SECOND, STONE, UP, Game, Level, index
 
 
 def play(test, rows, seed=1, **wishes):
@@ -78,6 +78,24 @@ class MisreadPictureTests(unittest.TestCase):
                         self.assertEqual(0, game.restarts)
                     else:
                         self.assertTrue(game.qualified, game.end)
+
+    def test_a_misread_picture_after_a_press_that_only_opened_the_way_ends_no_run(self):
+        """The first press digs the dirt wall and moves nobody; the step after it is planned once more."""
+        rows = ['   GGGGGG', '   g,,,,G#########', '   gIII,G........#', '   g,,,,D.......d@#', '   g,,,,G#########', '   GGGGGG']
+        for after in range(0, 600, 20):
+            when, misread = [], []
+
+            def see(scene, game, after=after, when=when, misread=misread):
+                if not when and len(game.taps) == 1 and not game.tap and game.command and game.command.kind == MOVE:
+                    when.append(game.now + after * MS)
+                if when and not misread and game.now >= when[0] and scene.state == 2:
+                    scene.tiles[index(-1, 0)] = STONE
+                    misread.append(1)
+                return scene
+            with self.subTest(after=after):
+                game = play(self, rows, see=see)
+                self.assertEqual((LEFT, 'dug'), game.moves[0])
+                self.assertTrue(game.qualified, game.end)
 
     def test_a_reading_that_changes_with_every_third_picture_ends_no_run(self):
         """FR-177-DOOR-STEP-FLICKER: the cell of the next step reads as a dirt wall now and then."""

@@ -42,8 +42,8 @@ class Observation(C.Structure):
 def shop(price_x=(0, 0, 0), left=338, top=250):
     """A sign whose image-judgement peak is (left, top+6) and whose kernel row is (left+4, top+10).
 
-    Each item (30 bright pixels) and each price (a 4x5 white digit at the
-    slot's centre, rows 333-337) lies inside the windows of both judgements.
+    Each item (30 bright pixels) and each price (a 4x8 white digit at the
+    slot's centre, rows 333-340) lies inside the windows of both judgements.
     """
     image = synthetic_floor()
     image.paste((200, 190, 10), (left - 6, top, left + 15, top + 21))
@@ -51,7 +51,7 @@ def shop(price_x=(0, 0, 0), left=338, top=250):
         cx = left + 36 * slot
         image.paste((56, 56, 56), (cx - 3, top + 50, cx + 12, top + 52))
         x = cx + price_x[slot]
-        image.paste((200, 200, 200), (x, top + 83, x + 4, top + 88))
+        image.paste((200, 200, 200), (x, top + 83, x + 4, top + 91))
     return image
 
 

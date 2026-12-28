@@ -7,6 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The colour of lit floor, one definition for the tiles, the material samples
+ * and the goods judgement: the medians of a cell's three channels. */
+static inline int ng2_floor_colour(int r,int g,int b){
+    int dark=r<=38,close=(dark?18:12)*r;
+    if(r<6||r>52||g<3||100*abs(g-b)>(close>200?close:200))return 0;
+    return dark?44*r<=100*b&&100*b<=90*r&&40*r<=100*g&&100*g<=90*r
+        :55*r<=100*b+155&&100*b<=70*r&&45*r<=100*g&&100*g<=68*r;
+}
 /* The layout of three prices, for the image judgement, the goods judgement
  * and the Controller's independent witness. Every price is one line (height
  * 1..9). Ordinary prices share one baseline band (span <=9px inside
@@ -91,8 +99,7 @@ static inline int ng2_overlay_hit(int x0,int y0,int x1,int y1){
 /* TEST147: the pixels an overlay may hide, for evidence that has no row
  * bound of its own (the goods row, the visible-evidence proof): the fixed
  * overlays and the band the beat markers cross (y354-386 in every received
- * capture, plus 2 px). The older proofs keep their row bounds (sy<=224 and
- * the like) and the overlay table alone. */
+ * capture, plus 2 px). */
 static inline int ng2_overlay_unseen_hit(int x0,int y0,int x1,int y1){
     return ng2_overlay_hit(x0,y0,x1,y1)||(y1>352&&y0<414&&x0<896&&x1>0);
 }
@@ -113,18 +120,11 @@ static inline int ng2_goods_row_seen(const unsigned char *rgba,size_t stride,int
     for(int s=0;s<3;++s){
         int cx=left+36*s,x0=896,y0=414,x1=-1,y1=-1;
         if(ng2_overlay_unseen_hit(cx-17,sy+24,cx+18,sy+66))return 0;
-        for(int y=sy+69;y<sy+92;++y)for(int x=cx-11;x<cx+12;++x){
-            if(x<0||x>=896||y<0||y>=414)continue;
-            const unsigned char *p=rgba+(size_t)y*stride+4*(size_t)x;
-            int low=p[0]<p[1]?p[0]:p[1],high=p[0]>p[1]?p[0]:p[1];
-            if(p[2]<low)low=p[2];
-            if(p[2]>high)high=p[2];
-            if(low>140&&high-low<40){
-                if(x<x0)x0=x;
-                if(x>x1)x1=x;
-                if(y<y0)y0=y;
-                if(y>y1)y1=y;
-            }
+        for(int y=sy+69;y<sy+92;++y)for(int x=cx-11;x<cx+12;++x)if(ng2_goods_price_white(rgba,stride,x,y)){
+            if(x<x0)x0=x;
+            if(x>x1)x1=x;
+            if(y<y0)y0=y;
+            if(y>y1)y1=y;
         }
         if(x1<0||ng2_overlay_unseen_hit(x0-4,y0-1,x1+5,y1+2))return 0;
     }

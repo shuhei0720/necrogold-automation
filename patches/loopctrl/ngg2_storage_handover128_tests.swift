@@ -1,5 +1,5 @@
 // Public Runtime.handle only, using procedural files and the real filesystem.
-// The unchanged TEST116 helpers precede this file in the temporary executable.
+// The helpers of ngg2_cycle_spool116_tests.swift precede this file.
 // No game, input, cancellation, capture or notification API is invoked here.
 #if canImport(Darwin)
 import Darwin
@@ -52,7 +52,7 @@ func handoverPayload128(_ answer: ([String: JSONValue]?, JSONRPCError?), operati
           let payload = value["payload"]?.objectValue,
           Set(payload.keys) == ["schema", "operation_id", "state", "phase", "reason",
               "inventory_sha256", "inventory_bytes", "cycles_count", "recovery_count", "source_count",
-              "file_count", "byte_count", "pending_count", "bundle_index_sha256", "bundle_index_bytes",
+              "file_count", "byte_count", "pending_count", "bundle_index_sha256", "bundle_bytes",
               "volume_count", "restart_required", "expires_at_ns"],
           payload["schema"] == .string("ngg2-storage-handover-v1"),
           payload["operation_id"] == .string(operation) else { return nil }
@@ -106,7 +106,7 @@ paramsHandover128["action"] = .string("status")
 let waitUntilHandover128 = DispatchTime.now().uptimeNanoseconds + 300_000_000_000
 while payloadHandover128?["state"] != .string("ready") && DispatchTime.now().uptimeNanoseconds < waitUntilHandover128 {
     guard payloadHandover128?["state"] == .string("queued") else { break }
-    Thread.sleep(forTimeInterval: 0.02)
+    RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     payloadHandover128 = handoverPayload128(runtimeHandover128.handle(
         method: "necro_native_irregular", params: paramsHandover128), operation: operationHandover128)
 }
@@ -123,7 +123,7 @@ checkHandover128(payloadHandover128?["state"] == .string("ready")
     && (payloadHandover128?["inventory_bytes"]?.intValue ?? 0) > 0
     && (payloadHandover128?["inventory_bytes"]?.intValue ?? Int.max) <= 129 * 1024 * 1024
     && payloadHandover128?["bundle_index_sha256"] == .null
-    && payloadHandover128?["bundle_index_bytes"] == .null
+    && payloadHandover128?["bundle_bytes"] == .null
     && payloadHandover128?["volume_count"] == .null
     && payloadHandover128?["restart_required"] == .bool(false)
     && (payloadHandover128?["expires_at_ns"]?.intValue ?? 0) > 0

@@ -36,7 +36,7 @@ static int valid_scene(const NG2Scene *s) {
     return 1;
 }
 /* Returns the normal to the observed gold bracket. A vertical bracket wins
- * when both orientations exist, exactly as _gates' second assignment does. */
+ * when both orientations exist. */
 static int gate(const NG2Scene *s,int x,int y) {
     int k=tile(s,x,y),normal=0;
     if (k!=NG2_TILE_FLOOR && k!=NG2_TILE_DIRT && k!=NG2_TILE_STONE && k!=NG2_TILE_DOOR) return 0;
@@ -169,7 +169,7 @@ int ng2_choose(const NG2Scene *source,int32_t x,int32_t y,const uint16_t *visits
     }
     if(framing_vantage(s,x,y,visits,passed,out))return 1;
     paths(s,1,route);
-    /* scan() inserts origin first, then the rest in row-major order. */
+    /* The origin first, then the rest in row-major order. */
     for (i=-1;i<CELLS;++i) {
         int p=i<0 ? index_of(0,0) : i,normal,side;
         if (i==index_of(0,0) || p==passed || s->protected_cells[p]) continue;
@@ -314,13 +314,13 @@ int ng2_choose_passage(const NG2Scene *s,int32_t x,int32_t y,
  *    nor the number of textured pixels matters.  A block votes for every
  *    shift at which it correlates by at least 0.6;
  *  - the tile map: the walls and floors known in both pictures.  At a
- *    whole-tile shift at which they differ by more than a seventh the blocks
+ *    whole-tile shift at which they differ by more than a sixth the blocks
  *    have no vote (a repeating wall matches at several shifts); where they
  *    differ by at most a tenth the tile map agrees.
  * A shift is read when it has twice the votes of any other shift and half of
  * the blocks that could be compared, with at least four votes, or two where
- * the tile map agrees.  With the tile map, and for no shift at all, a block
- * that matches at no shift does not count: its content changed in place. */
+ * the tile map agrees.  With the tile map a block that matches at no shift
+ * does not count: its content changed in place. */
 #define SHIFTS 73             /* none, and 1 to 18 pixels in four directions */
 #define TILE 9                /* a cell of the picture in signature pixels */
 #define MAP_CELLS 16          /* the fewest cells by which the tile map speaks */
@@ -397,7 +397,7 @@ static void tile_map(const NG2Scene *a,const NG2Scene *b,int tx,int ty,int *know
 static int tile_map_refutes(const NG2Scene *a,const NG2Scene *b,int tx,int ty) {
     int known,differ;
     tile_map(a,b,tx,ty,&known,&differ);
-    return known>=MAP_CELLS && 7*differ>known;
+    return known>=MAP_CELLS && 6*differ>known;
 }
 
 /* The camera stayed: what happened to the cell the player pushed. */
@@ -442,7 +442,7 @@ int ng2_motion(const NG2Scene *before,const NG2Scene *after,int32_t direction,NG
     whole=!(sx[best]%TILE) && !(sy[best]%TILE);
     tile_map(before,after,sx[best]/TILE,sy[best]/TILE,&known,&differ);
     agreed=whole && known>=MAP_CELLS && 10*differ<=known;
-    for (k=0;k<BLOCKS;++k) half+=textured[best][k] && (matched[k] || !(agreed || !best));
+    for (k=0;k<BLOCKS;++k) half+=textured[best][k] && (matched[k] || !agreed);
     if (votes[best]<(agreed ? 2 : 4) || votes[best]<2*other || 2*votes[best]<half) return 1;
     if (!best) out->kind=still_kind(before,after,direction);
     else if (sx[best]==-TILE*ddx[direction] && sy[best]==-TILE*ddy[direction]) {

@@ -16,7 +16,7 @@ from tests import native_core as core
 CONTROLLER, WALK, RING = 'NG2Controller.c', 'NG2Navigation.c', 'NG2Ring.c'
 FAULTS = {
     'the owner, the lock and the foreground are not asked before a tap': (
-        CONTROLLER, 'reason=guards(front,locked,owner);\n    if(!reason)reason=initial', 'reason=0*(front+locked+owner);\n    if(!reason)reason=initial',
+        CONTROLLER, 'reason=guards(front,locked,owner);\n    if(!reason&&p->no_screen)', 'reason=0*(front+locked+owner);\n    if(!reason&&p->no_screen)',
         'test_rule_input.InputTests.test_nothing_is_tapped_once_the_app_says_stop'),
     'a tap goes out after its time': (
         CONTROLLER, 'if(!reason&&(now<p->command.not_before_ns||now>p->command.deadline_ns))reason=NG2_REASON_LATE;', '',
@@ -39,9 +39,12 @@ FAULTS = {
     'a single misread cell takes the step back': (
         CONTROLLER, 'return view_motion(p,a,b,d,still)&&!still->dx&&!still->dy',
         'return !memcmp(a->tiles,b->tiles,sizeof(a->tiles))&&view_motion(p,a,b,d,still)&&!still->dx&&!still->dy', 'test_rule_walk'),
-    'the pause is pressed under a sheet': (
+    'the pause is planned under a sheet': (
         CONTROLLER, 'p->scene.state!=NG2_FLOOR||p->no_screen', 'p->scene.state!=NG2_FLOOR',
-        'test_rule_pause.PauseTests.test_a_sheet_that_stays_ends_the_run_without_a_pause'),
+        'test_rule_pause.PauseTests.test_a_sheet_that_comes_right_after_any_picture_only_delays_the_pause'),
+    'a tap goes out while something lies over the game': (
+        CONTROLLER, 'if(!reason&&p->no_screen)reason=NG2_REASON_SCREEN;', '',
+        'test_rule_input.InputTests.test_nothing_is_tapped_while_the_newest_picture_shows_no_known_screen'),
     'the pause does not wait for the volume bar': (
         CONTROLLER, 'return now<latest&&p->have_scene&&p->scene.state==NG2_FLOOR&&pause_button_hidden(&p->scene);', 'return now<latest&&p->have_scene&&p->scene.state==NG2_FLOOR&&pause_button_hidden(&p->scene)&&0;',
         'test_rule_pause.PauseTests.test_the_pause_waits_for_the_volume_bar'),

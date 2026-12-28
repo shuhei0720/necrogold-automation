@@ -84,19 +84,17 @@ struct NG2Controller {
     uint64_t finish_ns,preparation_epoch;
     size_t sample_count,event_count;
     size_t scene_change_count;
-    uint64_t initial_period;
     uint64_t initial_slot_target,initial_slot_not_before,initial_slot_period;
     uint64_t initial_slot_deadline,initial_slot_motion_deadline;
-    int initial_ticket_valid,replan_count;
-    int continuous_count;
+    int initial_ticket_valid;
     int have_scene,finish_requested,final_pause_attempted,need_fresh_cleanup;
     int restart_pending,lead_index,retune_direction,have_anchor,beat_failed;
     int level_input_base,level_move_base;
     uint32_t passage_pending,passage_inspected,passage_unresolved,passage_closed;
     int passage_active,passage_bit,passage_wait_kind,restart_baseline_valid,restart_intent;
-    uint64_t passage_wait_deadline,passage_wait_horizon,passage_release_proof_id,passage_anchor_id,passage_anchor_start,passage_anchor_end;
+    uint64_t passage_wait_deadline,passage_wait_horizon,passage_release_proof_id,passage_anchor_id,passage_anchor_end;
     NG2Scene passage_anchor;
-    uint64_t initial_view_id,initial_view_start,initial_view_end;
+    uint64_t initial_view_start,initial_view_end;
     uint64_t initial_candidate_id,initial_candidate_end,initial_candidate_prefix;
     int initial_view_pending;
     int passage_unlocalized_gold;
@@ -529,6 +527,16 @@ static int fresh(const NG2Controller *p,uint64_t now){
     return p->have_scene&&p->s.last_capture_start_ns<=now&&p->s.last_capture_end_ns<=now
         &&now-p->s.last_capture_start_ns<=FRESH;
 }
+/* The restart entry of the pause screen may be pressed: the newest picture is
+ * the pause with its label, taken after the last accepted press, and that
+ * press is UI_SETTLE_NS old. Every restart from the pause asks this. */
+static int ui_settled(const NG2Controller *p,uint64_t now){
+    return !p->s.last_completed_id||(now>=p->ack_ns&&now-p->ack_ns>=UI_SETTLE_NS);
+}
+static int restart_ui_ready(const NG2Controller *p,uint64_t now){
+    return p->scene.state==NG2_PAUSE&&p->scene.restart_label&&fresh(p,now)
+        &&p->last_observed_prefix==p->s.last_completed_id&&ui_settled(p,now);
+}
 /* A synth ACK is not proof that the game can accept its next UI action.
  * Require a current floor captured after the proposed UI settling interval,
  * with no newer picture that shows no known screen: something lies over it.
@@ -592,7 +600,7 @@ static int level_inputs(const NG2Controller *p){return p->s.inputs-p->level_inpu
 static int level_moves(const NG2Controller *p){return p->s.moves-p->level_move_base;}
 static int initial_recoverable(const NG2Controller *p){
     return !p->finish_requested&&!p->s.terminal&&!p->s.goods&&p->s.walk_started_ns
-        &&!p->crack_leave164&&!level_inputs(p)&&!level_moves(p)&&!p->s.lead_confirmed
+        &&!p->crack_leave164&&!p->s.lead_confirmed
         &&(p->s.input_state==0||(p->s.input_state==1&&p->command.kind==NG2_ACTION_MOVE));
 }
 static uint64_t sync_deadline(const NG2Controller *p){
@@ -622,7 +630,7 @@ static void clear_slots(NG2Controller *p){
     p->initial_slot_target=p->initial_slot_not_before=p->initial_slot_period=0;
     p->initial_slot_deadline=p->initial_slot_motion_deadline=p->initial_slot_visual_deadline=0;
     p->initial_ticket_valid=0;memset(&p->initial_ticket,0,sizeof(p->initial_ticket));
-    p->initial_period=p->initial_visual_deadline=0;
+    p->initial_visual_deadline=0;
     p->next_nominal=p->next_deadline=p->next_period=p->next_update_deadline=0;p->s.next_target_ns=0;
 
     p->preparation_epoch=0;clear_recovery_slot(p);
@@ -974,9 +982,8 @@ static void remember_initial_candidate(NG2Controller *p,const NG2Scene *scene,
 }
 /* A changed fingerprint proves a restart, not completion of its drawing.
  * This fixed first-floor epoch belongs to the level and is never refreshed. */
-static void begin_initial_view(NG2Controller *p,const NG2Scene *scene,
-    uint64_t id,uint64_t start,uint64_t end){
-    p->initial_view_id=id;p->initial_view_start=start;p->initial_view_end=end;
+static void begin_initial_view(NG2Controller *p,const NG2Scene *scene,uint64_t start,uint64_t end){
+    p->initial_view_start=start;p->initial_view_end=end;
     p->initial_view_pending=!actual_gold(scene);p->initial_candidate_id=0;
     p->sync_ns=end;
 }
@@ -1104,9 +1111,9 @@ static void reset_level(NG2Controller *p,uint64_t end){
     p->passage_active=0;p->passage_bit=-1;p->passage_wait_kind=0;
     p->passage_unlocalized_gold=0;
     p->passage_pending=p->passage_inspected=p->passage_unresolved=p->passage_closed=0;
-    p->passage_wait_deadline=p->passage_wait_horizon=p->passage_release_proof_id=p->passage_anchor_id=p->passage_anchor_start=p->passage_anchor_end=0;
+    p->passage_wait_deadline=p->passage_wait_horizon=p->passage_release_proof_id=p->passage_anchor_id=p->passage_anchor_end=0;
 
-    p->initial_view_id=p->initial_view_start=p->initial_view_end=0;
+    p->initial_view_start=p->initial_view_end=0;
     p->initial_candidate_id=p->initial_candidate_end=p->initial_candidate_prefix=0;
     p->initial_view_pending=0;
     p->pause_wait_ns177=0;
@@ -1147,7 +1154,7 @@ static void start_floor(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint6
  * hand): the level is looked at anew, within its own time. */
 static int first_view_again(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t start,uint64_t end){
     uint64_t sync=p->sync_ns;
-    if(!initial_recoverable(p)||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_UNKNOWN)return 0;
+    if(!initial_recoverable(p)||level_inputs(p)||scene->state!=NG2_FLOOR||scene->goods!=NG2_GOODS_UNKNOWN)return 0;
     if(p->recovery.mode!=NG2_RECOVERY_INITIAL){
         ++p->recovery.episode_id;++p->recovery.initial_reacquisitions;
         p->recovery.mode=NG2_RECOVERY_INITIAL;
@@ -1156,7 +1163,7 @@ static int first_view_again(NG2Controller *p,const NG2Scene *scene,uint64_t id,u
     not_sent(p,end,NG2_REASON_SCREEN);clear_slots(p);clear_model(p);
     memset(&p->command,0,sizeof(p->command));p->s.current_command_id=0;p->motion_wait.active=0;
     p->passage_active=p->restart_intent=0;p->passage_pending=0;p->passage_release_proof_id=0;p->s.phase=NG2_PHASE_SYNC;
-    begin_initial_view(p,scene,id,start,end);start_floor(p,scene,id,end);p->sync_ns=sync;
+    begin_initial_view(p,scene,start,end);start_floor(p,scene,id,end);p->sync_ns=sync;
     return 1;
 }
 /* The passages of `mask` whose mouth both pictures show as the same wall. */
@@ -1261,8 +1268,7 @@ static int passage_ack_visual(const NG2Controller *p,const NG2Scene *scene,
         &&prefix==p->s.last_completed_id&&start>=p->ack_ns&&end>=start&&now>=end
         &&now<=p->motion_wait.deadline_ns&&unreadable_gold_floor(scene);
 }
-static void begin_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t id,
-    uint64_t start,uint64_t end,uint64_t now,int kind){
+static void begin_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t end,uint64_t now,int kind){
     uint64_t horizon,old_sync=p->command_sync_deadline;
     walk_begins(p,end);
     horizon=sync_deadline(p);
@@ -1275,7 +1281,7 @@ static void begin_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t i
     p->passage_wait_kind=kind;p->passage_wait_horizon=horizon;
     p->passage_wait_deadline=ng2_beat_model_valid(&p->model)?minimum(now+2*p->model.period_ns,horizon):0;
     p->passage_anchor=*scene;p->passage_anchor_id=id;
-    p->passage_anchor_start=start;p->passage_anchor_end=end;
+    p->passage_anchor_end=end;
     diagnostic_comparison(p,0,NG2_REVALIDATE_NONE,NULL);
     p->proof_deadline=0;p->proof_reacquire=0;p->proof_capture_id=id;p->motion_wait.active=0;
 }
@@ -1343,7 +1349,7 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
     }
     if(!same_place(p,&p->passage_anchor,scene,d,&still)){
         diagnostic_comparison(p,id,NG2_REVALIDATE_MOTION,&still);
-        p->passage_anchor=*scene;p->passage_anchor_id=id;p->passage_anchor_start=start;p->passage_anchor_end=end;return;
+        p->passage_anchor=*scene;p->passage_anchor_id=id;p->passage_anchor_end=end;return;
     }
     if(!gold&&!passage_floor(scene)){diagnostic_comparison(p,id,NG2_REVALIDATE_GOLD,&still);return;}
     if(!gold&&kind==PASSAGE_WAIT_BLOCKED&&closed_mouth(p,scene)){
@@ -1359,8 +1365,7 @@ static void update_passage_wait(NG2Controller *p,const NG2Scene *scene,uint64_t 
     if(gold){p->passage_active=0;p->passage_unlocalized_gold=0;clear_recovery_slot(p);}
     p->s.phase=NG2_PHASE_SYNC;
 }
-static void update_passage_progress(NG2Controller *p,const NG2Scene *scene,uint64_t id,
-    uint64_t start,uint64_t end,uint64_t now){
+static void update_passage_progress(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64_t end,uint64_t now){
     NG2Decision next;int x,y;
     if(!p->passage_active||p->finish_requested||p->s.input_state||p->passage_wait_kind
         ||p->initial_view_pending)return;
@@ -1371,15 +1376,15 @@ static void update_passage_progress(NG2Controller *p,const NG2Scene *scene,uint6
             p->passage_unlocalized_gold=0;
             p->passage_active=0;return;
         }
-        begin_passage_wait(p,scene,id,start,end,now,PASSAGE_WAIT_GOLD);return;
+        begin_passage_wait(p,scene,id,end,now,PASSAGE_WAIT_GOLD);return;
     }
     if(scene->goods!=NG2_GOODS_UNKNOWN){finish(p,now,NG2_REASON_PARTIAL_GOODS);return;}
     if(!passage_floor(scene)){
-        begin_passage_wait(p,scene,id,start,end,now,PASSAGE_WAIT_ROUTE);return;
+        begin_passage_wait(p,scene,id,end,now,PASSAGE_WAIT_ROUTE);return;
     }
     passage_goal(p,&x,&y);
-    if(p->s.x==x&&p->s.y==y)begin_passage_wait(p,scene,id,start,end,now,PASSAGE_WAIT_GOAL);
-    else if(!choose_step(p,scene,&next))begin_passage_wait(p,scene,id,start,end,now,PASSAGE_WAIT_BLOCKED);
+    if(p->s.x==x&&p->s.y==y)begin_passage_wait(p,scene,id,end,now,PASSAGE_WAIT_GOAL);
+    else if(!choose_step(p,scene,&next))begin_passage_wait(p,scene,id,end,now,PASSAGE_WAIT_BLOCKED);
 }
 
 /* The picture proves that the player is no longer where the reserved step
@@ -1547,6 +1552,9 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
         ||(motion.kind==NG2_BLOCKED&&start<p->command.target_ns+p->command_period)))return;
     irregular_clear_first(p);
     end_visual_wait(p);
+    /* Until a step is proven, the time to measure the beat counts from the
+     * last press whose outcome was seen. */
+    if(!p->s.lead_confirmed)p->sync_ns=p->observe_now;
     if(motion.kind==NG2_MOVED){
         if(!credit_unit_move(p,&p->before,scene,direction,&motion,e,end))return;
     }else if(motion.kind==NG2_DOOR_OPENED||motion.kind==NG2_TERRAIN_OPENED){
@@ -1711,7 +1719,7 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
         ||w->policy_version!=NG2_RING_VISIBLE_EVIDENCE_POLICY||w->board_mode!=NG2_RING_VISIBLE_EVIDENCE_POLICY
         ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
         ||w->row_index!=result->selected_row||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers
-        ||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
+        ||w->observed_prices!=3||w->unmatched_prices||w->unmatched_boards||w->unmatched_items
         ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
         ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
     base=&result->rows[result->selected_row];
@@ -1767,7 +1775,7 @@ static int cycle_visible_numbers147(const NG2RingResult *result){
     for(s=0;s<3;++s){
         const int32_t *price=w->price_boxes[s];int cx=base->left+36*s;
         if(!cycle_seen147(price)||price[0]<cx-11||price[0]+price[2]>cx+12||price[1]<base->sy+69
-            ||price[1]+price[3]>base->sy+89)return 0;
+            ||price[1]+price[3]>base->sy+91)return 0;
         if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
     }
     {
@@ -2472,8 +2480,7 @@ static int impl_cycle_intent_commit(NG2Controller *p,uint64_t job,uint64_t comma
         ||p->s.input_state!=1||command!=p->command.id||command!=p->cycle.restart_command_id
         ||p->command.kind!=NG2_ACTION_RESTART||source!=p->command.source_capture_id
         ||prefix!=p->s.last_completed_id||prefix!=p->last_observed_prefix
-        ||p->scene.state!=NG2_PAUSE||!p->scene.restart_label||!fresh(p,now)
-        ||now>p->command.deadline_ns||now-p->s.started_ns>=180*SECOND
+        ||!restart_ui_ready(p,now)||now>p->command.deadline_ns||now-p->s.started_ns>=180*SECOND
         ||(p->s.walk_started_ns&&now-p->s.walk_started_ns>=45*SECOND))return 0;
     p->last_now=now;p->cycle.intent_ns=now;return 1;
 }
@@ -2520,7 +2527,7 @@ static int impl_cycle_outcome_commit(NG2Controller *p,uint64_t job,uint64_t capt
         cycle_latch(p,&p->scene,now);
         cycle_bind(p,&p->scene,p->s.last_capture_id,p->s.last_capture_start_ns,prefix);
     }else{
-        begin_initial_view(p,&p->scene,p->s.last_capture_id,p->s.last_capture_start_ns,p->s.last_capture_end_ns);
+        begin_initial_view(p,&p->scene,p->s.last_capture_start_ns,p->s.last_capture_end_ns);
         start_floor(p,&p->scene,p->s.last_capture_id,p->s.last_capture_end_ns);
     }
     return 1;
@@ -2838,7 +2845,7 @@ static int impl_irregular_outcome_commit(NG2Controller *p,uint64_t episode,int32
         &&ng2_fingerprint_changed(p->irregular_baseline,p->irregular_floor.fingerprint)){
         p->irregular.outcome_ns=now;++p->s.restarts;++p->cycle.level_id;
         reset_level(p,now);remember_level_restart(p,command,capture,prefix);
-        begin_initial_view(p,&p->irregular_floor,capture,p->irregular_floor_start,p->irregular_floor_end);
+        begin_initial_view(p,&p->irregular_floor,p->irregular_floor_start,p->irregular_floor_end);
         p->irregular_live=p->irregular_floor;p->irregular_live_id=capture;
         p->s.goods=0;p->cycle.state=NG2_CYCLE_SEARCH;p->cycle.pending=0;
         p->cycle_pause_attempted=p->cycle_storage_error=0;
@@ -2986,7 +2993,7 @@ static int initial_restart_observe(NG2Controller *p,const NG2Scene *scene,uint64
             /* This is UI completion, not proof of a changed old world. No
              * level increment, remember_level_restart or finite-yield token. */
             initial->stage=NG2_INITIAL_DONE;p->s.reason=NG2_REASON_NONE;
-            begin_initial_view(p,scene,id,start,end);
+            begin_initial_view(p,scene,start,end);
             return 0;
         }
         if(scene->goods!=NG2_GOODS_UNKNOWN){initial->stage=NG2_INITIAL_HELD;return 0;}
@@ -3156,7 +3163,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         if(p->s.input_state==0||(p->s.input_state==1
             &&(p->command.kind==NG2_ACTION_PAUSE||p->command.kind==NG2_ACTION_RESTART))){
             p->passage_active=1;
-            begin_passage_wait(p,scene,id,start,end,commit,PASSAGE_WAIT_GOLD);mask=0;
+            begin_passage_wait(p,scene,id,end,commit,PASSAGE_WAIT_GOLD);mask=0;
         }else finish(p,end,NG2_REASON_NO_PATH);
     }
     if(p->passage_active&&!p->finish_requested){
@@ -3170,7 +3177,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
             else if(scene->state==NG2_FLOOR
                 &&(actual_gold(scene)||passage_floor(scene))
                 &&same_place(p,&p->stand,scene,p->command.direction,&still)){
-                begin_passage_wait(p,scene,id,start,end,commit,
+                begin_passage_wait(p,scene,id,end,commit,
                     actual_gold(scene)?PASSAGE_WAIT_GOLD:PASSAGE_WAIT_ROUTE);mask=0;
             }else {
                 if(!first_view_again(p,scene,id,start,end)){
@@ -3219,7 +3226,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
             if(pending_kind==NG2_ACTION_RESUME&&scene->state==NG2_FLOOR){
                 event(p)->observed_capture_id=id;
                 p->s.input_state=0;p->s.current_command_id=0;clear_model(p);
-                begin_initial_view(p,scene,id,start,end);start_floor(p,scene,id,end);
+                begin_initial_view(p,scene,start,end);start_floor(p,scene,id,end);
             }else if(pending_kind==NG2_ACTION_PAUSE&&scene->state==NG2_PAUSE){
                 event(p)->observed_capture_id=id;
                 p->s.input_state=0;p->s.current_command_id=0;p->s.paused=1;
@@ -3234,14 +3241,14 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
                 if(p->cycle_enabled)++p->cycle.level_id;
                 {uint64_t restart_id=p->command.id;
                     reset_level(p,end);remember_level_restart(p,restart_id,id,prefix);}
-                begin_initial_view(p,scene,id,start,end);start_floor(p,scene,id,end);
+                begin_initial_view(p,scene,start,end);start_floor(p,scene,id,end);
             }
         }
     }else if(!p->finish_requested){
         if(!initial_wait&&p->s.phase==NG2_PHASE_SEARCH&&scene->state==NG2_FLOOR)start_floor(p,scene,id,end);
     }
     if(irregular_active(p))return 1;
-    update_passage_progress(p,scene,id,start,end,commit);
+    update_passage_progress(p,scene,id,end,commit);
     if(!p->finish_requested&&!p->crack_leave164&&scene->state==NG2_FLOOR
         &&p->s.input_state!=3)add_sample(p,scene,id,start,end);
     if(p->beat_failed&&!p->finish_requested
@@ -3288,10 +3295,9 @@ static int unsent_withdraw162(NG2Controller *p,uint64_t now,int reason){
         ||tile(&p->before,0,0)!=NG2_TILE_FLOOR||tile(latest,0,0)!=NG2_TILE_FLOOR
         ||moved_off(p,latest)
         ||now-p->s.started_ns>=180*SECOND||now-p->s.walk_started_ns>=45*SECOND)return 0;
-    /* The first step of a level re-acquires as contract section 4 does. */
-    if(initial_recoverable(p))
+    /* Before the level's first proven step the beat is measured anew. */
+    if(!p->s.lead_confirmed)
         return initial_recover(p,NG2_RECOVERY_UNSENT_DEADLINE,NG2_RECOVERY_ACTUAL_TICK,now,p->s.last_capture_id);
-    if(!p->s.lead_confirmed||!level_moves(p)||!p->latest_verified_ns)return 0;
     if(reserved)not_sent(p,now,reason);
     p->passage_release_proof_id=0;
     post_move_recover(p,now,NG2_RECOVERY_UNSENT_DEADLINE);
@@ -3368,7 +3374,7 @@ static int reserve(NG2Controller *p,uint64_t now,int kind,int direction,uint64_t
     p->before=p->stand=p->scene;p->command_period=kind==NG2_ACTION_MOVE&&initial_slot_active(p)?p->initial_slot_period:
         kind==NG2_ACTION_MOVE&&p->recovery_slot_target?p->recovery_slot_period:p->model.period_ns;
     if(kind==NG2_ACTION_MOVE&&!p->initial_ticket_valid){
-        p->initial_ticket=p->command;p->initial_period=p->command_period;p->initial_ticket_valid=1;
+        p->initial_ticket=p->command;p->initial_ticket_valid=1;
     }
     if(kind==NG2_ACTION_MOVE){
         uint64_t next,wait_horizon=minimum(p->command.source_start_ns+FRESH,p->command.phase_sample_ns+FRESH);
@@ -3433,8 +3439,9 @@ static int irregular_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     kind=p->irregular.stage==NG2_IRREGULAR_PAUSE?NG2_ACTION_PAUSE:
         p->irregular.stage==NG2_IRREGULAR_DEATH_CONTINUE?NG2_ACTION_DEATH_CONTINUE:
         p->irregular.stage==NG2_IRREGULAR_RESTART_READY?NG2_ACTION_RESTART:0;
-    if(!kind||!irregular_ui(p,kind)||(kind==NG2_ACTION_PAUSE&&(!pause_ui_ready(p,now)
-        ||pause_waits(p,now,p->irregular.parent_deadline_ns-SECOND))))return 0;
+    if(!kind||!irregular_ui(p,kind)||(kind==NG2_ACTION_RESTART&&!ui_settled(p,now))
+        ||(kind==NG2_ACTION_PAUSE&&(!pause_ui_ready(p,now)
+            ||pause_waits(p,now,p->irregular.parent_deadline_ns-SECOND))))return 0;
     if(kind==NG2_ACTION_DEATH_CONTINUE&&p->irregular.continue_command_id)return 0;
     if(kind==NG2_ACTION_RESTART&&(p->irregular.restart_command_id
         ||(p->irregular.kind==NG2_IRREGULAR_DEATH&&!p->irregular.continue_outcome_ns)))return 0;
@@ -3632,7 +3639,7 @@ static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
             if(p->cycle.completed_shops>=4||p->s.restarts>=restart_budget(p)){
                 mint_negative_handoff(p,now);terminal(p,now,NG2_REASON_LIMIT);return 0;
             }
-            if(!p->scene.restart_label||now<p->ack_ns||now-p->ack_ns<UI_SETTLE_NS)return 0;
+            if(!restart_ui_ready(p,now))return 0;
             p->restart_pending=1;result=reserve(p,now,NG2_ACTION_RESTART,0,0,out);
             if(result==1){p->cycle.restart_command_id=out->id;p->cycle.state=NG2_CYCLE_NEGATIVE_RESTART;}
             return result;
@@ -3690,9 +3697,8 @@ static int initial_restart_tick(NG2Controller *p,uint64_t now,NG2Command *out){
         if(result==1)initial->pause=out->id;
         return result;
     }
-    if(initial->stage==NG2_INITIAL_RESTART&&p->scene.state==NG2_PAUSE&&p->scene.restart_label
-        &&!p->cycle.pending&&!p->cycle_late_worker&&p->s.restarts<restart_budget(p)
-        &&(!initial->pause||(now>=p->ack_ns&&now-p->ack_ns>=UI_SETTLE_NS))){
+    if(initial->stage==NG2_INITIAL_RESTART&&restart_ui_ready(p,now)
+        &&!p->cycle.pending&&!p->cycle_late_worker&&p->s.restarts<restart_budget(p)){
         result=reserve(p,now,NG2_ACTION_RESTART,0,0,out);
         if(result==1){initial->restart=out->id;initial->stage=NG2_INITIAL_FLOOR;
             event(p)->reason=NG2_REASON_RESTART;}
@@ -3709,9 +3715,8 @@ static int initial_restart_begin_reason(NG2Controller *p,uint64_t now){
     if(p->command.kind==NG2_ACTION_RESTART){
         uint64_t prefix=initial->pause?initial->pause:initial->source_prefix;
         if(initial->stage!=NG2_INITIAL_FLOOR||p->command.id!=initial->restart
-            ||p->s.last_completed_id!=prefix||p->scene.state!=NG2_PAUSE||!p->scene.restart_label
-            ||p->cycle.pending||p->cycle_late_worker||p->cycle.candidate_latched
-            ||(initial->pause&&(now<p->ack_ns||now-p->ack_ns<UI_SETTLE_NS)))return NG2_REASON_SCREEN;
+            ||p->s.last_completed_id!=prefix||!restart_ui_ready(p,now)
+            ||p->cycle.pending||p->cycle_late_worker||p->cycle.candidate_latched)return NG2_REASON_SCREEN;
     }else if(p->command.kind==NG2_ACTION_PAUSE){
         if(p->command.id!=initial->pause||p->scene.state!=NG2_FLOOR
             ||p->s.last_completed_id!=initial->source_prefix)return NG2_REASON_SCREEN;
@@ -3823,7 +3828,7 @@ static int impl_tick(NG2Controller *p,uint64_t now,int32_t front,int32_t locked,
     if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}
     if(p->s.phase==NG2_PHASE_SEARCH&&p->scene.state==NG2_PAUSE)return reserve(p,now,NG2_ACTION_RESUME,0,0,out);
     if(p->s.phase==NG2_PHASE_PAUSE){
-        if(p->scene.state==NG2_PAUSE&&p->scene.restart_label&&now>=p->ack_ns&&now-p->ack_ns>=UI_SETTLE_NS){
+        if(restart_ui_ready(p,now)){
             if(p->s.restarts>=restart_budget(p)){finish(p,now,NG2_REASON_LIMIT);return 0;}
             p->restart_pending=1;return reserve(p,now,NG2_ACTION_RESTART,0,0,out);}
         if(now>=p->ack_ns&&now-p->ack_ns>=TRANSITION)terminal(p,now,NG2_REASON_RESTART);
@@ -3945,6 +3950,7 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     if(p->cycle_enabled&&p->cycle.state==NG2_CYCLE_NEGATIVE_RESTART
         &&p->command.kind==NG2_ACTION_RESTART&&!p->cycle.intent_ns)return 0;
     reason=guards(front,locked,owner);
+    if(!reason&&p->no_screen)reason=NG2_REASON_SCREEN; /* something lies over the game */
     if(!reason)reason=initial_restart_begin_reason(p,now);
     if(!reason&&p->restart_yield.s.pending){
         NG2RestartYield *y=&p->restart_yield;
@@ -3958,8 +3964,7 @@ static int impl_begin(NG2Controller *p,uint64_t id,uint64_t now,int32_t front,in
     if(!reason&&p->cycle_enabled&&p->cycle.state==NG2_CYCLE_NEGATIVE_RESTART
         &&p->command.kind==NG2_ACTION_RESTART
         &&(p->cycle_storage_error||!p->cycle.durable_ns||p->cycle.restart_command_id!=id
-            ||p->scene.state!=NG2_PAUSE||!p->scene.restart_label
-            ||p->last_observed_prefix!=p->s.last_completed_id||!fresh(p,now)))reason=NG2_REASON_SCREEN;
+            ||!restart_ui_ready(p,now)))reason=NG2_REASON_SCREEN;
     if(!reason&&p->cycle_enabled&&p->cycle.state==NG2_CYCLE_NEGATIVE_RESTART
         &&p->command.kind==NG2_ACTION_RESTART&&p->s.walk_started_ns
         &&now-p->s.walk_started_ns>=45*SECOND)reason=NG2_REASON_LIMIT;

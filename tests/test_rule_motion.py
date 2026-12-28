@@ -94,6 +94,21 @@ class MotionTests(unittest.TestCase):
             _, after = self.pictures(direction, seed=4)
             self.assertNotIn(self.motion(before, after, direction)[0], (MOVED, BLOCKED))
 
+    def test_a_few_things_that_stay_on_the_screen_are_no_same_place(self):
+        """Parts drawn over the game stay where they are while the ground is another one."""
+        for parts in range(1, 7):
+            before, _ = self.pictures(LEFT, seed=3)
+            _, after = self.pictures(LEFT, seed=4)
+            for scene in (before, after):  # the cells say nothing: a dark view
+                scene.tiles[:] = [0] * len(scene.tiles)
+                scene.tiles[index(0, 0)] = 1
+            for part in range(parts):
+                for y in range(20, 38):
+                    for x in range(45 + 18 * part, 54 + 18 * part):
+                        after.signature[y * WIDTH + x] = before.signature[y * WIDTH + x]
+            with self.subTest(parts=parts):
+                self.assertEqual(NOT_KNOWN, self.motion(before, after, LEFT)[0])
+
     def test_what_stood_there_opened(self):
         for direction, (dx, dy) in VECTORS.items():
             for tile, expected in ((DOOR, DOOR_OPENED), (DIRT, DUG)):

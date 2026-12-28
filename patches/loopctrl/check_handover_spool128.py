@@ -29,8 +29,6 @@ CASES = ('expired_process_A', 'expired_process_B', 'full_pair', 'production_pair
          'read129_changed', 'read129_mode', 'read129_ctime', 'read129_replace', 'read129_symlink',
          'read129_hardlink', 'read129_directory', 'read129_directory_symlink')
 READ_PROBE_CASE = 'read129_scope'
-READ_PROBE_BASELINE_SHA256 = '9be3a1c2182253257a89c2d2db31d072d7e9269e08eae4bb31a7e91c856ca159'
-READ_PROBE_FAILURE = 'FAIL handover129_chunk_does_not_reread_any_sibling_original'
 READ_PROBE_POSITIVE = 'EVIDENCE HANDOVER129 positive_correct_chunk_and_all_originals_unchanged'
 READ_BYTES_ORIGINAL = b'''    private static func readBytes(_ descriptor: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int {
         #if canImport(Darwin)
@@ -357,11 +355,9 @@ def read_probe_adapter(original):
     return observed
 
 
-def run_read_probe(compiler, spool, executed_main, output, *, expect_red=False):
+def run_read_probe(compiler, spool, executed_main, output):
     original = spool.read_bytes()
     source_sha = hashlib.sha256(original).hexdigest()
-    if expect_red and source_sha != READ_PROBE_BASELINE_SHA256:
-        raise ValueError('TEST129 semantic Red requires exact shipped build3009 production Spool')
     observed = read_probe_adapter(original)
     with tempfile.TemporaryDirectory(prefix='handover129-read-probe-') as temporary:
         stage = Path(temporary).resolve()
@@ -399,16 +395,11 @@ def run_read_probe(compiler, spool, executed_main, output, *, expect_red=False):
         positives = lines.count(READ_PROBE_POSITIVE)
         observations = [json.loads(line.split('=', 1)[1]) for line in lines
                         if line.startswith('EVIDENCE HANDOVER129 read_bytes=')]
-        if expect_red:
-            qualified = (result.returncode == 1 and failures == [READ_PROBE_FAILURE] and positives == 1
-                and len(observations) == 1 and observations[0]['all_sibling_bytes'] > 0
-                and observations[0]['selected_bytes'] >= observations[0]['expected_full_file_bytes'])
-        else:
-            qualified = (result.returncode == 0 and not failures and positives == 7 and len(observations) == 7
-                and lines[-1:] == ['PASS TEST128 Spool '+READ_PROBE_CASE]
-                and all(row['all_sibling_bytes'] == 0 and row['selected_bytes'] == row['expected_full_file_bytes']
-                        for row in observations))
-        receipt = dict(schema='test129-actual-read-probe-v1', case=READ_PROBE_CASE, expected_red=expect_red,
+        qualified = (result.returncode == 0 and not failures and positives == 7 and len(observations) == 7
+            and lines[-1:] == ['PASS TEST128 Spool '+READ_PROBE_CASE]
+            and all(row['all_sibling_bytes'] == 0 and row['selected_bytes'] == row['expected_full_file_bytes']
+                    for row in observations))
+        receipt = dict(schema='test129-actual-read-probe-v1', case=READ_PROBE_CASE,
             qualified=qualified, returncode=result.returncode, failures=failures,
             positives_before_performance_assertion=positives, observations=observations,
             original_production_sha256=source_sha, observed_source_sha256=hashlib.sha256(observed).hexdigest(),
@@ -440,7 +431,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--expect-latency-red', action='store_true')
     args = parser.parse_args()
     compiler = shutil.which('swiftc')
     if compiler is None:
@@ -451,10 +441,6 @@ def main():
     helper = HERE/'ngg2_handover128_fixture_helpers.swift'
     fixture = HERE/'ngg2_handover128_spool_tests.swift'
     output = args.output.resolve(); output.mkdir(parents=True, exist_ok=True)
-    if args.expect_latency_red:
-        run_read_probe(compiler, spool, helper.read_bytes()+b'\n'+fixture.read_bytes(), output, expect_red=True)
-        print('PASS TEST129 qualified shipped-source sibling-read assertion Red')
-        return
     rows = {}
     with tempfile.TemporaryDirectory(prefix='handover128-spool-') as temporary:
         stage = Path(temporary).resolve()

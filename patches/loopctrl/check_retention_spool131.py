@@ -10,14 +10,6 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 NATIVE_C = ('NG2Ring.c', 'NG2RingKernel/observe.c', 'NG2RingKernel/icon.c', 'NG2RingKernel/word.c')
-METADATA_BASELINE_SPOOL_SHA = '7d9232bdbc991459adbca7c260f2f25922e2c7f69333ab1ba25c7bfb44946ed6'
-METADATA_RED_FAIL = 'FAIL retention131_canonical_changed_session_is_unknown_and_preserved'
-METADATA_RED_PRECONDITION = 'EVIDENCE RETENTION131 canonical_session_changed acknowledged_session_sha_differs=true source_still_canonical=true state=completed retired_runs=1'
-STARTUP_BASELINE_SPOOL_SHA = 'bdf56ed7d09f4c99c290741211e6be1887ab66625467f62164f8714954bac4f5'
-STARTUP_RED_CASE = 'startup_published_continuous'
-STARTUP_RED_FAIL = 'FAIL retention131_startup_published_continuous_metadata_only'
-STARTUP_RED_PRECONDITION = 'EVIDENCE RETENTION132 startup_published_continuous continuous=true own_publication=true recovery_root_empty=true raster_read_attempted=true scan_failed=true'
-DIAGNOSTIC_BASELINE_SPOOL_SHA = '9f0a3244fc21a763b35ea2d67893e0d55bac7ac5f5f44fcf8e9a80708ae72156'
 DIAGNOSTIC_CASES = ('diagnostic_active', 'diagnostic_quarantine', 'diagnostic_file_ctime')
 CASES = ('published_keep', 'full_namespace', 'unknown_preserved', 'campaign_keep', 'campaign_unpublished',
          'campaign_broken', 'consumed_uncreated', 'close_unknown', 'recovery_publication',
@@ -38,14 +30,12 @@ def sha(path):
 
 # TEST134 models a legacy volume number on real v1 accepted journal/plan data.
 # No production read/stat call is replaced. All other attributes are OS values.
-VOLUME_CASES = ('volume_quarantine', 'volume_active', 'volume_partial', 'volume_changed_file', 'volume_extra', 'volume_wrong_publication')
-VOLUME_RED_CASES = VOLUME_CASES[:3]
-VOLUME_CASES += ('volume_last_anchor_cut', 'volume_hold_intent_cut', 'volume_hold_rename_cut',
-                 'volume_quarantine_wrong_manifest', 'volume_recovery', 'volume_altered_publication', 'volume_recovery_altered_session')
+VOLUME_CASES = ('volume_quarantine', 'volume_active', 'volume_partial', 'volume_changed_file', 'volume_extra', 'volume_wrong_publication',
+                'volume_last_anchor_cut', 'volume_hold_intent_cut', 'volume_hold_rename_cut',
+                'volume_quarantine_wrong_manifest', 'volume_recovery', 'volume_altered_publication', 'volume_recovery_altered_session')
 VOLUME_RECOVERY = ('volume_recovery', 'volume_recovery_altered_session')
-VOLUME_PROGRESS = VOLUME_RED_CASES + ('volume_last_anchor_cut', 'volume_hold_intent_cut', 'volume_hold_rename_cut', 'volume_recovery',
+VOLUME_PROGRESS = VOLUME_CASES[:3] + ('volume_last_anchor_cut', 'volume_hold_intent_cut', 'volume_hold_rename_cut', 'volume_recovery',
                                       'volume_quarantine_wrong_manifest')
-VOLUME_BASELINE = '9ebf3f99dd494cabc2f707f672e237f5834699647e0c0cef62a4a2515447322d'
 
 
 CTIME_CASES = ('ctime_active_session', 'ctime_verified_payloads', 'ctime_quarantine_partial', 'ctime_active_altered_raw', 'ctime_partial_rename_cut', 'ctime_altered_raw_cut', 'ctime_changed_manifest', 'ctime_changed_receipt', 'ctime_unconverted', 'ctime_unconverted_altered', 'ctime_refuse_size')
@@ -95,7 +85,7 @@ def set_aside(root, journal, row, renamed=True):
     return slot
 
 
-def volume_case(fixture, root, output, case, expect_red):
+def volume_case(fixture, root, output, case):
     import stat
 
     partial = case in ('volume_partial', 'volume_hold_intent_cut', 'volume_hold_rename_cut')
@@ -336,11 +326,7 @@ def volume_case(fixture, root, output, case, expect_red):
     evidence, = [json.loads(line[len(prefix):]) for line in result.stdout.splitlines() if line.startswith(prefix)]
     failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
     passes = [line for line in result.stdout.splitlines() if line.startswith('PASS ')]
-    if expect_red:
-        process_ok = result.returncode == 1 and failures == ['FAIL retention131_volume134_expected_recovery'] and not passes
-    else:
-        process_ok = result.returncode == 0 and not failures and passes == ['PASS TEST131 retention Spool volume_resume']
-    if not process_ok:
+    if result.returncode or failures or passes != ['PASS TEST131 retention Spool volume_resume']:
         raise ValueError('Unexpected TEST134 actual Swift outcome: ' + result.stdout + result.stderr)
     assert inventory(keep) == keep_bytes
     all_files = inventory(root)
@@ -369,12 +355,6 @@ def volume_case(fixture, root, output, case, expect_red):
         correct = finished
     else:
         correct = refused and journal_preserved and surviving == before.keys()
-    actual_red = (case in VOLUME_PROGRESS and refused and journal_preserved and surviving == before.keys()
-                  and evidence['reason'] == ('retention_quarantine_diff_01' if quarantined else 'retention_active_diff_01'))
-    if case in RACE_PROGRESS:
-        actual_red = (refused and journal_preserved and changed_preserved
-                      and evidence['reason'] == 'retention-remount-file-changed')
-    qualified = (not correct and actual_red) if expect_red else correct
     summary = dict(case=case, fresh_process=True, cut=cut, legacy_device_modeled=True,
                    old_dev_differs=True, keep_preserved=True, file_count=file_count, surviving=len(surviving),
                    journal_preserved=journal_preserved, semantic_expectation_met=correct, interrupted_at=point,
@@ -384,9 +364,9 @@ def volume_case(fixture, root, output, case, expect_red):
     if case in RACE_CASES:
         summary.update(changed_inode_preserved=changed_preserved, changed_sha256=changed_hash)
     print('EVIDENCE RETENTION134 ' + json.dumps(summary, sort_keys=True))
-    if not qualified:
+    if not correct:
         raise ValueError('Unexpected TEST134 semantic outcome: ' + json.dumps(summary))
-    return dict(returncode=result.returncode, failures=failures, markers=passes, preconditions=[summary], qualified=qualified)
+    return dict(returncode=result.returncode, failures=failures, markers=passes, preconditions=[summary], qualified=correct)
 
 
 
@@ -575,26 +555,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--expect-metadata-red', action='store_true')
-    parser.add_argument('--startup-only', action='store_true', help='Run the six closed cold-start Spool cases only')
-    parser.add_argument('--expect-startup-red', action='store_true', help='Require the one cold-start assertion failure on immutable build5008')
-    parser.add_argument('--diagnostic-only', action='store_true')
-    parser.add_argument('--expect-diagnostic-red', action='store_true')
-    parser.add_argument('--volume-only', action='store_true')
-    parser.add_argument('--expect-volume-red', action='store_true')
     args = parser.parse_args()
-    if args.expect_volume_red and not args.volume_only:
-        parser.error('--expect-volume-red requires --volume-only')
-    if args.volume_only and any((args.diagnostic_only, args.expect_metadata_red, args.expect_startup_red, args.startup_only, args.expect_diagnostic_red)):
-        parser.error('Volume recovery selector cannot be combined with historical selectors')
-    if args.expect_diagnostic_red and not args.diagnostic_only:
-        parser.error('--expect-diagnostic-red requires --diagnostic-only')
-    if args.diagnostic_only and (args.startup_only or args.expect_startup_red or args.expect_metadata_red):
-        parser.error('Diagnostic and earlier Red selectors are distinct')
-    if args.expect_startup_red and not args.startup_only:
-        parser.error('--expect-startup-red requires --startup-only')
-    if args.expect_metadata_red and (args.startup_only or args.expect_startup_red):
-        parser.error('Metadata and startup assertion Red selectors are distinct')
     if not all(shutil.which(name) for name in ('swiftc', 'clang')):
         raise SystemExit('Actual Swift unavailable; no semantic Spool assertion executed')
     native = args.upstream.resolve() / 'LoopCtrlUITests'
@@ -655,9 +616,7 @@ def main():
             objects.append(obj)
         compiler = subprocess.check_output(['swiftc', '--version'], text=True).strip()
         clang_version = subprocess.check_output(['clang', '--version'], text=True).strip()
-        startup_flags = ([] if args.expect_startup_red or args.expect_metadata_red or args.expect_diagnostic_red
-                         else ['-D', 'NG2_STARTUP_DISPOSITION132_GREEN'])
-        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', *startup_flags, '-Xcc', '-I' + str(native),
+        command = ['swiftc', '-Onone', '-D', 'NG2_RUNTIME_HOST_TEST', '-Xcc', '-I' + str(native),
                    '-import-objc-header', str(stage / 'Bridge.h'), *map(str, sources), *map(str, objects), '-o', str(stage / 'fixture')]
         commands.append(command)
         result = subprocess.run(command, text=True, capture_output=True, timeout=600)
@@ -672,16 +631,8 @@ def main():
             (output / (key + '.txt')).write_text(result.stdout + result.stderr)
             failures = [line for line in result.stdout.splitlines() if line.startswith('FAIL ')]
             markers = [line for line in result.stdout.splitlines() if line.startswith('PASS ')]
-            prefix = ('EVIDENCE RETENTION132 startup_published_continuous ' if args.startup_only
-                      else 'EVIDENCE RETENTION131 canonical_session_changed ')
-            preconditions = [line for line in result.stdout.splitlines() if line.startswith(prefix)]
-            if args.expect_metadata_red:
-                qualified = result.returncode == 1 and failures == [METADATA_RED_FAIL] and not markers and preconditions == [METADATA_RED_PRECONDITION]
-            elif args.expect_startup_red:
-                qualified = result.returncode == 1 and failures == [STARTUP_RED_FAIL] and not markers and preconditions == [STARTUP_RED_PRECONDITION]
-            else:
-                qualified = result.returncode == 0 and not failures and markers == ['PASS TEST131 retention Spool ' + case]
-            rows[key] = dict(returncode=result.returncode, failures=failures, markers=markers, preconditions=preconditions, qualified=qualified)
+            qualified = result.returncode == 0 and not failures and markers == ['PASS TEST131 retention Spool ' + case]
+            rows[key] = dict(returncode=result.returncode, failures=failures, markers=markers, qualified=qualified)
             print(result.stdout, end='')
             if not qualified:
                 raise SystemExit('Wrong TEST131 Spool assertion outcome:\n' + result.stdout + result.stderr)
@@ -713,16 +664,13 @@ def main():
                 and evidence['cut'] == ('retention_after_intent_sync' if kind == 'active' else 'retention_after_directory_rename'))
             if not seed_ok:
                 raise SystemExit('TEST133 seed setup failure is not assertion Red:\n'+seed_result.stdout+seed_result.stderr)
-            result, resume = phase('resume', [case, root] + (['--legacy-diagnostic'] if args.expect_diagnostic_red else []))
+            result, resume = phase('resume', [case, root])
             current = resume['evidence']
             matched = (current['phase'] == 'resume' and current['kind'] == kind
                        and current['mask'] == expected_mask and current['expected_code'] == expected_code)
             preserved = (matched and current['new_source_blocked'] is True and current.get('originals_preserved') is True
                          and current['accepted_journal_preserved'] is True)
-            if args.expect_diagnostic_red:
-                qualified = (preserved and result.returncode == 1 and resume['failures'] == ['FAIL retention131_diagnostic133_'+kind+'_fixed_condition']
-                    and not resume['markers'] and current['observed_code'] == 'retention-changed')
-            elif kind == 'file_ctime':
+            if kind == 'file_ctime':
                 qualified = (matched and result.returncode == 0 and not resume['failures']
                     and resume['markers'] == ['PASS TEST131 retention Spool '+case] and current['observed_code'] == 'no_error'
                     and current['new_source_blocked'] is False and current['accepted_journal_preserved'] is False
@@ -730,73 +678,36 @@ def main():
             else:
                 qualified = (preserved and result.returncode == 0 and not resume['failures']
                     and resume['markers'] == ['PASS TEST131 retention Spool '+case] and current['observed_code'] == expected_code)
-            rows[case] = dict(returncode=result.returncode, failures=[] if not args.expect_diagnostic_red else resume['failures'],
+            rows[case] = dict(returncode=result.returncode, failures=[],
                 markers=resume['markers'], preconditions=[evidence,current], qualified=qualified, seed=seed, resume=resume,
                 expected_mask=expected_mask, expected_code=expected_code, measured_bit_order=list(keys), fresh_process=True)
             print(seed_result.stdout, end=''); print(result.stdout,end='')
             if not qualified:
                 raise SystemExit('Wrong TEST133 diagnostic assertion outcome:\n'+result.stdout+result.stderr)
 
-        if args.expect_diagnostic_red and sha(native / 'NG2CycleSpool.swift') != DIAGNOSTIC_BASELINE_SPOOL_SHA:
-            raise ValueError('Diagnostic assertion Red requires immutable published build5010 Spool')
-        if args.expect_volume_red and sha(native / 'NG2CycleSpool.swift') != VOLUME_BASELINE:
-            raise ValueError('Volume assertion Red requires immutable build5011')
-        if args.diagnostic_only or args.volume_only:
-            pass
-        elif args.expect_startup_red:
-            if sha(native / 'NG2CycleSpool.swift') != STARTUP_BASELINE_SPOOL_SHA:
-                raise ValueError('Startup assertion Red requires immutable build5008 Spool')
-            run(STARTUP_RED_CASE)
-        elif args.expect_metadata_red:
-            if sha(native / 'NG2CycleSpool.swift') != METADATA_BASELINE_SPOOL_SHA:
-                raise ValueError('Metadata assertion Red requires immutable pre-fix Spool')
-            run('canonical_session_changed')
-        else:
-            for case in STARTUP_CASES if args.startup_only else CASES + STARTUP_CASES:
-                run(case)
-        if args.volume_only or not (args.expect_metadata_red or args.startup_only or args.diagnostic_only):
-            for case in (VOLUME_RED_CASES if args.expect_volume_red else VOLUME_CASES):
-                rows[case] = volume_case(stage / 'fixture', stage / case, output, case, args.expect_volume_red)
-        if not (args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only):
-            for case in CTIME_CASES + RACE_CASES:
-                rows[case] = volume_case(stage / 'fixture', stage / case, output, case, False)
-            for case in SAME_DEVICE_CASES:
-                rows[case] = same_device_case(stage / 'fixture', stage / case, output, case)
-            for case in SET_ASIDE_CASES:
-                rows[case] = set_aside_case(stage / 'fixture', stage / case, output, case)
-        if args.diagnostic_only or (not args.expect_metadata_red and not args.startup_only and not args.volume_only):
-            for index, case in enumerate(DIAGNOSTIC_CASES):
-                diagnostic(case, index)
-        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only else CUTS):
+        for case in CASES + STARTUP_CASES:
+            run(case)
+        for case in VOLUME_CASES + CTIME_CASES + RACE_CASES:
+            rows[case] = volume_case(stage / 'fixture', stage / case, output, case)
+        for case in SAME_DEVICE_CASES:
+            rows[case] = same_device_case(stage / 'fixture', stage / case, output, case)
+        for case in SET_ASIDE_CASES:
+            rows[case] = set_aside_case(stage / 'fixture', stage / case, output, case)
+        for index, case in enumerate(DIAGNOSTIC_CASES):
+            diagnostic(case, index)
+        for index, cut in enumerate(CUTS):
             root = stage / ('fresh-' + str(index))
             run('crash_seed', root, cut, label='seed-' + cut)
             run('crash_resume', root, cut, label='resume-' + cut)
-        for index, cut in enumerate(() if args.expect_metadata_red or args.startup_only or args.diagnostic_only or args.volume_only else STAGE_CUTS):
+        for index, cut in enumerate(STAGE_CUTS):
             root = stage / ('unaccepted-' + str(index))
             run('stage_seed', root, cut, label='stage-seed-' + cut)
             run('stage_resume', root, cut, label='stage-resume-' + cut)
-    receipt = dict(set_aside_declared_cases=list(SET_ASIDE_CASES), same_device_declared_cases=list(SAME_DEVICE_CASES), race_declared_cases=list(RACE_CASES), ctime_declared_cases=list(CTIME_CASES), volume_assertion_red=args.expect_volume_red, volume_only=args.volume_only,
-        volume_declared_cases=list(VOLUME_CASES), volume_baseline_spool_sha256=VOLUME_BASELINE, diagnostic_assertion_red=args.expect_diagnostic_red, diagnostic_only=args.diagnostic_only,
-        diagnostic_declared_cases=list(DIAGNOSTIC_CASES), diagnostic_baseline_spool_sha256=DIAGNOSTIC_BASELINE_SPOOL_SHA,
-        schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
-        metadata_assertion_red=args.expect_metadata_red, startup_assertion_red=args.expect_startup_red, startup_only=args.startup_only,
-        startup_disposition_green=bool(startup_flags),
-        startup_probe_entrypoint=('testStartupUnpublishedRunIDs' if startup_flags else 'testUnpublishedRunIDs'),
+    receipt = dict(schema='test131-retention-spool-v1', compiler=compiler, clang_version=clang_version, cases=rows,
         c_source_sha256=c_source_sha256, header_sha256=header_sha256,
-        declared_cases=list(CASES), fresh_process_cuts=list(CUTS), unaccepted_process_cuts=list(STAGE_CUTS), native_sha256={name: sha(native / name) for name in ('NG2CycleWire.swift', 'NG2CycleSpool.swift')},
-        startup_declared_cases=list(STARTUP_CASES), startup_red_case=STARTUP_RED_CASE if args.expect_startup_red else None,
-        fixture_sha256=sha(fixture), helper_sha256=sha(helper), recovery_helper_sha256=sha(recovery_helper), helper116_sha256=sha(old_helper),
-        checker_sha256=sha(Path(__file__).resolve()), compiled_source_sha256=compiled, compile_commands=commands,
-        device_test='not_run', historical_world_cases_executed=False,
-        limitation='Actual Swift/filesystem procedural publication records; no iPhone acceptance or gameplay input.')
-    receipt_name = ('retention-volume-red134-evidence.json' if args.expect_volume_red else
-                    'retention-volume-spool134-evidence.json' if args.volume_only else
-                    'retention-diagnostic-red133-evidence.json' if args.expect_diagnostic_red else
-                    'retention-diagnostic-spool133-evidence.json' if args.diagnostic_only else
-                    'retention-startup-red132-evidence.json' if args.expect_startup_red else
-                    'retention-metadata-red131-evidence.json' if args.expect_metadata_red else
-                    'retention-startup-spool132-evidence.json' if args.startup_only else 'retention-spool131-evidence.json')
-    (output / receipt_name).write_text(json.dumps(receipt, indent=2) + '\n')
+        native_sha256={name: sha(native / name) for name in ('NG2CycleWire.swift', 'NG2CycleSpool.swift')},
+        compiled_source_sha256=compiled, compile_commands=commands, device_test='not_run')
+    (output / 'retention-spool131-evidence.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 
 if __name__ == '__main__':

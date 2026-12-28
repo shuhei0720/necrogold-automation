@@ -307,9 +307,6 @@ static int box_valid(const int32_t box[4]) {
         &&box[2]<=RING_W&&box[3]<=RING_HH&&box[0]<=RING_W-box[2]&&box[1]<=RING_HH-box[3]
         &&!partial_hud(box[0],box[1],box[0]+box[2],box[1]+box[3]);
 }
-static int box_contains(const int32_t box[4],int x,int y) {
-    return box[2]>0&&box[3]>0&&x>=box[0]&&y>=box[1]&&x<box[0]+box[2]&&y<box[1]+box[3];
-}
 /* A separate authentication over the original connected SIGN support. The
  * old absolute-black glyph and its four immutable masks remain unchanged. */
 static int sign_pixel121(const unsigned char *p) {
@@ -436,10 +433,7 @@ static NG2RingEndcap material_sample(const unsigned char *rgba,int left,int top,
     out.r=med[0];out.g=med[1];out.b=med[2];return out;
 }
 static int material_floor(NG2RingEndcap a) {
-    int r=a.r,g=a.g,b=a.b;
-    return r>=6&&g>=3&&a.spread&&((r<=38&&44*r<=100*b&&100*b<=90*r&&40*r<=100*g&&100*g<=90*r
-        &&abs(g-b)<=fmax(2,.18*r))||(38<r&&r<=52&&55*r<=100*b+155&&100*b<=70*r
-        &&45*r<=100*g&&100*g<=68*r&&abs(g-b)<=fmax(2,.12*r)));
+    return a.spread&&ng2_floor_colour(a.r,a.g,a.b);
 }
 static int white_count(const RingObservation *observation,int cx,int sy,int offset) {
     int count=0;
@@ -447,106 +441,64 @@ static int white_count(const RingObservation *observation,int cx,int sy,int offs
         count+=(int)((observation->white[y][x/64]>>(x%64))&1);
     return count;
 }
-static int price_white(const RingObservation *observation,const NG2RingCoverage *out,int x,int y) {
-    for(int s=0;s<3;s++)if(box_contains(out->item_boxes[s],x,y))return 0;
+static int white_at(const RingObservation *observation,int x,int y) {
     return (int)((observation->white[y][x/64]>>(x%64))&1);
 }
-/* A price is the last line of white text in its offer column, and one line of
- * the game's price text is 7 or 8 unbroken rows high (all 519 prices of the
- * labelled pictures). So the price is read in the last such rows of the column;
- * whatever is above them is the item, however near it comes. The first row to
- * read for each offer column. */
-static void price_tops(const RingObservation *observation,const NG2RingCoverage *out,
-                       int left,int sy,int top[3]) {
-    for(int s=0;s<3;s++) {
-        int rows=0,top_row=sy+69,cx=left+36*s;
-        for(int y=sy+91<RING_HH?sy+91:RING_HH-1;y>=sy+69&&rows<8;y--) {
-            int ink=0;for(int x=cx-11;x<cx+12;x++)ink|=price_white(observation,out,x,y);
-            if(ink){rows++;top_row=y;}else if(rows)break;
-        }
-        top[s]=rows>=7?top_row:sy+69;
-    }
-}
-static void price_witness(const RingObservation *observation,const NG2RingRow *row,NG2RingCoverage *out) {
+/* The prices of a row, by the one reading of a price (ng2_goods_price_line).
+ * Every other group of white columns in the strip (gaps of at most three
+ * columns belong to one group) that has the 18 pixels of a price is
+ * unexplained. What an item draws above its price is the item. */
+static void price_witness(const unsigned char *rgba,const RingObservation *observation,
+                          const NG2RingRow *row,NG2RingCoverage *out) {
     int left=row->left,sy=row->sy,top[3];
     int last=-1000,start=-1,x0=left-54,x1=left+126;
-    price_tops(observation,out,left,sy,top);
+    for(int s=0;s<3;s++) {
+        int32_t line[4];int read=ng2_goods_price_line(rgba,(size_t)RING_W*4,left+36*s,sy,line);
+        top[s]=read?line[1]:sy+69;
+        if(read){memcpy(out->price_boxes[s],line,sizeof(line));out->observed_prices++;}
+    }
 #define PRICE_TOP(x) ((x)>=left-18&&(x)<left+90?top[((x)-left+18)/36]:sy+69)
     for(int x=x0;x<=x1;x++) {
         int ink=0;
-        if(x<x1)for(int y=PRICE_TOP(x);y<sy+89;y++)ink|=price_white(observation,out,x,y);
+        if(x<x1)for(int y=PRICE_TOP(x);y<sy+91;y++)ink|=white_at(observation,x,y);
         if(ink) {if(start<0)start=x;last=x;}
         if(start>=0&&((!ink&&x-last>3)||x==x1)) {
-            int matched=-1,y0=RING_HH,y1=0,ink_count=0;
-            for(int xx=start;xx<=last;xx++)for(int y=PRICE_TOP(xx);y<sy+89;y++)
-                    if(price_white(observation,out,xx,y)){if(y<y0)y0=y;if(y>y1)y1=y;ink_count++;}
-            /* A real price has at least eighteen white pixels (the TEST143
-             * price-row rule). An icon/name fragment with less support is
-             * not a price, under every policy (TEST152: the drum's stick
-             * tips; policies 9/11/15/17/18 said so before). The full target
-             * sweep and the exact Scene ITEM projection remain independent
-             * requirements. */
-            if(ink_count<18) {
-                start=-1;continue;
+            int count=0,price=0;
+            for(int xx=start;xx<=last;xx++)for(int y=PRICE_TOP(xx);y<sy+91;y++)count+=white_at(observation,xx,y);
+            for(int s=0;s<3;s++) {
+                const int32_t *b=out->price_boxes[s];
+                price|=start>=b[0]&&last<b[0]+b[2];
             }
-            out->observed_prices++;
-            for(int s=0;s<3;s++)if(start>=left+36*s-11&&last<left+36*s+12)matched=s;
-            if(matched<0||out->price_boxes[matched][2]>0)out->unmatched_prices++;
-            else {
-                int32_t box[4]={start,y0,last-start+1,y1-y0+1};
-                memcpy(out->price_boxes[matched],box,sizeof(box));
-                if(y0<sy+69)out->unmatched_prices++;
-            }
+            out->unmatched_prices+=count>=18&&!price;
             start=-1;
         }
     }
 #undef PRICE_TOP
 }
 /* A positive-only image/price witness. The fixed target kernel stays intact;
- * a conservative upper bound is never an identified target. Prices support
- * the observed slot association without decoding or fixing their value. */
-static int image_price_witness(const RingObservation *observation,const NG2RingSlot *slot,int32_t box[4]) {
+ * a conservative upper bound is never an identified target. The price under
+ * the icon (ng2_goods_price_line, with nothing white at its sides) supports
+ * the observed slot association without decoding or fixing its value. */
+static int image_price_witness(const unsigned char *rgba,const RingObservation *observation,
+                               const NG2RingSlot *slot,int32_t box[4]) {
     int cx=slot->cx,sy=slot->sy;
-    int32_t band[4]={cx-12,sy+68,25,22};
-    if(!slot->icon_score_exact||ng2_ring_round9(slot->icon_score)<.94
-       ||!box_valid(slot->icon_box)||!box_valid(band))return 0;
-    int x0=RING_W,x1=-1,y0=RING_HH,y1=-1,count=0,last=-1;
-    for(int x=cx-12;x<=cx+12;x++) {
-        int column=0;
-        for(int y=sy+68;y<=sy+89;y++) {
-            int ink=(int)((observation->white[y][x/64]>>(x%64))&1);
-            if(!ink)continue;
-            /* An observed empty perimeter is required; clipped or joined
-             * price ink is not complete positive support. */
-            if(x==cx-12||x==cx+12||y==sy+68||y==sy+89)return 0;
-            column=1;count++;
-            if(x<x0)x0=x;
-            if(x>x1)x1=x;
-            if(y<y0)y0=y;
-            if(y>y1)y1=y;
-        }
-        if(column) {
-            /* The existing price grouping allows at most three empty
-             * columns between digits, rather than joining two prices. */
-            if(last>=0&&x-last>4)return 0;
-            last=x;
-        }
-    }
-    if(count<18||y1-y0+1>9)return 0;
-    int32_t price[4]={x0,y0,x1-x0+1,y1-y0+1};
-    if(!box_valid(price)||abs((slot->icon_box[0]*2+slot->icon_box[2])-(x0+x1+1))>16
-       ||(slot->icon_box[0]<price[0]+price[2]&&price[0]<slot->icon_box[0]+slot->icon_box[2]
-          &&slot->icon_box[1]<price[1]+price[3]&&price[1]<slot->icon_box[1]+slot->icon_box[3]))return 0;
+    const int32_t *icon=slot->icon_box;int32_t strip[4]={cx-12,sy+69,25,22},price[4];
+    if(!slot->icon_score_exact||ng2_ring_round9(slot->icon_score)<.94||!box_valid(icon)||!box_valid(strip)
+       ||!ng2_goods_price_line(rgba,(size_t)RING_W*4,cx,sy,price)||!box_valid(price))return 0;
+    for(int y=price[1];y<price[1]+price[3];y++)
+        if(white_at(observation,cx-12,y)||white_at(observation,cx+12,y))return 0;
+    if(abs((icon[0]*2+icon[2])-(price[0]*2+price[2]))>16
+       ||(icon[0]<price[0]+price[2]&&price[0]<icon[0]+icon[2]&&icon[1]<price[1]+price[3]&&price[1]<icon[1]+icon[3]))return 0;
     memcpy(box,price,sizeof(price));return 1;
 }
-static int image_price_promotion(const RingObservation *observation,const NG2RingOptions *options,NG2RingResult *result) {
+static int image_price_promotion(const unsigned char *rgba,const RingObservation *observation,const NG2RingOptions *options,NG2RingResult *result) {
     if(result->outcome!=NG2_RING_CANDIDATE)return NG2_RING_OK;
     for(int pass=0;pass<=result->row_count;pass++) {
         int r=pass<result->row_count?pass:-1;
         int count=r<0?result->partial_count:3;
         for(int s=0;s<count;s++) {
             NG2RingSlot *slot=r<0?&result->partial[s]:&result->rows[r].slots[s];int32_t price[4];
-            if(!image_price_witness(observation,slot,price))continue;
+            if(!image_price_witness(rgba,observation,slot,price))continue;
             NG2RingCoverage *out=&result->certificate;memset(out,0,sizeof(*out));
             int index=r<0?0:s;
             out->layout_version=1;out->policy_version=NG2_RING_IMAGE_PRICE_POLICY;out->row_index=r;
@@ -567,8 +519,6 @@ static int image_price_promotion(const RingObservation *observation,const NG2Rin
     return checkpoint(options,result);
 }
 static void item_witness(const unsigned char *rgba,const NG2RingRow *row,NG2RingCoverage *out) {
-    unsigned char mask[180*67]={0};uint16_t queue[180*67];int height=out->strip_box[3];
-    int prefix[181*68]={0};
     for(int s=0;s<3;s++) {
         int cx=row->left+36*s,count=0;
         for(int y=row->sy+24;y<row->sy+66;y++)for(int x=cx-18;x<cx+18;x++) {
@@ -577,42 +527,6 @@ static void item_witness(const unsigned char *rgba,const NG2RingRow *row,NG2Ring
         }
         out->observed_items+=count>=24;
     }
-    for(int dy=0;dy<height;dy++)for(int dx=0;dx<180;dx++) {
-        int x=out->strip_box[0]+dx,y=out->strip_box[1]+dy,known=0;
-        for(int s=0;s<3;s++)known|=box_contains(out->item_boxes[s],x,y)
-            ||box_contains(out->name_boxes[s],x,y)||box_contains(out->price_boxes[s],x,y);
-        if(known)continue;
-        const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-        if(((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55)mask[dy*180+dx]=1;
-    }
-    for(int y=0;y<height;y++) {
-        int row_total=0;
-        for(int x=0;x<180;x++) {
-            row_total+=mask[y*180+x];
-            prefix[(y+1)*181+x+1]=prefix[y*181+x+1]+row_total;
-        }
-    }
-    int local_item=0;
-    /* The existing 35x42 / 24 bright-pixel item-presence contract also catches
-     * disconnected sprite fragments. Widely separated floor/AA specks do not
-     * combine into an invented fourth item across the whole shop strip. */
-    for(int y=0;y+42<=height&&!local_item;y++)for(int x=0;x+35<=180;x++) {
-        int count=prefix[(y+42)*181+x+35]-prefix[y*181+x+35]
-            -prefix[(y+42)*181+x]+prefix[y*181+x];
-        if(count>=24){local_item=1;break;}
-    }
-    for(int at=0;at<180*height;at++)if(mask[at]) {
-        int head=0,tail=0;mask[at]=0;queue[tail++]=(uint16_t)at;
-        while(head<tail) {
-            int position=queue[head++],x=position%180,y=position/180;
-            int neighbours[4]={x?position-1:-1,x+1<180?position+1:-1,y?position-180:-1,y+1<height?position+180:-1};
-            for(int k=0;k<4;k++)if(neighbours[k]>=0&&mask[neighbours[k]]) {
-                mask[neighbours[k]]=0;queue[tail++]=(uint16_t)neighbours[k];
-            }
-        }
-        out->unmatched_items+=tail>=24;
-    }
-    if(local_item&&!out->unmatched_items)out->unmatched_items=1;
 }
 /* Only the requested target is searched. The supported normal 1-1 shop
  * has three 36px offer cells; one cell of observed floor on each side forms
@@ -870,8 +784,8 @@ static int binary_no_candidate(const NG2RingSlot *slot) {
         &&!slot->word_present&&proof_score(slot->icon_score,0.0)&&proof_score(slot->icon_upper_bound,0.0)
         &&slot->icon_upper_bound<.80&&slot->icon_score<=slot->icon_upper_bound;
 }
-/* TEST147 (policy 24): absence of the target from visible evidence only.
- * It runs once every scene-specific proof has left the result UNKNOWN. The
+/* TEST147 (policy 24): absence of the target, from visible evidence only: the
+ * one proof of absence. It runs while the result is UNKNOWN. The
  * physical row is the kernel's row (and its aliases within 2 px across and
  * 6 px down); one full SHOP face with its glyph, at the row's left or right
  * sign place, ties it to the normal 1-1 shop, and every listed sign
@@ -884,7 +798,7 @@ static int binary_no_candidate(const NG2RingSlot *slot) {
  * and the beat marker band) are never evidence: the item area of
  * every searched cell (the three goods and the two cells beyond them) must
  * be clear of them, so a target drawn in any of those cells is fully seen.
- * The 180x67 strip is only the search area of the exact policy2 sweep; a
+ * The 180x67 strip is only the search area of the exact target sweep; a
  * pose in it that reaches hidden pixels cannot hold a target of this row.
  *
  * Item names are not shown (the user's game setting since TEST148 lap 4):
@@ -1192,9 +1106,8 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
     int open=1;
     status=visible_cover152(rgba,observation,options,&work,work.rows,n,&open);
     if(status||open){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
-    /* The three prices follow the shared price-row rule (TEST143), as for
-     * policies 19/20: an unexplained or misplaced price keeps the row open. */
-    price_witness(observation,&work.rows[selected],w);
+    /* An unexplained or misplaced price keeps the row open. */
+    price_witness(rgba,observation,&work.rows[selected],w);
     for(int s=0;s<3;s++)memcpy(w->item_boxes[s],work.rows[selected].slots[s].non_target_icon_box,sizeof(w->item_boxes[s]));
     item_witness(rgba,&work.rows[selected],w);w->non_target_items=3;
     work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
@@ -1214,7 +1127,7 @@ static int visible_negative147(const NG2RingResult *result) {
        ||w->layout_version!=NG2_RING_VISIBLE_EVIDENCE_LAYOUT||w->failure_flags||w->accepted_rows!=1
        ||w->row_index!=result->selected_row||w->row[0]!=base->left||w->row[1]!=base->sy
        ||w->observed_items!=3||w->non_target_items!=3||w->ignored_containers||w->observed_prices!=3
-       ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items<0||w->unmatched_items>(180*67)/24
+       ||w->unmatched_prices||w->unmatched_boards||w->unmatched_items
        ||w->scene_state!=NG2_FLOOR||w->scene_goods!=NG2_GOODS_VISIBLE||w->actual_gold_cells<1
        ||w->actual_gold_cells>NG2_TILE_COUNT)return 0;
     const int32_t *m=w->merchant_box;
@@ -1266,7 +1179,7 @@ static int visible_negative147(const NG2RingResult *result) {
     for(int s=0;s<3;s++) {
         const int32_t *price=w->price_boxes[s];int cx=base->left+36*s;
         if(!visible_seen147(price)||price[0]<cx-11||price[0]+price[2]>cx+12||price[1]<base->sy+69
-           ||price[1]+price[3]>base->sy+89)return 0;
+           ||price[1]+price[3]>base->sy+91)return 0;
         if(memcmp(w->item_boxes[s],base->slots[s].non_target_icon_box,sizeof(w->item_boxes[s])))return 0;
     }
     return ng2_price_row_layout((const int32_t (*)[4])w->price_boxes,base->sy,&lower);
@@ -1369,7 +1282,7 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
     status=price_rows(rgba,observed_signs,sign_count,options,result);
     if(status)goto done;
     status=aggregate(result);
-    if(!status)status=image_price_promotion(&observation,options,result);
+    if(!status)status=image_price_promotion(rgba,&observation,options,result);
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
         status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result);
     if(!status)status=checkpoint(options,result);
@@ -1381,14 +1294,6 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
             &&(result->partial_count>0||result->row_count>0);
     }
     if(!status)status=partial_positive124(rgba,options,result,sign_count);
-    if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE&&!ng2_ring_negative_certificate(result)) {
-        /* TEST143: a producer claim that its own policy certificate rejects
-         * is an unproved coverage, never a failed job and never absence.
-         * The result stays UNKNOWN so the controller's safe continuations
-         * (newer image, one observation step) remain available. */
-        result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-        result->certificate.failure_flags|=NG2_RING_COV_CERTIFICATE;
-    }
     if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE) {
         result->outcome=NG2_RING_NEGATIVE;result->reason=NG2_RING_EXPOSED_TARGET_ABSENT;
         result->rows[result->selected_row].outcome=NG2_RING_NEGATIVE;

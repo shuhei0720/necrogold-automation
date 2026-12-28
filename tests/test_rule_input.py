@@ -48,6 +48,25 @@ class InputTests(unittest.TestCase):
                     self.assertIsNotNone(game.end)
                     self.assertFalse(game.qualified)
 
+    def test_nothing_is_tapped_while_the_newest_picture_shows_no_known_screen(self):
+        """A sheet, a banner or a dark screen lies over the game: whatever was planned is not sent."""
+        for moment in ('a step planned', 'the pause screen'):
+            for after in range(0, 520 if moment == 'a step planned' else 200, 40):
+                since = []
+
+                def see(scene, game, reached=self.MOMENTS[moment], after=after, since=since):
+                    if not since and reached(game):
+                        since.append(game.now + after * MS)
+                    if since and game.now >= since[0]:
+                        scene.state = scene.restart_label = scene.goods = scene.beat_valid = 0
+                    return scene
+                game = self.game(see=see).play(seconds=30)
+                with self.subTest(moment, after=after):
+                    # the picture taken at that moment is the first the Controller could know
+                    late = [tap.kind for tap in game.taps if tap.not_before_ns > since[0] + 60 * MS]
+                    self.assertEqual([], late)
+                    self.assertIsNotNone(game.end)
+
     def test_an_answer_that_is_not_known_freezes_the_run(self):
         for kind in (MOVE, PAUSE, RESTART):
             with self.subTest(kind):

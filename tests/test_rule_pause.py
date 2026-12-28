@@ -75,6 +75,29 @@ class PauseTests(unittest.TestCase):
                 self.assertLessEqual(len(game.taps), pressed)
                 self.assertLess((game.now - game.started) / SECOND, since + 8)
 
+    def test_a_sheet_that_comes_right_after_any_picture_only_delays_the_pause(self):
+        """The sheet's own picture is the newest one when the pause would be planned."""
+        class Covered(Game):
+            after, seen = 0, 0
+
+            def observe(self, taken):
+                super().observe(taken)
+                self.seen += 1
+                if self.seen == self.after:
+                    covered = self.level.scene(self.now)
+                    covered.state = 0
+                    start = max(self.now, taken[0] + self.PICTURE_TAKES + MS)
+                    self.now = start + self.PICTURE_TAKES
+                    super().observe((start, self.prefix, False, covered))
+
+        for after in range(1, 9):
+            with self.subTest(after=after):
+                game = Covered(self, Level(levels.CLOSED), Level(levels.SIGHT['left'], seed=9), first=False)
+                game.after = after
+                self.paused_at(game)
+                self.assertIn(PAUSE, [tap.kind for tap in game.taps])
+                self.assertFalse([event.reason for event in game.events() if event.outcome == 3])
+
     def test_a_pause_planned_before_the_sheet_came_is_not_sent(self):
         game = self.closed().play(until=lambda g: g.command and g.command.kind == PAUSE)
         planned = game.command

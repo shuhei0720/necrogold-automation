@@ -39,6 +39,9 @@ class Irregular(C.Structure):
             'continue_outcome_ns', 'restart_intent_ns', 'outcome_ns')]
 
 
+SETTLE = 200_000_000
+
+
 def none():
     return Observation(abi_version=1, struct_size=C.sizeof(Observation))
 
@@ -198,10 +201,14 @@ class NativeIrregular110Tests(unittest.TestCase):
                 state.episode_id, 5, command.id, first, self.h.prefix, self.h.now))
         return initial, command, first
 
+    def settled_menu(self):
+        """The menu once more, after the time the game needs to take the next press."""
+        self.advance(SETTLE)
+        self.observe(self.h.scene(0), menu())
+
     def restart_from_menu(self):
         initial, command, first = self.continued_menu()
-        self.advance()
-        self.observe(self.h.scene(0), menu())
+        self.settled_menu()
         ready, restart = self.h.tick()
         self.assertEqual((1, 3, 144, 448), (ready, restart.kind, restart.x, restart.y))
         self.assertEqual(0, self.lib.ng2_controller_begin(self.h.engine, restart.id,
@@ -403,8 +410,19 @@ class NativeIrregular110Tests(unittest.TestCase):
             state.episode_id, 5, command.id, first + 100, self.h.prefix, self.h.now))
         self.assertEqual(1, self.lib.ng2_controller_irregular_outcome_commit(self.h.engine,
             state.episode_id, 5, command.id, first, self.h.prefix, self.h.now))
+        self.settled_menu()
         ready, restart = self.h.tick()
         self.assertEqual((1, 3), (ready, restart.kind))
+
+    def test_no_restart_is_pressed_within_a_fifth_of_a_second_of_the_press_before(self):
+        """One rule for every restart: from the pause screen and from the menu after a death."""
+        self.continued_menu()
+        answered = self.h.events()[-1].end_ns
+        while self.h.tick()[0] == 0 and self.h.now - answered < native.SECOND:
+            self.advance(20_000_000)
+            self.observe(self.h.scene(0), menu())
+        self.assertEqual(3, self.h.events()[-1].command.kind)
+        self.assertGreaterEqual(self.h.now - answered, SETTLE)
 
     def test_menu_requires_unique_two_current_boxes_and_never_reuses_pause_coordinates(self):
         for fault in ('one', 'far', 'ambiguous', 'glyph', 'prefix', 'unstable', 'death'):
@@ -782,7 +800,7 @@ class NativeIrregular110Tests(unittest.TestCase):
         self.assertEqual(initial.proof_capture_id, self.irregular().proof_capture_id)
         self.assertEqual(1, self.lib.ng2_controller_irregular_outcome_commit(self.h.engine,
             initial.episode_id, 5, continued.id, first_menu, self.h.prefix, self.h.now))
-        self.advance()
+        self.advance(SETTLE)
         self.observe(self.h.scene(0), menu())
         self.assertEqual(initial.proof_capture_id, self.irregular().proof_capture_id)
         self.assertEqual((1, 3), (lambda value: (value[0], value[1].kind))(self.h.tick()))
@@ -938,7 +956,7 @@ class NativeIrregular110Tests(unittest.TestCase):
                     self.setUp()
                     left, top = (357, 256) if transition.endswith('same_coordinates') else (230, 110)
                     initial, continued, first = self.continued_menu(left=left, top=top)
-                    self.advance()
+                    self.advance(SETTLE)
                     self.observe(self.h.scene(0), menu(left, top))
                     self.assertEqual(6, self.irregular().stage)
                     if transition.startswith('pause_to_menu'):
@@ -1000,7 +1018,7 @@ class NativeIrregular110Tests(unittest.TestCase):
         state = self.irregular()
         self.assertEqual(1, self.lib.ng2_controller_irregular_outcome_commit(self.h.engine,
             second.episode_id, 5, continue_second.id, state.continue_capture_id, self.h.prefix, self.h.now))
-        self.advance()
+        self.advance(SETTLE)
         self.observe(unknown, menu())
         ready, restart_second = self.h.tick()
         self.assertEqual((1, 3), (ready, restart_second.kind))

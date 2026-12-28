@@ -125,7 +125,7 @@ class NativeFringe068Tests(unittest.TestCase):
                 if visible:
                     for x in (196, 232, 268):
                         image.paste((56,)*3, (x-12, 136, x+12, 137))
-                        image.paste((141,)*3, (x-11, 165, x+7, 166))
+                        image.paste((141,)*3, (x-11, 165, x+7, 172))
                 out = self.analyze(image)
                 self.assertEqual(2 if visible else 1, out.goods)
                 self.assertTrue(any(out.protected_cells))

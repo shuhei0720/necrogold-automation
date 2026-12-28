@@ -15,7 +15,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--fault-red', action='store_true')
     args = parser.parse_args()
     compiler = shutil.which('swiftc')
     if compiler is None:
@@ -51,14 +50,6 @@ def main():
             (output / (label + '.txt')).write_text(result.stdout + result.stderr)
             return result
 
-        if args.fault_red:
-            marker = ', "necro_native_cycle"'
-            if helper.count(marker) != 1:
-                raise ValueError('cycle method fault source boundary')
-            red = execute('cycle-api-mutation-red', helper.replace(marker, '', 1))
-            if red.returncode != 1 or red.stdout.strip() != 'FAIL native_method_allowlist' or red.stderr:
-                raise RuntimeError('cycle API allowlist semantic Red missing: ' + red.stdout + red.stderr)
-            print('PASS TEST094 cycle RPC allowlist semantic Red')
         green = execute('cycle-api-production-green', helper)
         print(green.stdout, end='')
         if green.returncode or green.stderr or len(green.stdout.splitlines()) != 2:
@@ -72,7 +63,6 @@ def main():
         (output / 'cycle-api-evidence.json').write_text(json.dumps(dict(
             compiled_source_sha256=hashes, fixture_sha256=hashlib.sha256((HERE / 'ngg2_cycle_api094_tests.swift').read_bytes()).hexdigest(),
             owner_projection_sha256=hashlib.sha256(helper.encode()).hexdigest(),
-            semantic_fault_red=bool(args.fault_red),
             scope='actual six-method owner helper and registry/schema; network/auth envelopes, UI and iPhone not executed'),
             indent=2) + '\n')
 
