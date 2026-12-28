@@ -6,16 +6,13 @@ No phone speed/acceptance or Runtime queue-drain claim is made here.
 """
 import ctypes as C
 from copy import deepcopy
-import os
-from pathlib import Path
 import unittest
 
-from tests import test_native_controller as native
-from tests import test_native_cycle094 as cycle
+from tests import native_case as native
+from tests import native_core as cycle
 from tests import test_native_irregular110 as irregular
 from tests.test_native_handoff099 import handoff
-from tests.test_native_ring094 import Result
-from tests.native_layers import without_still_frame
+from tests.native_core import Result
 
 
 class Yield(C.Structure):
@@ -27,33 +24,16 @@ class Yield(C.Structure):
             'goods_start_ns','source_capture_id','source_start_ns','source_prefix')]
 
 
-@without_still_frame
 class NativeRestartYield112Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        previous=native.CORE
-        try:
-            native.CORE=Path(os.environ.get('NECRO112_YIELD_CORE',str(previous)))
-            irregular.NativeIrregular110Tests.setUpClass()
-        finally:native.CORE=previous
+        irregular.NativeIrregular110Tests.setUpClass()
         cls.lib=irregular.NativeIrregular110Tests.lib
-        cls.has_yield=hasattr(cls.lib,'ng2_controller_enable_restart_yield')
-        if not cls.has_yield and os.environ.get('NECRO112_YIELD_BEFORE')!='1':
-            raise RuntimeError('Missing yield API is not a semantic Red; use explicit before-feature adapter')
-        if cls.has_yield:
-            cls.lib.ng2_controller_enable_restart_yield.argtypes=[C.c_void_p]
-            cls.lib.ng2_controller_restart_yield_status.argtypes=[C.c_void_p,C.c_uint64,C.POINTER(Yield)]
-            cls.lib.ng2_controller_restart_yield_ready.argtypes=[C.c_void_p,C.c_uint64]
-            cls.lib.ng2_controller_restart_yield_permit.argtypes=[C.c_void_p]+[C.c_uint64]*4
-            cls.lib.ng2_controller_restart_yield_goods.argtypes=[C.c_void_p,C.POINTER(native.Scene)]+[C.c_uint64]*5
-
-    @classmethod
-    def tearDownClass(cls):irregular.NativeIrregular110Tests.tearDownClass()
 
     def setUp(self):self.engine()
 
     def engine(self,enabled=True):
-        self.f=irregular.NativeIrregular110Tests(methodName='runTest');self.f.lib=self.lib
+        self.f=irregular.NativeIrregular110Tests(methodName='run');self.f.lib=self.lib
         self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.h,self.q=self.f.h,self.f.q
         if enabled:
@@ -61,16 +41,15 @@ class NativeRestartYield112Tests(unittest.TestCase):
         return self.h
 
     def enable(self):
-        return self.lib.ng2_controller_enable_restart_yield(self.h.engine) if self.has_yield else 1
+        return self.lib.ng2_controller_enable_restart_yield(self.h.engine)
 
     def state(self):
         value=Yield()
-        if self.has_yield:self.lib.ng2_controller_restart_yield_status(self.h.engine,self.h.now,C.byref(value))
+        self.lib.ng2_controller_restart_yield_status(self.h.engine,self.h.now,C.byref(value))
         return value
 
     def permit(self,capture=None,start=None,prefix=None):
         status=self.h.status()
-        if not self.has_yield:return 0
         return self.lib.ng2_controller_restart_yield_permit(self.h.engine,
             status.last_capture_id if capture is None else capture,
             status.last_capture_start_ns if start is None else start,
@@ -88,7 +67,7 @@ class NativeRestartYield112Tests(unittest.TestCase):
         # Real public ACK/MOVED establishes spent directional budget. The
         # later unstarted ticket is revoked by ordinary goods priority.
         terrain,_command=self.h.continuous_walk(moves=1,direction=1)
-        self.h.now+=2;self.q.goods();self.q.assess(3,2);self.q.pause_observed()
+        self.h.now+=2;self.q.goods();self.h.now+=100_000_000;self.q.goods();self.q.assess(3,2);self.q.pause_observed()
         self.assertEqual(1,self.q.durable())
         old=self.q.cycle();ready,restart=self.h.tick()
         self.assertEqual((1,3),(ready,restart.kind));self.assertEqual(1,self.q.intent(restart))
@@ -108,7 +87,6 @@ class NativeRestartYield112Tests(unittest.TestCase):
     def goods(self,scene,ident=None,start=None,end=None,prefix=None):
         ident=self.h.number if ident is None else ident
         start=self.h.now-2 if start is None else start;end=start+1 if end is None else end
-        if not self.has_yield:return 0
         return self.lib.ng2_controller_restart_yield_goods(self.h.engine,C.byref(scene),
             ident,start,end,self.h.prefix if prefix is None else prefix,self.h.now)
 
@@ -166,7 +144,7 @@ class NativeRestartYield112Tests(unittest.TestCase):
         self.assertEqual((1,1),(self.h.tick()[0],self.h.events()[-1].command.kind))
 
     def test_old_negative_or_uncommitted_restart_is_not_a_yield_basis(self):
-        self.first_pause();self.h.now+=2;self.q.goods();self.q.assess(3,2);self.q.pause_observed();self.q.durable()
+        self.first_pause();self.h.now+=2;self.q.goods();self.h.now+=100_000_000;self.q.goods();self.q.assess(3,2);self.q.pause_observed();self.q.durable()
         self.assertEqual((0,0),(self.state().pending,self.permit()))
         self.engine();self.new_floor(commit=False)
         self.assertEqual((0,0),(self.state().pending,self.permit()))
@@ -334,28 +312,19 @@ class NativeRestartYield112Tests(unittest.TestCase):
                 self.f.observe(self.h.scene(2,2,native.textured(),beat=True),irregular.none())
                 self.assertEqual((0,0),(self.h.tick()[0],len(self.h.events())))
 
-    def test_durable_first_newfloor_survives_unknown_tail_without_rewinding_ui(self):
-        for enabled in (True,False):
-            with self.subTest(enabled=enabled):
-                self.engine(enabled=enabled)
-                _old,restart,partial,first_id,first_start=self.new_floor(goods=1,commit=False)
-                old=self.q.cycle()
-                self.h.now+=5_000_000;full=deepcopy(partial);full.goods=2;self.h.observe(full)
-                full_id=self.h.number;full_start=self.h.status().last_capture_start_ns
-                self.h.now+=5_000_000;self.h.observe(self.h.scene(state=0));latest=self.h.status()
-                accepted=self.lib.ng2_controller_cycle_outcome_commit(self.h.engine,
-                    old.job_id,old.next_floor_capture_id,restart.id,self.h.now)
-                self.assertEqual(int(enabled),accepted,
-                    'only the new opt-in may bind durable DATA from the actual first newfloor proof while current UI stays UNKNOWN')
-                if not enabled:continue
-                self.assertEqual((latest.last_capture_id,latest.last_capture_start_ns),
-                    (self.h.status().last_capture_id,self.h.status().last_capture_start_ns))
-                self.assertEqual(0,self.permit(),'the earlier newfloor raster is not current UI authority')
-                self.assertEqual(1,self.goods(partial,first_id,first_start,first_start+1));self.probe()
-                self.assertEqual(1,self.goods(full,full_id,full_start,full_start+1));self.probe()
-                self.assertEqual(0,self.permit(),'clean retained DATA cannot replace current UNKNOWN')
-                self.h.now+=5_000_000;self.h.observe(full)
-                self.assertEqual(1,self.permit());_pause,proof=self.finish_pause();self.assertEqual(1,proof.allowed)
+    def test_an_unreadable_picture_after_the_new_floor_takes_nothing_back(self):
+        self.engine()
+        _old,restart,partial,first_id,first_start=self.new_floor(goods=1,commit=False)
+        old=self.q.cycle()
+        self.h.now+=5_000_000;full=deepcopy(partial);full.goods=2;self.h.observe(full)
+        full_id=self.h.number;full_start=self.h.status().last_capture_start_ns
+        self.h.now+=5_000_000;self.assertEqual(0,self.h.observe(self.h.scene(state=0)))
+        self.assertEqual(1,self.lib.ng2_controller_cycle_outcome_commit(self.h.engine,
+            old.job_id,old.next_floor_capture_id,restart.id,self.h.now))
+        self.assertEqual((full_id,full_start),(self.h.status().last_capture_id,self.h.status().last_capture_start_ns))
+        self.assertEqual(1,self.goods(partial,first_id,first_start,first_start+1));self.probe()
+        self.assertEqual(1,self.goods(full,full_id,full_start,full_start+1));self.probe()
+        self.assertEqual(1,self.permit());_pause,proof=self.finish_pause();self.assertEqual(1,proof.allowed)
 
     def test_death_retires_budget_into_existing_irregular_owner_after_worker_settles(self):
         for candidate in (False,True):

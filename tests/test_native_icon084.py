@@ -9,9 +9,8 @@ import unittest
 from PIL import ImageDraw
 
 from necroprobe import gold_scan
-from tests import test_native_controller as controller
+from tests import native_case as controller
 from tests import test_native_perception as perception
-from tests import test_native_recovery as mechanics
 
 CORE = controller.CORE
 
@@ -61,35 +60,7 @@ def visible_merchandise(image):
     return image
 
 
-class NativeIcon084Tests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        previous = mechanics.CORE
-        try:
-            mechanics.CORE = CORE
-            mechanics.NativeRecoveryTests.setUpClass.__func__(cls)
-        finally:
-            mechanics.CORE = previous
-        cls.lib.ng2_analyze_rgba.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t,
-                                            C.POINTER(controller.Scene)]
-        cls.lib.ng2_analyze_rgba.restype = C.c_int
-
-    @classmethod
-    def tearDownClass(cls):
-        mechanics.NativeRecoveryTests.tearDownClass.__func__(cls)
-
-    setUp = controller.NativeControllerTests.setUp
-    scene = controller.NativeControllerTests.scene
-    observe = controller.NativeControllerTests.observe
-    tick = controller.NativeControllerTests.tick
-    status = controller.NativeControllerTests.status
-    events = controller.NativeControllerTests.events
-    motion_wait = controller.NativeControllerTests.motion_wait
-    ack = controller.NativeControllerTests.ack
-    fit = controller.NativeControllerTests.fit
-    next_move = controller.NativeControllerTests.next_move
-    publish_procedural_candidate = controller.NativeControllerTests.publish_procedural_candidate
-
+class NativeIcon084Tests(controller.ControllerCase):
     def analyze(self, image, padding=0):
         raw = image.convert('RGBA').tobytes()
         if padding:

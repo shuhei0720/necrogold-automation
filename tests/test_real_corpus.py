@@ -363,7 +363,7 @@ class LabelFileTests(unittest.TestCase):
 
 class ScenesMatchTheProductAbi(unittest.TestCase):
     def test_scene_layout_matches_the_controller_tests(self):
-        from tests.test_native_controller import Scene
+        from tests.native_case import Scene
         self.assertEqual(C.sizeof(rc.Scene), C.sizeof(Scene))
         self.assertEqual([f[0] for f in rc.Scene._fields_], [f[0] for f in Scene._fields_])
 

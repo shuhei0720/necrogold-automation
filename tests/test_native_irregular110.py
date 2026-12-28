@@ -7,13 +7,11 @@ on old C, so Red is the old BLOCKED behavior rather than a missing symbol.
 """
 import ctypes as C
 from copy import deepcopy
-import os
-from pathlib import Path
 import unittest
 
-from tests import test_native_controller as native
-from tests import test_native_cycle094 as cycle
-from tests.test_native_ring094 import Result
+from tests import native_case as native
+from tests import native_core as cycle
+from tests.native_core import Result
 
 
 class Observation(C.Structure):
@@ -82,48 +80,20 @@ def menu(left=357, top=256):
 class NativeIrregular110Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        previous = native.CORE
-        try:
-            native.CORE = Path(os.environ.get('NECRO_TEST110_IRREGULAR_CORE', str(previous)))
-            cycle.NativeCycle094Tests.setUpClass()
-        finally:
-            native.CORE = previous
-        cls.lib = cycle.NativeCycle094Tests.lib
-        cls.lib.ng2_controller_observe_at.argtypes = [
-            *cls.lib.ng2_controller_observe.argtypes, C.c_uint64]
-        cls.lib.ng2_motion.argtypes = [C.POINTER(native.Scene), C.POINTER(native.Scene),
-            C.c_int32, C.POINTER(Motion)]
-        cls.has_irregular = hasattr(cls.lib, 'ng2_controller_enable_irregular')
-        if cls.has_irregular:
-            cls.lib.ng2_controller_enable_irregular.argtypes = [C.c_void_p]
-            cls.lib.ng2_controller_observe_irregular_at.argtypes = [C.c_void_p,
-                C.POINTER(native.Scene), C.POINTER(Observation)] + [C.c_uint64] * 4 + [C.c_int32, C.c_uint64]
-            cls.lib.ng2_controller_observe_irregular_at.restype = None
-            cls.lib.ng2_controller_irregular_status.argtypes = [C.c_void_p, C.POINTER(Irregular)]
-            cls.lib.ng2_controller_irregular_ring_settled.argtypes = [C.c_void_p] + [C.c_uint64] * 4 + [C.POINTER(Result), C.c_uint64]
-            cls.lib.ng2_controller_irregular_durable.argtypes = [C.c_void_p] + [C.c_uint64] * 4
-            cls.lib.ng2_controller_irregular_intent_commit.argtypes = [C.c_void_p] + [C.c_uint64] * 5
-            cls.lib.ng2_controller_irregular_outcome_commit.argtypes = [C.c_void_p,
-                C.c_uint64, C.c_int32] + [C.c_uint64] * 4
-            cls.lib.ng2_controller_irregular_storage_failed.argtypes = [C.c_void_p] + [C.c_uint64] * 2
-
-    @classmethod
-    def tearDownClass(cls):
-        cycle.NativeCycle094Tests.tearDownClass()
+        native.CycleCase.setUpClass()
+        cls.lib = native.CycleCase.lib
 
     def setUp(self):
-        self.q = cycle.NativeCycle094Tests(methodName='runTest')
+        self.q = native.CycleCase(methodName='run')
         self.q.setUp()
         self.addCleanup(self.q.doCleanups)
         self.h = self.q.h
-        if self.has_irregular:
-            self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.h.engine))
+        self.assertEqual(1, self.lib.ng2_controller_enable_irregular(self.h.engine))
         self.h.observe = lambda scene, **kwargs: self.observe(scene, none(), **kwargs)
 
     def irregular(self):
         value = Irregular()
-        if self.has_irregular:
-            self.assertEqual(1, self.lib.ng2_controller_irregular_status(self.h.engine, C.byref(value)))
+        self.assertEqual(1, self.lib.ng2_controller_irregular_status(self.h.engine, C.byref(value)))
         return value
 
     def observe(self, scene, observation=None, number=None, prefix=None, stable=1,
@@ -135,16 +105,10 @@ class NativeIrregular110Tests(unittest.TestCase):
         completed = self.h.prefix if prefix is None else prefix
         now = self.h.now if commit is None else commit
         before = self.h.status().accepted_frames
-        if self.has_irregular:
-            value = observation if observation is not None else none()
-            self.lib.ng2_controller_observe_irregular_at(self.h.engine, C.byref(scene),
-                C.byref(value), cid, first, last, completed, stable, now)
-            accepted = int(self.h.status().accepted_frames > before)
-        else:
-            # Deliberate baseline adapter: retain old behavior, not a missing
-            # symbol, when measuring the before-feature semantic assertion.
-            accepted = self.lib.ng2_controller_observe_at(self.h.engine, C.byref(scene),
-                cid, first, last, completed, stable, now)
+        value = observation if observation is not None else none()
+        self.lib.ng2_controller_observe_irregular_at(self.h.engine, C.byref(scene),
+            C.byref(value), cid, first, last, completed, stable, now)
+        accepted = int(self.h.status().accepted_frames > before)
         if accepted:
             self.h._last_fixture_scene = native.Scene.from_buffer_copy(bytes(scene))
         return accepted

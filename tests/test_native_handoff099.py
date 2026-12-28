@@ -7,9 +7,9 @@ import ctypes as C
 from copy import deepcopy
 import unittest
 
-from tests import test_native_controller as native
-from tests import test_native_cycle094 as cycle
-from tests.test_native_stop099 import stop_detail
+from tests import native_case as native
+from tests import native_core as cycle
+from tests.native_case import stop_detail
 
 
 class Handoff(C.Structure):
@@ -21,25 +21,27 @@ class Handoff(C.Structure):
 
 def handoff(lib, engine):
     value = Handoff()
-    query = getattr(lib, 'ng2_controller_handoff', None)
-    if query is not None:
-        query.argtypes = [C.c_void_p, C.POINTER(Handoff)]
-        query(engine, C.byref(value))
+    lib.ng2_controller_handoff(engine, C.byref(value))
     return value
+
+
+def passage_room():
+    """A room whose upper wall has a gap: the walk would go there."""
+    tiles = {(x, y): 'floor' for x in range(-2, 3) for y in range(-2, 3)}
+    tiles.update({(x, y): 'stone' for x in range(-3, 4) for y in (-3, 3)})
+    tiles.update({(x, y): 'stone' for x in (-3, 3) for y in range(-3, 4)})
+    tiles.update({(0, -3): 'floor', (0, -4): 'floor'})
+    return native.textured(tiles)
 
 
 class NativeHandoff099Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cycle.NativeCycle094Tests.setUpClass()
-        cls.lib = cycle.NativeCycle094Tests.lib
-
-    @classmethod
-    def tearDownClass(cls):
-        cycle.NativeCycle094Tests.tearDownClass()
+        native.CycleCase.setUpClass()
+        cls.lib = native.CycleCase.lib
 
     def setUp(self):
-        self.q = cycle.NativeCycle094Tests(methodName='runTest')
+        self.q = native.CycleCase(methodName='run')
         self.q.setUp(); self.addCleanup(self.q.doCleanups)
         self.h = self.q.h
 
@@ -139,7 +141,6 @@ class NativeHandoff099Tests(unittest.TestCase):
                     if fault == 'gold': terrain.tiles[(-3, -2)] = 'gold'; terrain.gold.add((-3, -2)); gold = 2
                     elif fault == 'goods': terrain.goods = 'partial'
                     elif fault == 'passage':
-                        from tests.test_native_passage072 import passage_room
                         terrain = passage_room()
                     elif fault == 'protection': terrain.protected.add((3, 2))
                     else: terrain.tiles[(0, 0)] = 'dirt'

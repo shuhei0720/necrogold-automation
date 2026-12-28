@@ -1542,8 +1542,10 @@ static void resolve_move(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint
     ++p->motion_wait.attempts;p->motion_wait.last_capture_id=id;p->motion_wait.last_motion=motion.kind;
     if(e){e->observed_capture_id=id;e->motion=motion.kind;e->dx=motion.dx;e->dy=motion.dy;}
     if(irregular_blocked(p,scene,id,start,end,&motion))return;
-    /* A picture that shows no step yet decides nothing either: the last one does. */
-    if((motion.kind==NG2_MOTION_UNKNOWN||motion.kind==NG2_BLOCKED)&&p->motion_wait.attempts<MOTION_ASSESSMENTS)return;
+    /* A picture that shows no step yet decides nothing either: the last one
+     * does, and a wall in the way is certain once the step's beat is over. */
+    if(p->motion_wait.attempts<MOTION_ASSESSMENTS&&(motion.kind==NG2_MOTION_UNKNOWN
+        ||(motion.kind==NG2_BLOCKED&&start<p->command.target_ns+p->command_period)))return;
     irregular_clear_first(p);
     end_visual_wait(p);
     if(motion.kind==NG2_MOVED){

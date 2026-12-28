@@ -32,7 +32,7 @@ import unittest
 
 from necroprobe import beat_sync
 from tests import test_native_beat as beat
-from tests import test_native_controller as native
+from tests import native_case as native
 
 PROFILE = beat_sync.ZONE1_1_PROFILE
 EPOCH = 6_000_000_000_000
@@ -168,14 +168,10 @@ class NativeBeatSpan156Tests(unittest.TestCase):
 class NativeBeatSpanController156Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        native.NativeControllerTests.setUpClass()
-
-    @classmethod
-    def tearDownClass(cls):
-        native.NativeControllerTests.tearDownClass()
+        native.ControllerCase.setUpClass()
 
     def setUp(self):
-        self.h = native.NativeControllerTests(methodName='runTest')
+        self.h = native.ControllerCase(methodName='run')
         self.h.setUp()
         self.addCleanup(self.h.doCleanups)
 

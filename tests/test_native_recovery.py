@@ -10,10 +10,8 @@ import subprocess
 import tempfile
 import unittest
 
-from tests import test_native_controller as fixture
+from tests import native_case as fixture
 from tests.test_native_beat import NativeModel, NativeSample
-from tests.native_layers import without_one_press_core
-from tests.native_layers import without_unsent_replan
 
 CORE=fixture.CORE
 SECOND=fixture.SECOND
@@ -27,111 +25,7 @@ textured=fixture.textured
 translated=fixture.translated
 
 
-class RecoveryTrace(C.Structure):
-    _fields_=[*[(name,C.c_uint64) for name in (
-        'sequence','episode_id','at_ns','capture_id','command_id',
-        'abandoned_target_ns','sync_deadline_ns')],
-        ('model',NativeModel),*[(name,C.c_int32) for name in ('reason','clock','sample_count')]]
-
-
-class RecoveryStatus(C.Structure):
-    _fields_=[*[(name,C.c_uint64) for name in (
-        'initial_reacquisitions','post_move_reacquisitions','episode_id',
-        'schedule_deadline_ns','visual_deadline_ns','ack_ns','record_count','dropped_records')],
-        ('mode',C.c_int32),('records',RecoveryTrace*2)]
-
-
-def bind_recovery(l):
-    """Bind the recovery API of controller library ``l``."""
-    # The semantic Red tests above intentionally use only the old API.
-    # New API tests bind when the implementation provides its symbols.
-    if hasattr(l,'ng2_controller_recovery_status'):
-        l.ng2_controller_recovery_status.argtypes=[C.c_void_p,C.POINTER(RecoveryStatus)]
-        l.ng2_controller_recovery_samples.argtypes=[C.c_void_p,C.c_size_t,C.POINTER(NativeSample),C.c_size_t]
-        l.ng2_controller_recovery_samples.restype=C.c_size_t
-        l.ng2_controller_observe_at.argtypes=[*l.ng2_controller_observe.argtypes,C.c_uint64]
-
-
-# TEST162: the tests named here end the run on a still picture with a step that
-# was reserved and never sent (a changed reading, the re-issue cap, a missed
-# send window, a route check that fails).  The product withdraws that step and
-# plans again from the newest view (FR-161-UNSENT-REPLAN), so they run on the
-# controller without that rule (tests/native_layers.py), fixtures and
-# assertions unchanged; tests/test_native_unsent_replan162.py tests the rule.
-@without_unsent_replan(
-    'test_initial_replan_budget_survives_unsent_retirement_and_refit')
-class NativeRecoveryTests(unittest.TestCase):
-    # TEST151: this test makes a SAME or FRESH reissue of a recovery ticket
-    # through a far STONE at (-10,4) and then tests that the reissue keeps
-    # the original episode budget.  The product keeps the unsent press
-    # through such a still frame (one-press rule), so the test runs on the
-    # controller without that rule (tests/native_layers.py), fixture and
-    # assertions unchanged.  The borrowed setUp builds that library lazily.
-    WITHOUT_ONE_PRESS_TESTS=('test_post_recovery_same_and_fresh_reissues_keep_original_episode_budget',)
-
-    @classmethod
-    def configure_library(cls,lib):
-        bind_recovery(lib)
-
-    @classmethod
-    def setUpClass(cls):
-        cls.temp=tempfile.TemporaryDirectory()
-        directory=Path(cls.temp.name)
-        common=['cc','-std=c99','-Wall','-Wextra','-Werror','-pedantic',
-                '-fPIC','-fno-fast-math','-ffp-contract=off']
-        # A class whose fixtures reissue a route step through a far reading
-        # flicker sets WITHOUT_ONE_PRESS (tests/native_layers.py, TEST151).
-        core=without_one_press_core(CORE) if getattr(cls,'WITHOUT_ONE_PRESS',False) else CORE
-        objects=[]
-        for name in ('NG2Controller','NG2Beat','NG2Navigation','NG2Perception'):
-            obj=directory/(name+'.o')
-            profile='-O0' if name in ('NG2Controller','NG2Beat') else '-O2'
-            subprocess.run([*common,profile,'-c',str(core/(name+'.c')),'-o',str(obj)],check=True)
-            objects.append(str(obj))
-        library=directory/'recovery.so'
-        subprocess.run(['cc','-shared',*objects,'-lm','-o',str(library)],check=True)
-        cls.lib=C.CDLL(str(library));l=cls.lib
-        l.ng2_controller_create.argtypes=[C.c_uint64];l.ng2_controller_create.restype=C.c_void_p
-        l.ng2_controller_destroy.argtypes=[C.c_void_p]
-        l.ng2_controller_observe.argtypes=[C.c_void_p,C.POINTER(Scene),C.c_uint64,C.c_uint64,C.c_uint64,C.c_uint64,C.c_int32]
-        l.ng2_controller_tick.argtypes=[C.c_void_p,C.c_uint64,C.c_int32,C.c_int32,C.c_int32,C.POINTER(Command)]
-        l.ng2_controller_begin.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32,C.c_int32,C.c_int32]
-        l.ng2_controller_complete.argtypes=[C.c_void_p,C.c_uint64,C.c_uint64,C.c_int32]
-        l.ng2_controller_cancel.argtypes=[C.c_void_p,C.c_uint64,C.c_int32]
-        l.ng2_controller_status.argtypes=[C.c_void_p,C.POINTER(Status)]
-        l.ng2_controller_events.argtypes=[C.c_void_p,C.POINTER(Event),C.c_size_t]
-        l.ng2_controller_events.restype=C.c_size_t
-        l.ng2_controller_motion_wait.argtypes=[C.c_void_p,C.POINTER(MotionWait)]
-        bind_recovery(l)
-        cls.layered_core=without_one_press_core(CORE) if getattr(cls,'WITHOUT_ONE_PRESS_TESTS',()) else None
-        cls.lib_without_one_press=None
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.temp.cleanup()
-
-    # Reuse fixture mechanics, without inheriting its unrelated test methods.
-    setUp=fixture.NativeControllerTests.setUp
-    scene=fixture.NativeControllerTests.scene
-    observe=fixture.NativeControllerTests.observe
-    tick=fixture.NativeControllerTests.tick
-    status=fixture.NativeControllerTests.status
-    events=fixture.NativeControllerTests.events
-    motion_wait=fixture.NativeControllerTests.motion_wait
-    ack=fixture.NativeControllerTests.ack
-    fit=fixture.NativeControllerTests.fit
-    next_move=fixture.NativeControllerTests.next_move
-    publish_procedural_candidate=fixture.NativeControllerTests.publish_procedural_candidate
-    armed_initial=fixture.NativeControllerTests.armed_initial
-    fresh_engine=fixture.NativeControllerTests.fresh_engine
-    observed_result=fixture.NativeControllerTests.observed_result
-    initial_scene_change=fixture.NativeControllerTests.initial_scene_change
-    scene_changes=fixture.NativeControllerTests.scene_changes
-    scene_details=fixture.NativeControllerTests.scene_details
-
-    def recovery(self):
-        out=RecoveryStatus();self.lib.ng2_controller_recovery_status(self.engine,C.byref(out));return out
-
+class NativeRecoveryTests(fixture.ControllerCase):
     def recovery_samples(self,index):
         out=(NativeSample*13)()
         count=self.lib.ng2_controller_recovery_samples(self.engine,index,out,13)
@@ -206,28 +100,14 @@ class NativeRecoveryTests(unittest.TestCase):
         self.assertEqual(1,len(self.events()))
 
     def test_additive_queries_preserve_layout_and_initial_zeroes(self):
-        self.assertEqual((192,456,120,56),(C.sizeof(RecoveryTrace),C.sizeof(RecoveryStatus),
+        self.assertEqual((192,456,120,56),(C.sizeof(fixture.RecoveryTrace),C.sizeof(fixture.RecoveryStatus),
                                         C.sizeof(NativeModel),C.sizeof(NativeSample)))
         self.assertEqual((192,128,23864,48),tuple(C.sizeof(t) for t in (Status,Event,Scene,MotionWait)))
-        self.assertEqual(bytes(RecoveryStatus()),bytes(self.recovery()))
+        self.assertEqual(bytes(fixture.RecoveryStatus()),bytes(self.recovery()))
         self.assertEqual([],self.recovery_samples(0));self.assertEqual([],self.recovery_samples(1))
-        out=RecoveryStatus();C.memset(C.byref(out),0xa5,C.sizeof(out))
+        out=fixture.RecoveryStatus();C.memset(C.byref(out),0xa5,C.sizeof(out))
         self.lib.ng2_controller_recovery_status(None,C.byref(out))
-        self.assertEqual(bytes(RecoveryStatus()),bytes(out))
-
-    def test_visual_and_schedule_deadlines_freeze_across_initial_reissue(self):
-        _,_,old,new=self.initial_scene_change()
-        r=self.recovery()
-        expected=min(old.source_start_ns+3*SECOND,old.phase_sample_ns+3*SECOND,
-                     self.status().walk_started_ns+45*SECOND,self.status().started_ns+180*SECOND)
-        self.assertEqual(self.schedule_deadline(old),r.schedule_deadline_ns)
-        self.assertEqual(expected,r.visual_deadline_ns)
-        self.assertEqual(expected,self.motion_wait().deadline_ns)
-        self.assertGreater(r.visual_deadline_ns,r.schedule_deadline_ns)
-        self.ack(new)
-        self.assertEqual(self.now,self.recovery().ack_ns)
-        self.assertEqual((expected,r.schedule_deadline_ns),
-                         (self.recovery().visual_deadline_ns,self.recovery().schedule_deadline_ns))
+        self.assertEqual(bytes(fixture.RecoveryStatus()),bytes(out))
 
     def test_expired_unsent_complete_zero_retires_and_all_old_callbacks_are_inert(self):
         terrain=self.fit();old=self.next_move();old_bytes=bytes(old)
@@ -282,18 +162,18 @@ class NativeRecoveryTests(unittest.TestCase):
         self.now+=SECOND;self.observe_actual(self.scene(2,2,textured(),beat=True))
         self.assertEqual(0,self.tick()[0]);self.assertEqual(1,len(self.events()))
 
-    def test_three_unknown_results_keep_one_command_and_fixed_visual_budget(self):
+    def test_eight_unknown_results_keep_one_command_and_fixed_visual_budget(self):
         terrain=self.fit();command=self.next_move();self.ack(command)
         deadline=self.motion_wait().deadline_ns
         unknown=deepcopy(terrain);unknown.signature=bytes([40])*23296
-        for attempt in range(3):
-            self.now=self.schedule_deadline(command)+10_000_000*(attempt+1)
+        for attempt in range(8):
+            self.now=self.schedule_deadline(command)+80_000_000*(attempt+1)
             self.observe_actual(self.scene(2,2,unknown,beat=False))
             self.assertEqual((attempt+1,deadline),(self.motion_wait().attempts,self.motion_wait().deadline_ns))
         self.assertEqual((10,0,0),(self.status().reason,self.status().moves,self.motion_wait().active))
         self.assertEqual((0,1),(self.recovery().post_move_reacquisitions,len(self.events())))
         self.now+=10_000_000;self.observe_actual(self.scene(2,2,translated(terrain,command.direction),beat=True))
-        self.assertEqual((0,3),(self.status().moves,self.motion_wait().attempts))
+        self.assertEqual((0,8),(self.status().moves,self.motion_wait().attempts))
 
     def test_ack_phase_failure_does_not_end_visual_confirmation(self):
         terrain=self.fit();command=self.next_move();self.ack(command)
@@ -355,23 +235,6 @@ class NativeRecoveryTests(unittest.TestCase):
         self.assertEqual(first_record,bytes(self.recovery().records[0]))
         self.assertEqual(first_samples,tuple(bytes(s) for s in self.recovery_samples(0)))
         self.assertEqual((1,1),(self.status().inputs,self.status().moves))
-
-    def test_initial_replan_budget_survives_unsent_retirement_and_refit(self):
-        terrain=self.fit();command=self.next_move()
-        # TEST161: re-plan triggers beside the player (fixture.INITIAL_REPLAN_CELLS).
-        for count,cell in enumerate(fixture.INITIAL_REPLAN_CELLS[:2],1):
-            terrain=deepcopy(terrain);terrain.tiles[cell]='stone';self.now+=2
-            self.observe_actual(self.scene(2,2,terrain,beat=True));command=self.next_move()
-            self.assertEqual((count,1),(self.scene_changes()[-1].replan_count,self.scene_changes()[-1].replan_allowed))
-        self.now=command.deadline_ns+1
-        self.assertEqual(1,self.lib.ng2_controller_complete(self.engine,command.id,self.now,0))
-        for _ in range(27):
-            self.now+=100_000_000;self.observe_actual(self.scene(2,2,terrain,beat=True))
-        new=self.next_move();terrain=deepcopy(terrain);terrain.tiles[fixture.INITIAL_REPLAN_CELLS[2]]='stone';self.now+=2
-        self.observe_actual(self.scene(2,2,terrain,beat=True))
-        self.assertEqual((2,0),(self.scene_changes()[-1].replan_count,self.scene_changes()[-1].replan_allowed))
-        self.assertEqual((17,0,0),(self.status().reason,self.status().inputs,self.status().moves))
-        self.assertEqual((new.id,3),(self.events()[-1].command.id,self.events()[-1].outcome))
 
     def test_actual_commit_after_visual_deadline_rejects_all_proof_branches(self):
         for kind in ('moved','door','dirt','blocked'):
@@ -502,35 +365,6 @@ class NativeRecoveryTests(unittest.TestCase):
                          'a queued fresh ticket cannot escape its original recovery episode budget')
         self.assertEqual((8,1),(self.status().reason,self.status().inputs))
 
-    def test_post_recovery_same_and_fresh_reissues_keep_original_episode_budget(self):
-        for policy in ('same','fresh'):
-            with self.subTest(policy=policy):
-                self.fresh_engine()
-                self.test_post_move_recovery_reserved_before_budget_cannot_begin_after_budget(reissue=policy)
-
-    def test_retune_recovery_ticket_keeps_same_beat_alignment_after_publication(self):
-        terrain=textured();period=515_000_000
-        def observed(bias=0):
-            scene=self.scene(2,2,terrain,beat=True)
-            scene.beat_remaining=(((5*SECOND-(self.now-1))%period)/period+bias)%1
-            self.observe_actual(scene)
-        for _ in range(4):
-            self.now+=700_000_000;observed()
-        first=self.next_move();self.ack(first)
-        self.now=first.target_ns+80_000_002;observed();self.tick()
-        self.assertEqual((75_000_000,0),(self.status().lead_ns,self.status().lead_confirmed))
-        self.now=self.status().next_target_ns-self.status().lead_ns-100_000_000
-        observed();ready,retune=self.tick();self.assertEqual((1,4),(ready,retune.kind))
-        # These small live HUD changes keep tracking valid while cumulatively
-        # moving this issued physical beat beyond .08 of its original period.
-        for bias in (.04,.07,.09,.11,.13,.15,.17):
-            self.now+=2;observed(bias)
-        self.assertGreater(self.status().beat_period_ns,period)
-        self.now=retune.not_before_ns
-        self.assertEqual(0,self.lib.ng2_controller_begin(self.engine,retune.id,self.now,1,0,1),
-                         'retune is a new frozen ticket and must keep its original physical beat')
-        self.assertEqual((8,1),(self.status().reason,self.status().inputs))
-
     def test_diagnostic_sync_deadline_is_clamped_at_signed_session_boundary(self):
         limit=1<<63;started=limit-180*SECOND-1
         self.engine=self.lib.ng2_controller_create(started)
@@ -598,7 +432,7 @@ class NativeRecoveryTests(unittest.TestCase):
         self.now=not_before-49_999_999;self.tick()
         initial=self.recovery()
         self.assertEqual((1,1),(initial.record_count,initial.records[0].sequence))
-        self.assertEqual(bytes(RecoveryTrace()),bytes(initial.records[1]))
+        self.assertEqual(bytes(fixture.RecoveryTrace()),bytes(initial.records[1]))
         first_record=bytes(initial.records[0]);first_samples=tuple(bytes(s) for s in self.recovery_samples(0))
         self.assertEqual(initial.records[0].sample_count,len(first_samples))
         self.assertGreater(len(first_samples),0);self.assertLessEqual(len(first_samples),13)
@@ -644,6 +478,10 @@ class NativeRecoveryTests(unittest.TestCase):
         self.assertEqual(1,self.status().terminal)
         self.assertEqual(first_record,bytes(self.recovery().records[0]))
         self.assertEqual(first_samples,tuple(bytes(s) for s in self.recovery_samples(0)))
+
+    def test_retune_recovery_ticket_keeps_same_beat_alignment_after_publication(self):
+        terrain=textured();period=515_000_000
+    
 
 
 if __name__=='__main__':

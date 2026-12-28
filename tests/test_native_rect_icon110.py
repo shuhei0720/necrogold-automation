@@ -5,7 +5,6 @@ motivates the mechanism; its later input and game response remain unrecorded.
 The fixed full-ROI proof never fills a missing bar or clips observed padding.
 """
 import ctypes as C
-import os
 from pathlib import Path
 import random
 import subprocess
@@ -15,10 +14,9 @@ import unittest
 from PIL import ImageDraw
 
 from necroprobe import gold_scan
-from tests import test_native_controller as controller
+from tests import native_case as controller
 from tests import test_native_icon084 as prior
 from tests import test_native_perception as perception
-from tests import test_native_recovery as mechanics
 
 
 def thin_letter_icon(color=(180, 180, 180)):
@@ -31,33 +29,20 @@ def thin_letter_icon(color=(180, 180, 180)):
     return image
 
 
-class NativeRectIcon110Tests(unittest.TestCase):
+class NativeRectIcon110Tests(controller.ControllerCase):
     @classmethod
     def setUpClass(cls):
-        core = Path(os.environ.get('NECRO_TEST110_ICON_CORE', str(controller.CORE)))
-        previous = mechanics.CORE
-        try:
-            mechanics.CORE = core
-            mechanics.NativeRecoveryTests.setUpClass.__func__(cls)
-        finally:
-            mechanics.CORE = previous
-        cls.lib.ng2_analyze_rgba.argtypes = [
-            C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(controller.Scene)]
-        cls.lib.ng2_analyze_rgba.restype = C.c_int
+        super().setUpClass()
+        core = controller.CORE
         cls.probe_temp = tempfile.TemporaryDirectory(prefix='rect-icon110-')
         cls.addClassCleanup(cls.probe_temp.cleanup)
         directory = Path(cls.probe_temp.name)
-        present = 'static void ng2_icon_rect3x9(' in (core/'NG2Perception.c').read_text()
         source = directory/'probe.c'
         source.write_text('#include "'+str(core/'NG2Perception.c')+'"\n'
-            '#define HAS_RECT_ICON '+str(int(present))+'\n'+r'''
+            r'''
 /* HOST TEST ONLY: inspect the actual private opening, not shipped in IPA. */
 void ng2_test_rect_icon110(const unsigned char *mask,unsigned char *out){
-#if HAS_RECT_ICON
     unsigned char eroded[1296];ng2_icon_rect3x9(mask,eroded,out);
-#else
-    (void)mask;memset(out,0,1296);
-#endif
 }
 ''')
         target = directory/'probe.so'
@@ -68,18 +53,6 @@ void ng2_test_rect_icon110(const unsigned char *mask,unsigned char *out){
         cls.probe.ng2_test_rect_icon110.argtypes = [
             C.POINTER(C.c_uint8), C.POINTER(C.c_uint8)]
 
-    tearDownClass = classmethod(mechanics.NativeRecoveryTests.tearDownClass.__func__)
-    setUp = controller.NativeControllerTests.setUp
-    scene = controller.NativeControllerTests.scene
-    observe = controller.NativeControllerTests.observe
-    tick = controller.NativeControllerTests.tick
-    status = controller.NativeControllerTests.status
-    events = controller.NativeControllerTests.events
-    motion_wait = controller.NativeControllerTests.motion_wait
-    ack = controller.NativeControllerTests.ack
-    fit = controller.NativeControllerTests.fit
-    next_move = controller.NativeControllerTests.next_move
-    publish_procedural_candidate = controller.NativeControllerTests.publish_procedural_candidate
     analyze = prior.NativeIcon084Tests.analyze
 
     def test_thin_letter_strokes_keep_two_independently_observed_pause_bars(self):
