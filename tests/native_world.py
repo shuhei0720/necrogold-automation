@@ -227,9 +227,8 @@ class Game:
     def goods(self):
         value = self.cycle()
         if self.worker and self.now >= self.worker[1]:
-            job, _, started = self.worker
+            job, _, started, scene = self.worker
             self.worker = None
-            scene = self.pictures[job.capture_id]
             outcome = self.judge(scene, self) if self.judge else \
                 UNKNOWN if scene.goods != WHOLE else TARGET if self.level.ring else NEGATIVE if readable(scene) else UNKNOWN
             if self.lib.ng2_controller_cycle_assess(self.engine, job.job_id, job.capture_id, job.prefix, self.now,
@@ -237,7 +236,7 @@ class Game:
                 self.judgements.append(outcome)
         elif not self.worker and value.pending and value.capture_id and not value.worker_started_ns \
                 and self.lib.ng2_controller_cycle_worker_begin(self.engine, value.job_id, value.capture_id, value.prefix, self.now):
-            self.worker = (value, self.now + self.JUDGE_TAKES, self.now)
+            self.worker = (value, self.now + self.JUDGE_TAKES, self.now, self.pictures[value.capture_id])  # the work keeps its picture
         if value.pause_capture_id and not value.durable_ns:
             self.lib.ng2_controller_cycle_durable(self.engine, value.job_id, value.capture_id, value.prefix, self.now)
         if value.next_floor_capture_id and value.intent_ns and not value.outcome_ns:

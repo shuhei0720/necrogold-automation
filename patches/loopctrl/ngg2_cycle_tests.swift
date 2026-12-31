@@ -202,11 +202,10 @@ func testCycle094LateAndStorageHold(_ root: URL, storage: Bool) {
             }
         }
     } else {
-        // Past every worker's 100 ms bound.  TEST111 retries a late judgement
-        // twice; a picture taken while a retry's worker ran must still be
-        // inside the 150 ms picture budget when it is read, or the run ends
-        // on the stale picture instead of on the third late judgement.
-        NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(101_000_000) }
+        // Past the level's own time (TEST180: the work on a picture has the
+        // three seconds of its level): the answer is no judgement any more
+        // and nothing is looked at again.
+        NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(3_001_000_000) }
     }
     cycleStart(id)
     pump("cycle094_fault_drained", timeout: 20) { cycleDrained(id) }
@@ -559,7 +558,8 @@ func testCycle099TerminalProjection(_ root: URL) {
 func testCycle099FaultProjection(_ root: URL) {
     let clock = resetCycleFixture(root); ng2_fixture_stop_detail(0, nil); cycleProof(1)
     let id = identity()
-    NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(151_000_000) }
+    // Past the level's own time: the answer comes after the judgement ended.
+    NG2RuntimeCycleTestHooks.beforeClassificationCommit = { _ in clock.advance(3_001_000_000) }
     cycleStart(id)
     pump("cycle099_deadline_fault_drained", timeout: 30) { cycleDrained(id) }
     let final = storedController(id), stop = cycle099Stop(final)
@@ -1613,8 +1613,8 @@ func testFullData110QueueRetentionPublic(_ root: URL, candidateFirst: Bool = fal
         }
         let state = cycleCompanion(id)
         require(state["capture_id"]?.intValue == queued && state["capture_start_ns"]?.intValue == queuedStart &&
-            state["deadline_ns"]!.intValue! <= queuedStart + 150_000_000 &&
-            state["deadline_ns"]!.intValue! <= state["worker_started_ns"]!.intValue! + 100_000_000 &&
+            state["worker_started_ns"]!.intValue! <= queuedStart + 150_000_000 &&
+            state["deadline_ns"]!.intValue! == state["continuation_deadline_ns"]!.intValue! &&
             state["continuation_deadline_ns"]!.intValue! <= queuedStart + 3_000_000_000,
             "test110_queued_worker_uses_source_bound_deadlines_without_runtime_extension")
     }
@@ -1759,17 +1759,13 @@ func testFreshDeadline111CallbacksPublic(_ root: URL, variant: String) {
         let sourceStart = UInt64(active["capture_start_ns"]!.intValue!)
         let workerStart = UInt64(active["worker_started_ns"]!.intValue!)
         let deadline = UInt64(active["deadline_ns"]!.intValue!)
-        // TEST172 (FR-172-RETAKE-WORKER-TIME): the first judgement keeps both
-        // bounds. A retake's picture has been compared with the view it reads
-        // again and no step follows its answer, so it is bounded by its
-        // worker's 100 ms and the parent, whatever the age of its picture.
-        if round == 1 {
-            require(deadline <= sourceStart + 150_000_000 && deadline <= workerStart + 100_000_000,
-                "test111_first_job_keeps_source150ms_and_worker100ms_bounds")
-        } else {
-            require(deadline == min(workerStart + 100_000_000, UInt64(rootD)) && workerStart >= sourceStart,
-                "test172_retake_keeps_worker100ms_and_root_D_bounds")
-        }
+        // TEST180: the work on a picture has the level's own time (root D).
+        // The first picture is fresh when its work begins; a retake's picture
+        // has been compared with the view it reads again (FR-172), whatever
+        // its age.
+        require(deadline == UInt64(rootD) && workerStart >= sourceStart &&
+            (round > 1 || workerStart <= sourceStart + 150_000_000),
+            "test180_work_begins_on_a_fresh_source_and_has_root_D")
         require(active["hold_started_ns"]?.intValue == rootHold && active["continuation_deadline_ns"]?.intValue == rootD,
             "test111_every_retry_keeps_original_hold_and_root_D")
         gate.lock(); pauseCaptures = true; gate.unlock()
@@ -1891,9 +1887,10 @@ func runtime112State(_ id: String) -> [String: JSONValue] { runtime.testRestartY
 func runtime112RecordAdmission(_ id: String, _ state: [String: JSONValue], label: String) {
     let source = state["capture_start_ns"]?.intValue ?? 0, worker = state["worker_started_ns"]?.intValue ?? 0
     let deadline = state["deadline_ns"]?.intValue ?? 0
+    let rootD = state["continuation_deadline_ns"]?.intValue ?? 0
     require(source > 0 && worker >= source && worker <= deadline && worker-source <= 150_000_000 &&
-        deadline <= source+150_000_000 && deadline <= worker+100_000_000,
-        "test112_actual_admission_source_age_within150_worker_deadline100")
+        deadline == rootD && deadline <= source+3_000_000_000,
+        "test112_actual_admission_source_age_within150_work_has_root_D")
 }
 func runtime112Reset(_ root: URL) {
     do {
@@ -2031,15 +2028,17 @@ final class Runtime112World {
         }
         NG2RuntimeCycleTestHooks.beforeClassification = { job in
             self.locked { self.workerCalls += 1; if self.stage == 0 { self.oldJob = job } else { self.postJobs.append(job) } }
-            // Keep the existing source150ms/worker100ms contract. This only
-            // stops a procedural capture loop from racing the virtual clock.
+            // Keep the 150 ms between a picture and the start of its work.
+            // This only stops a procedural capture loop from racing the
+            // virtual clock.
             NG2Fake.lock.lock(); NG2Fake.fixedCaptureAdvance = 1_000; NG2Fake.lock.unlock()
             let run = self.locked { self.activeID }, state = cycleCompanion(self.locked { self.activeID })
             runtime112RecordAdmission(run, state, label: self.locked { self.stage == 0 ? "old_walk" : "retained_goods" })
             let sourceStart = state["capture_start_ns"]?.intValue ?? 0, worker = state["worker_started_ns"]?.intValue ?? 0
             let deadline = state["deadline_ns"]?.intValue ?? 0
-            require(sourceStart > 0 && worker > 0 && deadline <= sourceStart + 150_000_000 && deadline <= worker + 100_000_000,
-                "test112_each_actual_worker_keeps_source150_worker100")
+            require(sourceStart > 0 && worker > 0 && worker <= sourceStart + 150_000_000 &&
+                deadline == state["continuation_deadline_ns"]?.intValue && deadline <= sourceStart + 3_000_000_000,
+                "test112_each_actual_worker_begins_within_source150_and_has_root_D")
             if self.locked({ self.stage > 0 }) {
                 let capture = UInt64(state["capture_id"]?.intValue ?? 0)
                 let rawHash = runtime.testKeptPixels(run, captureIDs: [capture])?[capture].map(NG2CycleWire.hash) ?? ""
@@ -3157,8 +3156,8 @@ func runtime117Events(_ id: String) -> [[String: JSONValue]] {
     (report(id)["events"]?.arrayValue ?? []).compactMap { $0.objectValue }
 }
 // A shared host must not decide these cases: the product bounds a send to
-// 10 ms after not_before, a judgement to 150 ms after its picture (100 ms for
-// the worker) and the initial RS to 3 s after its source. Both Swift cases run
+// 10 ms after not_before, the start of a judgement to 150 ms after its
+// picture and the initial RS to 3 s after its source. Both Swift cases run
 // as on a host this many times faster: the clock Runtime, the C core and the
 // fixture world read advances this many times slower than the host's, and real
 // waits standing for world time are stretched by the same factor.

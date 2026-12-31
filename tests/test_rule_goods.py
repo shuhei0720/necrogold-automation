@@ -112,7 +112,7 @@ class GoodsTests(unittest.TestCase):
         """The Controller checks the proof against the picture itself."""
         def change(proof):
             game = self.game().play(until=lambda g: g.worker)
-            job, _, started = game.worker
+            job, _, started, _ = game.worker
             scene = game.pictures[job.capture_id]
             self.assertTrue(readable(scene))
             value = judged(scene, started, NEGATIVE)
@@ -168,7 +168,7 @@ class GoodsTests(unittest.TestCase):
         for name in ('job', 'picture', 'prefix', 'late'):
             with self.subTest(name):
                 game = self.game().play(until=lambda g: g.worker)
-                job, _, started = game.worker
+                job, _, started, _ = game.worker
                 game.worker = None
                 value = judged(game.pictures[job.capture_id], started, NEGATIVE)
                 now = game.now + (50 * 1_000_000 if name != 'late' else 60 * SECOND)

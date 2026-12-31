@@ -3,8 +3,9 @@
 Made-up pictures (``tests/shop_drawing.py``); the received pictures are measured
 with ``tools/goods_corpus.py``.  Requirements: the ring, or anything that may be
 it, is never called absent; the absence needs the shop itself (a sign or the
-merchant), all three goods lit and not the ring, and their three prices in one
-row; what is not seen is unknown.
+merchant), all three goods seen and not the ring, and their three prices in one
+row; what is not seen is unknown, and goods in view that decide nothing are
+looked at again.
 """
 import ctypes as C
 import random
@@ -33,6 +34,17 @@ def picture_scene(left=LEFT, sy=SY):
 
 def core_index(x, y):
     return (y + 5) * 23 + x + 11
+
+
+def shaded(icon, brightest):
+    """The item in darker colours: its brightest pixel has this luma (0 = the black shape of unlit goods)."""
+    top = max((19595 * r + 38470 * g + 7471 * b + 32768) >> 16 for _, _, r, g, b in icon['bright'])
+    return dict(icon, bright=[(x, y, *(v * brightest // top for v in (r, g, b))) for x, y, r, g, b in icon['bright']])
+
+
+def place_item(pixels, place, icon, lift=0):
+    draw.clear_slot(pixels, LEFT + 36 * place, SY)
+    draw.sprite(pixels, LEFT + 36 * place - icon['width'] // 2, SY + draw.ITEM_TOP - lift, icon)
 
 
 class PriceTests(unittest.TestCase):
@@ -149,19 +161,64 @@ class PriceTests(unittest.TestCase):
                 tops = (draw.PRICE_TOP, draw.PRICE_TOP + shift, draw.PRICE_TOP)
                 self.assertNotEqual(NEGATIVE, self.assess(draw.shop(price_tops=tops)).outcome)
 
-    def test_an_empty_or_dark_place_is_not_absence(self):
+    def test_an_empty_place_and_goods_that_are_not_lit_are_not_absence(self):
+        """Goods that no light reaches are drawn as their black shape over their price (TEST153 987ee76b)."""
         for place in range(3):
             items = [0, 1, 2]
             items[place] = None
             with self.subTest(empty=place):
                 self.assertNotEqual(NEGATIVE, self.assess(draw.shop(items=items)).outcome)
             pixels = draw.shop()
-            for y in range(SY + 24, SY + 66):
-                for x in range(LEFT + 36 * place - 17, LEFT + 36 * place + 18):
-                    at = 4 * (y * draw.WIDTH + x)
-                    pixels[at:at + 3] = bytes(v * 35 // 100 for v in pixels[at:at + 3])
-            with self.subTest(dark=place):
+            place_item(pixels, place, shaded(draw.DATA['goods'][place]['icons'][0], 0))
+            with self.subTest(unlit=place):
                 self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+        pixels = draw.shop()
+        for place in range(3):
+            place_item(pixels, place, shaded(draw.DATA['goods'][place]['icons'][0], 0))
+        self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome, 'the whole row unlit')
+
+    def test_goods_of_dark_colours_are_goods(self):
+        """TEST179 (1ba61d7d, af809afe, da2e7882): the brightest pixel of a lit item for 13 coins is 88..94 of 255."""
+        for item in (0, 2, 3):
+            for place in range(3):
+                pixels = draw.shop()
+                place_item(pixels, place, shaded(draw.DATA['goods'][item]['icons'][0], 90))
+                with self.subTest(item=item, place=place):
+                    self.absent(pixels)
+
+    def test_the_ring_is_never_absent_however_dark_it_is(self):
+        """Also under a white text (an item name shown by mistake): the text is not the goods."""
+        for place in range(3):
+            for brightest in range(0, 212):
+                for lift in (0, 5):
+                    for named in (False, True):
+                        pixels = draw.shop()
+                        place_item(pixels, place, shaded(draw.DATA['ring'][0], brightest), lift)
+                        if named:
+                            draw.box(pixels, LEFT + 36 * place - 16, SY + 25, 32, 6, WHITE)
+                        with self.subTest(place=place, brightest=brightest, lift=lift, named=named):
+                            self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+
+    def test_white_beside_which_the_ring_would_show_hides_no_ring(self):
+        """TEST179 (e17772ee, a white sword): the hidden ring is as bright as the game draws it, and the floor
+        or another item where its bright parts would be is not it."""
+        for item, wide, high, right, down in ((1, 10, 10, -6, 8), (1, 20, 8, 0, 12)):
+            pixels = draw.shop(items=(0, item, 2))
+            draw.box(pixels, LEFT + 36 + right - wide // 2, SY + draw.ITEM_TOP + down, wide, high, WHITE)
+            with self.subTest(item=item, wide=wide, high=high):
+                self.absent(pixels)
+
+    def test_goods_in_view_that_decide_nothing_are_seen_incompletely(self):
+        """TEST179: such a view is looked at again or walked closer to; it is not the end of the judging."""
+        missing, unlit, covered, white = draw.shop(prices=('100', None, '100')), draw.shop(), draw.shop(), draw.shop(items=(0, None, 2))
+        place_item(unlit, 2, shaded(draw.DATA['goods'][2]['icons'][0], 0))
+        draw.box(covered, LEFT + 36 - 8, SY + draw.ITEM_TOP + 6, 16, 14, WHITE)
+        draw.box(white, LEFT + 36 - 11, SY + draw.ITEM_TOP + 8, 10, 10, WHITE)
+        views = {'a missing price': missing, 'unlit goods': unlit, 'white over an item': covered, 'white alone in a place': white}
+        for name, pixels in views.items():
+            value = self.assess(pixels)
+            with self.subTest(name):
+                self.assertEqual((UNKNOWN, 1), (value.outcome, value.coverage))
 
     def test_a_fourth_item_or_price_beside_the_row_is_not_absence(self):
         for place in (-1, 3):

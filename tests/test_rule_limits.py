@@ -82,22 +82,28 @@ class LimitTests(unittest.TestCase):
         self.assertIn(game.end, ('limit', 'stale'))  # a step that would end after it is not planned
         self.assertAlmostEqual(45, (game.now - game.status().walk_started_ns) / SECOND, delta=1)
 
-    def test_the_judgement_has_a_tenth_of_a_second(self):
-        for took, judged in ((95, True), (105, False), (300, False)):
+    def test_a_judgement_has_the_time_of_the_level(self):
+        """TEST180 (93faadfb, a hot phone about three times slower): the work on a picture that was fresh when
+        it began is not thrown away after a tenth of a second; it ends with the level's own three seconds."""
+        for took, judged in ((95, True), (105, True), (300, True), (1500, True), (3500, False)):
             with self.subTest(took=took):
                 game = self.game('left')
                 game.JUDGE_TAKES = took * MS
                 game.play()
                 self.assertEqual(judged, NEGATIVE in game.judgements and game.qualified)
                 self.assertEqual(judged, RESTART in [tap.kind for tap in game.taps])
+                self.assertEqual(1, game.cycle().job_id)  # the one picture is judged once
+                if not judged:
+                    self.assertEqual('late', game.end)
 
-    def test_a_ring_that_is_seen_too_late_is_never_restarted_away(self):
-        for took in (105, 300, 900):  # the first answer comes just before the run gives the judgement up
+    def test_a_ring_that_is_seen_late_is_held_and_never_restarted_away(self):
+        for took, held in ((105, 1), (300, 1), (900, 1), (3500, 0)):  # the last answer comes after the level's time
             with self.subTest(took=took):
                 game = Game(self, Level(levels.SIGHT['left'], ring=True), Level(levels.SIGHT['left'], seed=9), first=False)
                 game.JUDGE_TAKES = took * MS
                 game.play()
-                self.assertEqual(int(took == 105), game.cycle().candidate_latched)
+                self.assertEqual(held, game.cycle().candidate_latched)
+                self.assertEqual(['late', 'goods'][held], game.end)
                 self.assertNotIn(NEGATIVE, game.judgements)
                 self.assertNotIn(RESTART, [tap.kind for tap in game.taps])
 

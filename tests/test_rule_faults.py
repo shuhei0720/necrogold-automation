@@ -82,8 +82,12 @@ FAULTS = {
     'a dark screen after the pause ends nothing': (
         CONTROLLER, 'if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}',
         'if(p->scene.state==NG2_UNKNOWN)return 0;', 'test_rule_limits'),
-    'the judgement has no time limit of its own': (
-        CONTROLLER, '#define CYCLE_WORKER_BUDGET UINT64_C(100000000)', '#define CYCLE_WORKER_BUDGET UINT64_C(900000000)', 'test_rule_limits'),
+    'a judgement goes on after the time of its level': (
+        CONTROLLER, 'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;',
+        'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns+60*SECOND;', 'test_rule_limits'),
+    'the work on a fresh picture is thrown away after a tenth of a second': (
+        CONTROLLER, 'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;',
+        'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,now+SECOND/10);', 'test_rule_limits'),
     'a restart that shows the same level counts': (
         CONTROLLER, '&&scene->goods==NG2_GOODS_UNKNOWN\n                &&ng2_fingerprint_changed(p->restart_fingerprint,scene->fingerprint)){',
         '&&scene->goods==NG2_GOODS_UNKNOWN){', 'test_rule_limits'),

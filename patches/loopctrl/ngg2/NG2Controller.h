@@ -230,7 +230,8 @@ void ng2_controller_continuous_status(const NG2Controller *, NG2ControllerContin
 NG2Controller *ng2_controller_create_cycle(uint64_t now);
 void ng2_controller_destroy(NG2Controller *controller);
 void ng2_controller_cycle_status(const NG2Controller *, NG2ControllerCycleStatus *out);
-/* Admission tightens the adoption deadline to min(capture+150ms, now+100ms).
+/* Admission needs a picture not older than 150ms (a compared retake at any
+ * age); the work then has the level's time (continuation_deadline_ns).
  * Caller checks owner/run/generation/SHA at the same serial cancellation gate. */
 int ng2_controller_cycle_worker_begin(NG2Controller *, uint64_t job_id,
     uint64_t capture_id, uint64_t prefix, uint64_t now);

@@ -26,7 +26,6 @@
 #define CONTINUOUS_PUBLICATION UINT64_C(100000000)
 #define CONTINUOUS_SOURCE UINT64_C(200000000)
 #define CYCLE_CAPTURE_BUDGET UINT64_C(150000000)
-#define CYCLE_WORKER_BUDGET UINT64_C(100000000)
 static const uint64_t leads[7]={150000000,75000000,225000000,300000000,375000000,450000000,25000000};
 static const int dx[5]={0,-1,1,0,0},dy[5]={0,0,0,-1,1};
 /* The end of a run after a real, durably recorded negative restart. Old
@@ -1956,14 +1955,15 @@ static int entry_result_safe(const NG2RingResult *result){
     return 1;
 }
 /* The one rule of a second look (TEST178; FR-111, FR-163-LATE-RETAKE,
- * FR-172-RETAKE-WORKER-TIME, TEST118, TEST124): a judgement that ran out of
- * time, or that read "unknown" with nothing positive and no step left toward
- * the goods, says nothing about the goods. The next picture from the same
- * place is judged instead, at most twice in a level and inside the bounds of
- * the first judgement. An unsent PAUSE is given back; a begun one, a
- * candidate, or a decided restart ends the looking.
- * `drained`: no worker holds the old picture any more. */
-static int look_wait(NG2Controller *p,uint64_t now,int drained,int status){
+ * FR-172-RETAKE-WORKER-TIME, TEST118, TEST124): a picture that was too old
+ * when its work could begin, a judgement that reports it ran out of time, or
+ * one that read "unknown" with nothing positive and no step left toward the
+ * goods, says nothing about the goods. The next picture from the same place
+ * is judged instead, at most twice in a level and inside the bounds of the
+ * first judgement. An unsent PAUSE is given back; a begun one, a candidate,
+ * or a decided restart ends the looking. No worker holds the old picture:
+ * running work ends with the level's time, which also ends the looking. */
+static int look_wait(NG2Controller *p,uint64_t now,int status){
     if(p->restart_yield.s.pending||p->initial_restart.stage==NG2_INITIAL_VETO||!p->cycle.capture_id
         ||p->cycle.candidate_latched||p->cycle_restart_unproved||!cycle_unsent(p)
         ||p->cycle_storage_error||p->cycle.durable_ns||p->cycle.intent_ns||p->cycle.pause_capture_id
@@ -1971,7 +1971,6 @@ static int look_wait(NG2Controller *p,uint64_t now,int drained,int status){
         ||p->cycle_looks>=2||now>p->cycle.continuation_deadline_ns||p->cycle.prefix!=p->s.last_completed_id||p->last_observed_prefix!=p->cycle.prefix
         ||p->cycle_anchor.state!=NG2_FLOOR||p->cycle_anchor.goods==NG2_GOODS_UNKNOWN)return 0;
     p->look_again=1;
-    if(!drained)return 1; /* The running worker keeps its picture until it returns. */
     cycle_unpause(p,now);
     p->cycle.pending=0;p->cycle.status=status;p->cycle.outcome=NG2_RING_UNKNOWN;
     p->cycle.assessment_ns=now;p->cycle.state=NG2_CYCLE_OBSERVE_MORE;p->cycle.release_after_ns=now;
@@ -1981,7 +1980,7 @@ static int look_wait(NG2Controller *p,uint64_t now,int drained,int status){
 }
 static int look_unknown(NG2Controller *p,const NG2RingResult *result,uint64_t now){
     return result->outcome==NG2_RING_UNKNOWN&&entry_result_safe(result)
-        &&!cycle_result_positive_hint(result)&&look_wait(p,now,1,NG2_RING_OK);
+        &&!cycle_result_positive_hint(result)&&look_wait(p,now,NG2_RING_OK);
 }
 
 /* A new judgement of the same goods, inside the bounds of the first one. */
@@ -2149,7 +2148,7 @@ static int look_observe(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     p->look_again=0;++p->cycle_looks;
     cycle_rebind(p,scene,id,start,prefix,now,p->cycle.hold_started_ns,p->cycle_sync_deadline,p->cycle.continuation_deadline_ns);
     /* The picture was compared, so its age says nothing (FR-172): the bound
-     * of the first judgement and the worker's own time stay. */
+     * of the first judgement stays. */
     p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;
     return 1;
 }
@@ -2160,11 +2159,14 @@ static int impl_cycle_worker_begin(NG2Controller *p,uint64_t job,uint64_t captur
         ||!capture||capture!=p->cycle.capture_id||prefix!=p->cycle.prefix)return 0;
     p->last_now=now;
     if(now>p->cycle.deadline_ns){
-        if(!look_wait(p,now,1,NG2_RING_DEADLINE))
+        if(!look_wait(p,now,NG2_RING_DEADLINE))
             cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 0;
     }
-    p->cycle.worker_started_ns=now;p->cycle.deadline_ns=minimum(p->cycle.deadline_ns,now+CYCLE_WORKER_BUDGET);
+    /* The picture was fresh when its work began, and no step can follow
+     * before the answer: the work has the level's own time (TEST180; a hot
+     * phone needs three times as long, and work that is cut is done again). */
+    p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;
     p->cycle.state=NG2_CYCLE_ASSESS;return 1;
 }
 static int initial_restart_assess(NG2Controller *p,const NG2RingResult *result,uint64_t now){
@@ -2248,7 +2250,7 @@ static int cycle_assess(NG2Controller *p,uint64_t job,uint64_t capture,uint64_t 
             return 1;
         }
         if(result->status==NG2_RING_OK||result->status==NG2_RING_DEADLINE){
-            if(look_wait(p,now,1,NG2_RING_DEADLINE))return 1;
+            if(look_wait(p,now,NG2_RING_DEADLINE))return 1;
         }
         cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);return 1;
     }
@@ -3392,7 +3394,7 @@ static int restart_yield_tick(NG2Controller *p,uint64_t now){
 static int cycle_tick(NG2Controller *p,uint64_t now,NG2Command *out){
     if(p->cycle.pending&&((p->cycle.capture_id&&now>p->cycle.deadline_ns)
         ||(!p->cycle.capture_id&&now-p->cycle.hold_started_ns>=TRANSITION))){
-        if(p->cycle.capture_id&&look_wait(p,now,p->cycle.worker_started_ns==0,NG2_RING_DEADLINE))return 0;
+        if(p->cycle.capture_id&&look_wait(p,now,NG2_RING_DEADLINE))return 0;
         cycle_failure(p,now,p->cycle.capture_id?NG2_RING_DEADLINE:NG2_RING_KERNEL,
             p->cycle.capture_id?NG2_REASON_LATE:NG2_REASON_CAPTURE);
     }

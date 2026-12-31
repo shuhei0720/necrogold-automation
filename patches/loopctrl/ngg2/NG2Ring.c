@@ -518,16 +518,6 @@ static int image_price_promotion(const unsigned char *rgba,const RingObservation
     }
     return checkpoint(options,result);
 }
-static void item_witness(const unsigned char *rgba,const NG2RingRow *row,NG2RingCoverage *out) {
-    for(int s=0;s<3;s++) {
-        int cx=row->left+36*s,count=0;
-        for(int y=row->sy+24;y<row->sy+66;y++)for(int x=cx-18;x<cx+18;x++) {
-            const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-            count+=((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55;
-        }
-        out->observed_items+=count>=24;
-    }
-}
 /* Only the requested target is searched. The supported normal 1-1 shop
  * has three 36px offer cells; one cell of observed floor on each side forms
  * B=[left-54,sy+24,180,67]. Every integer top-left of EVERY canonical primary
@@ -848,17 +838,6 @@ static int visible_cells_seen147(int left,int sy) {
     int32_t strip[4]={left-54,sy+24,180,67};
     return visible_frame147(strip);
 }
-/* A dim target loses its bound once its gain falls below the .37 clamp. The
- * target ring's brightest pixel is 215 in the user's screenshot (below .47 of
- * it at gain .37); every lit offer in the received images reaches 118. Rows
- * sy+35.. hold every offer's lower part at every bob height. */
-static int visible_lit147(const unsigned char *rgba,int cx,int sy) {
-    for(int y=sy+35;y<sy+66;y++)for(int x=cx-17;x<cx+18;x++) {
-        const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-        if(((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>=100)return 1;
-    }
-    return 0;
-}
 static int visible_endcap147(const unsigned char *rgba,const RingObservation *o,int cx,int sy,NG2RingEndcap *out) {
     int32_t box[4]={cx-12,sy+36,25,25},price[4]={cx-11,sy+69,23,20};
     if(!visible_seen147(box)||!visible_frame147(price))return 0;
@@ -919,9 +898,10 @@ static int visible_cell147(const NG2RingSlot *slot,int cx,int sy,int index) {
  * lap 3) or something drawn over the target (an enemy such as a white
  * skeleton, the beat-skip text). The absence claim must hold with such
  * pixels at their worst (the TEST147 rule for pixels that may be hidden):
- * each is filled with the target's own value at the gain of the pose's other
- * pixels, and no target pose where an offer stands may then reach the
- * candidate bound .80. White is the observation's white (as price ink),
+ * each is filled with the target's own value, as bright as the game draws
+ * goods in view (TEST180: a hidden target is not dimmer than a shown one),
+ * and no target pose where an offer stands may then reach the candidate
+ * bound .80. White is the observation's white (as price ink),
  * yellow the observation's sign colour, and a dark pixel within 2 px of
  * white is that white's outline. The item's own detail that the target does
  * not have (the scroll's writing) keeps its bound low. */
@@ -931,38 +911,49 @@ static int visible_cover_pixel152(const unsigned char *rgba,const RingObservatio
     int green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
     return r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000;
 }
+/* Goods that are lit: each of the three places holds 24 lit pixels of its
+ * own. What the cover rule takes as cover (white text, the sign's yellow) is
+ * not the goods, so a black shape under a text is not seen (TEST180; every
+ * item of the received negatives has 55 such pixels or more). */
+static void item_witness(const unsigned char *rgba,const RingObservation *o,const NG2RingRow *row,NG2RingCoverage *out) {
+    for(int s=0;s<3;s++) {
+        int cx=row->left+36*s,count=0;
+        for(int y=row->sy+24;y<row->sy+66;y++)for(int x=cx-18;x<cx+18;x++) {
+            const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
+            count+=((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55&&!visible_cover_pixel152(rgba,o,x,y);
+        }
+        out->observed_items+=count>=24;
+    }
+}
 static double visible_filled_bound152(const unsigned char *rgba,const unsigned char *cover,int x0,int y0,
                                       int width,const Sprite *sp,int x,int y) {
     double count=sp->count,dark=sp->dark_count;
-    int64_t dot=0,energy=0,total=0,square=0,cross=0,held_sum=0,held_square=0;int held=0;
+    int64_t total=0,square=0,cross=0,held_sum=0,held_square=0;int held=0;
     for(int k=0;k<sp->count;k++) {
         const Bright *p=&sp->bright[k];int px=x+p->dx,py=y+p->dy,t=p->r+p->g+p->b;
         if(cover[(py-y0)*width+px-x0]){held++;held_sum+=t;held_square+=(int64_t)t*t;continue;}
         const unsigned char *q=rgba+4*((size_t)py*RING_W+px);int v=q[0]+q[1]+q[2];
-        dot+=q[0]*p->r+q[1]*p->g+q[2]*p->b;energy+=p->r*p->r+p->g*p->g+p->b*p->b;
         total+=v;square+=(int64_t)v*v;cross+=(int64_t)v*t;
     }
     for(int k=0;k<sp->dark_count;k++)held+=cover[(y+sp->dark[k].dy-y0)*width+x+sp->dark[k].dx-x0]!=0;
     if(!held)return 0.0;
-    /* The held pixels take the target's own value at the other pixels' gain. */
-    double gain=energy>0?probe_div((double)dot,(double)energy):1.0;if(gain<.37)gain=.37;if(gain>1.3)gain=1.3;
-    double sum=probe_add((double)total,probe_mul(gain,(double)held_sum));
-    double squares=probe_add((double)square,probe_mul(probe_mul(gain,gain),(double)held_square));
-    double products=probe_add((double)cross,probe_mul(gain,(double)held_square));
+    /* The held pixels take the target's own value: the game draws goods in
+     * view at their own brightness (the received targets fit a gain of
+     * 1.01..1.04), and what no light reaches as a black shape. */
+    double sum=(double)(total+held_sum),squares=(double)(square+held_square),products=(double)(cross+held_square);
     double product=probe_mul(probe_sub(squares,probe_div(probe_mul(sum,sum),count)),sp->target_var);
     double norm=probe_sqrt(product>0.0?product:0.0);
     double shape=probe_div(probe_sub(products,probe_div(probe_mul(sum,(double)sp->target_sum),count)),norm>9.0?norm:9.0);
     if(shape<0.0)shape=0.0;
     /* As binary_pose_bound: every pixel possible and outlined bounds the value. */
     if(probe_add(.55,probe_mul(.45,shape))<.799999999)return 0.0;
-    double limit=probe_add(probe_mul(3.0,probe_add(13.0,probe_mul(15.0,gain))),1e-9);
+    /* As the candidate's own tolerance at gain 1: 3*(13+15). */
     int possible=0,outline=0;
     for(int k=0;k<sp->count;k++) {
         const Bright *p=&sp->bright[k];int px=x+p->dx,py=y+p->dy;
         if(cover[(py-y0)*width+px-x0]){possible++;continue;}
         const unsigned char *q=rgba+4*((size_t)py*RING_W+px);
-        possible+=fabs(probe_sub(q[0]+q[1]+q[2],probe_mul(gain,p->r+p->g+p->b)))<limit
-            &&fabs(probe_sub(q[1],probe_mul(gain,p->g)))<limit;
+        possible+=abs(q[0]+q[1]+q[2]-(p->r+p->g+p->b))<=84&&abs(q[1]-p->g)<=84;
     }
     for(int k=0;k<sp->dark_count;k++) {
         int px=x+sp->dark[k].dx,py=y+sp->dark[k].dy;
@@ -1100,16 +1091,13 @@ static int visible_coverage147(const unsigned char *rgba,const RingObservation *
         if(!visible_endcap147(rgba,observation,base.left+(side?108:-36),base.sy,&w->endcaps[side])) {
             result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
         }
-    for(int k=0;k<3;k++)if(!visible_lit147(rgba,base.left+36*k,base.sy)) {
-        result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
-    }
     int open=1;
     status=visible_cover152(rgba,observation,options,&work,work.rows,n,&open);
     if(status||open){result->checks=work.checks;result->finished_ns=work.finished_ns;return status;}
     /* An unexplained or misplaced price keeps the row open. */
     price_witness(rgba,observation,&work.rows[selected],w);
     for(int s=0;s<3;s++)memcpy(w->item_boxes[s],work.rows[selected].slots[s].non_target_icon_box,sizeof(w->item_boxes[s]));
-    item_witness(rgba,&work.rows[selected],w);w->non_target_items=3;
+    item_witness(rgba,observation,&work.rows[selected],w);w->non_target_items=3;
     work.coverage=NG2_RING_COVERAGE_COMPLETE;work.selected_row=selected;work.selected_partial=-1;
     if(w->observed_items!=3||w->observed_prices!=3||w->unmatched_prices||!visible_negative147(&work)) {
         result->checks=work.checks;result->finished_ns=work.finished_ns;return NG2_RING_OK;
@@ -1286,12 +1274,16 @@ int ng2_ring_assess_rgba(const unsigned char *rgba,size_t bytes,size_t stride,
     if(!status&&result->outcome==NG2_RING_UNKNOWN&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)
         status=visible_coverage147(rgba,&observation,observed_signs,sign_count,options,result);
     if(!status)status=checkpoint(options,result);
+    /* Goods in view whose absence is not proved are not seen completely
+     * (TEST180): the Controller looks again or walks closer, for a part of
+     * the goods and for all three alike. */
     if(!status&&options->scene&&options->scene->abi_version==NG2_ABI_VERSION
        &&options->scene->struct_size==sizeof(NG2Scene)&&options->scene->state==NG2_FLOOR
-       &&options->scene->goods==NG2_GOODS_PARTIAL) {
+       &&(options->scene->goods==NG2_GOODS_PARTIAL
+          ||(options->scene->goods==NG2_GOODS_VISIBLE&&result->coverage!=NG2_RING_COVERAGE_COMPLETE))) {
         result->coverage=NG2_RING_COVERAGE_INCOMPLETE;
-        result->partial_safe_no_positive=result->outcome==NG2_RING_UNKNOWN
-            &&(result->partial_count>0||result->row_count>0);
+        result->partial_safe_no_positive=options->scene->goods==NG2_GOODS_PARTIAL
+            &&result->outcome==NG2_RING_UNKNOWN&&(result->partial_count>0||result->row_count>0);
     }
     if(!status)status=partial_positive124(rgba,options,result,sign_count);
     if(!status&&result->coverage==NG2_RING_COVERAGE_COMPLETE) {
