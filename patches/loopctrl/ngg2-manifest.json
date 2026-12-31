@@ -60,11 +60,11 @@
     },
     "LoopCtrlUITests/NG2Controller.c": {
       "source": "NG2Controller.c",
-      "sha256": "fbdd304190c0347f1d74ccf67854f45ef84db4e6560c4721c61126ad47220277"
+      "sha256": "c929e5c69371e76023ab88c7d19cb9a6bd4ef8fbf8d985dacbd3e4316046b1fa"
     },
     "LoopCtrlUITests/NG2Controller.h": {
       "source": "NG2Controller.h",
-      "sha256": "30ccbe347c51ede286eb7be4beac1962c786c4a01c66423dd07824cb95f9389c"
+      "sha256": "7dde2848654a9f657dc6c9d6e35b16b3214108581f7fa44a7c2a1cebdd172d0e"
     },
     "LoopCtrlUITests/NG2Core.h": {
       "source": "NG2Core.h",
@@ -116,7 +116,7 @@
     },
     "LoopCtrlUITests/NG2Ring.c": {
       "source": "NG2Ring.c",
-      "sha256": "b803eadc48e7279df91a9c507a18c8f99c4ca95438e464fa147bb4d31a59d325"
+      "sha256": "3500567e5259cba09ec9171448ba7829e829bdfe55b7237e9b8e9d3566c5713a"
     },
     "LoopCtrlUITests/NG2Ring.h": {
       "source": "NG2Ring.h",
