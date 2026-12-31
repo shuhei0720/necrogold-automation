@@ -911,18 +911,23 @@ static int visible_cover_pixel152(const unsigned char *rgba,const RingObservatio
     int green_limit=(r*1050+999)/1000;if(green_limit>255)green_limit=255;
     return r>57&&g>r*865/1000&&g<green_limit&&b<(g*240+999)/1000;
 }
-/* Goods that are lit: each of the three places holds 24 lit pixels of its
- * own. What the cover rule takes as cover (white text, the sign's yellow) is
- * not the goods, so a black shape under a text is not seen (TEST180; every
- * item of the received negatives has 55 such pixels or more). */
+/* Goods that are lit: each of the three places holds 12 lit pixels of its
+ * own. What the cover rule takes as cover (white text, the sign's yellow) and
+ * the pixels beside it, its soft edge, are not the goods: a black shape under
+ * a text is not seen (TEST180; an item name shown by mistake leaves 9 such
+ * pixels at most, every item of the received negatives has 19 or more). */
+static int item_lit(const unsigned char *rgba,const RingObservation *o,int x,int y) {
+    const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
+    if(((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)<=55)return 0;
+    for(int v=y-1;v<=y+1;v++)for(int u=x-1;u<=x+1;u++)
+        if(u>=0&&u<RING_W&&v>=0&&v<RING_HH&&visible_cover_pixel152(rgba,o,u,v))return 0;
+    return 1;
+}
 static void item_witness(const unsigned char *rgba,const RingObservation *o,const NG2RingRow *row,NG2RingCoverage *out) {
     for(int s=0;s<3;s++) {
         int cx=row->left+36*s,count=0;
-        for(int y=row->sy+24;y<row->sy+66;y++)for(int x=cx-18;x<cx+18;x++) {
-            const unsigned char *p=rgba+4*((size_t)y*RING_W+x);
-            count+=((19595u*p[0]+38470u*p[1]+7471u*p[2]+32768u)>>16)>55&&!visible_cover_pixel152(rgba,o,x,y);
-        }
-        out->observed_items+=count>=24;
+        for(int y=row->sy+24;y<row->sy+66;y++)for(int x=cx-18;x<cx+18;x++)count+=item_lit(rgba,o,x,y);
+        out->observed_items+=count>=12;
     }
 }
 static double visible_filled_bound152(const unsigned char *rgba,const unsigned char *cover,int x0,int y0,
@@ -963,6 +968,17 @@ static double visible_filled_bound152(const unsigned char *rgba,const unsigned c
     double value=probe_mul(probe_add(probe_div(probe_mul(.55,possible),count),probe_mul(.45,shape)),
                            probe_add(.80,probe_div(probe_mul(.20,outline),dark)));
     value=probe_add(value,1e-12);return ng2_ring_round9(value<1.0?value:1.0);
+}
+/* The target costs 250 in every shop that held it (14 of 14 received; the
+ * game prices an item alike in every run of this level), so an offer whose
+ * price has fewer than three digits is not the target, whatever lies over it
+ * (TEST180: white foot wraps for 88). Every received price of three digits
+ * reaches cx-5 and cx+8 or beyond and none of one or two leaves cx-5..cx+6:
+ * a price of three digits that is partly hidden does not read as a shorter
+ * one. */
+static int visible_short_price180(const unsigned char *rgba,int cx,int sy) {
+    int32_t box[4];
+    return ng2_goods_price_line(rgba,(size_t)RING_W*4,cx,sy,box)&&box[0]>=cx-5&&box[0]+box[2]-1<=cx+6;
 }
 static int visible_cover152(const unsigned char *rgba,const RingObservation *observation,
                             const NG2RingOptions *options,NG2RingResult *result,
@@ -1011,6 +1027,7 @@ static int visible_cover152(const unsigned char *rgba,const RingObservation *obs
     for(int i=0;i<count;i++)for(int k=0;k<3;k++)for(size_t s=0;s<sizeof(sprites)/sizeof(sprites[0]);s++) {
         const Sprite *sp=&sprites[s];int cx=rows[i].left+36*k;
         if((status=checkpoint(options,result)))return status;
+        if(visible_short_price180(rgba,cx,rows[i].sy))continue;
         for(int y=rows[i].sy+24;y<=rows[i].sy+37;y++)for(int x=cx-sp->width/2-2;x<=cx-sp->width/2+2;x++) {
             if(x<x0||y<y0||x+sp->width>x1||y+sp->height>y1)return NG2_RING_KERNEL;
             int ax=x-x0,ay=y-y0,bx=ax+sp->width,by=ay+sp->height;

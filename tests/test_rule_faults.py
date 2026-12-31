@@ -82,6 +82,8 @@ FAULTS = {
     'a dark screen after the pause ends nothing': (
         CONTROLLER, 'if(p->scene.state==NG2_UNKNOWN){if(now-p->transition_ns>=TRANSITION)terminal(p,now,NG2_REASON_SCREEN);return 0;}',
         'if(p->scene.state==NG2_UNKNOWN)return 0;', 'test_rule_limits'),
+    'the pictures that said nothing before a stop are not named': (
+        CONTROLLER, 'if(p->unreadable&&!out->anchor_capture_id)out->anchor_capture_id=p->unreadable_first_id;', '', 'test_rule_limits'),
     'a judgement goes on after the time of its level': (
         CONTROLLER, 'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;',
         'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns+60*SECOND;', 'test_rule_limits'),
@@ -129,6 +131,21 @@ FAULTS = {
     'a covered ring is absent': (
         RING, 'if(visible_filled_bound152(rgba,cover,x0,y0,width,sp,x,y)>=.80)', 'if(visible_filled_bound152(rgba,cover,x0,y0,width,sp,x,y)>=80)',
         'test_rule_price.PriceTests.test_a_ring_behind_something_white_is_never_absent'),
+    'goods that are not lit are seen': (
+        RING, 'out->observed_items+=count>=12;', 'out->observed_items+=1;',
+        'test_rule_price.PriceTests.test_a_text_over_the_black_shape_of_the_ring_is_not_goods'),
+    'the grey at the edge of a text is the goods': (
+        RING, 'for(int v=y-1;v<=y+1;v++)for(int u=x-1;u<=x+1;u++)', 'for(int v=y;v<=y;v++)for(int u=x;u<=x;u++)',
+        'test_rule_price.PriceTests.test_a_text_over_the_black_shape_of_the_ring_is_not_goods'),
+    'white over an item of a short price keeps the shop open': (
+        RING, 'if(visible_short_price180(rgba,cx,rows[i].sy))continue;', 'if(0&&visible_short_price180(rgba,cx,rows[i].sy))continue;',
+        'test_rule_price.PriceTests.test_white_over_an_item_of_a_two_digit_price_hides_no_ring'),
+    'a part of a long price is a short price': (
+        RING, '&&box[0]>=cx-5&&box[0]+box[2]-1<=cx+6', '',
+        'test_rule_price.PriceTests.test_a_ring_behind_something_white_is_never_absent'),
+    'all three goods in view that decide nothing are seen completely': (
+        RING, '||(options->scene->goods==NG2_GOODS_VISIBLE&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)', '',
+        'test_rule_price.PriceTests.test_goods_in_view_that_decide_nothing_are_seen_incompletely'),
     'something like the ring is called the ring': (
         RING, '||ng2_ring_round9(slot->icon_score)<.94', '||ng2_ring_round9(slot->icon_score)<.80',
         'test_rule_price.PriceTests.test_a_ring_that_is_only_much_alike_is_a_candidate'),

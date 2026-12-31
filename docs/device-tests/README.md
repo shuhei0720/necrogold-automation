@@ -4196,3 +4196,45 @@ build5064、Release `test179-build5064`（id 501331162、CODE `5862761e2ba0eed4d
 - 配布前の確認: 受領756回の記録の再生（7,807回のタップが前の版と全部同じ）、商品の画像623枚と割れ目3,738枚で変わったもの0、Python 64単位・911件、Swiftの全部の場合と38の故障。
 - レビュー: 安全・網羅・残りものの3つ。判定は[レビュー](../reviews/test179-review.md)。
 - iPhone上は未確認。TEST178の2つの直し（値段の読み、扉の前の揺れ）もこの版で初めて確かめる。次の記録で見るもの: 3品が見えているのに未確定で止まる回と、扉の前で `screen` になる回が無いこと。前の版より悪くなった止まり方が無いこと。
+
+### TEST179受領（2026-12-31 日本時間）
+
+build5064（Release `test179-build5064`、iPhone12,1）でアプリの「開始」。セッション `20261226T142152Z` の続き、2026-12-29 16:56〜12-30 15:48。243回、リスタート794回、1,450歩。**商品の判定が付いたのは219回**: 対象なし214、**「のろいのゆびわ」5回**（12-29 16:59・22:15・22:19・22:30・22:44。画像で見て全部本物、250）。返却は35ファイル（記録6、回29）。TEST178（build5063）の実機の記録は無いので、TEST178の2つの直しもこの受領で初めて見た。
+
+利用者: 「設定忘れてたり間違えたりで何度か停止したかもなので確認して欲しい。（コントロールの設定忘れと、アイテム名の非表示忘れ）」。夜の22:17〜22:44に止まった15回（操作が効かない3・オプション画面4・手で開かれたポーズ4・商品名が出ている3・「開始」の直後1）は、設定を直していた時のものとして数えない（利用者の承認「いいよ」、2026-12-31）。
+
+| 時刻 | 回数 | 対象なし | 指輪 | 未確定 | 読めず |
+| --- | --- | --- | --- | --- | --- |
+| 12-29 16:56〜16:59 | 19 | 18 | 1 | 0 | 0 |
+| 12-29 22:15〜22:44（設定を直していた） | 65 | 46 | 4 | 3 | 12 |
+| 12-30 15:19〜15:48 | 159 | 150 | 0 | 6 | 2（ほかに利用者の終了1） |
+
+**直すのは12-30の8回**: 未確定6回（`goods` 5、`late` 1）と、読めずに続けた2回（`screen`）。どれも止まらずに次の回へ続いた。原因と対策は[修正記録](../fix-records.md)のTEST180、[計画](../plans/test180-goods-proof-judgement-time.md)。
+
+- `session-20261229T135245Z.zip`: 25,802,985 bytes、SHA `fc0e54abce6c5cf96e7c96a9e4d160c5f7f1e2179cbedeaee78a13096cb38a07`。
+- `session-20261229T135255Z.zip`: 25,630,772 bytes、SHA `83358e5cb20578f524803392fd61eae43bd0900cddd9574333c37c165e8917e2`。
+- `session-20261229T135300Z.zip`: 14,242,210 bytes、SHA `52054f60fac88e53e408e2f5e43fb9f6fcb92737a3a9d81667c37695bf348a8e`。
+- `session-20261231T025744Z.zip`: 26,166,616 bytes、SHA `d6b6bbbac1749c4692821c5502494c363cb67c082f347904f09e1459c713c701`。
+- `session-20261231T025752Z.zip`: 25,839,427 bytes、SHA `7b07397b91a993c9ac95b256faf741ac4349d5f1722a70f8722e202930f36494`。
+- `session-20261231T025757Z.zip`: 12,175,338 bytes、SHA `fe040a857e5d417565825573540718530a7c7b7250444138948fb93099ac1a9d`。
+- `test-126-b75e581df5ee41148a0183d437e58017.zip`: 8,023,349 bytes、SHA `1d7a7092d566b4adafdb5c624fc7d69ee9165aa71eaebb47fdecf7e4d5d1ec8f`。12-29 16:59。19回目。`target` で止まって知らせた（指輪250、自動購入なし）
+- `test-126-dec221ae05174ea3942736273180843b.zip`: 8,088,852 bytes、SHA `90fd5ae3510b1cfed7a9bdc919595bfbf41ad282cf983a9f2fc4440410f56663`。12-29 22:15。候補として止まって知らせた（指輪250）
+- `test-126-df6ea3302a89476eb6d6b249c13a1112.zip`: 6,576,337 bytes、SHA `48d0e4e8cbbcdd0f6b75ddb0e988cd159ba1519923d415e65de3cc71097b38e9`。12-29 22:19。候補として止まって知らせた（指輪250）
+- `test-126-52adb12865eb45a38a5cf4e6bc7d8405.zip`: 7,745,122 bytes、SHA `60c1bf12a2ea2619ed6bdb19a1970831f00239054fd63dc06b4533994e409d50`。12-29 22:30。候補として止まって知らせた（指輪250。商品名が表示されていた）
+- `test-126-9bfaeff433cb45e68abeeb3d53b81ecb.zip`: 7,449,038 bytes、SHA `43c789fe3a13a90b54aa24e7568002e5a1ac354624ef14fa7ddb39e06aec93a6`。12-29 22:44。候補として止まって知らせた（指輪250）
+- `test-126-4fb48c3ccca8430fab47095c23a193a3.zip`: 6,634,669 bytes、SHA `e91e5ed6be95c6ecb71bff88843456e803a3e854359d6e913383ae9b64308da2`。12-30 15:25。2歩の後、床でもポーズでもない画面が約3秒続いて `screen`。FR-180-BLIND-PICTURES
+- `test-126-e17772eef9c04636a02fde40d04ebf7d.zip`: 7,331,105 bytes、SHA `169125e0ab1ee681918e40edfb760a8ad78a2d1350bb9632154ca161b1b6d684`。12-30 15:28。3品が見えて未確定の `goods`（白い剣の店）。FR-180-WHITE-ITEM
+- `test-126-7e86e37d4a2b486686d02a4fde905588.zip`: 6,249,463 bytes、SHA `52396463f5f37d75657cab9bc52bc3c6a5dbc463c3f30d609d4049d973a75a14`。12-30 15:32。7回目のやり直しの後、床でもポーズでもない画面が約3秒続いて `screen`。FR-180-BLIND-PICTURES
+- `test-126-d57f3de5ba57459697b1cfefa97478a1.zip`: 7,836,854 bytes、SHA `81e677800c798fc98ba5cfee0b5d5abb84bb07d7688ebd9737f6bae11104adc3`。12-30 15:40。3品が見えて未確定の `goods`（白い足の布88の店）。FR-180-WHITE-ITEM-PRICE
+- `test-126-1ba61d7dbb434302b281c25b6918a8aa.zip`: 6,406,115 bytes、SHA `b1ff3bf20d8e1641e154ac1b0586c7ef8ab022a311e0aa89030fecf0425de234`。12-30 15:41。3品が見えて未確定の `goods`（暗い色の商品13の店）。FR-180-DARK-ITEM
+- `test-126-93faadfb9bfc40f88278720deefa608b.zip`: 7,084,662 bytes、SHA `bf2cd10adccf1c63a6bd24e6421089b0087b3bfc6287f16110a3abc89fd67b8a`。12-30 15:44。3品が見えて、判定と取り直し2回が時間切れの `late`（熱の状態2）。FR-180-JUDGE-WORK-TIME
+- `test-126-af809afe156048e5bd463261c6506776.zip`: 6,908,941 bytes、SHA `dfb43db24ae0e94c7bb33a4981808173a91ec89350c22499c92316ab57526d09`。12-30 15:47。3品が見えて未確定の `goods`（暗い色の商品13の店）。FR-180-DARK-ITEM
+- `test-126-da2e7882ad894ce389e550c42780ad87.zip`: 6,667,764 bytes、SHA `51f02069f31d787421156273fa20c63b01f77ba3a72912e8cf00922e28bbb886`。12-30 15:47。3品が見えて未確定の `goods`（暗い色の商品13の店）。FR-180-DARK-ITEM
+- `test-126-2a711b476884426aa7f992c87c739072.zip`: 10,043 bytes、SHA `4b482d5a455e3564f115350f8d78f9fb441c31b65b9a1852c6644a525eeb87dd`。12-30 15:48。利用者がゲームから離れて、周回が終わった（`foreground`）
+- **数えない回**（利用者が設定を直していた夜の22:17〜22:44、15ファイル。利用者の承認 2026-12-31）: `test-126-028e5e8dabf04b46a0d0b340460459b3.zip`（1,609,452 bytes、SHA `5757e7ac8a21eecd90234a36c2a438a0bdcf04941249b31f5197d1b34de8f623`）（22:17:30、`restart`）・`test-126-802605d576fe4499adce25f2b0b31f35.zip`（8,092,579 bytes、SHA `d2646ef0585e165a825bc449902252fd8743cb3b1cc06f0d0c5213fc197cb26c`）（22:17:55、`movement`）・`test-126-67b72f57d45847f0aa6d3ffc92e40219.zip`（5,975,514 bytes、SHA `9f4a02fb26ec8eaa7821c90a2b3b7cf8632c2f5e4696ef456443eee35160ca2c`）（22:18:02、`screen`）・`test-126-f032df04c3eb4d538a27a70f38e797a2.zip`（3,934,400 bytes、SHA `07509aba72a8d02e61afd265955f6c6a749fb38d49b0c9a1bfcd3f8dccf136b2`）（22:27:29、`screen`）・`test-126-15b64ce480d74f418423fede73a8c5e3.zip`（2,212,402 bytes、SHA `a7328255e1a8b831fb0348d70d06a7fe705f8d075c030408b28fa631162d7a49`）（22:27:35、`screen`）・`test-126-c4eadc34524b4114a0d5ce6f4c792f43.zip`（6,595,273 bytes、SHA `bdec75aad16afa77059e8091111d7e9906455380274723a929f1132642fe5bbc`）（22:39:07、`movement`）・`test-126-fab97bd342754295aea07081b6165b54.zip`（3,597,240 bytes、SHA `ada5860655a24799333b2467a181acd4179212cc1b389136b51bf4bc2247ec5b`）（22:39:10、`screen`）・`test-126-7ddf4f05a37e445db1ad8f93c167f5dc.zip`（2,324,725 bytes、SHA `5d15865f554164082bfe01823f8f2aa43c67e1d150898a7299a73750a5e550ab`）（22:39:17、`screen`）・`test-126-c4a6e2a4f5b84d669fb57e42cef3ea7f.zip`（7,201,598 bytes、SHA `095cc9882927d5e90a2c2f6d3eecb2790703359df913f6473e53794598d2d321`）（22:39:28、`goods`）・`test-126-7f193bf786154ddb86abbf6ce55939b6.zip`（6,332,351 bytes、SHA `841483eb49c9b123c93e67a8fea8fbc52e3f23ba4c42d6f4c93904e33317ccb9`）（22:40:06、`goods`）・`test-126-feb95339f45f46ea9fc9e97a3098ac37.zip`（8,036,597 bytes、SHA `c425f47e029557ea77da1b9d57fd5113f6bc8f8f473b8fbf5ed1cebbfa118bad`）（22:40:48、`goods`）・`test-126-880ebadb8e7047a595e1dea316324537.zip`（81,172 bytes、SHA `9e342c1934631f9a8f0afc01e2772c4641ec20d7cf042b69e3ef532bd941a6b0`）（22:41:20、`screen`）・`test-126-df4bd535e25642b2a16590a6731c42cb.zip`（2,617,087 bytes、SHA `a612cbfbe5961e6578619693bacf207bc08f4396d6f6d01265e8bc7eda729934`）（22:41:27、`screen`）・`test-126-5b97c52be954411bb3847604c33c9c1e.zip`（81,176 bytes、SHA `e9f44a0df3d3411453d47964f0fb06da1cae339fa6b5c907d493c7bfc337e72e`）（22:41:43、`screen`）・`test-126-78dea1ca87a3496a916e7941bc567377.zip`（1,644,160 bytes、SHA `96c3274496a0780532ac212fa17bf11323fb91609b397cae6f3f74aee3f372aa`）（22:41:50、`screen`）。
+- **到達率**（12-30の159回、利用者の終了を除く158回）: 商品の判定まで150回、3品が見える所までは156回（未確定の6回は全部、3品が見えた後）。商店まで行かなかったのは読めなかった2回。
+- **TEST178の2つの直し**: FR-177-ITEM-ON-PRICE（値段の読み）は、値段の行が成り立たずに未確定になった回が0。FR-177-DOOR-STEP-FLICKER（扉の前の揺れ）は、扉の前で一歩を取り下げて `screen` になった回が0。TEST178でまとめた証明の条件が合わない店（暗い色の商品・白い商品）で、未確定が5回出た（FR-180-DARK-ITEM・FR-180-WHITE-ITEM・FR-180-WHITE-ITEM-PRICE。build5062の判定では「無い」と読める回帰）。
+- **熱**: `93faadfb` の回は熱の状態2。撮影から判定の開始までが約90ミリ秒、判定の仕事もふだんの約3倍（FR-180-JUDGE-WORK-TIME）。
+- 遊びながらの保存は243回のうち211回。
+- **画像のラベル**: 商品94枚（合計716＋画面写真1、違反0・未ラベル0）。商品名が出ていた4回（`52adb128`・`7f193bf7`・`c4a6e2a4`・`feb95339`）はラベルにそう書いた。TEST166の `ca7af96c` のラベルの説明の誤り（指輪を50と書いていた。画像では指輪は250、50は金の輪）を直した。
+- 受領の保管: 非公開の `necrogold-device-data`（`bcf1ce3`）。

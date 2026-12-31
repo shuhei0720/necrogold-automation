@@ -3,10 +3,11 @@
 Requirements (docs/contracts/native-control.md): a run ends after 180 seconds, a walk
 after 45, both without another step; the series ends all its runs; without a picture, or
 without a known screen, nothing is pressed and the run ends after four seconds; the
-judgement of the goods has a tenth of a second.
+work on a picture of the goods has the time of its level.
 """
 import unittest
 
+from tests import native_case as case
 from tests import native_levels as levels
 from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, Game, Level
 
@@ -106,6 +107,38 @@ class LimitTests(unittest.TestCase):
                 self.assertEqual(['late', 'goods'][held], game.end)
                 self.assertNotIn(NEGATIVE, game.judgements)
                 self.assertNotIn(RESTART, [tap.kind for tap in game.taps])
+
+    def test_a_run_that_ends_on_pictures_that_say_nothing_names_the_first_and_the_last_of_them(self):
+        """TEST179 (4fb48c3c, 7e86e37d: about three seconds of pictures that could not be read, none of them in
+        the record): the app keeps the pictures the stop names, so the first is named while they last."""
+        class Blind(Game):
+            def observe(self, taken):
+                super().observe(taken)
+                if taken[3].state == 0:
+                    self.blind.append(self.serial)
+                    self.blind_ns.append(self.now)
+
+        def blind(start, end):
+            def see(scene, game):
+                if scene.state == 2 and start * SECOND <= game.now - game.started < end * SECOND:
+                    scene.state = 0
+            game = Blind(self, Level(levels.SIGHT['corridor']), first=False, see=see)
+            game.blind, game.blind_ns = [], []
+            return game
+
+        game = blind(2, 99).play(until=lambda g: len(g.blind) >= 3)
+        seen = case.stop_detail(game.lib, game.engine)
+        self.assertEqual((0, game.blind[0], game.blind[0] - 1), (seen.valid, seen.anchor_capture_id, seen.observed_capture_id))
+        game.play()
+        seen = case.stop_detail(game.lib, game.engine)
+        self.assertEqual('screen', game.end)
+        last = max(number for number, at in zip(game.blind, game.blind_ns) if at <= seen.at_ns)  # one more may follow the stop
+        self.assertEqual((1, game.blind[0], last), (seen.valid, seen.anchor_capture_id, seen.observed_capture_id))
+        self.assertGreater(last, game.blind[0] + 20)
+        game = blind(2, 2.5).play(until=lambda g: g.now - g.started >= 3 * SECOND)
+        seen = case.stop_detail(game.lib, game.engine)
+        self.assertGreater(len(game.blind), 3)
+        self.assertEqual((0, 0, None), (seen.valid, seen.anchor_capture_id, game.end))  # the game came back: nothing is named
 
     def test_a_restart_that_shows_the_same_level_is_no_new_level(self):
         """The menu may close without a restart: the same level is not walked as a new one."""

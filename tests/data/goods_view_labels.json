@@ -3714,7 +3714,7 @@
    "full": true,
    "items": 3,
    "target": true,
-   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, a gold circlet 50 and the target ring 250, all three prices read; seen from the door on the right (AI label)"
   },
   {
    "test": "test166",
@@ -3725,7 +3725,7 @@
    "full": true,
    "items": 3,
    "target": true,
-   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, a gold circlet 50 and the target ring 250, all three prices read; seen from the door on the right (AI label)"
   },
   {
    "test": "test166",
@@ -3736,7 +3736,7 @@
    "full": true,
    "items": 3,
    "target": true,
-   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, the target ring 50 and a 250 item, all three prices read; seen from the door on the right (AI label)"
+   "why": "target shop (TEST166, ca7af96c, the run stopped on it as candidate: user 2026-12-24 \"呪いの指輪が出るまでテストした\"): apple 25, a gold circlet 50 and the target ring 250, all three prices read; seen from the door on the right (AI label)"
   },
   {
    "test": "test166",

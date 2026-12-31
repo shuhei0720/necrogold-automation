@@ -11,8 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WIDTH, HEIGHT, CELL = 896, 414, 36
 FLOOR, WALL, MORTAR, FACE, INK = (27, 17, 15), (205, 160, 40), (80, 58, 15), (220, 210, 10), (245, 245, 245)
-DIGITS = {'0': ('111', '101', '101', '101', '101', '101', '111'),
-          '1': ('010', '110', '010', '010', '010', '010', '111')}
+# The digits as the game draws them at this size: five pixels wide, one between (a 1 shows as one column).
+DIGITS = {'0': ('11111', '11011', '11011', '11011', '11011', '11011', '11111'),
+          '1': ('00100',) * 7}
 PRICE_TOP, CHEST_TOP, ITEM_TOP = 78, 49, 35
 INPUTS = {'goods': 'tests/data/shop_drawing_products.json', 'chest': 'tests/data/shop_drawing_chest.json',
           'signs': 'tools/ring_native/goldshop_auth_features094.json', 'ring': 'tools/ring_native/target_ring_features.json'}
@@ -59,12 +60,12 @@ def sprite(pixels, x0, y0, icon):
 
 
 def price(pixels, cx, top, text='100'):
-    start = cx - 2 * len(text)
+    start = cx - 3 * len(text) + 1
     for index, digit in enumerate(text):
         for y, line in enumerate(DIGITS[digit]):
             for x, bit in enumerate(line):
                 if bit == '1':
-                    put(pixels, start + 4 * index + x, top + y, INK)
+                    put(pixels, start + 6 * index + x, top + y, INK)
 
 
 def clear_slot(pixels, cx, sy):

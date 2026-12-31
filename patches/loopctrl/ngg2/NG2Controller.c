@@ -99,6 +99,7 @@ struct NG2Controller {
     int cycle_queued_valid,cycle_choice_valid,cycle_rejection_recorded;
     uint64_t no_step_ns;                 /* since when no picture shows a step to plan */
     int unreadable,no_screen;            /* the newest picture: it said nothing; no known screen in it */
+    uint64_t unreadable_first_id,unreadable_last_id; /* the unbroken run of such pictures */
     int cycle_search_restart,cycle_restart_unproved;
     int cycle_late_worker,cycle_assessing;
     /* The second look (TEST178): one is asked for, and the looks of this level. */
@@ -342,10 +343,15 @@ static void live_stop_detail(const NG2Controller *p,NG2ControllerStopDetail *out
         out->stage=NG2_STOP_PASSAGE_WAIT;out->anchor_capture_id=p->passage_anchor_id;
         out->deadline_ns=p->passage_wait_deadline?p->passage_wait_deadline:p->passage_wait_horizon;
     }
+    /* The newest pictures said nothing (TEST180): the first of them is named
+     * while they last, so that the record keeps it. */
+    if(p->unreadable&&!out->anchor_capture_id)out->anchor_capture_id=p->unreadable_first_id;
 }
 static void freeze_stop_detail(NG2Controller *p,uint64_t now,int reason,const NG2ControllerStopDetail *basis){
     if(p->first_stop.valid)return;
     if(basis)p->first_stop=*basis;else live_stop_detail(p,&p->first_stop);
+    /* The last picture before the stop, though it said nothing. */
+    if(!basis&&p->unreadable)p->first_stop.observed_capture_id=p->unreadable_last_id;
     p->first_stop.valid=1;p->first_stop.reason=reason;p->first_stop.at_ns=now;
     if(!p->first_stop.stage)p->first_stop.stage=NG2_STOP_GENERIC;
 }
@@ -2923,7 +2929,10 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
     if((p->s.input_state==1)&&p->command.kind==NG2_ACTION_MOVE)
         mask=scene_change(&p->before,scene,&changed_tiles,&changed_protected);
     if(view_late(p,prefix,stable)){++p->s.discarded_frames;return 0;}
-    if(says_nothing(p,scene)){p->unreadable=1;++p->s.discarded_frames;return 0;}
+    if(says_nothing(p,scene)){
+        if(!p->unreadable)p->unreadable_first_id=id;
+        p->unreadable_last_id=id;p->unreadable=1;++p->s.discarded_frames;return 0;
+    }
     p->unreadable=0;p->diagnostic_observed_id=id;
     if(!p->finish_requested&&look_observe(p,scene,id,start,end,prefix,commit))return 1;
     if(cycle_holding(p)&&!p->finish_requested)
