@@ -40,10 +40,17 @@ class GoodsTests(unittest.TestCase):
         self.assertEqual((0, True), (game.restarts, game.paused))
 
     def test_goods_that_cannot_be_judged_are_held_and_never_absent(self):
-        game = self.game(judge=lambda scene, g: UNKNOWN).play(seconds=60)
+        """They are judged from every place on the way to them and twice more from the last one."""
+        places = []
+
+        def judge(scene, game):
+            places.append(len(game.moves))
+            return UNKNOWN
+        game = self.game(judge=judge).play(seconds=60)
         self.assertEqual('goods', game.end)
         self.assertEqual({UNKNOWN}, set(game.judgements))
-        self.assertLessEqual(len(game.judgements), 3)
+        self.assertGreater(len(set(places)), 1)  # a step toward the goods was taken
+        self.assertEqual(2, len(places) - len(set(places)))
         self.assertEqual((0, True), (game.restarts, game.paused))
 
     def test_goods_on_the_floor_the_series_starts_on_are_judged_before_its_restart(self):

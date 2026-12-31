@@ -286,6 +286,8 @@ class Game:
                 self.taps.append(command)
                 self.begun.append(self.now)
         out = core.Command()
+        if self.worker:  # the app asks for nothing while a judgement is at work (waitForCycleAssessmentBeforePause)
+            return
         if self.lib.ng2_controller_tick(self.engine, self.now, self.foreground, self.locked, self.owner, C.byref(out)) == 1:
             self.command = out
 

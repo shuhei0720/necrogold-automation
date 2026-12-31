@@ -84,6 +84,11 @@ FAULTS = {
         'if(p->scene.state==NG2_UNKNOWN)return 0;', 'test_rule_limits'),
     'the pictures that said nothing before a stop are not named': (
         CONTROLLER, 'if(p->unreadable&&!out->anchor_capture_id)out->anchor_capture_id=p->unreadable_first_id;', '', 'test_rule_limits'),
+    'a whole view that waited for a long judgement ends the run': (
+        CONTROLLER, 'cycle_bind(p,&p->cycle_queued_scene,id,start,prefix);\n        return 1;',
+        'cycle_bind(p,&p->cycle_queued_scene,id,start,prefix);\n'
+        '        if(now>p->cycle.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);\n        return 1;',
+        'test_rule_limits.LimitTests.test_a_whole_view_that_waited_for_a_long_judgement_is_judged'),
     'a judgement goes on after the time of its level': (
         CONTROLLER, 'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns;',
         'p->cycle.worker_started_ns=now;p->cycle.deadline_ns=p->cycle.continuation_deadline_ns+60*SECOND;', 'test_rule_limits'),
@@ -140,9 +145,19 @@ FAULTS = {
     'white over an item of a short price keeps the shop open': (
         RING, 'if(visible_short_price180(rgba,cx,rows[i].sy))continue;', 'if(0&&visible_short_price180(rgba,cx,rows[i].sy))continue;',
         'test_rule_price.PriceTests.test_white_over_an_item_of_a_two_digit_price_hides_no_ring'),
-    'a part of a long price is a short price': (
-        RING, '&&box[0]>=cx-5&&box[0]+box[2]-1<=cx+6', '',
+    'a ring under cover has to show pixel for pixel': (
+        RING, 'possible+=abs(q[0]+q[1]+q[2]-(p->r+p->g+p->b))<=84&&abs(q[1]-p->g)<=84;',
+        'possible+=abs(q[0]+q[1]+q[2]-(p->r+p->g+p->b))<=8&&abs(q[1]-p->g)<=8;',
         'test_rule_price.PriceTests.test_a_ring_behind_something_white_is_never_absent'),
+    'a price that begins left of two digits is a price of two digits': (
+        RING, '||box[0]<cx-5||box[0]+box[2]-1>cx+6)return 0;', '||box[0]+box[2]-1>cx+6)return 0;',
+        'test_rule_price.PriceTests.test_a_part_of_a_longer_price_is_not_a_price_of_two_digits'),
+    'a price that ends right of two digits is a price of two digits': (
+        RING, '||box[0]<cx-5||box[0]+box[2]-1>cx+6)return 0;', '||box[0]<cx-5)return 0;',
+        'test_rule_price.PriceTests.test_a_part_of_a_longer_price_is_not_a_price_of_two_digits'),
+    'one digit in the middle is a price of two digits': (
+        RING, 'return !(ink[0]&&ink[1]);', 'return 1;',
+        'test_rule_price.PriceTests.test_a_part_of_a_longer_price_is_not_a_price_of_two_digits'),
     'all three goods in view that decide nothing are seen completely': (
         RING, '||(options->scene->goods==NG2_GOODS_VISIBLE&&result->coverage!=NG2_RING_COVERAGE_COMPLETE)', '',
         'test_rule_price.PriceTests.test_goods_in_view_that_decide_nothing_are_seen_incompletely'),

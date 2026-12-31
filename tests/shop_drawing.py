@@ -13,7 +13,10 @@ WIDTH, HEIGHT, CELL = 896, 414, 36
 FLOOR, WALL, MORTAR, FACE, INK = (27, 17, 15), (205, 160, 40), (80, 58, 15), (220, 210, 10), (245, 245, 245)
 # The digits as the game draws them at this size: five pixels wide, one between (a 1 shows as one column).
 DIGITS = {'0': ('11111', '11011', '11011', '11011', '11011', '11011', '11111'),
-          '1': ('00100',) * 7}
+          '1': ('00100',) * 7,
+          '2': ('11111', '00011', '00011', '11111', '11000', '11000', '11111'),
+          '5': ('11111', '11000', '11000', '11111', '00011', '00011', '11111'),
+          '8': ('11111', '11011', '11011', '11111', '11011', '11011', '11111')}
 PRICE_TOP, CHEST_TOP, ITEM_TOP = 78, 49, 35
 INPUTS = {'goods': 'tests/data/shop_drawing_products.json', 'chest': 'tests/data/shop_drawing_chest.json',
           'signs': 'tools/ring_native/goldshop_auth_features094.json', 'ring': 'tools/ring_native/target_ring_features.json'}

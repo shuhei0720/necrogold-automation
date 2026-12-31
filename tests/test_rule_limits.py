@@ -9,7 +9,7 @@ import unittest
 
 from tests import native_case as case
 from tests import native_levels as levels
-from tests.native_world import MOVE, MS, NEGATIVE, PAUSE, RESTART, SECOND, TARGET, Game, Level
+from tests.native_world import MOVE, MS, NEGATIVE, PART, PAUSE, RESTART, SECOND, TARGET, UNKNOWN, WHOLE, Game, Level
 
 
 class LimitTests(unittest.TestCase):
@@ -97,14 +97,33 @@ class LimitTests(unittest.TestCase):
                 if not judged:
                     self.assertEqual('late', game.end)
 
+    def test_a_whole_view_that_waited_for_a_long_judgement_is_judged(self):
+        """Review of TEST180: goods seen partly are judged first and the whole view that came meanwhile waits.
+        When the first answer took longer than a picture stays fresh, the next picture is judged instead."""
+        for took in (50, 90, 160, 300, 1000):
+            with self.subTest(took=took):
+                begun = []
+
+                def see(scene, game):
+                    if scene.goods == WHOLE and not begun:
+                        if game.worker:  # the part is being judged: from now on the goods show wholly
+                            begun.append(game.now)
+                        else:
+                            scene.goods = PART
+                game = self.game('left', see=see)
+                game.JUDGE_TAKES = took * MS
+                game.play()
+                self.assertEqual([UNKNOWN, NEGATIVE], game.judgements)
+                self.assertTrue(game.qualified)
+
     def test_a_ring_that_is_seen_late_is_held_and_never_restarted_away(self):
-        for took, held in ((105, 1), (300, 1), (900, 1), (3500, 0)):  # the last answer comes after the level's time
+        for took in (105, 300, 900, 3500):  # the last answer comes after the level's time
             with self.subTest(took=took):
                 game = Game(self, Level(levels.SIGHT['left'], ring=True), Level(levels.SIGHT['left'], seed=9), first=False)
                 game.JUDGE_TAKES = took * MS
                 game.play()
-                self.assertEqual(held, game.cycle().candidate_latched)
-                self.assertEqual(['late', 'goods'][held], game.end)
+                self.assertEqual(1, game.cycle().candidate_latched)
+                self.assertEqual('goods', game.end)
                 self.assertNotIn(NEGATIVE, game.judgements)
                 self.assertNotIn(RESTART, [tap.kind for tap in game.taps])
 

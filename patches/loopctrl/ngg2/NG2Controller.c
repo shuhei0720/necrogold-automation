@@ -938,7 +938,7 @@ static void add_sample(NG2Controller *p,const NG2Scene *scene,uint64_t id,uint64
     }
 }
 static void reset_level(NG2Controller *p,uint64_t end){
-    p->cycle_late_worker=p->look_again=p->cycle_looks=0;p->no_step_ns=0;
+    p->cycle_late_worker=p->look_again=p->cycle_looks=p->unreadable=0;p->no_step_ns=0;
     /* Session counters, all used allowances, trace history, IDs, ordinal and
      * the first walk horizon survive a proven new game level. */
     p->level_input_base=p->s.inputs;p->level_move_base=p->s.moves;
@@ -2213,8 +2213,9 @@ static int goods_walk(NG2Controller *p,const NG2RingResult *result,uint64_t now)
         ++p->cycle.job_id;p->cycle.pending=1;p->cycle.state=NG2_CYCLE_HOLD;
         p->cycle.worker_started_ns=p->cycle.assessment_ns=0;p->cycle_queued_valid=0;
         p->cycle.queued_capture_id=p->cycle.queued_capture_start_ns=p->cycle.queued_prefix=0;
+        /* Too old by now, it is looked at again as every picture whose work
+         * cannot begin in time (impl_cycle_worker_begin, cycle_tick). */
         cycle_bind(p,&p->cycle_queued_scene,id,start,prefix);
-        if(now>p->cycle.deadline_ns)cycle_failure(p,now,NG2_RING_DEADLINE,NG2_REASON_LATE);
         return 1;
     }
     if(!p->cycle_choice_valid)return 0;
@@ -2888,7 +2889,7 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         if(view_late(p,prefix,stable)){
             ++p->s.discarded_frames;return 0;
         }
-        p->diagnostic_observed_id=id;
+        p->diagnostic_observed_id=id;p->unreadable=0;
         if(!restart_yield_ui_source(p,id,start,commit,1)){
             NG2RestartYield *y=&p->restart_yield;
             int death=p->irregular_call&&p->irregular_observation_valid&&p->irregular_observation_id==id
@@ -2912,11 +2913,12 @@ static int impl_observe_at(NG2Controller *p,const NG2Scene *scene,uint64_t id,
         &&p->cycle.next_floor_capture_id&&stable&&prefix==p->s.last_completed_id
         &&p->s.input_state==0&&scene->state==NG2_FLOOR&&scene->goods!=NG2_GOODS_UNKNOWN)
         p->restart_yield.required|=scene->goods==NG2_GOODS_PARTIAL?1:2;
+    /* A picture that another screen's rule takes said something. */
     if(p->irregular.enabled&&stable==1&&prefix==p->s.last_completed_id
         &&p->s.input_state!=2&&p->s.input_state!=4
-        &&irregular_observe(p,scene,id,start,end,prefix,commit))return 1;
+        &&irregular_observe(p,scene,id,start,end,prefix,commit)){p->unreadable=0;return 1;}
     if(stable==1&&prefix==p->s.last_completed_id&&p->s.input_state!=2&&p->s.input_state!=4
-        &&initial_restart_observe(p,scene,id,start,end,prefix,commit))return 1;
+        &&initial_restart_observe(p,scene,id,start,end,prefix,commit)){p->unreadable=0;return 1;}
     if(!p->finish_requested){
         /* A current goods observation latches before prefix/phase checks. Only a
          * subsequent stable matching prefix may authorize the holding pause. */

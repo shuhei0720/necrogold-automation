@@ -969,16 +969,21 @@ static double visible_filled_bound152(const unsigned char *rgba,const unsigned c
                            probe_add(.80,probe_div(probe_mul(.20,outline),dark)));
     value=probe_add(value,1e-12);return ng2_ring_round9(value<1.0?value:1.0);
 }
-/* The target costs 250 in every shop that held it (14 of 14 received; the
- * game prices an item alike in every run of this level), so an offer whose
- * price has fewer than three digits is not the target, whatever lies over it
- * (TEST180: white foot wraps for 88). Every received price of three digits
- * reaches cx-5 and cx+8 or beyond and none of one or two leaves cx-5..cx+6:
- * a price of three digits that is partly hidden does not read as a shorter
- * one. */
+/* The target costs 250 in every shop that held it (18 of 18 received; the
+ * game prices an item alike in every run of this level), so a place under
+ * which a whole price of two digits stands does not hold it, whatever lies
+ * over it (TEST180: white foot wraps for 88). The two digits of a price stand
+ * within cx-5..cx+6 with cx or cx+1 between them (all 325 received). The
+ * digits of a longer price stand elsewhere: its middle digit lies over cx and
+ * cx+1 and its ends beyond cx-5 and cx+6 (all 304 received), so what is left
+ * of 250 when something hides a part of it is not such a price. One digit
+ * alone could be the middle of a longer price and says nothing. */
 static int visible_short_price180(const unsigned char *rgba,int cx,int sy) {
-    int32_t box[4];
-    return ng2_goods_price_line(rgba,(size_t)RING_W*4,cx,sy,box)&&box[0]>=cx-5&&box[0]+box[2]-1<=cx+6;
+    int32_t box[4];int ink[2]={0,0};
+    if(!ng2_goods_price_line(rgba,(size_t)RING_W*4,cx,sy,box)||box[0]<cx-5||box[0]+box[2]-1>cx+6)return 0;
+    for(int y=box[1];y<box[1]+box[3];y++)for(int k=0;k<2;k++)
+        ink[k]|=ng2_goods_price_white(rgba,(size_t)RING_W*4,cx+k,y);
+    return !(ink[0]&&ink[1]);
 }
 static int visible_cover152(const unsigned char *rgba,const RingObservation *observation,
                             const NG2RingOptions *options,NG2RingResult *result,

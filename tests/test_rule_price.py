@@ -98,11 +98,17 @@ class PriceTests(unittest.TestCase):
                     self.assertIn(self.assess(pixels).outcome, (CANDIDATE, TARGET))
 
     def test_a_ring_behind_something_white_is_never_absent(self):
-        for wide, high, right, down in ((8, 6, 0, 0), (8, 6, -12, 12), (8, 10, -6, 6), (16, 14, 0, 6), (24, 18, 0, 0)):
-            pixels = draw.shop(items=(0, 'ring', 2))
-            draw.box(pixels, LEFT + 36 + right - wide // 2, SY + draw.ITEM_TOP + down, wide, high, WHITE)
-            with self.subTest(wide=wide, high=high, right=right, down=down):
-                self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+        """Also as a phone shows it: a little brighter (the received rings fit 1.01 to 1.04) and not pixel for pixel."""
+        for gain, noise in ((1, 0), (1.04, 8)):
+            for wide, high, right, down in ((8, 6, 0, 0), (8, 6, -12, 12), (8, 10, -6, 6), (16, 14, 0, 6), (24, 18, 0, 0)):
+                pixels, draws = draw.shop(items=(0, 'ring', 2)), random.Random(wide + high)
+                for y in range(SY + draw.ITEM_TOP - 2, SY + draw.ITEM_TOP + 30):
+                    for x in range(LEFT + 36 - 16, LEFT + 36 + 17):
+                        at = 4 * (y * draw.WIDTH + x)
+                        pixels[at:at + 3] = bytes(max(0, min(255, round(v * gain) + draws.randint(-noise, noise))) for v in pixels[at:at + 3])
+                draw.box(pixels, LEFT + 36 + right - wide // 2, SY + draw.ITEM_TOP + down, wide, high, WHITE)
+                with self.subTest(gain=gain, noise=noise, wide=wide, high=high, right=right, down=down):
+                    self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
 
     def test_a_ring_that_is_only_much_alike_is_a_candidate(self):
         for noise, outcome in ((20, TARGET), (40, CANDIDATE), (50, CANDIDATE)):
@@ -225,9 +231,10 @@ class PriceTests(unittest.TestCase):
 
     def test_white_over_an_item_of_a_two_digit_price_hides_no_ring(self):
         """TEST179 (d57f3de5, white foot wraps for 88): the ring costs 250 in every shop received, so a place
-        whose price has fewer than three digits holds no ring behind its white.  A ring that shows is found
-        whatever its price."""
-        for prices, absent in ((('100', '10', '100'), True), (('100', '100', '100'), False), (('10', '100', '10'), False)):
+        under which a whole price of two digits stands holds no ring behind its white.  One digit alone could
+        be the middle of a longer price and says nothing.  A ring that shows is found whatever its price."""
+        for prices, absent in ((('100', '10', '100'), True), (('250', '88', '100'), True), (('100', '100', '100'), False),
+                               (('10', '250', '10'), False), (('100', '8', '100'), False)):
             pixels = draw.shop(prices=prices)
             draw.box(pixels, LEFT + 36 - 8, SY + draw.ITEM_TOP + 6, 16, 14, WHITE)
             value = self.assess(pixels)
@@ -235,12 +242,31 @@ class PriceTests(unittest.TestCase):
                 self.assertEqual((NEGATIVE, 2) if absent else (UNKNOWN, 1), (value.outcome, value.coverage))
         with self.subTest(ring=True):
             self.assertIn(self.assess(draw.shop(items=(0, 'ring', 2), prices=('100', '10', '100'))).outcome, (CANDIDATE, TARGET))
-        for hidden in range(3):  # a part of a price of three digits is not a shorter price
-            pixels = draw.shop()
-            draw.box(pixels, LEFT + 36 - 8, SY + draw.ITEM_TOP + 6, 16, 14, WHITE)
-            draw.box(pixels, LEFT + 36 - 9 + 6 * hidden, SY + draw.PRICE_TOP, 6, 7, draw.FLOOR)
-            with self.subTest(hidden_digit=hidden):
-                self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+
+    def test_a_part_of_a_longer_price_is_not_a_price_of_two_digits(self):
+        """What is left of 250 (or of another price of three digits) when something hides a part of it does
+        not stand where the two digits of a price stand, wherever the received prices lie (one pixel to
+        either side); something white under the price is not a price of two digits (review of TEST180)."""
+        cx, top = LEFT + 36, SY + draw.PRICE_TOP
+        hidden = {'the first digit': ((-10, 7),), 'the last digit': ((3, 9),), 'the last but its first column': ((5, 8),),
+                  'the first and half of the second': ((-10, 10),), 'the first two': ((-10, 13),),
+                  'the last two': ((-3, 15),), 'both ends': ((-10, 7), (3, 9))}
+        for text in ('250', '100', '188'):
+            for right in range(3):
+                for name, boxes in hidden.items():
+                    pixels = draw.shop(prices=('100', None, '100'))
+                    draw.box(pixels, cx - 8, SY + draw.ITEM_TOP + 6, 16, 14, WHITE)
+                    draw.price(pixels, cx + right, top, text)
+                    for x0, wide in boxes:
+                        draw.box(pixels, cx + right + x0, top, wide, 7, draw.FLOOR)
+                    with self.subTest(price=text, right=right, hidden=name):
+                        self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
+        pixels = draw.shop(prices=('100', None, '100'))
+        draw.box(pixels, cx - 8, SY + draw.ITEM_TOP + 6, 16, 14, WHITE)
+        draw.price(pixels, cx, top - 3, '250')
+        draw.box(pixels, cx - 2, top + 5, 4, 7, WHITE)
+        with self.subTest('something white under the price'):
+            self.assertNotEqual(NEGATIVE, self.assess(pixels).outcome)
 
     def test_goods_in_view_that_decide_nothing_are_seen_incompletely(self):
         """TEST179: such a view is looked at again or walked closer to; it is not the end of the judging."""

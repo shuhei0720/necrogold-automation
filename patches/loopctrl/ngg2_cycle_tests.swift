@@ -498,26 +498,18 @@ func testCycle096HungWorkerDeadline(_ root: URL) {
     }
     cycleStart(id)
     pump("cycle096_hung_worker_entered") { gate.lock(); defer { gate.unlock() }; return entered }
-    let deadline = cycleCompanion(id)["deadline_ns"]?.intValue ?? 0
     let parent = cycleCompanion(id)["continuation_deadline_ns"]?.intValue ?? 0
-    let before = NG2Runtime.now()
-    require(deadline > 0 && parent > deadline, "cycle096_original_worker_deadline_available")
-    clock.advance(UInt64(max(deadline - Int(before), 0)) + 1)
-    // TEST111: a worker past its own deadline must still return before any UI
-    // input or replacement job; the frozen parent deadline bounds that wait.
-    pump("cycle096_hung_worker_frames_past_worker_deadline", timeout: 20) {
-        (report(id)["last_capture_start_ns"]?.intValue ?? 0) > deadline
-    }
-    let waiting = cycleCompanion(id)
-    require(waiting["pending"]?.boolValue == true && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty &&
-        waiting["continuation_deadline_ns"]?.intValue == parent,
-        "cycle096_hung_worker_holds_input_until_original_parent_deadline")
+    require(parent > 0, "cycle096_the_time_of_the_level_is_known")
+    // TEST111, TEST180: the work has the level's own time, and a worker past
+    // it must still return before any UI input or replacement job.
     clock.advance(UInt64(max(parent - Int(NG2Runtime.now()), 0)) + 1)
     _ = campaignStatus(id)
     pump("cycle096_hung_worker_frames_past_parent_deadline", timeout: 20) {
         (report(id)["last_capture_start_ns"]?.intValue ?? 0) > parent
     }
-    require(cycleCompanion(id)["pending"]?.boolValue == true && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty,
+    let waiting = cycleCompanion(id)
+    require(waiting["pending"]?.boolValue == true && NG2Fake.taps().isEmpty && NG2Fake.paths().isEmpty &&
+        waiting["continuation_deadline_ns"]?.intValue == parent,
         "cycle096_nothing_is_sent_while_a_worker_holds_its_picture")
     // The run's own time ends it; the worker is still waited for.
     clock.advance(180_000_000_000)
