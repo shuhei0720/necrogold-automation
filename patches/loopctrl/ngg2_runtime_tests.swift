@@ -735,7 +735,7 @@ cancelDrain(legacyTimeout)
 // With marks, the phone is held as the first one says and is turned to the second one right after the step.
 func startWalk(marks: (Int, Int)? = nil) -> String {
     NG2Fake.reset(.walk)
-    NG2Fake.lock.fixtureLocked { NG2Fake.phoneMark = marks?.0; NG2Fake.phoneMarkAfterStep = marks?.1 }
+    NG2Fake.lock.lock(); NG2Fake.phoneMark = marks?.0; NG2Fake.phoneMarkAfterStep = marks?.1; NG2Fake.lock.unlock()
     let walk = identity()
     diagnoseFixture(walk)
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
