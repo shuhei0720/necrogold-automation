@@ -1,11 +1,11 @@
 {
  "schema": "regress-baseline-v5",
- "recorded_at_commit": "363c097e62d089c90b3618a27cfda5da94530e9b",
+ "recorded_at_commit": "bf3706cdb72b2bffe7459db31e1b50b86e281038",
  "python": "CPython 3.13.9, Pillow 11.3.0",
  "modules": {
   "test_apply_ngg2": {
-   "tests": 35,
-   "ids": "a4b1a99ccd7a"
+   "tests": 36,
+   "ids": "aec18bfd5a6e"
   },
   "test_apply_patch": {
    "tests": 12,
