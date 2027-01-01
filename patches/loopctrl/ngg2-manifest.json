@@ -2,7 +2,7 @@
   "format_version": 1,
   "upstream_commit": "6e25cf6a9f65bc86c372cdce94bdb151d0cf6767",
   "api_version": "1.98.16-ngg2",
-  "patch_sha256": "6b18e3f782fd69334e08df19e2bd58f0d4a0627db2630f7bfb908791e08df953",
+  "patch_sha256": "8c7a35d39c428c69bd09a9b61c27a06ca87d99108adfccf05840d3d51ae4cfd0",
   "files": {
     "LoopCtrlUITests/ActionHandler.swift": {
       "sha256": "df9362d3ec91455d7ceed75d7a615d1c0d8c6cdd135aa7ea10611a87b976ff78",
@@ -12,7 +12,7 @@
     "LoopCtrlUITests/LoopCtrlUITests.swift": {
       "sha256": "65b450e9f89b589fae485e23326d9aa45b1bda454dd5e49358b4e7a250ca4a30",
       "blob": "a72100c639f1601132c1cfb8a32d93f4e23f5059",
-      "patched_sha256": "896fead57476366220f891ed89dcad55d1336252ae77b19c1ce5d470f6ca0051"
+      "patched_sha256": "3640f0a1f843d5ac2cb290faddf507f8aefba599bdeff4e3afab4d04cd84c772"
     },
     "LoopCtrlKit/RPCMethod.swift": {
       "sha256": "9642cbe386bc1d9c44f95365cdc7aa2241328638bc5d3717f8b76b35d5936f87",
@@ -128,7 +128,7 @@
     },
     "LoopCtrlUITests/NG2Runtime.swift": {
       "source": "NG2Runtime.swift",
-      "sha256": "bca35f3bcf16b144aeff408b7438497b6d395a6769b9562227a30b1cc77d1e8b"
+      "sha256": "5110a344e9afd833e43d115c4f54f82f30f01404aa95031c2ed94261066bd55c"
     },
     "LoopCtrlUITests/NG2ShopPriceGeometry.h": {
       "source": "NG2ShopPriceGeometry.h",
@@ -140,7 +140,7 @@
     },
     "LoopCtrlUITests/NG2Ticket.swift": {
       "source": "NG2Ticket.swift",
-      "sha256": "dc55b16845349e5cca3c539ccd9f5e6bc87d1eebaa59926ee0ce59fe23423213"
+      "sha256": "bf794a7e722fcd642b29770617f17f52717d12efee984b340d524d88f5e35db7"
     },
     "LoopCtrlUITests/NG2RingKernel/feature_sha.h": {
       "source": "feature_sha.h",

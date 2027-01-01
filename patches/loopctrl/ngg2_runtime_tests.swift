@@ -732,8 +732,10 @@ cancelDrain(legacyTimeout)
 // Run real perception, beat fitting, BFS, timed direction input, translated
 // motion observation and goods holding against procedural (non-device) frames.
 // One run of the walk world: a single real step, then the holding PAUSE at the goods.
-func startWalk() -> String {
+// With marks, the phone is held as the first one says and is turned to the second one right after the step.
+func startWalk(marks: (Int, Int)? = nil) -> String {
     NG2Fake.reset(.walk)
+    NG2Fake.lock.fixtureLocked { NG2Fake.phoneMark = marks?.0; NG2Fake.phoneMarkAfterStep = marks?.1 }
     let walk = identity()
     diagnoseFixture(walk)
     NG2RuntimeTestHooks.clock = { NG2Fake.virtualClock() }
@@ -791,6 +793,29 @@ require(walkKept.count >= 4 && walkKept.isSuperset(of: movementEvents.flatMap {
     walkKept.contains(walked["last_capture_id"]?.intValue ?? 0), "native_walk_initial_motion_goods_stop_images_recorded")
 fixtureFailureSnapshot = nil
 } // end case native_walk
+
+// The phone is turned round in the middle of a run (TEST180): the game and its buttons turn with it, the points of
+// the glass do not. Every touch goes to where the button is now, and the run reaches its end as with a phone at rest.
+func finishTurnedWalk(_ walk: String, step: CGPoint, pause: CGPoint) {
+    require(NG2Fake.paths().first?.first?.map { $0.point } == [step, step], "turned_phone_step_goes_to_the_button")
+    pump("turned_phone_pause_is_sent", timeout: 8) { keepAlive(walk); return !NG2Fake.taps().isEmpty }
+    require(NG2Fake.taps() == [pause], "turned_phone_pause_goes_to_the_button")
+    finishWalk(walk)
+    let walked = report(walk)
+    require(walked["moves"]?.intValue == 1 && walked["goods"]?.intValue == 1 && walked["paused"]?.intValue == 1,
+        "turned_phone_run_goes_on")
+    let marks = ids(walked["recorded_capture_ids"]).compactMap { capture -> Int? in
+        let file = NG2RuntimeCycleTestHooks.spoolRoot!.appendingPathComponent("NGG2Cycles").appendingPathComponent(walk)
+            .appendingPathComponent(String(format: "frame-%016llx.json", UInt64(capture)))
+        guard let data = try? Data(contentsOf: file),
+            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (saved["metadata"] as? [String: Any])?["orientation"] as? Int
+    }
+    require(Set(marks) == [8, 6], "turned_phone_is_in_the_record")
+    fixtureFailureSnapshot = nil
+}
+if runsCase("turned_phone") { finishTurnedWalk(startWalk(marks: (8, 6)), step: CGPoint(x: 290, y: 838), pause: CGPoint(x: 24, y: 448)) }
+if runsCase("turned_back_phone") { finishTurnedWalk(startWalk(marks: (6, 8)), step: CGPoint(x: 124, y: 58), pause: CGPoint(x: 390, y: 448)) }
 
 // The same procedural world is genuinely UNKNOWN at35px and MOVED at36px.
 // Keep the holding PAUSE callback queued while later FLOOR images evict the

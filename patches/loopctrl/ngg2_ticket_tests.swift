@@ -38,4 +38,10 @@ require(NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 101, now: 1_000_0
 require(!NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 101, now: 1_000_000_101), "authority_query_over_boundary")
 require(!NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 99, now: 101), "authority_query_reversed_interval")
 require(!NG2TicketGuard.authoritySampleIsFresh(start: 100, end: 102, now: 101), "authority_query_future_end")
-print("PASS 26 pure Swift ticket/drain/heartbeat/authority contracts; UIKit/device not executed")
+// PAUSE, the restart row, UP, DOWN, LEFT and RIGHT: the points of the core, and where they lie with the phone turned round.
+let touches: [(core: (Double, Double), turned: (Double, Double))] = [((390, 448), (24, 448)), ((144, 448), (270, 448)),
+    ((290, 838), (124, 58)), ((124, 838), (290, 58)), ((207, 49), (207, 847)), ((207, 838), (207, 58))]
+require(touches.allSatisfy { NG2Touch.point(x: $0.core.0, y: $0.core.1, orientation: 8) == $0.core }, "touch_left_side_down_is_the_point_of_the_core")
+require(touches.allSatisfy { NG2Touch.point(x: $0.core.0, y: $0.core.1, orientation: 1) == $0.core }, "touch_without_a_mark_is_the_point_of_the_core")
+require(touches.allSatisfy { NG2Touch.point(x: $0.core.0, y: $0.core.1, orientation: 6) == $0.turned }, "touch_turned_round_is_the_opposite_point")
+print("PASS 29 pure Swift ticket/drain/heartbeat/authority contracts; UIKit/device not executed")

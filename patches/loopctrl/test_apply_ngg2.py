@@ -27,6 +27,13 @@ def blob(raw):
     return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
 
 
+class OwnNoticeTests(unittest.TestCase):
+    def test_the_notice_that_the_service_runs_never_lies_over_the_game(self):
+        added = [line[1:].strip() for line in (HERE / 'ngg2.patch').read_text().splitlines() if line.startswith('+')]
+        self.assertIn('identifier: Self.serverReadyNotifID, silent: true)', added)
+        self.assertIn('completionHandler(notification.request.content.sound == nil ? [.list] : [.banner, .sound])', added)
+
+
 class NGG2ApplyTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

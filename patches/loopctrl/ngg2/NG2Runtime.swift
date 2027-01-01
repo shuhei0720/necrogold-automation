@@ -444,6 +444,8 @@ private final class NG2Run {
     var bootstrapUIStarted = false
     var startupRasterDeadline: UInt64 = 0
     var startupRasterReady = false
+    // The EXIF mark of the newest readable picture: how the phone is held now.
+    var pictureOrientation = 8
     var startupPortraitFailures = 0
     var core: OpaquePointer?
     var expectedPID: pid_t = 0
@@ -2315,6 +2317,7 @@ final class NG2Runtime {
          "completed_prefix_start": frame.startPrefix, "completed_prefix_end": frame.prefix,
          "inflight_start": frame.startInFlight, "inflight_end": frame.endInFlight,
          "stable_prefix": frame.stable, "pixel_width": 896, "pixel_height": 414,
+         "orientation": frame.rasterTrace.orientation,
          "analysis_start_ns": frame.analysisStart, "analysis_end_ns": frame.analysisEnd]
     }
 
@@ -3433,6 +3436,7 @@ final class NG2Runtime {
                 run.lock.ng2Locked {
                     if run.generation == before.3 && run.cancelReason == 0 && !run.stopped && self.ownerActive(run) {
                         run.startupRasterReady = true
+                        run.pictureOrientation = value.trace.orientation
                     }
                 }
             case .failure(let failure):
@@ -3942,11 +3946,13 @@ final class NG2Runtime {
             // one synth is started/unknown until the synchronous call returns.
             outcome = -1
             var result: ([String: JSONValue]?, JSONRPCError?) = (nil, .internalError)
+            let touch = NG2Touch.point(x: Double(command.x), y: Double(command.y),
+                orientation: run.lock.ng2Locked { run.pictureOrientation })
             let raised = ObjCException.catching {
                 if command.kind == 4 {
-                    let point = CGPoint(x: Int(command.x), y: Int(command.y))
+                    let point = CGPoint(x: touch.x, y: touch.y)
                     result = run.fast?.fastGesture([[(point: point, t: 0.0), (point: point, t: 0.05)]]) ?? (nil, .internalError)
-                } else { result = run.fast?.fastTap(x: Double(command.x), y: Double(command.y)) ?? (nil, .internalError) }
+                } else { result = run.fast?.fastTap(x: touch.x, y: touch.y) ?? (nil, .internalError) }
             }
             if raised == nil && result.1 == nil { outcome = 1 }
             run.lock.ng2Locked {

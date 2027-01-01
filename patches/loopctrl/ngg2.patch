@@ -239,8 +239,26 @@
  import XCTest
  import UserNotifications
  import UIKit
-@@ -1512,7 +1513,8 @@
-                 if status == .advertising { self.setLocalNetworkAccess("granted") }
+@@ -1251,7 +1252,8 @@
+         willPresent notification: UNNotification,
+         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+     ) {
+-        completionHandler([.banner, .sound])
++        // A silent notice stays in the list with LoopCtrl in front, too.
++        completionHandler(notification.request.content.sound == nil ? [.list] : [.banner, .sound])
+     }
+ 
+     // MARK: - Helpers
+@@ -1501,7 +1503,7 @@
+             DispatchQueue.main.async {
+                 guard let self = self, let srv = srv, self.server === srv else { return }
+                 Self.logBuffer.append("📡 Nearby status: \(status.rawValue)")
+-                self.postStatusNotification(port: srv.port, silent: true)
++                self.postStatusNotification(port: srv.port)
+                 if status == .denied {
+                     // Also catches access revoked while running; the re-check
+                     // it starts clears it again if that was something else.
+@@ -1513,6 +1515,7 @@
              }
          }
          srv.onRPCRequest = { [weak self] method, params, completion in
@@ -248,7 +266,7 @@
              guard let self = self else {
                  completion(nil, .internalError)
                  return
-@@ -1589,7 +1591,9 @@
+@@ -1589,7 +1592,9 @@
                  // wrap it in an Obj-C @try/@catch so a stale/non-hittable element
                  // turns into a JSON-RPC error instead of a SIGABRT.
                  let work = {
@@ -259,7 +277,7 @@
                          result = self.handleConfig(params)
                      } else if let handler = self.actionHandler {
                          // Touches made now are drawn on viewers' pages as this sender's.
-@@ -1701,6 +1705,7 @@
+@@ -1701,6 +1706,7 @@
              self.updateRemoteNotification()
          }
          RemoteSession.shared.onChange = { [weak self] in
@@ -267,6 +285,38 @@
              ScreenStream.shared.broadcastState()
              DispatchQueue.main.async { self?.updateRemoteNotification() }
          }
+@@ -2470,8 +2476,7 @@
+         let human = mins < 60 ? "\(mins)m" : "\(mins / 60)h\(mins % 60)m"
+         postStatusNotification(
+             port: port,
+-            footer: String(format: L10n.t(.statusUptime), sessions, human),
+-            silent: true
++            footer: String(format: L10n.t(.statusUptime), sessions, human)
+         )
+     }
+ 
+@@ -2506,9 +2511,9 @@
+     /// Subtitle: "Running · <address>", the LAN address while remote access is
+     /// on and there is one, else loopback. Body: `note` (what just changed, if
+     /// anything), who can connect, the nearby state, any further LAN addresses,
+-    /// then `footer`.
+-    private func postStatusNotification(port: UInt16, note: String? = nil, footer: String? = nil,
+-                                        silent: Bool = false) {
++    /// then `footer`. Always silent: the app's own screen says that the service
++    /// runs, and a banner would cover the game's PAUSE button (TEST180).
++    private func postStatusNotification(port: UInt16, note: String? = nil, footer: String? = nil) {
+         let host = remoteAccessEnabled ? getDeviceAddress() : "127.0.0.1"
+         var lines: [String] = []
+         if let note { lines.append(note) }
+@@ -2517,7 +2522,7 @@
+         if let footer { lines.append(footer) }
+         sendNotification(subtitle: String(format: L10n.t(.statusRunning), "\(host):\(port)"),
+                          body: lines.joined(separator: "\n"), category: statusCategory,
+-                         identifier: Self.serverReadyNotifID, silent: silent)
++                         identifier: Self.serverReadyNotifID, silent: true)
+     }
+ 
+     /// Turn nearby discovery on or off. Only possible while remote access is on.
 --- a/LoopCtrlKit/RPCMethod.swift
 +++ b/LoopCtrlKit/RPCMethod.swift
 @@ -1,3 +1,4 @@

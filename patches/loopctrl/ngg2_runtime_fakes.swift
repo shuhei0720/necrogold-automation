@@ -203,6 +203,10 @@ enum NG2Fake {
     static var walkGoodsEnabled = true
     static var walkPixelInset: Int32 = 0
     static var walkPaused = false
+    // How the phone is held: the EXIF mark of its pictures, 8 with the left
+    // side down and 6 turned round (nil: pictures without a mark).
+    static var phoneMark: Int?
+    static var phoneMarkAfterStep: Int?
     static var applyShopGesture: ((UInt64) -> Bool)?
     static var shopWorld: SmallShopWorld?
     static var shopFailNextDirection = false
@@ -241,6 +245,7 @@ enum NG2Fake {
             beforeForegroundQuery = nil
             gesturePaths = []; tapPoints = []; walkX = 0; walkY = 0
             walkMoves = 0; walkCapturesAfterMove = 0; walkObservationAfter = 0; walkPaused = false
+            phoneMark = nil; phoneMarkAfterStep = nil
             shopWorld = nil
             shopFailNextDirection = false
             walkGoodsEnabled = true; walkPixelInset = 0; captureLimit = nil; firstUnknownID = 0; subtileResolvedWait = false
@@ -352,6 +357,24 @@ enum NG2Fake {
         }
         return NG2Raster.png(rgba)!
     }
+    /// The picture as the daemon gives it: the glass is upright, and the mark says how the game lies on it.
+    static func held(_ picture: Data) -> Data {
+        guard let mark = lock.fixtureLocked({ phoneMark }) else { return picture }
+        guard case .success(let upright) = NG2Raster.decodeDetailed(picture) else { preconditionFailure("the picture of the fixture is readable") }
+        var glass = Data(count: upright.rgba.count)
+        let count = glass.count
+        let copied = upright.rgba.withUnsafeBytes { source in glass.withUnsafeMutableBytes { target in
+            // The two marks undo each other.
+            ng2_orient_rgba(source.bindMemory(to: UInt8.self).baseAddress, count, 896, 414, mark == 8 ? 6 : 8,
+                target.bindMemory(to: UInt8.self).baseAddress, count)
+        } }
+        precondition(copied == 896*414)
+        return portrait(glass, mark: mark)
+    }
+    /// Where the game receives a touch of the glass. Called under the lock.
+    static func received(_ point: CGPoint) -> CGPoint {
+        phoneMark == 6 ? CGPoint(x: 414-point.x, y: 896-point.y) : point
+    }
     static func virtualClock() -> UInt64 {
         lock.fixtureLocked {
             if let value = fixedClock { return value }
@@ -386,8 +409,8 @@ enum NG2Fake {
         precondition(CGImageDestinationFinalize(destination))
         return output as Data
     }()
-    static let portraitTIFF: Data = {
-        let bytes = Data(repeating: 0, count: 414*896*4)
+    static let portraitTIFF = portrait(Data(repeating: 0, count: 414*896*4), mark: 8)
+    static func portrait(_ bytes: Data, mark: Int) -> Data {
         let provider = CGDataProvider(data: bytes as CFData)!
         let source = CGImage(width: 414, height: 896, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: 414*4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -396,10 +419,10 @@ enum NG2Fake {
             decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
         let output = NSMutableData()
         let destination = CGImageDestinationCreateWithData(output, "public.tiff" as CFString, 1, nil)!
-        CGImageDestinationAddImage(destination, source, [kCGImagePropertyOrientation: 8] as CFDictionary)
+        CGImageDestinationAddImage(destination, source, [kCGImagePropertyOrientation: mark] as CFDictionary)
         precondition(CGImageDestinationFinalize(destination))
         return output as Data
-    }()
+    }
 }
 final class RemoteSession {
     static let shared = RemoteSession()
@@ -430,11 +453,13 @@ final class FastActionHandler {
         return failed ? (nil, .serverError("fixture started synth failure")) : (["message": .string("fixture ACK")], nil)
     }
     func fastTap(x: Double, y: Double) -> ([String: JSONValue]?, JSONRPCError?) {
-        let world = NG2Fake.lock.fixtureLocked { NG2Fake.mode == .shop ? NG2Fake.shopWorld : nil }
+        let (world, game) = NG2Fake.lock.fixtureLocked {
+            (NG2Fake.mode == .shop ? NG2Fake.shopWorld : nil, NG2Fake.received(CGPoint(x: x, y: y)))
+        }
         world?.tap(x: x, y: y)
         NG2Fake.lock.fixtureLocked {
             NG2Fake.tapPoints.append(CGPoint(x: x, y: y))
-            if NG2Fake.mode == .walk && x == 390 && y == 448 { NG2Fake.walkPaused = true }
+            if NG2Fake.mode == .walk && game == CGPoint(x: 390, y: 448) { NG2Fake.walkPaused = true }
         }
         NG2Fake.cycleTap?(x, y)
         return touch()
@@ -450,7 +475,7 @@ final class FastActionHandler {
         if NG2Fake.applyShopGesture?(now) ?? true { shop.0?.gesture(fingers, at: now) }
         NG2Fake.lock.fixtureLocked {
             NG2Fake.gesturePaths.append(fingers)
-            if NG2Fake.mode == .walk, let point = fingers.first?.first?.point {
+            if NG2Fake.mode == .walk, let point = (fingers.first?.first?.point).map(NG2Fake.received) {
                 if point.x == 290 && point.y == 838 { NG2Fake.walkY -= 1 }
                 else if point.x == 124 && point.y == 838 { NG2Fake.walkY += 1 }
                 else if point.x == 207 && point.y == 49 {
@@ -461,6 +486,7 @@ final class FastActionHandler {
                 }
                 else if point.x == 207 && point.y == 838 { NG2Fake.walkX += 1 }
                 NG2Fake.walkMoves += 1
+                if let mark = NG2Fake.phoneMarkAfterStep { NG2Fake.phoneMark = mark; NG2Fake.phoneMarkAfterStep = nil }
             }
         }
         return touch(forceFailure: shop.1)
@@ -493,7 +519,7 @@ enum NG2CaptureBridge {
                 reply(value.0, value.1); return
             }
             let data: Data?
-            if mode == .walk { data = NG2Fake.walkedPNG(capturedAt: capturedAt + (fixedCapture ? 1_000_000 : 0)) }
+            if mode == .walk { data = NG2Fake.held(NG2Fake.walkedPNG(capturedAt: capturedAt + (fixedCapture ? 1_000_000 : 0))) }
             else if mode == .shop {
                 let world = NG2Fake.lock.fixtureLocked { NG2Fake.shopWorld }
                 data = world?.png(at: capturedAt + (fixedCapture ? 1_000_000 : 0))

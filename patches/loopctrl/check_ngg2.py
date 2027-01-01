@@ -107,11 +107,12 @@ def ticket(upstream, output):
         build(['swiftc', stage / 'NG2Ticket.swift', stage / 'main.swift', '-o', stage / label], output, label)
         return run([stage / label], output, label)
 
-    result = {'green': green(tests(source, 'ticket'), 'ticket', 'PASS 26 pure Swift ticket/drain/heartbeat/authority contracts;')}
+    result = {'green': green(tests(source, 'ticket'), 'ticket', 'PASS 29 pure Swift ticket/drain/heartbeat/authority contracts;')}
     for label, old, new, expected in (
             ('ticket-cancel', '&& !cancelled && ownerActive && foreground && !locked', '&& ownerActive && foreground && !locked',
              'cancelled_ticket_not_sent'),
-            ('ticket-freshness', 'now - start <= 1_000_000_000', 'now - start < 1_000_000_000', 'authority_query_boundary_inclusive')):
+            ('ticket-freshness', 'now - start <= 1_000_000_000', 'now - start < 1_000_000_000', 'authority_query_boundary_inclusive'),
+            ('ticket-turned', '(414 - x, 896 - y)', '(414 - x, y)', 'touch_turned_round_is_the_opposite_point')):
         result[label] = red(tests(replaced(source, old, new, label), label), label, expected)
     return result
 
@@ -345,8 +346,11 @@ FAULTS = {
     'foreground-lock': (R, foreground_lock, None, 'held_foreground_query', 'foreground_IPC_hold_keeps_status_cancel_nonblocking'),
     'final-query': (R, final_query, None, 'prepared_move_final_callback', 'move_foreground_prepared_before_final_callback_is_offered'),
     'move-input': (R, 'result = run.fast?.fastGesture([[(point: point, t: 0.0), (point: point, t: 0.05)]]) ?? (nil, .internalError)',
-                   'result = run.fast?.fastTap(x: Double(command.x), y: Double(command.y)) ?? (nil, .internalError)',
+                   'result = run.fast?.fastTap(x: touch.x, y: touch.y) ?? (nil, .internalError)',
                    'prepared_move_final_callback', 'prepared_move_final_has_no_AX_and_one_50ms_gesture'),
+    'turned-phone': (R, 'orientation: run.lock.ng2Locked { run.pictureOrientation })', 'orientation: 8)',
+                     'turned_phone', 'turned_phone_pause_goes_to_the_button'),
+    'turned-phone-record': (R, '         "orientation": frame.rasterTrace.orientation,\n', '', 'turned_phone', 'turned_phone_is_in_the_record'),
     'prepare-token': (R, '        return sample\n', '        run.lock.ng2Locked { run.mainCallbacks.remove(command.id) }\n        return sample\n',
                       'prepared_move_final_callback', 'prepared_move_pipeline_retains_lease_between_prepare_and_final'),
     'worker-analysis': (R, worker_analysis, None, 'pure_analysis_hold', 'pure_analysis_hold_does_not_block_final_MOVE'),
