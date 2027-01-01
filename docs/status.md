@@ -1,6 +1,6 @@
 # 最新状態
 
-2026-12-31（日本時間）: 今はTEST180（`test180-build5065`）、実機待ち。TEST179の受領は243回中219回で商品を判定、指輪5回。設定が正しかった159回で判定が付かなかったのは8回。[台帳](device-tests/README.md)
+2027-01-02（日本時間）: 今はTEST180（`test180-build5065`）。受領は10回中5回で商品を判定（指輪なし）。7回目の途中でiPhoneの向きが180度入れ替わり、タップが反対の端へ行って止まった。[台帳](device-tests/README.md)
 
 - TEST180: 「無い」の証明（暗い商品・白い商品・2桁の値段）、判定の時間は階の期限まで、読めなかった画面を記録に残す。[計画](plans/test180-goods-proof-judgement-time.md)
 - TEST179: iSHの予備と受け口を消し、始め方をアプリの「開始」だけにした。画面の読みと動きはTEST178と同じ。[計画](plans/ish-client-removal.md)
@@ -16,4 +16,4 @@
 - 基盤: 幹は `main`、全試験を基準と比べるCI、配布（prepare→試し運転→approve）、入口はアプリの「開始」だけ。[計画](plans/test143-foundation.md)・[開発フロー](development-flow.md)・[記録の観点](logging.md)
 - 直さないと決めたもの（理由と開く条件）: [TEST170計画](plans/test170-remaining-items.md)とTEST171の計画3つの8節。
 
-次: TEST180の実機の記録を受け取る。
+次: 2つの対策案（向きに合わせてタップを回す FR-181-PHONE-TURNED、自分の通知の帯を出さない FR-181-OWN-NOTICE）を利用者に確認してから直す。[修正記録](fix-records.md)
