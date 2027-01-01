@@ -4,18 +4,17 @@
 
 **実機での受け入れは継続中です。** 実機の失敗とソフトウェア試験の成功を分けて記録しています。[最新状態](docs/status.md)・[品質を維持する反復方針](docs/development-flow.md)を参照してください。
 
-## TEST180　店の判定が付かなかった回を直した版
+## TEST181　iPhoneの向きが変わっても続ける版
 
-[実機試験用IPA（build5065）](https://github.com/shuhei0720/necrogold-automation/releases/download/test180-build5065/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test180-build5065/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test180-build5065/SHA256SUMS.txt)
+[実機試験用IPA（build5066）](https://github.com/shuhei0720/necrogold-automation/releases/download/test181-build5066/LoopCtrl.ipa)・[完全ソース](https://github.com/shuhei0720/necrogold-automation/releases/download/test181-build5066/source.zip)・[SHA-256](https://github.com/shuhei0720/necrogold-automation/releases/download/test181-build5066/SHA256SUMS.txt)
 
-TEST179（build5064）の記録243回のうち、設定が正しかった159回で店の判定が付かなかった8回を直した版です。
+TEST180（build5065）の記録10回のうち、商品の判定まで行かなかった5回の、2つの原因を直した版です。
 
-- **3品とも見えているのに判定が付かない店**: 暗い色の商品・白い商品がある店で「指輪は無い」と言えなかった件。決めきれない時は、もう一度見るか近づく。
-- **本体が熱い時の時間切れ**: 判定の計算を0.1秒で打ち切らず、その階の時間の中で最後まで計算する。計算の間は一歩もポーズも出さない。
-- **画面が読めずに次の回へ進んだ回**: 原因はiPhoneの通知の帯（配布の後に記録の数値で特定）。帯を押さずにその回を終えて次へ続く、今までの通知の対策が働いた回。この版から、読めなかった画面の画像も記録に残す。
-- **変えていないもの**: 歩き方、タップする場所、拍の値、記録と送り方、画面の作り。指輪かもしれない商品は止まって知らせ、自動購入はしない。
+- **途中でiPhoneの上下が逆になった時**: 今の画面の向きを見て、ボタンが今ある場所をタップして続ける。今までは反対の端を押して、3回続けて進めずに止まっていた。
+- **「開始」の直後の1回目**: LoopCtrl自身の「稼働中」の通知がポーズボタンに重なっていた。通知の一覧にだけ載せて、画面の上には出さない。
+- **変えていないもの**: 画面の読み方、商品の見分け方、歩き方、左側を下にして持つ時のタップする場所、記録の送り方。指輪かもしれない商品は止まって知らせ、自動購入はしない。
 
-iPhone上では未確認です。計画と根拠: [計画](docs/plans/test180-goods-proof-judgement-time.md)、[レビュー](docs/reviews/test180-review.md)。以前の版の内容は[計画](docs/plans/)にあります。
+iPhone上では未確認です。計画と根拠: [計画](docs/plans/test181-phone-turned-own-notice.md)。以前の版の内容は[計画](docs/plans/)にあります。
 
 1. SideStoreは**Nightly版**を使ってください（安定版0.6.4ではLoopCtrlのインストールが `extension ... not found` で失敗します）。LoopCtrlのサーバーが動いていれば **Stop Server** を押します。今回のReleaseの `LoopCtrl.ipa` をSideStoreで上書きし、LoopCtrlを完全終了して開き直します。「リセマラ」の画面が出ます。
 2. ゲームの設定は、拍の棒を表示・心臓を非表示・商品名を非表示のままにしてください。ゲームをいつもの通常1-1のポーズ画面にします。
